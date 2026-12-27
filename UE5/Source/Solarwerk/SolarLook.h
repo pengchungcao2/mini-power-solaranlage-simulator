@@ -1,0 +1,72 @@
+#pragma once
+#include "Camera/CameraTypes.h"
+
+// Display only. The physical inputs and the meter use unscaled daylight.
+namespace solarlook
+{
+struct FProfile
+{
+#define TUNE(Key,Label,Unit,Min,Max,Step,Neutral,Default) float Key=float(Default);
+#include "SolarLookFields.inl"
+#undef TUNE
+
+    static constexpr FProfile Reference()
+    {
+        return {
+#define TUNE(Key,Label,Unit,Min,Max,Step,Neutral,Default) float(Neutral),
+#include "SolarLookFields.inl"
+#undef TUNE
+        };
+    }
+
+    float Finish(float Raw) const
+    {
+        return FMath::Clamp(Raw*RoughnessGain,.02f,1.f);
+    }
+
+    // Called after the game's own auto exposure, cinematic focus and room
+    // overrides. UE resets the player POV before each CalcCamera call.
+    void Grade(FPostProcessSettings& Post,float& Fov,bool FixedCanvas) const
+    {
+        if(ExposureEV!=0.f)
+        {
+            Post.bOverride_AutoExposureBias=true;
+            Post.AutoExposureBias=FMath::Clamp(Post.AutoExposureBias+ExposureEV,-15.f,15.f);
+        }
+        if(WhiteK!=6500.f) { Post.bOverride_WhiteTemp=true; Post.WhiteTemp=WhiteK; }
+        if(SatGain!=1.f) { Post.bOverride_ColorSaturation=true; Post.ColorSaturation.W*=SatGain; }
+        if(ContrastGain!=1.f) { Post.bOverride_ColorContrast=true; Post.ColorContrast.W*=ContrastGain; }
+        if(BloomGain!=1.f) { Post.bOverride_BloomIntensity=true; Post.BloomIntensity*=BloomGain; }
+        if(VignetteGain!=1.f) { Post.bOverride_VignetteIntensity=true; Post.VignetteIntensity*=VignetteGain; }
+        if(AoGain!=1.f)
+        {
+            Post.bOverride_AmbientOcclusionIntensity=true;
+            Post.AmbientOcclusionIntensity=FMath::Min(1.f,Post.AmbientOcclusionIntensity*AoGain);
+            Post.bOverride_LumenAmbientOcclusionIntensity=true;
+            Post.LumenAmbientOcclusionIntensity=FMath::Min(1.f,Post.LumenAmbientOcclusionIntensity*AoGain);
+        }
+        if(GiGain!=1.f)
+        {
+            Post.bOverride_IndirectLightingIntensity=true;
+            Post.IndirectLightingIntensity*=GiGain;
+        }
+        if(!FixedCanvas && FovOffset!=0.f) Fov=FMath::Clamp(Fov+FovOffset,20.f,115.f);
+        if(FocusM>0.f || Aperture!=5.6f)
+        {
+            Post.bOverride_DepthOfFieldEnabled=true;
+            Post.DepthOfFieldEnabled=true;
+            Post.bOverride_DepthOfFieldFocalDistance=true;
+            if(FocusM>0.f) Post.DepthOfFieldFocalDistance=FocusM*100.f;
+            else if(Post.DepthOfFieldFocalDistance<=0.f) Post.DepthOfFieldFocalDistance=500.f;
+            Post.bOverride_DepthOfFieldFstop=true;
+            Post.DepthOfFieldFstop=Aperture;
+            Post.bOverride_DepthOfFieldMinFstop=true;
+            Post.DepthOfFieldMinFstop=1.2f;
+        }
+    }
+};
+
+// The local preview supplies the ungraded reference here, then applies the
+// editable profile exactly once. Regular builds have no editor or IPC.
+extern const FProfile Scene;
+}

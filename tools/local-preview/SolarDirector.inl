@@ -3,8 +3,8 @@
 #include "UnrealClient.h"
 namespace Live
 {
-#define TUNE(Key,Label,Unit,Min,Max,Step,Default) inline float Key=float(Default);
-#include "SolarTuningFields.inl"
+#define TUNE(Key,Label,Unit,Min,Max,Step,Neutral,Default) inline float Key=float(Default);
+#include "SolarLookFields.inl"
 #undef TUNE
     inline bool Open=false, Frozen=false;
     static FPlatformMemory::FSharedMemoryRegion* Region=nullptr;
@@ -51,13 +51,13 @@ namespace Live
             FPlatformMisc::MemoryBarrier();
             if(Current!=Shared->Sequence || Current!=Copy.Sequence) return;
             int32 Index=0;
-#define TUNE(Key,Label,Unit,Min,Max,Step,Default) {const float V=Copy.Values[Index++]; if(!FMath::IsFinite(V)||V<float(Min)||V>float(Max)) return;}
-#include "SolarTuningFields.inl"
+#define TUNE(Key,Label,Unit,Min,Max,Step,Neutral,Default) {const float V=Copy.Values[Index++]; if(!FMath::IsFinite(V)||V<float(Min)||V>float(Max)) return;}
+#include "SolarLookFields.inl"
 #undef TUNE
             if(Index!=Copy.Count || Index>128) return;
             Index=0;
-#define TUNE(Key,Label,Unit,Min,Max,Step,Default) Key=Copy.Values[Index++];
-#include "SolarTuningFields.inl"
+#define TUNE(Key,Label,Unit,Min,Max,Step,Neutral,Default) Key=Copy.Values[Index++];
+#include "SolarLookFields.inl"
 #undef TUNE
             Open=Copy.Show==1;
             Frozen=Open && Copy.Freeze==1;

@@ -1,4 +1,5 @@
 import {outletWorld} from './ac-outlet.js'
+import {grade,gradeCanvas,saveFrame} from './scene-grade.js'
 import * as T from 'three'
 import {makeRetrofitScene} from './retrofit-scene.js'
 import {acCabinet,acLocation,acStation,independentAC} from './retrofit-ac-scene.js'
@@ -129,6 +130,7 @@ export function makeWorld(canvas){
  function resize(){
   width=canvas.clientWidth;height=canvas.clientHeight;if(!width||!height)return
   camera.aspect=width/height;camera.fov=width<690?(height/width>1.6?55:48):41
+  gradeCanvas(canvas,!renderer.diagram)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,innerWidth<700?1.65:1.55));renderer.setSize(width,height,false)
   camera.updateProjectionMatrix();invalidate()
   if(game&&fx?.truck)shipment(game.arrival,game.opening)
@@ -1546,7 +1548,7 @@ export function makeWorld(canvas){
  function capture(){
   return new Promise(resolve=>{
    demand=true;draw(0,true)
-   canvas.toBlob(resolve,'image/png')
+   saveFrame(canvas,resolve)
   })
  }
  function daylight(data,weather,preview){
@@ -1728,7 +1730,7 @@ export function makeWorld(canvas){
   if(stageCode==='photo'&&game.shot==='street'&&width<height)
    camera.near=max(camera.near,clamp((distance-18)*.42,0,3.2))
   // Keep the house legible when portrait framing moves the camera two streets away.
-  if(scene.fog)scene.fog.density=min(.014,.215/max(1,distance))+(clock?.mist||0)*min(1,14/max(1,distance))
+  if(scene.fog)scene.fog.density=grade.fog*(min(.014,.215/max(1,distance))+(clock?.mist||0)*min(1,14/max(1,distance)))
   const atelierView=!!planning||!!fx?.retrofit||['delivery','photo','place','scenery','deviceXY','route','wirePlan','cableBench','check','fault'].includes(stageCode)||stageCode==='wire'&&(game.assemblyDevice||game.activeCable!=null||game.readyAC)||stageCode==='operation'&&game.operation.view==='inside'
   if(stageCode==='scenery')camera.near=clamp(distance*.002,.085,2)
   if(!fp&&atelier.closeFocus)camera.near=max(.038,distance-.54)

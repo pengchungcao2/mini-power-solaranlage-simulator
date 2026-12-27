@@ -17,9 +17,9 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
     SurfaceKey=Target;
     if(auto* Mist=Sun?FindComponentByClass<UExponentialHeightFogComponent>():nullptr)
     {
-        Mist->SetFogDensity(.013f+Cloud*.137f);
+        Mist->SetFogDensity((.013f+Cloud*.137f)*solarlook::Scene.FogGain);
         Mist->SetFogHeightFalloff(.28f-.17f*Cloud);
-        Mist->SetStartDistance(3400.f-Cloud*2950.f);
+        Mist->SetStartDistance((3400.f-Cloud*2950.f)*solarlook::Scene.FogReach);
         Mist->SetFogMaxOpacity(.63f+.24f*Cloud);
     }
     for(const auto& Ref:DrySurface)

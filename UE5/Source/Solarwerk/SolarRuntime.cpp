@@ -10,6 +10,7 @@
 #include "RadioMenu.h"
 
 #include "Camera/CameraTypes.h"
+#include "SolarLook.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SceneComponent.h"
 #include "Engine/AssetManager.h"
@@ -31,6 +32,8 @@
 #include "SolarACInput.inl"
 #include "SolarFront.h"
 #include "SolarPhoneInput.inl"
+
+const solarlook::FProfile solarlook::Scene{};
 
 namespace solarrun
 {
@@ -173,6 +176,9 @@ void ASolarPawn::BeginPlay()
     DetailView=GetWorld()->SpawnActor<ASolarSet>();
     if(!Yard || !Surroundings || !Installed || !Moving || !Tool || !Lift || !DetailView) return;
     DetailView->SetActorLocation(FVector(0.,0.,5500.));
+    Installed->EquipmentFinish=true;
+    Moving->EquipmentFinish=true;
+    DetailView->EquipmentFinish=true;
     Yard->Lighting();
     Tool->Driver();
     if(LaunchEco){Settings.quality=0; ApplyRendering(TEXT("start"));}
@@ -3167,6 +3173,7 @@ void ASolarPawn::Animate()
 
 void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
 {
+    ON_SCOPE_EXIT { solarlook::Scene.Grade(OutResult.PostProcessSettings,OutResult.FOV,Session.acView()); };
     OutResult.Location=Eye;
     OutResult.Rotation=Look;
     // Restrained full-frame grade. The HUD is composited afterwards.

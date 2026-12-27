@@ -1,6 +1,7 @@
 #include "SolarTestBench.h"
 #include "Components/DirectionalLightComponent.h"
 #include "SolarRuntime.h"
+#include "SolarLook.h"
 #include "SolarLabControls.h"
 #include "SolarRoomUI.h"
 #include "SolarEconomics.h"
@@ -162,7 +163,7 @@ void ASolarPawn::UpdateLab(double Dt)
         LabFill->RegisterComponent();
     }
     LabFill->SetWorldRotation(FRotator(-47.,24.+LabYaw,0.));
-    LabFill->SetIntensity(LabDevice?13000.f:17500.f-14500.f*Yard->DuskLevel());
+    LabFill->SetIntensity((LabDevice?13000.f:17500.f-14500.f*Yard->DuskLevel())*solarlook::Scene.SkyGain);
     int Captures=0;
     int Sources[3]{-1,-1,-1};
     for(int I=0;I<(TestBench.upgradeView()?2:3);++I)
@@ -206,8 +207,10 @@ void ASolarPawn::UpdateLab(double Dt)
             Post.bOverride_AutoExposureBias=true;
             Post.AutoExposureBias=0.f;
             Camera->PostProcessBlendWeight=1.f;
+            solarlook::Scene.Grade(Post,Camera->FOVAngle,false);
             Camera->RegisterComponent();
             LabModels[I]=GetWorld()->SpawnActor<ASolarSet>();
+            LabModels[I]->EquipmentFinish=true;
         }
         else if(Resize) LabImages[I]->ResizeTarget(Extent.width,Extent.height);
         auto* Camera=LabCameras[I].Get();

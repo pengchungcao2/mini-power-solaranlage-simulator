@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {grade} from './scene-grade.js'
 import {V,Y,rad,litWindows} from './art.js'
 import {makePrecipitation} from './weather-field.js'
 
@@ -78,19 +79,19 @@ export function makeSunClock(scene,sun,invalidate,renderer){
   uniforms.haze.value=rose*(1-.57*cloud);uniforms.cloud.value=cloud
   sun.position.copy(sun.target.position).addScaledVector(direction,23)
   sun.color.copy(warm).lerp(midday,noon)
-  sun.intensity=3.48*smooth(y,-.01,.31)*(1-.93*cloud)
+  sun.intensity=3.48*smooth(y,-.01,.31)*(1-.93*cloud)*grade.sun
   // A low blue fill keeps the mounting edges readable in the night scene.
   if(y<-.065){
    sun.position.copy(sun.target.position).add(V(-12,14,9))
    sun.color.setHex(0x98baff)
-   sun.intensity=.43*(1-smooth(y,-.32,-.065))*(1-.55*storm)
+   sun.intensity=.43*(1-smooth(y,-.32,-.065))*(1-.55*storm)*grade.sun
   }
   // Preserve directional skylight in the shade. Diffuse fill increases as
   // the sky closes over, without changing the simulation's solar inputs.
-  scene.environmentIntensity=.105+day*(.625-.18*cloud)
+  scene.environmentIntensity=(.105+day*(.625-.18*cloud))*grade.sky
   hemi.color.copy(cool).lerp(original.hcolor,day)
   hemi.groundColor.copy(night).lerp(original.gcolor,day)
-  hemi.intensity=.32+(.31*cloud-.10)*day
+  hemi.intensity=(.32+(.31*cloud-.10)*day)*grade.sky
   scene.fog.color.copy(night).lerp(original.fog,day).lerp(evening,rose*.74)
   scene.fog.color.lerp(snow?snowHorizon:rainHorizon,storm*day)
   litWindows(1-day);invalidate()

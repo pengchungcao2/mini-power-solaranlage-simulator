@@ -17,10 +17,10 @@ VERSION = (PROJECT / 'VERSION').read_text('utf-8').strip()
 
 def fields(out):
     rows = []
-    for line in (HERE / 'SolarTuningFields.inl').read_text('utf-8-sig').splitlines():
+    for line in (PROJECT / 'UE5/Source/Solarwerk/SolarLookFields.inl').read_text('utf-8-sig').splitlines():
         if not line.startswith('TUNE('):
             continue
-        key, label, unit, lo, hi, step, default = next(csv.reader([line[5:-1]]))
+        key, label, unit, lo, hi, step, neutral, default = next(csv.reader([line[5:-1]]))
         assert re.fullmatch('[A-Za-z][A-Za-z0-9_]*', key)
         assert not any(c in label + unit for c in ('"', '\\'))
         assert float(lo) <= float(default) <= float(hi) and float(step) > 0
@@ -47,9 +47,10 @@ def runtime(out, build, engine):
     source_dir = build / 'Source/Solarwerk'
     current = (PROJECT/'UE5/Source/Solarwerk/SolarRuntime.cpp').read_text('utf-8-sig')
     assert current == (source_dir/'SolarRuntime.cpp').read_text('utf-8-sig'), 'Refresh regular build first'
-    for name in ['SolarDirector.inl','SolarTuning.inl','SolarTuningFields.inl']:
+    for name in ['SolarDirector.inl','SolarTuning.inl']:
         shutil.copyfile(HERE / name, out / name)
     changes = [
+        ('const solarlook::FProfile solarlook::Scene{};', 'const solarlook::FProfile solarlook::Scene=solarlook::FProfile::Reference();'),
         ('#include "SolarPhoneInput.inl"', '#include "SolarPhoneInput.inl"\n#include "SolarDirector.inl"'),
         ('    Super::Tick(DeltaSeconds);', '''    Super::Tick(DeltaSeconds);
     Live::Sync();

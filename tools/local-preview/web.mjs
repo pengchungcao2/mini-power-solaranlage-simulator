@@ -6,7 +6,7 @@ import {homedir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 
 const root=fileURLToPath(new URL('../../',import.meta.url))
-const output=process.argv[2],marker='<!-- mini-power-private:mp-europa-1001-web-v1 -->'
+const output=process.argv[2],marker='<!-- mini-power-private:mp-europa-1002-web-v1 -->'
 if(!output||!isAbsolute(output)||!/\.html$/i.test(output))throw Error('请提供独立预览版的绝对 HTML 输出路径')
 const previous=existsSync(output)
 if(previous){
@@ -104,7 +104,7 @@ if(attached.size!==Object.keys(hooks).length)throw Error('缺少场景接入点'
 const js=built.outputFiles.find(f=>f.path.endsWith('.js')).text
 const css=built.outputFiles.find(f=>f.path.endsWith('.css')).text
 const html=marker+'\n'+readFileSync(join(root,'index.html'),'utf8')
- .replace('<title>','<title>私人调色 · 1.001 · ')
+ .replace('<title>','<title>私人调色 · 1.002 · ')
  .replace('/*CSS*/',()=>css)
  .replace('/*GAME*/',()=>(director+'\n;\n'+js).replace(/<\/script/gi,'<\\/script'))
 mkdirSync(dirname(output),{recursive:true})

@@ -1,4 +1,5 @@
 import {eventControl} from './event-target.js'
+import {grade,gradeLinearFog,gradeCanvas} from './scene-grade.js'
 import {sourceText} from './languages.js'
 import {settingsOpen} from './settings-session.js'
 import {configureDisplay,displayShadow,requestedQuality,resizeDisplay} from './display-settings.js'
@@ -143,12 +144,12 @@ export function sceneFor(el,p,i,run,lane=null){
   eye.position.set(sin(phi)*cos(alpha),sin(alpha),cos(phi)*cos(alpha)).multiplyScalar(distance).add(center)
   eye.lookAt(center);eye.updateMatrixWorld()
   const light=frame.sun
-  sky.intensity=(home||equipment?2.08:.69+light.light*1.14)*light.sky
+  sky.intensity=(home||equipment?2.08:.69+light.light*1.14)*light.sky*grade.sky
   sky.color.setRGB(.61+light.light*.35,.72+light.light*.24,1)
   sun.target.position.copy(center);fill.target.position.copy(center)
-  fill.position.copy(eye.position).add(new T.Vector3(1,2,0));fill.intensity=home||equipment?.89:.48
+  fill.position.copy(eye.position).add(new T.Vector3(1,2,0));fill.intensity=(home||equipment?.89:.48)*grade.sky
   sun.position.set(light.x,max(light.y,.04),light.z).multiplyScalar(44).add(center)
-  sun.intensity=light.y<0?0:light.light*light.beam*(home?.58:2.16)
+  sun.intensity=light.y<0?0:light.light*light.beam*(home?.58:2.16)*grade.sun
   const width=max(equipment?1.8:3,radius*1.3)
   Object.assign(sun.shadow.camera,{left:-width,right:width,top:width,bottom:-width,near:1,far:90})
   sun.shadow.camera.updateProjectionMatrix()
@@ -161,7 +162,9 @@ export function sceneFor(el,p,i,run,lane=null){
    previousSun.copy(sun.position);previousAim.copy(center)
    shadowView=view;shadowLevel=level;shadowAway=away
   }
-  return weather.update(frame,params.weatherFX,t,eye,center,sky,sun)
+  const moving=weather.update(frame,params.weatherFX,t,eye,center,sky,sun)
+  gradeLinearFog(scene.fog)
+  return moving
  }
  function annotate(params,width,height){
   const show=(lane?frame.perPanel?.length&&width>=270:run.year&&width>=205)&&body.panelRoot.visible&&!['home','house','garage'].includes(params.view)
@@ -218,6 +221,7 @@ export function getRenderer(view='lab'){
  renderer.toneMapping=T.ACESFilmicToneMapping
  renderer.toneMappingExposure=1.1
  renderer.domElement.className='v-image'
+ gradeCanvas(renderer.domElement)
  renderer.domElement.setAttribute('aria-hidden','true')
  return renderer
 }

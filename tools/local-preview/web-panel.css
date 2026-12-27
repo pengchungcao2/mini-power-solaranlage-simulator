@@ -1,4 +1,3 @@
-#world,#solar-lab canvas.v-image{filter:var(--private-filter,none)}
 :root[data-mp-font] :is(#ui,#overlay) .bt:not(.round):not(:empty){font-size:calc(14px * var(--private-text))}
 :root[data-mp-curve] :is(#ui,#overlay) .bt:not(.round){border-radius:calc(10px + var(--private-radius))}
 #mp-preview {

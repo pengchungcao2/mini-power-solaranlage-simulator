@@ -92,6 +92,7 @@ class SOLARWERK_API ASolarSet : public AActor
     GENERATED_BODY()
 public:
     ASolarSet();
+    bool EquipmentFinish=false;
     void Lighting();
     void LabProduct(const solar::Game& G);
     static FString MissingSurfaces();

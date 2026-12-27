@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {grade} from './scene-grade.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js'
 import {shellMetrics,openings,boundary} from './surfaces.js'
@@ -334,7 +335,7 @@ export async function atmosphere(scene){
  wood=sawnTimber(mat(new T.Color(1.22,1.86,2.26),{map:tex(timber,[1,.72]),roughness:.75}))
  frontOak=sawnTimber(mat(new T.Color(1.87,2.83,3.63),{map:wood.map,bumpMap:wood.map,bumpScale:.0012,roughness:.52}))
  shutters=mat(0x40594e,{roughness:.61,bumpMap:wood.map,bumpScale:.001})
- lawn=mat(0x9aba85,{map:tex(meadow,[51,51]),aoMap:tex(grass,[11,11]),aoMapIntensity:.084,roughness:.98})
+ lawn=mat(0x9aba85,{map:tex(meadow,[51,51]),aoMap:tex(grass,[11,11]),aoMapIntensity:.084*grade.ao,roughness:.98})
  soil=mat(0xbca590,{map:tex(stone,[4,1]),roughness:1})
  const mix=tex(exposed,[1,1])
  gravel=pavingStone(new T.Color(1.01,1.14,1.34),mix)
@@ -351,11 +352,11 @@ export async function atmosphere(scene){
   [roofCover,paintedRoof(roofCover,{roof},true)]
  ])
  const env=await new RGBELoader().loadAsync(sky);env.mapping=T.EquirectangularReflectionMapping;scene.environment=scene.background=env
- scene.backgroundRotation.y=scene.environmentRotation.y=2.28;scene.backgroundIntensity=.98;scene.environmentIntensity=.73
- scene.fog=new T.FogExp2(0xc0d4df,.014)
- const sun=new T.DirectionalLight(0xfff2df,3.15);sun.position.set(11,17,11);sun.target.position.set(0,2,0);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
+ scene.backgroundRotation.y=scene.environmentRotation.y=2.28;scene.backgroundIntensity=.98;scene.environmentIntensity=.73*grade.sky
+ scene.fog=new T.FogExp2(0xc0d4df,.014*grade.fog)
+ const sun=new T.DirectionalLight(0xfff2df,3.15*grade.sun);sun.position.set(11,17,11);sun.target.position.set(0,2,0);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
  Object.assign(sun.shadow.camera,{left:-12,right:12,bottom:-12,top:12,near:1,far:48});sun.shadow.normalBias=.006;sun.shadow.bias=-.00010;sun.shadow.radius=1.5
- scene.add(sun,sun.target,new T.HemisphereLight(0xdaebff,0xd2c29f,.26))
+ scene.add(sun,sun.target,new T.HemisphereLight(0xdaebff,0xd2c29f,.26*grade.sky))
  return sun
 }
 function tree(p,x,z,h,pine=false,variation=Math.floor(random()*6)){

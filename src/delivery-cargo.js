@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {V,PI,min,max,sin,paint,rod,box,group,post,shade,pack,alu,rubber,iron,dark,wood} from './art.js'
 import {panel,unpackedEquipment} from './equipment.js'
+import {hardwareFinish} from './scene-grade.js'
 import {mod,device} from './rules.js'
 import {meterFor,receiptMeter} from './smart-meter.js'
 import {inspectionMeter,gen2Accessories} from './meter-model.js'
@@ -20,7 +21,7 @@ function catchLight(part){
   if(!original?.map)continue
   if(!inspectionGlass.has(original)){
    const finish=original.clone()
-   finish.color.setScalar(2.62);finish.envMapIntensity=.89;finish.roughness=.235
+   finish.color.setScalar(2.62);finish.envMapIntensity=.89;finish.roughness=.235;hardwareFinish(finish)
    inspectionGlass.set(original,finish)
   }
   mesh.material=inspectionGlass.get(original)

@@ -1,6 +1,7 @@
 // Local, disposable geometry for the test bench. Coordinates in metres.
 // All static hardware is batched per finish, including ribs and fasteners.
 import * as T from 'three'
+import {hardwareFinish} from './scene-grade.js'
 import {brushedMetal} from './brushed-metal.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -246,6 +247,7 @@ export function workshop(role){
      new T.MeshStandardMaterial({vertexColors:true,metalness:gloss ? 0 : .065,roughness:gloss ? .20 : .50,
        envMapIntensity:gloss ? .70 : .86})
    if(type==='alloy'){mat.metalness=.72;mat.roughness=.38;brushedMetal(mat)}
+   if(!lamp)hardwareFinish(mat)
    if(lamp)light=mat
    part(merged(parts),mat,type,!lamp)
   }

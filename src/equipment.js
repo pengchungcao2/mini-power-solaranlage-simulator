@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {hardwareFinish} from './scene-grade.js'
 import {coverGlass} from './glazing.js'
 import {brushedMetal} from './brushed-metal.js'
 import {housing,tileSeat} from './surfaces.js'
@@ -13,8 +14,9 @@ import {mountingHoles,hardware} from './hardware.js'
 import {rackBays} from './device-shelter.js'
 
 const models=new Map(),finishes=new Map(),sides=[-1,1]
-const anodised=brushedMetal(mat(0x4a545f,{metalness:.68,roughness:.36})),seal=mat(0x101419,{roughness:.78})
-const casing=mat(0x252b30,{roughness:.54}),alloy=brushedMetal(mat(0x949da3,{metalness:.78,roughness:.31}))
+const finish=(color,options)=>hardwareFinish(mat(color,options))
+const anodised=brushedMetal(finish(0x4a545f,{metalness:.68,roughness:.36})),seal=finish(0x101419,{roughness:.78})
+const casing=finish(0x252b30,{roughness:.54}),alloy=brushedMetal(finish(0x949da3,{metalness:.78,roughness:.31}))
 function mesh(p,geo,m,x=0,y=0,z=0){
  const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o
 }
@@ -100,7 +102,7 @@ function laminate(a,back=false){
   }
  })
  // One uninterrupted dielectric surface. Sky reflections follow the camera.
- const m=mat(0xffffff,{map,roughness:back?.31:flex?.43:abc?.16:.19,
+ const m=finish(0xffffff,{map,roughness:back?.31:flex?.43:abc?.16:.19,
   metalness:0,envMapIntensity:back?.48:flex?.56:.78})
  m.userData.pv={cols,rows,back,base}
  if(!back&&!flex)coverGlass(m)
@@ -253,7 +255,7 @@ export function equipment(p,d){
    g.add(body)
    return g
   }
-  const led=mat(0x71ddd1,{emissive:0x148883,roughness:.18})
+  const led=finish(0x71ddd1,{emissive:0x148883,roughness:.18})
   if(d.brand==='Huawei'){
    const shell=workshop(d.short)
    const model=d.labInverter||'sun15mb0'
@@ -291,7 +293,7 @@ export function equipment(p,d){
    return g
   }
   if(battery){
-   const powder=mat(d.id==='zen'?0x42494e:0x747775,{metalness:.08,roughness:.51})
+   const powder=finish(d.id==='zen'?0x42494e:0x747775,{metalness:.08,roughness:.51})
    mould(g,0,0,0,w,h,z,.019,powder)
    mould(g,0,h*.35,0,w+.001,h*.293,z+.003,.014,casing)
    mould(g,0,h*.485,0,w-.005,.011,z-.001,.005,dark)
@@ -335,7 +337,7 @@ export function equipment(p,d){
    ctx.textAlign='left';ctx.fillText(d.short,22,51,tw-44)
    ctx.font='31px Arial';ctx.fillText((d.acBody?'AC    /    ':d.ports+' × PV    /    ')+(battery?String(d.kwh).replace('.',',')+' kWh':'DC – AC'),22,94)
   })
-  mesh(g,new T.PlaneGeometry(w*.57,w*.094),mat(0xffffff,{map,roughness:.52}),0,h*(battery?.105:.251),f+(battery?.0004:.0074))
+  mesh(g,new T.PlaneGeometry(w*.57,w*.094),finish(0xffffff,{map,roughness:.52}),0,h*(battery?.105:.251),f+(battery?.0004:.0074))
   return bake(g)
  })
 }

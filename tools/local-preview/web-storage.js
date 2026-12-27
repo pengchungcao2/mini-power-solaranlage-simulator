@@ -1,5 +1,5 @@
 // Scope reads as well as writes, including profile, manual slots, lab drafts and UI preferences.
-export const id='mp-europa-1001-web-v1'
+export const id='mp-europa-1002-web-v1'
 const localKey=key=>'private-preview/'+id+'/'+key
 export const privateStorage={
  getItem:key=>globalThis.localStorage.getItem(localKey(key)),

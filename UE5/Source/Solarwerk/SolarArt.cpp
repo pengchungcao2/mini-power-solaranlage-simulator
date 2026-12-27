@@ -1,4 +1,5 @@
 #include "SolarRuntime.h"
+#include "SolarLook.h"
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
 #include "SolarFreightView.h"
@@ -164,10 +165,10 @@ namespace solarpaint
 static void SiteLighting(UDirectionalLightComponent& Key,USkyLightComponent& Fill)
 {
     Key.SetRelativeRotation(FRotator(-36.,-38.,0.));
-    Key.SetIntensity(38500.f);
+    Key.SetIntensity(38500.f*solarlook::Scene.SunGain);
     Key.SetLightColor(FLinearColor(1.f,.937f,.84f));
     Fill.SetLightColor(FLinearColor(.91f,.96f,1.f));
-    Fill.SetIntensity(.98f);
+    Fill.SetIntensity(.98f*solarlook::Scene.SkyGain);
 }
 }
 
@@ -184,10 +185,11 @@ void ASolarSet::Lighting()
     Sun->SetMobility(EComponentMobility::Movable);
     Sun->SetupAttachment(GetRootComponent());
     Sun->SetAtmosphereSunLight(true);
-    Sun->SetLightSourceAngle(.535f);
+    Sun->SetLightSourceAngle(solarlook::Scene.SunWidth);
+    Sun->SetVolumetricScatteringIntensity(Sun->VolumetricScatteringIntensity*solarlook::Scene.VolumeGain);
     // Keep fine contact shadows local to the junction, even in a wide view.
     Sun->ContactShadowLengthInWS=true;
-    Sun->ContactShadowLength=5.5f;
+    Sun->ContactShadowLength=solarlook::Scene.ContactCm;
     // Keep the existing cascade budget. Concentrate texels on the house,
     // mounting hardware and adjacent trees instead of the distant hills.
     Sun->SetDynamicShadowDistanceMovableLight(16000.f);
@@ -240,8 +242,8 @@ void ASolarSet::Lighting()
     auto* Mist=NewObject<UExponentialHeightFogComponent>(this);
     Mist->SetMobility(EComponentMobility::Movable);
     Mist->SetupAttachment(GetRootComponent());
-    Mist->SetFogDensity(.013f);
-    Mist->SetStartDistance(3400.f);
+    Mist->SetFogDensity(.013f*solarlook::Scene.FogGain);
+    Mist->SetStartDistance(3400.f*solarlook::Scene.FogReach);
     Mist->SetFogHeightFalloff(.28f);
     Mist->SetFogMaxOpacity(.63f);
     // Atmospheric perspective behind the work zone. The low presets skip
@@ -271,7 +273,8 @@ void ASolarSet::SeeThrough(bool Open)
 solar::YardLight ASolarSet::LightLevel() const
 {
     if(!Sun || !Moon || !Ambient) return {};
-    return {Sun->Intensity+Moon->Intensity,Ambient->Intensity};
+    // Do not let the exposure meter cancel the selected artistic light gains.
+    return {Sun->Intensity/solarlook::Scene.SunGain+Moon->Intensity,Ambient->Intensity/solarlook::Scene.SkyGain};
 }
 void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool InteriorShot,bool ServiceScene,
                           float Rain,float Flakes,float Overcast)
@@ -313,8 +316,8 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
         if(Weather.cloud>0.f)
             Color=FMath::Lerp(FLinearColor(Color.ToFColor(true)),FLinearColor(.82f,.91f,1.f),Weather.cloud);
         Sun->SetLightColor(Color);
-        Sun->SetIntensity(Weather.sunlight(Key));
-        Ambient->SetIntensity(Weather.fill(FillLevel));
+        Sun->SetIntensity(Weather.sunlight(Key)*solarlook::Scene.SunGain);
+        Ambient->SetIntensity(Weather.fill(FillLevel)*solarlook::Scene.SkyGain);
     };
     // A cutaway has no ceiling or surroundings to meter against. Use the
     // window / room fill while editing instead of the exposed sky. Only
@@ -548,18 +551,19 @@ public:
                     }
                     // Resolve once when the batch is created. Keep the existing
                     // material, Nanite permutation and instance keys in the PAK.
+                    const float RawRoughness=Coating.roughness>0.f?Coating.roughness:
+                        Pane?.105f:Polished?.175f:Metal?.32f:Textured?.88f:.73f;
+                    Mat->SetScalarParameterValue(TEXT("Roughness"),
+                        Set.EquipmentFinish?solarlook::Scene.Finish(RawRoughness):RawRoughness);
                     if(Coating.roughness>0.f)
                     {
                         SurfaceColor.R=Coating.channel(Ink.R);
                         SurfaceColor.G=Coating.channel(Ink.G);
                         SurfaceColor.B=Coating.channel(Ink.B);
-                        Mat->SetScalarParameterValue(TEXT("Roughness"),Coating.roughness);
                         Mat->SetScalarParameterValue(TEXT("Metallic"),Coating.conductor?1.f:0.f);
                     }
                     else
                     {
-                        Mat->SetScalarParameterValue(TEXT("Roughness"),Pane ? .105f : Polished ? .175f :
-                            Metal ? .32f : Textured ? .88f : .73f);
                         if(Metal) Mat->SetScalarParameterValue(TEXT("Metallic"),.68f);
                         if(Pane) Mat->SetScalarParameterValue(TEXT("Metallic"),.41f);
                     }

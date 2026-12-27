@@ -191,45 +191,14 @@ namespace Render
     static FBinding Binding;
     static bool Active=false,Changed=false;
 
-    // Called after the game's own auto exposure, cinematic focus and room
-    // overrides. UE resets the player POV before each CalcCamera call.
     static void Grade(FPostProcessSettings& Post,float& Fov,bool FixedCanvas)
     {
-        if(ExposureEV!=0.f)
-        {
-            Post.bOverride_AutoExposureBias=true;
-            Post.AutoExposureBias=FMath::Clamp(Post.AutoExposureBias+ExposureEV,-15.f,15.f);
-        }
-        if(WhiteK!=6500.f) { Post.bOverride_WhiteTemp=true; Post.WhiteTemp=WhiteK; }
-        if(SatGain!=1.f) { Post.bOverride_ColorSaturation=true; Post.ColorSaturation.W*=SatGain; }
-        if(ContrastGain!=1.f) { Post.bOverride_ColorContrast=true; Post.ColorContrast.W*=ContrastGain; }
-        if(BloomGain!=1.f) { Post.bOverride_BloomIntensity=true; Post.BloomIntensity*=BloomGain; }
-        if(VignetteGain!=1.f) { Post.bOverride_VignetteIntensity=true; Post.VignetteIntensity*=VignetteGain; }
-        if(AoGain!=1.f)
-        {
-            Post.bOverride_AmbientOcclusionIntensity=true;
-            Post.AmbientOcclusionIntensity=FMath::Min(1.f,Post.AmbientOcclusionIntensity*AoGain);
-            Post.bOverride_LumenAmbientOcclusionIntensity=true;
-            Post.LumenAmbientOcclusionIntensity=FMath::Min(1.f,Post.LumenAmbientOcclusionIntensity*AoGain);
-        }
-        if(GiGain!=1.f)
-        {
-            Post.bOverride_IndirectLightingIntensity=true;
-            Post.IndirectLightingIntensity*=GiGain;
-        }
-        if(!FixedCanvas && FovOffset!=0.f) Fov=FMath::Clamp(Fov+FovOffset,20.f,115.f);
-        if(FocusM>0.f || Aperture!=5.6f)
-        {
-            Post.bOverride_DepthOfFieldEnabled=true;
-            Post.DepthOfFieldEnabled=true;
-            Post.bOverride_DepthOfFieldFocalDistance=true;
-            if(FocusM>0.f) Post.DepthOfFieldFocalDistance=FocusM*100.f;
-            else if(Post.DepthOfFieldFocalDistance<=0.f) Post.DepthOfFieldFocalDistance=500.f;
-            Post.bOverride_DepthOfFieldFstop=true;
-            Post.DepthOfFieldFstop=Aperture;
-            Post.bOverride_DepthOfFieldMinFstop=true;
-            Post.DepthOfFieldMinFstop=1.2f;
-        }
+        const solarlook::FProfile Profile{
+#define TUNE(Key,Label,Unit,Min,Max,Step,Neutral,Default) Live::Key,
+#include "SolarLookFields.inl"
+#undef TUNE
+        };
+        Profile.Grade(Post,Fov,FixedCanvas);
     }
 
     static void RefreshLab(ASolarPawn& Pawn)
@@ -257,11 +226,11 @@ static void BeforeFrame(ASolarPawn&)
 {
     Render::Active=false;
     Render::Changed=false;
-#define TUNE(Key,Label,Unit,Min,Max,Step,Default) \
+#define TUNE(Key,Label,Unit,Min,Max,Step,Neutral,Default) \
     { static float Prior=float(Default); \
       Key=FMath::IsFinite(Key)?FMath::Clamp(Key,float(Min),float(Max)):float(Default); \
-      Render::Active|=(Key!=float(Default)); Render::Changed|=(Prior!=Key); Prior=Key; }
-#include "SolarTuningFields.inl"
+      Render::Active|=(Key!=float(Neutral)); Render::Changed|=(Prior!=Key); Prior=Key; }
+#include "SolarLookFields.inl"
 #undef TUNE
     // TimeOfDay and the camera meter must see the real, untuned daylight.
     if(!Frozen || Render::Changed) Render::Binding.ClearGain();
