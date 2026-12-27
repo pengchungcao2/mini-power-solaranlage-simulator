@@ -46,6 +46,22 @@ static void ClearRackFeet(const solar::Build& B,solar::Wire& Line)
             Feet.blocks[Feet.count++]={-24.65,24.65,Offset+Side-5.8,Offset+Side+5.8};
     }
     auto Pin=[&](solar::V V){return solar::routing::Pin{(V-Base).dot(Axis),V.y-Base.y};};
+    // A user bend can be *inside* the expanded post. A visibility graph
+    // cannot leave that point. Slide just the display pin to the nearest
+    // free edge, before computing the two incident segments together.
+    for(int K=std::max(1,Line.rail+1);K+1<Line.size;++K){
+        auto& Point=Line.points[K];
+        const double Z=(Point-Base).dot(Up);
+        if(Z<0. || Z>=7.)continue;
+        for(int J=0;J<Feet.count;++J){
+            const auto& R=Feet.blocks[J];
+            const auto A=Pin(Point);
+            if(A.s<=R.lo || A.s>=R.hi || A.y<=R.left || A.y>=R.right) continue;
+            const double X=A.s<(R.lo+R.hi)*.5?R.lo-A.s:R.hi-A.s;
+            const double Y=A.y<(R.left+R.right)*.5?R.left-A.y:R.right-A.y;
+            Point=Point+(std::abs(X)<std::abs(Y)?Axis*X:solar::V{0.,Y,0.});
+        }
+    }
     solar::Wire Safe;
     for(int K=0;K<Line.size;++K){
         const auto Point=Line.points[K];

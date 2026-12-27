@@ -8,6 +8,7 @@
 #include "SolarMotion.h"
 #include "SolarInteriorFinish.h"
 #include "SolarAC.h"
+#include "SolarJackets.h"
 #include "SolarExterior.h"
 #include "SolarParkGeometry.h"
 #include "SolarRenderWork.h"
@@ -1808,16 +1809,24 @@ public:
         }
     }
 
+    void JacketBeam(const solar::routing::JacketClearance& Clearance,solar::V Start,solar::V End,double Diameter,int Ink)
+    {
+        Clearance.span(Start,End,[&](solar::V A,solar::V Z){
+            if((Z-A).dot(Z-A)>1.e-6)Beam(solarpaint::P(A),solarpaint::P(Z),Diameter,Ink,true);
+        });
+    }
+
     void Harness(const solar::Build& B,int I,bool Active,bool Plan,double Unplug=0.,bool OpenString=false,
                  bool Draft=false,bool LooseTail=false,bool TrunkOnly=false,int SeatedPole=0)
     {
         using namespace solarpaint;
         const int Slot=B.lines[I].port,PortIndex=solar::routing::channel(B,Slot);
         const bool Split=B.branchCount(PortIndex)>1;
+        const solar::routing::JacketClearance Clearance(B);
         solar::V SharedStart{};
         if(Split){
             const auto Pair=solar::routing::branchPair(B,PortIndex);
-            if(!TrunkOnly)YLeg(B,I,Pair,Unplug,Active,Plan,Draft,SeatedPole);
+            if(!TrunkOnly)YLeg(B,Clearance,I,Pair,Unplug,Active,Plan,Draft,SeatedPole);
             // The editable master lead owns the only descent for this input.
             if(I!=B.branchLead(PortIndex))return;
             YAssembly(Pair);
@@ -1881,16 +1890,16 @@ public:
         const int Color=!Line.valid?0xb9553c:Active?(Draft?Gold:0x438472):Rubber;
         const double Diameter=Plan && Active?(Draft?3.7:1.72):1.26;
         auto CableSegment=[&](FVector Start,FVector End){
-            if(Split)for(int Pole:{-1,1}){
-                const auto Offset=YOffset(Pole);
-                Beam(Start+Offset,End+Offset,Plan && Active?Diameter*.67:.78,
-                     !Line.valid || (Active && Plan)?Color:Pole>0?0xa03223:Rubber,true);
-            }
-            else if(!Micro)Beam(Start,End,Diameter,Color,true);
-            else for(int Pole:{-1,1}){
-                const auto Offset=HMSPair(Pole);
-                Beam(Start+Offset,End+Offset,Plan && Active?Diameter*.67:.62,
-                    Active?Color:Pole>0?0x982e23:Rubber,true);
+            const solar::V A{Start.X,Start.Y,Start.Z},Z{End.X,End.Y,End.Z};
+            if(!Split && !Micro){JacketBeam(Clearance,A,Z,Diameter,Color);return;}
+            const auto Offset=Split?YOffset(1):HMSPair(1);
+            const double Width=Plan && Active?Diameter*.67:Split?.78:.62;
+            for(int Pole:{-1,1}){
+                const int Ink=Split?(!Line.valid || (Active && Plan)?Color:Pole>0?0xa03223:Rubber)
+                                   :(Active?Color:Pole>0?0x982e23:Rubber);
+                Clearance.pair(A,Z,{Offset.X,Offset.Y,Offset.Z},Pole,[&](solar::V From,solar::V To){
+                    Beam(P(From),P(To),Width,Ink,true);
+                });
             }
         };
         const auto Home=B.house();
@@ -1917,7 +1926,8 @@ public:
             const bool RailPlug=B.unit==3 && J+1==Line.size && !LooseTail && !OpenString;
             const auto Z=End-Tangent*(RailPlug?std::min(2.42,.8*Delta.Size()):R);
             CableSegment(A,Z);
-            if(B.paired() && !Plan && std::abs(Start.Z-3.)<.08 && std::abs(End.Z-3.)<.08 && Delta.Size()>5.){
+            if(B.paired() && !Plan && std::abs(Start.Z-3.)<.08 && std::abs(End.Z-3.)<.08 && Delta.Size()>5. &&
+               Clearance.clear({A.X,A.Y,A.Z},{Z.X,Z.Y,Z.Z},9.)){
                 // Low rubber floor channel with a slightly raised cover.
                 // Its centreline follows the visible wire, including corners.
                 const auto Foot=FVector::UpVector*1.17;
@@ -1941,6 +1951,9 @@ public:
             for(int K=1;K<=Clips;++K)
             {
                 const auto Seat=FMath::Lerp(Start,End,K/(Clips+1.));
+                // A fixed clip cannot be installed on a detour over the ballast.
+                const solar::V Clip{Seat.X,Seat.Y,Seat.Z};
+                if(!Clearance.clear(Clip,Clip,10.))continue;
                 const auto Half=Tangent*.97;
                 Beam(Seat-Half,Seat+Half,2.14,Iron,true);
                 if(!B.park() && std::abs(Seat.X-Home.front+3.)<.08 && Seat.Z<Home.edgeZ)

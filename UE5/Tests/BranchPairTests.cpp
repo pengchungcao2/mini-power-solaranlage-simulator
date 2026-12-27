@@ -1,6 +1,8 @@
 #include "../Source/Solarwerk/SolarModel.h"
+#include "../Source/Solarwerk/SolarJackets.h"
 #include <cassert>
 #include <cstdio>
+#include <vector>
 
 using namespace solar;
 namespace {
@@ -25,6 +27,9 @@ Strand path(const Build& b,const routing::BranchPair& pair,int i,int pole,double
     int n=0;
     w.trace([&](V p){assert(n<21);r.p[n++]=p;});
     assert(n==21 && (r.p[n-1]-w.tail).size()<1.e-6);
+    const auto source=line.points[line.size-2]+pair.jacket(slot,pole);
+    const auto gland=pair.inlet(slot,pole,gap)+pair.axis*(pole>0?3.35:4.34);
+    assert((r.p[0]-source).size()<1.e-6 && (r.p[n-1]-gland).size()<1.e-6);
     return r;
 }
 int combinations=0,neighbours=0,problems=0;
@@ -103,6 +108,114 @@ void operate(Game g)
     for(int c=0;c<4;++c){ assert(g.beginPlug());g.advancePlug(1.); }
     assert(g.step==Step::Check && g.links==count+1);
 }
+struct VisibleRun
+{
+    struct Segment { V a,b; };
+    std::vector<Segment> spans;
+    V lo{1.e9,1.e9,1.e9},hi{-1.e9,-1.e9,-1.e9};
+    void put(V a,V b)
+    {
+        if((b-a).dot(b-a)<=1.e-6) return;
+        spans.push_back({a,b});
+        for(V p:{a,b}){
+            lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
+            hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
+        }
+    }
+    double nearest(const VisibleRun& r,double d) const
+    {
+        if(lo.x>r.hi.x+d || lo.y>r.hi.y+d || lo.z>r.hi.z+d ||
+           r.lo.x>hi.x+d || r.lo.y>hi.y+d || r.lo.z>hi.z+d) return d;
+        for(const auto& a:spans)for(const auto& b:r.spans)
+            d=std::min(d,separation(a.a,a.b,b.a,b.b));
+        return d;
+    }
+};
+struct VisibleLead
+{
+    VisibleRun fixed,flex[11];
+    void make(const Build& b,int i,const routing::BranchPair& pair,int pole,
+              const routing::JacketClearance& clearance)
+    {
+        // Match YLeg's beam overlap and the actual support detours. The first
+        // 12 segments stay fixed even when the gland slides into its socket.
+        for(int tick=0;tick<=10;++tick){
+            const auto s=path(b,pair,i,pole,pair.travel*tick/10.);
+            for(int j=tick?12:0;j<20;++j){
+                const V a=s.p[j],z=s.p[j+1],v=z-a;
+                if(v.dot(v)<=.00001) continue;
+                const V extra=v*(.045/v.size());
+                auto& run=j<12?fixed:flex[tick];
+                clearance.span(a-extra,z+extra,[&](V from,V to){ run.put(from,to); });
+            }
+        }
+    }
+    double nearest(const VisibleLead& b) const
+    {
+        double d=fixed.nearest(b.fixed,1.e9);
+        for(int tick=0;tick<=10;++tick){
+            d=fixed.nearest(b.flex[tick],d);
+            d=flex[tick].nearest(b.fixed,d);
+            d=flex[tick].nearest(b.flex[tick],d);
+            if(tick){
+                d=flex[tick].nearest(b.flex[0],d);
+                d=flex[0].nearest(b.flex[tick],d);
+            }
+        }
+        return d;
+    }
+};
+int visiblePairs=0;
+double visibleMin=1.e9;
+void visibleGeometry(const Build& b)
+{
+    routing::JacketClearance clearance(b);
+    std::vector<VisibleLead> leads;
+    leads.reserve(2*b.count);
+    for(int i=0;i<b.count;++i){
+        const int group=b.lines[i].port%4;
+        if(b.branchCount(group)<2) continue;
+        const auto pair=routing::branchPair(b,group);
+        for(int pole:{-1,1}){
+            VisibleLead lead;
+            lead.make(b,i,pair,pole,clearance);
+            for(const auto& other:leads){
+                const double d=lead.nearest(other);
+                if(d<.85) ++problems;
+                visibleMin=std::min(visibleMin,d);
+                visiblePairs+=31; // both seated, then either one or both moving
+            }
+            leads.push_back(std::move(lead));
+        }
+    }
+}
+void manualPorts()
+{
+    // switchPort takes a relative step, including an unchanged control case.
+    // Test every possible destination, including swaps with occupied inputs.
+    int layouts=0,original=0;
+    const int before=combinations;
+    for(int unit:{2,4,16,22,24})for(int count=5;count<=((unit==4 || unit==16)?12:8);++count){
+        const auto initial=build(count,unit);
+        for(int panel=0;panel<count;++panel)for(int by=0;by<count;++by){
+            auto b=initial.cfg;
+            b.switchPort(panel,by);
+            if(!b.layoutOK() || !b.unitOK() || !quote(b,baseBudget).valid()) continue;
+            const auto length=b.purchasedWireLength();
+            const int old=problems;
+            if(unit<=16 && by<4){ geometry(b); ++original; }
+            visibleGeometry(b);
+            if(problems!=old)
+                std::printf("unit=%d n=%d switchPort(%d,%d) contacts=%d\n",unit,count,panel,by,problems-old);
+            assert(length==b.purchasedWireLength());
+            ++layouts;
+        }
+    }
+    assert(original==648 && layouts==1762 && visiblePairs==8014616);
+    std::printf("%d manual cases, %d more jacket pairs, min %.6f cm\n",original,combinations-before,closest);
+    std::printf("%d cases after support clearance, %d pairs, min %.6f cm, %d collisions total\n",
+                layouts,visiblePairs,visibleMin,problems);
+}
 }
 int main()
 {
@@ -120,5 +233,6 @@ int main()
     assert(g.use(true,.01,true,-1)==Result::Ok && g.branchPole==-1);
     assert(g.crew()==7 && !g.branchPole && g.linkedMask==255);
     std::printf("23 layouts + reassignment, %d jacket pairs (%d across inputs), min %.3f cm, %d collisions; polarity gates and crew OK\n",combinations,neighbours,closest,problems);
+    manualPorts();
     return problems?1:0;
 }

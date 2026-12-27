@@ -84,6 +84,9 @@ function saveDraft(s){
  // Workshop previews and locked drafts must never replace a player's
  // existing study. Saving an explicit archive copy is still available.
  if(s.trial||s.preview)return true
+ // Only the live screen owns the active lane choices. In the advanced
+ // editor the same live instance can still exist with an older selection.
+ if(s.tab===-1&&s.liveTest)s.p.rigs=s.liveTest.editorRigs()
  remember(s)
  session=structuredClone(s.p)
  try{localStorage.setItem(draftId,JSON.stringify(session));return true}catch{return false}
@@ -208,7 +211,12 @@ function announce(root,text){
 export function labIsOpen(){return !!current}
 export function openLab(game,cfg,raw=null,err='',force3D=false,compareSecond=false,upgrade=null,workshop=''){
  if(current)current.close()
- let initial=raw,preview=!!workshop
+ let initial=raw,preview=!!workshop||!!upgrade
+ // Opening a commissioned installation or external handoff still creates
+ // its own archive copy. Do not silently replace a separate free draft.
+ if(!preview&&(game||raw)){
+  try{preview=!!session||localStorage.getItem(draftId)!=null}catch{preview=true}
+ }
  try{
   if(workshop){
    initial=workshopTrial(catalog,workshop)
@@ -342,7 +350,13 @@ export function openLab(game,cfg,raw=null,err='',force3D=false,compareSecond=fal
   }
   try{
    const edited=!!workshop||previousDraft!=null&&previousDraft!==draft()
-   if(!s.liveTest||edited)s.liveTest=upgrade?.live??createLiveCompare(s.p,catalog,game,edited)
+   if(!s.liveTest||edited){
+    // Only a new free test and the first view of an installed system
+    // start with identical lanes. Restored comparisons own their B/C.
+    const variants=edited||(!game&&!!initial)
+    s.liveTest=upgrade?.live??createLiveCompare(s.p,catalog,game,variants)
+    if(!s.preview)s.liveTest.onRigChange=()=>saveDraft(s)
+   }
    s.tab=-1;s.camera=liveCamera
    root.classList.add('lab-live')
    root.innerHTML=liveView(s)

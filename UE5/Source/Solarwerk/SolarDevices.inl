@@ -850,12 +850,31 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         Cap(-12.9,0.,33.,.47,52.6,44.1,2.95,0xf1f0eb);
         SunWindow(-13.19,14.9,6.1);
         Mark("15K",-13.26,19.1,14.1,.84,0.,Steel);
-        for(int J=0;J<4;++J){
-            const double Y=(J-1.5)*7.47;
-            Beam(At(-1.,Y,55.78),At(-1.,Y,57.7),2.34,Seal,true);
-            if(J<Channels && !InCarton)
-                Cord(At(-1.,Y,57.7),At(-1.,Y,61.),At(1.,Socket(J),60.4),At(1.,Socket(J),62.6),.84);
+        // SUN2000-15K-MB0 manual, fig. 2-11. The two MPPTs share
+        // four PV pairs. BAT1 and BAT2 have separate sockets beside PV4.
+        // Route only the active PV leads back to the existing game rail.
+        for(int J=0;J<6;++J)for(double Pole:{-1.,1.}){
+            const bool BatteryPort=J>=4;
+            const double X=.6+1.92*Pole,Y=-13.6+3.45*J;
+            Beam(At(X,Y,10.45),At(X,Y,8.85),2.32,BatteryPort?Steel:Ink,true);
+            Beam(At(X,Y,8.85),At(X,Y,7.15),1.81,Seal,true);
+            Beam(At(X,Y,7.15),At(X,Y,6.7),1.51,Pole>0.?0x923625:Steel,true);
+            if(!BatteryPort && J<Channels && !InCarton){
+                const double Zlow=Pole>0.?4.1:2.2;
+                const auto Bend=At(12.1,Y+Pole*.62,10.);
+                Cord(At(X,Y,6.7),At(X,Y,Zlow),At(12.1,Y+Pole*.62,Zlow),Bend,.54);
+                Cord(Bend,At(12.1,Y+Pole*.62,39.),At(12.1,Socket(J)+Pole,60.),
+                    At(1.,Socket(J)+Pole*.45,62.6),.54);
+            }
         }
+        // Underside communications sockets and the keyed AC housing.
+        for(double Y:{-20.4,13.4}){
+            Beam(At(.6,Y,10.45),At(.6,Y,8.95),4.15,Ink,true);
+            Beam(At(.6,Y,8.95),At(.6,Y,7.4),3.49,Seal,true);
+        }
+        Block(.6,20.2,9.34,7.4,6.7,2.14,Ink);
+        Block(.6,20.2,7.95,6.45,5.83,.71,Seal);
+        Beam(At(.6,20.2,7.68),At(.6,20.2,5.47),4.22,Iron,true);
         return;
     }
     if(Hybrid){

@@ -332,15 +332,21 @@
 }
 /* Align each measurement, including when a neighbouring tower is expanded. */
 @supports(grid-template-rows:subgrid){
- #solar-lab.lab-live .lv-run:not(.lv-upgrade) .v-cell{display:grid;grid-template-rows:subgrid;grid-row:span 8;row-gap:0;grid-template-columns:minmax(0,1fr)}
+ #solar-lab.lab-live .lv-run:not(.lv-upgrade) .v-cell{display:grid;grid-template-rows:subgrid;grid-row:span 9;row-gap:0;grid-template-columns:minmax(0,1fr)}
  #solar-lab .lv-run:not(.lv-upgrade) .v-field{grid-row:1}
  #solar-lab .lv-spec{grid-row:2;align-content:start}
- #solar-lab .lv-towers{grid-row:3;align-self:start}
- #solar-lab .lv-run:not(.lv-upgrade) .lv-error{grid-row:4}
- #solar-lab .lv-run:not(.lv-upgrade) .lv-energy{grid-row:5}
- #solar-lab .lv-run:not(.lv-upgrade) .lv-battery{grid-row:6}
- #solar-lab .lv-run:not(.lv-upgrade) .lv-money{grid-row:7;margin-top:0}
- #solar-lab .lv-run:not(.lv-upgrade) .lv-difference{grid-row:8}
+ /* Move the savings directly below the selectors when a tower editor
+    or a short viewport would push the whole row below the fold. */
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-money{grid-row:var(--saving-row,8);margin-top:0}
+ #solar-lab .v-grid:has(.lv-towers:not([hidden])){--saving-row:3}
+ @media(max-width:825px),(max-height:719px){
+  #solar-lab .v-grid{--saving-row:3}
+ }
+ #solar-lab .lv-towers{grid-row:4;align-self:start}
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-error{grid-row:5}
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-energy{grid-row:6}
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-battery{grid-row:7}
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-difference{grid-row:9}
 }
 #solar-lab .lv-spec option{background:var(--s-base);color:var(--s-text)}
 #solar-lab .lv-spec select:disabled{color:var(--s-dim)}
@@ -388,4 +394,12 @@
  #solar-lab .lv-playback select{width:87px;appearance:none;padding-inline:3px 13px;background:linear-gradient(45deg,transparent 50%,var(--s-dim) 50%) right 8px center/4px 4px no-repeat,linear-gradient(135deg,var(--s-dim) 50%,transparent 50%) right 4px center/4px 4px no-repeat var(--s-base)}
  #solar-lab .lv-spec label{min-height:45px;padding-block:2px}
  #solar-lab .lv-selected{font-size:10.5px}
+}
+@media(max-width:600px) and (max-height:680px){
+ #solar-lab .lv-spec{gap:2px;padding-block:2px}
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-money{padding-block:3px}
+}
+@media(max-width:370px) and (max-height:680px){
+ #solar-lab.lab-live .lv-run:not(.lv-upgrade) .v-field{height:105px}
+ #solar-lab .lv-spec label{padding-block:0}
 }

@@ -6,7 +6,7 @@ const {max,sign}=Math
 // frame so a rotated cabinet's world bounds don't close that passage.
 // The cable centre is 19 mm above the paving, above the 8.5 mm pads
 // and below the runners. Reserve the crossbar, both runners and posts.
-export function rackBlocks(rack){
+export function rackBlocks(rack,feet=0){
  const {center,right,facing,width,depth,base,height,bays:[{rail}]}=rack
  const matrix=new Matrix4().makeBasis(right,V(0,1,0),facing).setPosition(center)
  const inverse=matrix.clone().invert()
@@ -19,7 +19,7 @@ export function rackBlocks(rack){
   boxes.push({box,bounds,inverse,foot,tips})
  }
  const bottom=-height/2
- at(-width/2-.012,bottom-.010,-depth/2-.012,width/2+.012,height/2+.012,depth/2+.012)
+ at(-width/2-.012,bottom+feet-.010,-depth/2-.012,width/2+.012,height/2+.012,depth/2+.012)
  at(-width/2-.033,bottom-.019,depth/2-.010,width/2+.033,bottom+.010,depth/2+.036)
  for(const x of [-rail,rail]){
   at(x-.047,bottom-.019,-depth/2-.010,x+.047,bottom+.010,depth/2+.024)

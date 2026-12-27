@@ -2,7 +2,7 @@
 
 用私用启动器打开游戏，按 F12 展开或收起面板。调节 B，切回 A 对照，或把当前画面设为 A。关闭面板继续游戏，重启应用恢复默认参数。点击保存后可手动读回。调整只作用于显示，不会修改天气数据表、设备额定功率、价格或游戏规则。
 
-- Windows 用 Mini-Power-Director.exe 启动，支持 Alt+A / Alt+B、Ctrl+S 保存两组、Ctrl+O 导入到 B、Ctrl+Shift+S 另存可见组。定格画面默认开启，取消勾选可观看动态效果。体积光需中档及以上画质，场景中有设备时才能看到设备表面变化。预设保存在 %LOCALAPPDATA%/MiniPower/Director/1.002/comparison.json。
+- Windows 用 Mini-Power-Director.exe 启动，支持 Alt+A / Alt+B、Ctrl+S 保存两组、Ctrl+O 导入到 B、Ctrl+Shift+S 另存可见组。定格画面默认开启，取消勾选可观看动态效果。体积光需中档及以上画质，场景中有设备时才能看到设备表面变化。预设保存在 %LOCALAPPDATA%/MiniPower/Director/1.003/comparison.json。
 - [网页版](web.md)也可按 Alt+Shift+P，浏览器若保留 F12 请用此组合。动态场景先暂停再做静态比较。两个渲染引擎各自校验自己的预设，JSON 不通用。
 
 工具入口只在本机单独生成。普通玩家包没有面板、F12 监听或通信通道。请勿把整份开发目录当作普通发行包。谁持有单独生成的私用版文件，谁就可以调节该副本。

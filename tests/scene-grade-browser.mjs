@@ -63,7 +63,7 @@ try{
  assert.notEqual(report.baseline.hash,report.original.hash)
  await p.close()
  const html=readFileSync(ordinaryFile,'utf8')
- for(const word of ['VisualDirector','mp-preview-group','mp-europa-1002-web-v1'])assert.equal(html.includes(word),false,word)
+ for(const word of ['VisualDirector','mp-preview-group','mp-europa-1002-web-v1','mp-europa-1003-web-v1'])assert.equal(html.includes(word),false,word)
  const q=await load(ordinaryFile,'ultra')
  await q.locator('[data-do=free]').click()
  await q.locator('[data-param=city]').first().waitFor()

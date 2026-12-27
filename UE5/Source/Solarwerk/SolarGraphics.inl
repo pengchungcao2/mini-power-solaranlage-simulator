@@ -1,3 +1,4 @@
+#include "SolarCadence.h"
 // Only 3D rendering is scaled. Leave window dimensions, Slate/HUD scale
 // and the engine's own saved scalability groups intact.
 struct FSolarGraphics
@@ -34,28 +35,36 @@ struct FSolarGraphics
     TArray<FChange> Changes;
     const FName Tag=FName(TEXT("Solarwerk.Sparsam"));
     int CheckFrames=0;
-    int32 AdaptivePct=0, SampleCount=0, FastWindows=0;
-    double LastFrame=0., SampleMs=0.;
-
-    // Real display time only. Neither simulation speed nor pausing can
-    // change the measured cost. Only the 3D render target changes size.
+    int32 AdaptivePct=0;
+    double LastFrame=0.;
+    solarsettings::Cadence Cadence;
+    // Keep virtual shadows and GI enabled in Ultra. When resolution alone
+    // cannot meet the budget, spend fewer rays on the directional penumbra.
+    // These are only overrides this profile already owns, never fixed scales.
+    void ShadowBudget(int32 Target)
+    {
+        if(Target>56 && Target<74)return;
+        for(auto& Entry:Changes){
+            const bool Rays=FCString::Strcmp(Entry.Name,TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"))==0;
+            if(!Rays && FCString::Strcmp(Entry.Name,TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional")))continue;
+            auto* Setting=IConsoleManager::Get().FindConsoleVariable(Entry.Name);
+            if(!Setting || Setting->GetString()!=Entry.Applied ||
+               PriorityOf(*Setting)!=(Entry.Tagged?ECVF_SetByTemp:Entry.Priority))continue;
+            const int32 Count=Target<=56?(Rays?6:4):(Rays?12:6);
+            if(Setting->GetInt()==Count)continue;
+            Setting->ReplaceCurrentPriorityAndTag(*FString::FromInt(Count));
+            Entry.Applied=Setting->GetString();
+            UE_LOG(LogTemp,Verbose,TEXT("SolarAdaptive %s=%s"),Entry.Name,*Entry.Applied);
+        }
+    }
     void Sample(bool Active)
     {
         if(!AdaptivePct || Changes.IsEmpty()) return;
-        const double Now=FPlatformTime::Seconds(),Ms=(Now-LastFrame)*1000.;
-        LastFrame=Now;
-        if(!Active || Ms<=0. || Ms>400.)
-        {
-            SampleMs=0.; SampleCount=FastWindows=0;
-            return;
-        }
-        SampleMs+=Ms;
-        if(++SampleCount<5 || SampleMs<750.) return;
-        const double Mean=SampleMs/double(SampleCount);
-        SampleMs=0.; SampleCount=0;
-        FastWindows=Mean<21.?FastWindows+1:0;
-        const int32 Target=Mean>35.?FMath::Max(50,AdaptivePct-12):
-            FastWindows>=3?FMath::Min(120,AdaptivePct+6):AdaptivePct;
+        const double Now=FPlatformTime::Seconds();
+        const double Ms=Active && LastFrame>0.?(Now-LastFrame)*1000.:0.;
+        LastFrame=Active?Now:0.;
+        static const auto* Cap=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
+        const int32 Target=Cadence.next(AdaptivePct,Ms,Cap?Cap->GetFloat():0.);
         if(Target==AdaptivePct) return;
         FChange& Change=Changes[0];
         auto* Var=IConsoleManager::Get().FindConsoleVariable(Change.Name);
@@ -67,8 +76,9 @@ struct FSolarGraphics
         }
         Var->ReplaceCurrentPriorityAndTag(*FString::FromInt(Target));
         Change.Applied=Var->GetString();
-        AdaptivePct=Target; FastWindows=0; LastFrame=0.;
-        UE_LOG(LogTemp,Verbose,TEXT("SolarAdaptive frame=%.1f scale=%d"),Mean,Target);
+        ShadowBudget(Target);
+        AdaptivePct=Target; LastFrame=0.;
+        UE_LOG(LogTemp,Verbose,TEXT("SolarAdaptive frame=%.1f scale=%d"),Cadence.mean,Target);
     }
 
     static EConsoleVariableFlags PriorityOf(const IConsoleVariable& Var)

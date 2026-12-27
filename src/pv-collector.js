@@ -137,7 +137,25 @@ export function arrayJunction(options){
  if(!trunk.available||trunk.pts.length<2)return null
  Object.assign(trunk,{mppt:port,mc4,rack,lane})
  const slope=from==='roof'&&!wx.flat?wx.al:0
- const {axis,spread}=collectorFrame(from,slope,start,trunk.pts[1],points[slots[0]],points[slots.at(-1)])
+ const first=points[slots[0]],last=points[slots.at(-1)]
+ let next=trunk.pts[1]
+ // For a column pair the outlet is 160 mm to one side. Point its
+ // inlet pair back into the gap, regardless of which way the battery
+ // faces. Otherwise one 79 mm arm can use the entire panel drop before
+ // the wire has cleared the underside of the laminate.
+ if(from==='ground'&&plan.id==='garden'&&record.loc===3&&rack?.side&&slots.length===2){
+  const across=start.clone().sub(first.clone().lerp(last,.5)).setY(0)
+  if(Math.abs(across.length()-.16)<.0001&&Math.abs(across.dot(first.clone().sub(last)))<.0001){
+   // A route that turns back on the splitter needs some lead-in. Swing
+   // both arms as a unit. The shallower drop limits rotation on low rows.
+   const towards=next.clone().sub(start).setY(0).normalize()
+   across.normalize()
+   if(towards.dot(across)<0)across.addScaledVector(towards,Math.min(.40,2*Math.max(0,Math.min(first.y,last.y)-start.y))).normalize()
+   next=start.clone().add(across)
+   trunk.exit=across
+  }
+ }
+ const {axis,spread}=collectorFrame(from,slope,start,next,first,last)
  trunk.outlet=new Vector3().crossVectors(axis,spread).normalize()
  const paths=slots.map((i,slot)=>{
   const path=cableRoute({plan,wx,preview,from,to:from,start:points[i],end:start,index:i})

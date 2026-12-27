@@ -23,8 +23,7 @@ void YOutlet(FVector Socket,FVector Axis,FVector Side,double Seat,int Status)
         Beam(Base-Axis*.67,Base-Axis*.24,2.04,Status,true);
     }
 }
-// Paired conductors share the measured centreline. A small diagonal
-// offset keeps the two jackets visible on vertical and horizontal runs.
+// Fixed mating offset. pairSpan separates the jackets on diagonal runs.
 static FVector YOffset(int Pole)
 {
     return FVector(.37,.45,.17)*Pole;
@@ -50,7 +49,7 @@ void YAssembly(const solar::routing::BranchPair& Pair)
 // One panel contributes only its own lead up to the splitter. Keep every
 // exterior waypoint and the existing rail segment. The last few cm are
 // flexible so each keyed plug can be seated independently.
-void YLeg(const solar::Build& B,int I,const solar::routing::BranchPair& Pair,
+void YLeg(const solar::Build& B,const solar::routing::JacketClearance& Clearance,int I,const solar::routing::BranchPair& Pair,
           double Gap,bool Active,bool Plan,bool Draft,int SeatedPole)
 {
     using namespace solarpaint;
@@ -68,7 +67,7 @@ void YLeg(const solar::Build& B,int I,const solar::routing::BranchPair& Pair,
             if(J==Line.rail)continue;
             const auto A=P(Line.points[J-1])+Offset,Z=P(Line.points[J])+Offset;
             if(J+1!=Line.size || !Line.valid){
-                Beam(A,Z,D,Ink,true);
+                JacketBeam(Clearance,{A.X,A.Y,A.Z},{Z.X,Z.Y,Z.Z},D,Ink);
                 continue;
             }
             const auto Tip=P(Pair.inlet(Slot,Pole,Open));
@@ -79,7 +78,8 @@ void YLeg(const solar::Build& B,int I,const solar::routing::BranchPair& Pair,
             Path.trace([&](solar::V Point){
                 const auto Next=P(Point);
                 const auto Extra=(Next-Last).GetSafeNormal()*.045;
-                if((Next-Last).SizeSquared()>.00001) Beam(Last-Extra,Next+Extra,D,Ink,true);
+                const auto From=Last-Extra,To=Next+Extra;
+                if((Next-Last).SizeSquared()>.00001) JacketBeam(Clearance,{From.X,From.Y,From.Z},{To.X,To.Y,To.Z},D,Ink);
                 Last=Next;
             });
             if(Active && !Plan){

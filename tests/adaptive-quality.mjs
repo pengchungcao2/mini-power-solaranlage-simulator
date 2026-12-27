@@ -41,3 +41,15 @@ test('Explicit 4K stays fixed and 15 Hz comparison camera is not treated as lag'
  live.frames(110,65)
  assert.equal(live.adaptive.fraction,.5)
 })
+
+test('A capped 45 fps session recovers after recurring slow frames',()=>{
+ for(const ms of [95,450]){
+  const r=prepare('world','auto')
+  for(let i=0;i<32;i++){r.frames(ms,4);r.frames(430,1)}
+  assert.equal(r.adaptive.fraction,.5)
+  r.frames(5000,10)
+  assert.equal(r.adaptive.fraction,.5)
+  r.frames(1000/45,1150)
+  assert.equal(r.adaptive.fraction,1)
+ }
+})

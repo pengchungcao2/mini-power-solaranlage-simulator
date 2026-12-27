@@ -72,7 +72,7 @@ export function mountLiveScene(root,s,paintLive,fail,notice){
  function draw(ms){
   if(reshape&&!layout())return
   if(gl){
-   if(gl.adaptive&&live.playing&&!settingsOpen())sampleDisplay(gl,ms)
+   if(gl.adaptive)sampleDisplay(gl,live.playing&&!settingsOpen()?ms:0)
    gl.setScissorTest(false);gl.setClearColor(0,0);gl.clear(true,true,true);gl.setScissorTest(true)
   }else ctx.clearRect(0,0,width,height)
   animate=false

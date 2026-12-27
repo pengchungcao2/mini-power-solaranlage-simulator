@@ -52,7 +52,7 @@ async function towerTest(page){
  await c.locator('[data-pack-model=bp1600]').selectOption('tower:2:bp1600:2')
  await lab.locator('[data-live-jump=month]').tap()
  assert.deepEqual(await totals(),['11,648 kWh','32,096 kWh','14,848 kWh'])
- for(const [width,height] of [[1366,768],[960,540],[390,680],[320,640]]){
+ for(const [width,height] of [[1366,768],[960,540],[390,680],[375,667],[320,640]]){
   await page.setViewportSize({width,height})
   const status=await lab.evaluate(root=>{
    const main=root.querySelector('main')
@@ -131,7 +131,7 @@ async function run(){
   console.log('After one month',money,await loc('[data-val=stored]').allTextContents())
   assert.ok(money.every(x=>x.includes('€')))
   const problems=[]
-  for(const [width,height] of [[1440,900],[1366,768],[1221,821],[1024,720],[960,540],[826,540],[768,1024],[390,844],[390,680],[360,720],[320,640]]){
+  for(const [width,height] of [[1440,900],[1366,768],[1280,720],[1221,821],[1024,720],[960,540],[826,540],[768,1024],[390,844],[390,680],[375,667],[360,720],[320,640]]){
    await page.setViewportSize({width,height})
    const state=await page.evaluate(async()=>{
     await document.fonts.ready

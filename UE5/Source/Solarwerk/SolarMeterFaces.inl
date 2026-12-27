@@ -91,16 +91,33 @@ void MeterFace(FVector Foot,FQuat Rotation,solar::meterchoice::Id Model,bool Liv
     const bool Anker=Model==M::Solix,EF=Model==M::Eco,DoubleCT=Model==M::EcoDual;
     const bool Shelly=Model==M::Shelly;
     const bool Pro=Model==M::ShellyPro || Model==M::Shelly400 || Model==M::Shelly63 || Model==M::EcoShelly;
-    const bool Hoy=Model==M::HoyCT;
-    // The YDS and DTSU variants share a four-module footprint. Shelly Pro
-    // and the 3CT-S occupy one module, the first SOLIX and EcoFlow two.
-    const double W=Wide?7.2:EF || Anker?3.6:DoubleCT?2.:Shelly?2.2:1.9;
-    const double H=Wide?10.:Anker?9.5:EF || DoubleCT?9.:Shelly?7.3:Hoy?9.45:9.4;
-    const double D=Wide?6.6:Anker?6.65:EF || DoubleCT?6.6:Shelly?5.7:Hoy?6.85:6.9;
-    const int BaseTone=Anker?Coal:Pro?0x343b40:Chalk;
+    const bool Hoy=Model==M::HoyCT,Zen3=Model==M::ZenCT;
+    // Zendure ZDSMCT (Smart Meter 3CT), H x W x D = 91 x 36.5 x 64 mm.
+    // This selection is the two-module model, not the narrow 3CT-S.
+    const double W=Wide?7.2:Zen3?3.65:EF || Anker?3.6:DoubleCT?2.:Shelly?2.2:1.9;
+    const double H=Wide?10.:Zen3?9.1:Anker?9.5:EF || DoubleCT?9.:Shelly?7.3:Hoy?9.45:9.4;
+    const double D=Wide?6.6:Zen3?6.4:Anker?6.65:EF || DoubleCT?6.6:Shelly?5.7:Hoy?6.85:6.9;
+    const int BaseTone=Anker || Zen3?Coal:Pro?0x343b40:Chalk;
     for(double S:{-1.,1.})Mold(0.,S*(H+3.5)*.25,0.,W,(H-3.5)*.5,.7,BaseTone);
     Mold(0.,0.,.7,W,H,D-2.81,BaseTone);
     Mold(0.,0.,D-2.11,W-.03,4.52,1.94,BaseTone);
+    if(Zen3){
+        Mold(0.,0.,D-.17,W-.11,4.37,.13,0x353639);
+        for(int J=-3;J<=3;J+=2){
+            Lens(.422*J,3.55,D-2.11,.57,.07,Iron);
+            Mold(.422*J,3.55,D-2.04,.34,.075,.04,Alloy);
+        }
+        for(int J=-1;J<=1;++J){
+            Mold(1.10*J,-3.65,D-2.11,.8,.74,.19,Iron);
+            Mold(1.10*J,-3.65,D-1.92,.59,.48,.02,0x151619);
+            Lens(1.01*J,-.30,D-.04,.24,.04,Lamp);
+        }
+        Print("ZENDURE",-.51,.9,D-.03,.36,Chalk);
+        Lens(1.,.8,D-.04,.55,.02,Iron);
+        Lens(1.,.8,D-.02,.43,.02,Alloy);
+        Print("3CT",0.,-1.28,D-.03,.26,Alloy);
+        return;
+    }
     if(Wide){
         const int Stripe=Yds?Teal:Model==M::Dtsu71?0x1684bb:Model==M::Dhsu?0x2d61a6:Dark;
         for(double S:{-1.,1.}){

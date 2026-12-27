@@ -5,6 +5,7 @@ import {floorGuide} from './device-shelter.js'
 import {separateHms,sweepDrop} from './mc4-floor.js'
 import {separateSolix} from './solix-floor.js'
 import {separateWallLeads,wallObstacles} from './wall-leads.js'
+import {routeYard} from './yard-routing.js'
 
 const V=(...a)=>new Vector3(...a)
 const {min,max,abs}=Math
@@ -103,12 +104,12 @@ export function nearby(a,b,peers){
  line.direction.divideScalar(length)
  const left=min(a.x,b.x),right=max(a.x,b.x),back=min(a.z,b.z),front=max(a.z,b.z)
  const low=min(a.y,b.y),high=max(a.y,b.y)
- for(const {u,v,box} of peers){
+ for(const {u,v,box,radius=gap} of peers){
   if(left>box.max.x||right<box.min.x||back>box.max.z||front<box.min.z||
      low>box.max.y||high<box.min.y)continue
-  if(line.distanceSqToSegment(u,v,closest)>=gap**2)continue
+  if(line.distanceSqToSegment(u,v,closest)>=radius**2)continue
   if(closest.distanceToSquared(a)<=length**2||
-     chord.set(u,v).closestPointToPoint(b,true,closest).distanceToSquared(b)<gap**2)return true
+     chord.set(u,v).closestPointToPoint(b,true,closest).distanceToSquared(b)<radius**2)return true
  }
  return false
 }
@@ -715,6 +716,7 @@ export function avoidGardenFeet(game,links,frames,spans,appliance,ac,fits){
    }
   }
  }
+ routeYard(game,links,ac,result,fits,blocks,frames,intersects,nearby)
  return result
 }
 

@@ -146,8 +146,15 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
  // The detailed comparison retains a fourth rig. Its cost also refers
  // to A, even though only A, B and C run in the simultaneous 3D view.
  const extra=original.rigs.slice(3)
+ // A saved one- or two-rig project only borrows A for the empty lanes.
+ // Keep its size until the player actually edits one of those lanes.
+ let editorCount=useVariants?original.rigs.length:projects.length+extra.length
+ function rigChanged(i){
+  editorCount=Math.max(editorCount,i+1)
+  live.onRigChange?.()
+ }
  function editorRigs(){
-  return structuredClone([...lanes.map(lane=>lane.rig),...extra])
+  return structuredClone([...lanes.map(lane=>lane.rig),...extra].slice(0,editorCount))
  }
  const sky=new Map(),simulators=new Map()
  const at=[],lanes=[]
@@ -165,6 +172,7 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
   p.limit=watts
   load(i,{...rig,study:{...rig.study,limit:watts}})
   seek(live.elapsed,i)
+  rigChanged(i)
  })
  function load(i,r){
   const p=projects[i],v=resolveScenario(p,r,catalog)
@@ -299,6 +307,7 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
     lanes[j].rig.price=null
     lanes[j].run.rig.price=null
    }
+   rigChanged(i)
   }
   return seek(live.elapsed,i)
  }

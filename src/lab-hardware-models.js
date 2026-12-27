@@ -35,7 +35,12 @@ const cases={
  hione8bg3:[.62,.36,.255],axe50l:[.65,.14,.35],apx50pb1:[.69,.294,.185],hv11550v2:[.474,.647,.193],tbat58v2:[.474,.708,.193],
  bosg25pro:[.44,.15,.57],bosg51pro:[.44,.133,.585],ths102:[.55,.14,.34],tbhs51:[.55,.23,.34],
  us2000c:[.442,.089,.41],us3000c:[.442,.089,.42],us5000c:[.442,.161,.42],seg51prob:[.44,.133,.54],
- sbr096:[.625,.545,.33],sef5proc:[.404,.547,.141],luxe48100lg04:[.44,.665,.175],flb48314tg1:[.45,.895,.235]
+ sbr096:[.625,.545,.33],sef5proc:[.404,.547,.141],luxe48100lg04:[.44,.665,.175],
+ // Felicitysolar EU catalogue 2026, PDF pp. 16–19 and model user guides,
+ // Appendix I. Upright product W/H/D, not carton size or table order.
+ fla48206wg1eu:[.450,.787,.249],flb48230wg1h:[.450,.683,.258],flb48100wg1h:[.450,.650,.174],
+ fla48230eu:[.450,.783,.274],fla48280tg2eu:[.435,.880,.247],fla48460tg2eu:[.570,.980,.250],
+ flb48314tg1h:[.450,.895,.235],fla48280eu:[.480,1.100,.300],flb48314tg1:[.450,.895,.235]
 }
 const series=key=>cases[key]||(/^pvhub/.test(key)?[.36,.074,.246]:/^luna\d{3}/.test(key)?[1.15,2.1,1.8]:
  /^luna/.test(key)?(key.endsWith("1")?[.59,.36,.255]:[.67,.36,.15]):/^apx/.test(key)?[.69,.294,.185]:/^fl[a-b]/.test(key)?[.58,.88,.25]:[.5,.4,.21])
@@ -55,11 +60,12 @@ function cooler(s,w,h,d){
   for(const y of [.12,.87])s.pin(x*w*.44,h*y,z+.0005,.003,.004,metal)
  }
 }
-function side(s,w,h,d,pv=false){
+function side(s,w,h,d,pairs=0){
  s.jack(-w*.5,h*.65,-d*.219,-1,.014,'ac')
- if(pv){
-  for(const a of twice)for(let y=0;y<2;y++)
-   s.jack(w*.5,h*(.585+.135*y),d*(-.236+a*.076),1,.0085,'pv')
+ for(const a of twice)for(let row=0;row<pairs;row++){
+  // Keep the first lead datum and clear the side handle on the 800 Pro.
+  const y=h*(.585+(pairs===4?-.105:.135)*row)
+  s.jack(w*.5,y,d*(-.236+a*.076),1,.0085,'pv')
  }
 }
 // Front view: -X is left. Short panel sockets share the housing mesh.
@@ -216,7 +222,7 @@ function anker(s,key,w,h,d){
   solarbankSockets(s,w,h,d,four)
  }else{
   s.grip(w,h,d)
-  side(s,w,h,d,key!=='sbmaxac')
+  side(s,w,h,d,key==='sbmaxac'?0:2)
  }
 }
 
@@ -341,7 +347,8 @@ function zendure(s,key,w,h,d){
   lid(s,-x,h*.48,-.043,-1)
   return
  }
- side(s,w,h,d,pro||compact&&key!=='sf1600acplus'||key==='sf800'||key==='hyper2000'||key.startsWith('pvhub'))
+ const hasPV=pro||compact&&key!=='sf1600acplus'||key==='sf800'||key==='hyper2000'||key.startsWith('pvhub')
+ side(s,w,h,d,key==='sf800pro'?4:hasPV?2:0)
 }
 function hoymiles(s,key,w,h,d){
  const ac=key==='hb4020ac',small=key==='hb1920ac',z=d/2
@@ -541,7 +548,9 @@ function xtCabinet(s,key,w,h,d){
 }
 function cabinet(s,key,spec,w,h,d){
  if(key.startsWith('sxt'))return xtCabinet(s,key,w,h,d)
- const z=d/2,brand=spec.brand||key.toUpperCase()
+ // The Felicity depth includes the indicator lens at 3.75 mm proud.
+ const felicity=key.startsWith('fla48')||key.startsWith('flb48')
+ const z=d/2-(felicity?.00375:0),brand=spec.brand||key.toUpperCase()
  const tall=key.startsWith('luna')&&h>1
  const marstek=/^venus|^jupiter/.test(key)
  const dark=marstek||key==='hione8bg3',growing=key==='aura5000'
@@ -593,14 +602,16 @@ function cabinet(s,key,spec,w,h,d){
   s.display(x,y,z+.0019,w*.113,.022)
   s.box(x,y-h*.11,z+.002,w*.073,.002,.001,0xffffff,0,'led')
   s.label(brand,0,h*.112,z+.001,w*.277,.017)
- }else if(key.startsWith('fla48')||key.startsWith('flb48')||key==='sef5proc'||key==='luxe48100lg04'){
-  // Catalogue fronts 66–75 and 79. The inset, decal and seams identify
-  // the family. Cabinet dimensions for unmeasured packs are illustrative.
+ }else if(felicity||key==='sef5proc'||key==='luxe48100lg04'){
+  // Catalogue photos 66–75 and 79. Recesses and trim are illustrative.
   const deye=key==='sef5proc',corner=key.startsWith('flb'),plain=key==='fla48280eu'||key==='luxe48100lg04'
   if(corner){
    s.facet([w*.258,h*.995,z+.0004],[w*.491,h*.875,z+.0004],[w*.491,h*.995,z+.0004],[w*.258,h*.995,z+.0004],0xa0a5aa)
    s.plate(-w*.383,h*.842,z+.0008,w*.041,h*.153,.011,coal)
    s.box(-w*.383,h*.846,z+.003,w*.009,h*.077,.0015,0xffffff,0,'led')
+   const face=key==='flb48100wg1h'?1:-1
+   s.plate(face*(w/2+.0001),h*.84,0,d*.52,.110,.008,coal,face,'body')
+   s.plate(face*(w/2+.0001),h*.633,0,d*.46,.038,.006,0x64686b,face,'body')
   }else if(plain){
    s.plate(0,h*.895,z+.0008,w*.77,.004,.001,0xbec1c4,0,'body')
    s.box(w*.36,h*.897,z+.003,w*.041,.003,.0015,0xffffff,0,'led')
@@ -614,6 +625,11 @@ function cabinet(s,key,spec,w,h,d){
    s.label(deye?'Deye':'Felicity',0,y+r*.48,z+.0026,r*.92,r*.29,'#c7c9c9')
    s.plate(0,y-r*.075,z+.0025,r*.661,r*.465,.006,0x43575b)
    s.box(0,y-r*.073,z+.003,w*.057,.005,.0015,0xffffff,0,'led')
+  }
+  if(felicity&&!corner){
+   const twin=key==='fla48460tg2eu'||key==='fla48280eu'
+   for(const y of twin?[.261,.704]:[.613])
+    s.plate(-w/2-.0001,y*h,0,twin?.036:.096,twin?.107:.035,.006,0x686b70,-1,'body')
   }
   if(!deye)s.label('Felicity',w*(corner?.217:-.306),h*(corner?.919:.937),z+.001,w*.207,h*.034,'#b06933')
  }else if(key.startsWith('venus')&&key.endsWith('ext')){
@@ -673,8 +689,21 @@ function tower(s,key,w,h,d){
   s.anchor('pv',w/2,high*.5,-d*.34)
  })
 }
+// Low swivel casters on the floor cabinets, within the published height.
+// The axle positions and bracket sizes are schematic (photos 70–74).
+const rolling=new Set(['fla48280tg2eu','fla48460tg2eu','flb48314tg1h','fla48280eu','flb48314tg1'])
+const baseHeight=key=>key.includes('mix')?.043:rolling.has(key)?.060:.010
+function casters(s,w,d,h){
+ for(const a of twice)for(const b of twice){
+  const x=w*.368*a,z=d*.331*b
+  s.box(x,-.004,z,.060,.008,.052,coal,.002)
+  s.box(x,-.018,z,.030,.025,.018,metal,.002)
+  s.pin(x,-h+.023,z,.023,.025,boot,'x','body',16)
+  s.pin(x,-h+.023,z,.009,.027,metal,'x')
+ }
+}
 function unit(s,key,spec){
- const [w,H,d]=series(key),h=H-(key.includes('mix')?.043:.01)
+ const [w,H,d]=series(key),h=H-baseHeight(key)
  if(Object.hasOwn(advancedStorage,key))return advancedStorage[key](s,w,h,d)
  if(key==='sf800'||key.startsWith('pvhub'))return hub(s,key,w,d,H)
  if(/^sb[1-4]|^sbmax/.test(key))anker(s,key,w,h,d)
@@ -715,7 +744,7 @@ export function batteryModel(s,{key,packs,spec}){
   return
  }
  const rackMount=key==='bosg25pro'
- const foot=key.includes('mix')?.043:.01
+ const foot=baseHeight(key)
  const stream=key==='stream5000'
  // The deeper AB packs sit flush with the front of the head. As in
  // towerSpec(), retain the centre of the complete stack as the datum.
@@ -724,7 +753,8 @@ export function batteryModel(s,{key,packs,spec}){
  if(key.startsWith('sxt')){
   const depth=series('sxtb500')[2]
   s.offset(0,foot,(d-depth)*.5,()=>s.feet(w,depth,foot))
- }else if(!key.includes('mix')&&!stream)s.offset(0,foot,advance,()=>s.feet(w,d,foot))
+ }else if(rolling.has(key))s.offset(0,foot,advance,()=>casters(s,w,d,foot))
+ else if(!key.includes('mix')&&!stream)s.offset(0,foot,advance,()=>s.feet(w,d,foot))
  let y=stream?0:foot
  for(const pack of packs){
   const [pw,full,pd]=series(pack)
@@ -754,8 +784,16 @@ export function batteryModel(s,{key,packs,spec}){
  }else s.offset(0,y,advance,()=>unit(s,key,spec))
 }
 
+// Physical PV input pairs from model datasheets. A tracker can accept
+// multiple strings. These counts only drive the drawing, never dispatch.
+const inputPairs={
+ sun12mb0:4,sun15mb0:4,sun17mb0:4,sun20mb0:4,sun25mb0:4,sun17m5:4,
+ sun30mc0:8,sun40mc0:8,sun50mc0:8,sun36m3:8,
+ sun100m2:20,sun115m2spd2:20,sun115m2spd12:20,
+ sun2000x150mg0:21,sun5000x150mg0:12,sun330h1:28,
+ hmt16004t:4,hmt18004t:4,hmt20004t:4,hmt22506t:6,hm1500:4
+}
 // Microinverter chassis. The connection stubs illustrate lead location.
-// Terminal layout and port counts must be taken from the actual manual.
 function micro(s,{id,mppt,brand,omitLeads,inspection}){
  if(id==='bdm600x')return nepBody(s)
  if(Object.hasOwn(advancedMicros,id))return advancedMicros[id](s,omitLeads)
@@ -856,12 +894,15 @@ function micro(s,{id,mppt,brand,omitLeads,inspection}){
  }
  if(omitLeads)return
  const x=fixture[0]/2,leadHeight=fixture[1]*.796
- const ports=Math.max(1,Math.min(8,mppt||2))
+ const pairs=inputPairs[id],ports=pairs??Math.max(1,Math.min(8,mppt||2))
  for(let i=0;i<ports;i++){
   const n=six||hf?-1:ports===1?1:i%2?1:-1
-  const y=leadHeight*(.146+(six?.113*i:hf?.23*i:.143*Math.floor(i/2)))
+  // Each collar measures 14.04 mm across. Stagger the pairs without
+  // intersecting the adjacent collars, including all six on the 6T.
+  const row=six||hf?i:Math.floor(i/2)
+  const y=leadHeight*.146+row*(pairs?.031:leadHeight*(hf?.23:.143))
   for(const sign of twice){
-   const b=y+sign*.0055
+   const b=y+sign*(pairs?.0075:.0055)
    const len=.027+.011*Math.floor(i/2)+.005*sign
    s.pin(n*(x+len/2),b,0,.0028,len+.002,boot,'x','body',8)
    s.jack(n*(x+len),b,0,n,.0052,'pv')
@@ -1095,12 +1136,17 @@ export function inverterModel(s,i){
   // These five lab variants previously used a generic cover. Keep the
   // existing harness datum independent of the corrected enclosure width.
   const rail=/^(trex10klp3g01|ivgm(15|20)klp3g1|gw(15|20)ketag20)$/.test(i.id)?.476:w
-  const n=Math.max(Math.min(i.mppt||2,6),1)
+  const n=inputPairs[i.id]??Math.max(Math.min(i.mppt||2,6),1)
+  // Split dense connector fields into banks below the case, away from
+  // the AC gland. The precise socket locations are schematic.
+  const banks=n===21?3:n>8?2:1,cols=n/banks
   for(let j=0;j<n;j++)for(const p of twice){
-   const x=-rail*.32+rail*.46*((j+.5)/n)+p*.012
-   s.pin(x,-.013,.018,.009,.043,boot,'y')
-   s.pin(x,-.029,.018,.007,.013,ink,'y')
-   s.anchor('pv',x,-.035,.018)
+   const u=(j%cols+.5)/cols
+   const x=rail*(n>=8?-.39+.59*u:-.32+.46*u)+p*.012
+   const depth=.018+(Math.floor(j/cols)-(banks-1)/2)*.048
+   s.pin(x,-.013,depth,.009,.043,boot,'y')
+   s.pin(x,-.029,depth,.007,.013,ink,'y')
+   s.anchor('pv',x,-.035,depth)
   }
   s.pin(rail*.301,-.023,.018,.021,.063,ink,'y')
   s.pin(rail*.301,-.046,.018,.016,.024,boot,'y')

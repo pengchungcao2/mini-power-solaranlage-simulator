@@ -65,8 +65,8 @@ export function configureDisplay(r,view='world'){
  r.pixelBudget=resolutions[resolution]||budget
  r.maxSide=max
  r.fixedResolution=resolution!=='auto'
- r.adaptive=!r.fixedResolution&&(q==='ultra'||q==='high')&&(view==='world'||view==='live')
-  ?{live:view==='live',fraction:1,initial:weak?(q==='ultra'?1140000:800000):0,last:0,ms:0,n:0,fast:0}:null
+ r.adaptive=!r.fixedResolution&&(q==='ultra'||q==='high')&&(view==='world'||view==='live'||view==='lab')
+  ?{live:view==='live',lab:view==='lab',fraction:1,initial:weak?(q==='ultra'?1140000:800000):0,last:0,ms:0,n:0,fast:0}:null
  r.saving=saving
  r.economy=economy
  r.shadowSize=economy?0:Math.min(max,q==='ultra'?2048:q==='high'?1536:view==='world'?768:1024)
@@ -116,14 +116,17 @@ export function sampleDisplay(r,now){
  if(!a)return
  const dt=a.last?now-a.last:0
  a.last=now
- if(dt>350||dt<=0){a.ms=a.fast=a.n=0;return}
- a.ms+=dt;a.n++
+ if(dt<=0||dt>2000||globalThis.document?.hidden){a.stalls=a.ms=a.fast=a.n=0;return}
+ // Ignore isolated gaps, but keep sampling a device that repeatedly stalls.
+ a.stalls=dt>350?(a.stalls||0)+1:0
+ if(a.stalls&&a.stalls<6){a.fast=0;return}
+ a.ms+=Math.min(350,dt);a.n++
  if(a.ms<750||a.n<5)return
  const mean=a.ms/a.n
  a.ms=a.n=0
  // The three comparison cameras intentionally redraw at about 15 Hz.
- a.fast=mean<(a.live?74:21)?a.fast+1:0
- const next=mean>(a.live?102:35)?Math.max(.5,a.fraction*.83):a.fast>=3?Math.min(1,a.fraction+.08):a.fraction
+ a.fast=mean<(a.live?74:a.lab?101:23.5)?a.fast+1:0
+ const next=mean>(a.live?102:a.lab?135:35)?Math.max(.5,a.fraction*.83):a.fast>=3?Math.min(1,a.fraction+.08):a.fraction
  if(next===a.fraction||!a.w||!a.h)return
  a.fraction=next;a.fast=0;a.last=0
  resizeDisplay(r,a.w,a.h)

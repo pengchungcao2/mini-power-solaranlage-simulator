@@ -2,7 +2,7 @@ import {eventControl} from './event-target.js'
 import {grade,gradeLinearFog,gradeCanvas} from './scene-grade.js'
 import {sourceText} from './languages.js'
 import {settingsOpen} from './settings-session.js'
-import {configureDisplay,displayShadow,requestedQuality,resizeDisplay} from './display-settings.js'
+import {configureDisplay,displayShadow,requestedQuality,resizeDisplay,sampleDisplay} from './display-settings.js'
 import * as T from 'three'
 import {buildEstate} from './lab-estate.js'
 import {batteryCase} from './lab-hardware-models.js'
@@ -285,6 +285,7 @@ export function mountScene(root,s,{fail,save,edit}){
  }
  function paint(ms){
   if(resizing&&!reshape())return
+  if(gl.adaptive)sampleDisplay(gl,playing?ms:0)
   const d=new Date(Date.UTC(2023,0,s.day+1))
   write(date,d.getUTCDate()+'. '+['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'][d.getUTCMonth()])
   write(pick('#v-time'),pad(Math.floor(s.step/12))+':'+pad(s.step%12*5))

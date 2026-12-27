@@ -471,6 +471,8 @@ struct BranchPair
 {
     V center,axis,side,normal;
     int ways;
+    struct Bypass { double slide=0.,extend=0.,rise=0.; };
+    Bypass bypass[6]{};
     static constexpr double spacing=5., travel=3.65;
     static constexpr double armReach=10.12;
     static constexpr double fan(int n) { return n==2?2.36:3.25; }
@@ -513,16 +515,17 @@ struct BranchPair
         const V start=from+jacket(slot,pole);
         const V tail=inlet(slot,pole,gap)+axis*gland;
         const int lane=slot/4+(pole>0?ways:0);
-        const double level=1.55+1.01*lane;
+        const auto offset=lane>=0 && lane<6?bypass[lane]:Bypass{};
+        const double level=1.55+1.01*lane+offset.rise;
         const V bend=inlet(slot,pole)+axis*10.+normal*level;
         const V knee=bend+axis*(10.5-1.05*lane);
         // Bring each plane past the plugs before turning back into its gland.
         // In particular a lead arriving from a second row must not cut
         // across the nearer plug as the latter slides into its socket.
-        const V turn=center+axis*34.+side*std::clamp((start-center).dot(side),-18.,18.)+normal*level;
+        const V turn=center+axis*(34.+offset.extend)+side*std::clamp((start-center).dot(side),-18.,18.)+normal*level;
         const V delta=turn-start;
         const V plane=delta-normal*delta.dot(normal);
-        const V lift=turn-plane*(1.-std::min(.36,6./std::max(.01,plane.size())));
+        const V lift=turn+axis*offset.slide-plane*(1.-std::min(.36,6./std::max(.01,plane.size())));
         return {start,lift,turn,knee,bend,tail+axis*2.35,tail};
     }
     SolixView view() const {
@@ -540,7 +543,7 @@ struct BranchPair
                std::abs(d.dot(b.sideAxis(i)))<b.panelWidth(i)*.5+49.;
     }
 };
-inline BranchPair branchPair(const Build& b,int port)
+inline BranchPair branchBody(const Build& b,int port)
 {
     const int lead=b.branchLead(port);
     if(lead<0 || b.branchCount(port)<2)return {};
@@ -564,6 +567,208 @@ inline BranchPair branchPair(const Build& b,int port)
         }
     }
     return {origin+n*lift,descends?down*(-1.):down,{0.,1.,0.},n,b.branchCount(port)};
+}
+
+// Manually swapped inputs can send a lead across a neighbouring splitter.
+// Solve together in panel order, independent of which plug the player picks.
+// Only the free jacket bends move. The rail, socket, gland and quote stay put.
+struct BranchHarness
+{
+    BranchPair body[4]{};
+    struct Lead { V from; int slot; };
+    Lead leads[12]{};
+    int count=0;
+    bool same(const BranchHarness& other) const
+    {
+        auto equal=[](V a,V b){ return a.x==b.x && a.y==b.y && a.z==b.z; };
+        if(count!=other.count) return false;
+        for(int i=0;i<4;++i){
+            const auto& a=body[i]; const auto& b=other.body[i];
+            if(a.ways!=b.ways || !equal(a.center,b.center) || !equal(a.axis,b.axis) ||
+               !equal(a.normal,b.normal)) return false;
+        }
+        for(int i=0;i<count;++i)
+            if(leads[i].slot!=other.leads[i].slot || !equal(leads[i].from,other.leads[i].from)) return false;
+        return true;
+    }
+
+    // Include a little extra clearance beyond the 0.85 cm preview jacket.
+    static constexpr double clearance=.92;
+    struct Bounds {
+        V lo{1.e9,1.e9,1.e9},hi{-1.e9,-1.e9,-1.e9};
+        void add(V p){
+            lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
+            hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
+        }
+        bool apart(const Bounds& b) const {
+            return lo.x>b.hi.x+clearance || lo.y>b.hi.y+clearance || lo.z>b.hi.z+clearance ||
+                   b.lo.x>hi.x+clearance || b.lo.y>hi.y+clearance || b.lo.z>hi.z+clearance;
+        }
+    };
+    struct Jacket {
+        // The first twelve segments are fixed. Only the last eight flex
+        // with the plug, so test both ends and the middle of the stroke.
+        V p[21]{};
+        Bounds box[20],all;
+        struct Section { V start,end; Bounds box; bool moves; };
+        std::vector<Section> sections;
+        Bounds shaped;
+        void set(const BranchPair::Approach& route,const JacketClearance& fixtures){
+            int n=0;
+            route.trace([&](V v){
+                p[n]=v; all.add(v);
+                if(n){ box[n-1].add(p[n-1]); box[n-1].add(v); }
+                ++n;
+            });
+            sections.reserve(24);
+            for(int j=1;j<n;++j){
+                const V d=p[j]-p[j-1];
+                if(d.dot(d)<=.00001)continue;
+                const V overlap=d*(.045/d.size());
+                fixtures.span(p[j-1]-overlap,p[j]+overlap,[&](V a,V b){
+                    if((a-b).dot(a-b)<=1.e-6)return;
+                    Bounds bounds;
+                    bounds.add(a);bounds.add(b);
+                    shaped.add(a);shaped.add(b);
+                    sections.push_back({a,b,bounds,j>12});
+                });
+            }
+        }
+        static bool near(V a,V b,V c,V d){
+            const V u=b-a,v=d-c,w=a-c;
+            const double uu=u.dot(u),uv=u.dot(v),vv=v.dot(v),uw=u.dot(w),vw=v.dot(w);
+            const double det=uu*vv-uv*uv;
+            double s=det<1.e-10?0.:std::clamp((uv*vw-vv*uw)/det,0.,1.);
+            const double t=std::clamp((uv*s+vw)/std::max(1.e-10,vv),0.,1.);
+            s=std::clamp((uv*t-uw)/std::max(1.e-10,uu),0.,1.);
+            const auto distance=w+u*s-v*t;
+            return distance.dot(distance)<clearance*clearance;
+        }
+        bool touches(const Jacket& other,bool movingOnly) const {
+            // Moving aside for a rail changes the three-dimensional
+            // separation. Check the finished jackets as well as the raw fan.
+            if(!shaped.apart(other.shaped)){
+                for(const auto& a:sections){
+                    if(a.box.apart(other.shaped))continue;
+                    for(const auto& b:other.sections){
+                        if(movingOnly && !a.moves && !b.moves)continue;
+                        if(!a.box.apart(b.box) && near(a.start,a.end,b.start,b.end))return true;
+                    }
+                }
+            }
+            if(all.apart(other.all)) return false;
+            for(int i=0;i<20;++i){
+                if(box[i].apart(other.all)) continue;
+                for(int j=movingOnly && i<12?12:0;j<20;++j)
+                    if(!box[i].apart(other.box[j]) && near(p[i],p[i+1],other.p[j],other.p[j+1])) return true;
+            }
+            return false;
+        }
+    };
+    struct Strand {
+        Jacket seated,open,half;
+        Strand(const BranchPair& pair,Lead lead,int pole,const JacketClearance& fixtures){
+            const double gland=pole>0?3.35:4.34;
+            seated.set(pair.approach(lead.from,lead.slot,pole,0.,gland),fixtures);
+            half.set(pair.approach(lead.from,lead.slot,pole,BranchPair::travel*.5,gland),fixtures);
+            open.set(pair.approach(lead.from,lead.slot,pole,BranchPair::travel,gland),fixtures);
+        }
+        bool touches(const Strand& b) const {
+            return seated.touches(b.seated,false) || seated.touches(b.open,true) ||
+                   open.touches(b.seated,true) || open.touches(b.open,true) ||
+                   half.touches(b.seated,true) || seated.touches(b.half,true) || half.touches(b.half,true);
+        }
+    };
+    int resolve(int order,const JacketClearance& fixtures)
+    {
+        const int n=count*2;
+        std::vector<Strand> lines;
+        lines.reserve(n);
+        bool contact[24][24]{};
+        for(int i=0;i<n;++i){
+            const auto lead=leads[i/2];
+            lines.emplace_back(body[lead.slot%4],lead,i%2?1:-1,fixtures);
+            for(int j=0;j<i;++j) contact[i][j]=contact[j][i]=lines[i].touches(lines[j]);
+        }
+        for(int pass=0;pass<3;++pass){
+            bool changed=false;
+            for(int index=0;index<n;++index){
+                const int i=order==1?n-1-index:(index+order)%n;
+                int current=0;
+                for(int j=0;j<n;++j) current+=contact[i][j];
+                if(!current) continue;
+                const auto lead=leads[i/2];
+                auto& pair=body[lead.slot%4];
+                const int pole=i%2?1:-1, lane=lead.slot/4+(pole>0?pair.ways:0);
+                auto& offset=pair.bypass[lane];
+                auto best=offset;
+                // Prefer a small move of the lift point to a higher loop.
+                // Accept only strict reductions in the number of contacts.
+                for(double extend:{0.,4.,8.,12.,16.})
+                for(int k=0;k<8 && current;++k) for(int sign:{1,-1}){
+                    if(!current || (sign<0 && (k==0 || k>lane))) continue;
+                    for(double slide:{0.,-3.,3.,-6.,6.,-9.,9.}){
+                        offset={slide,extend,sign*k*1.01};
+                        const Strand candidate(pair,lead,pole,fixtures);
+                        int hits=0;
+                        bool trial[24]{};
+                        for(int j=0;j<n && hits<current;++j)
+                            if(i!=j && candidate.touches(lines[j])){ trial[j]=true; ++hits; }
+                        if(hits>=current) continue;
+                        current=hits;
+                        best=offset;
+                        lines[i]=candidate;
+                        changed=true;
+                        for(int j=0;j<n;++j) contact[i][j]=contact[j][i]=trial[j];
+                        if(!hits) break;
+                    }
+                }
+                offset=best;
+            }
+            if(!changed) break;
+        }
+        int remaining=0;
+        for(int i=0;i<n;++i)for(int j=0;j<i;++j) remaining+=contact[i][j];
+        return remaining;
+    }
+    void separate(const JacketClearance& fixtures)
+    {
+        int remaining=resolve(0,fixtures);
+        // Repeated manual swaps can lock the earliest jacket between two others.
+        // On unresolved layouts only, start at the far end, then the next panel.
+        for(int order=1;order<=2 && remaining;++order){
+            BranchHarness trial=*this;
+            for(auto& branch:trial.body) for(auto& offset:branch.bypass) offset={};
+            const int next=trial.resolve(order,fixtures);
+            if(next<remaining){ *this=trial; remaining=next; }
+        }
+    }
+};
+inline BranchPair branchPair(const Build& b,int port)
+{
+    if(b.branchCount(port)<2) return {};
+    if(b.branchPairs(2)+b.branchPairs(3)<2) return branchBody(b,port);
+    BranchHarness layout;
+    for(int c=0;c<4;++c) layout.body[c]=branchBody(b,c);
+    for(int i=0;i<b.count;++i){
+        const int slot=b.lines[i].port;
+        if(slot<0 || slot>=12) continue;
+        const auto& pair=layout.body[slot%4];
+        if(pair.ways<2 || pair.ways>3 || slot/4>=pair.ways) continue;
+        const auto line=b.route(i);
+        if(line.valid && line.size>1) layout.leads[layout.count++]={line.points[line.size-2],slot};
+    }
+    // Reuse only identical, fully resolved geometry. This also invalidates
+    // on a manual reroute or a different roof face without a game-state key.
+    static thread_local BranchHarness previous;
+    static thread_local JacketClearance oldSupports;
+    const JacketClearance fixtures(b);
+    if(!previous.same(layout) || !fixtures.same(oldSupports)){
+        layout.separate(fixtures);
+        oldSupports=fixtures;
+        previous=layout;
+    }
+    return previous.body[port];
 }
 inline V branchPoint(const Build& b,int slot,double gap=0.)
 {

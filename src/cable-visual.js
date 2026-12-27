@@ -70,7 +70,7 @@ function spine(pts,site,wx){
 
 // All jackets, paired DC leads, fittings and clips share one indexed mesh
 // per route. Transport the cross-section with the tangent to avoid twisting.
-function cableMesh({knots,ties},index,yaw,cut,loose=false,branch,limit=Infinity,outlet){
+function cableMesh({knots,ties,lay=0},index,yaw,cut,loose=false,branch,limit=Infinity,outlet){
  const ac=index===4,xyz=[],rgb=[],faces=[],tint=new T.Color()
  const point=V(),turn=new T.Quaternion(),side=V(),up=V()
  function ring(p,u,v,r,n,colour,connect=true){
@@ -135,8 +135,11 @@ function cableMesh({knots,ties},index,yaw,cut,loose=false,branch,limit=Infinity,
   const end=frame[last],angle=Math.atan2(end.v.dot(branch.up),end.u.dot(branch.up))
   for(let i=last;i>=0;i--){
    const {p,u,v}=frame[i],dist=p.distanceTo(end.p)
-   if(dist>.062)break
-   const a=angle*(1-T.MathUtils.smoothstep(dist,.012,.062)),old=u.clone()
+   if(dist>(lay?.18:.062))break
+   // A paired lead can enter a tight turn on edge. Roll the two jackets
+   // together ahead of the bend, returning to the exact plug orientation.
+   const roll=lay*min(1,dist/.016)*(1-T.MathUtils.smoothstep(dist,.031,.18))
+   const a=angle*(1-T.MathUtils.smoothstep(dist,.012,.062))+roll,old=u.clone()
    u.multiplyScalar(cos(a)).addScaledVector(v,sin(a))
    v.multiplyScalar(cos(a)).addScaledVector(old,-sin(a))
   }
@@ -296,7 +299,7 @@ function traceFloor(ground,path,{knots,raised,turned}){
 // diagonal rather than adding an unbilled right-angle detour. Keep the
 // outlet and inlet tangents intact, including in the wiring view.
 function teeDrop(points,path){
- if(!path.trunk||!path.groundStart||points.length!==4||path.pins?.length)return points
+ if(!path.trunk||path.trunk.exit||!path.groundStart||points.length!==4||path.pins?.length)return points
  const [out,foot,shoulder,tip]=points,d=out.distanceTo(foot),run=foot.distanceTo(shoulder)
  if(d<.05||run<.12||Math.abs(foot.y-shoulder.y)>.001||
     d+run+shoulder.distanceTo(tip)<path.meters-.01)return points
@@ -323,7 +326,8 @@ export function drawCable(parent,path,id,{plan,wx,style,cut=false,loose=false,so
  // their tails at the deck clamp too, without trimming the saved route.
  const deck=cut&&wx&&!style&&index!==4?path.pts.findIndex(p=>near(p.y,wx.deckY+.07)&&p.z>=1.785):0
  const branch=path.mc4?mc4End(path.pts,path.mc4,path.pins):path.branch&&branchEnd(path.pts,path.branch)
- const points=path.rack?rackLead(path,branch,id==='ac'):branch?.line||path.pts
+ let points=path.rack?rackLead(path,branch,id==='ac'):branch?.line||path.pts
+ if(path.exit)points=[points[0],points[0].clone().addScaledVector(path.exit,.023),...points.slice(1)]
  const span=spine(deck>0?points.slice(deck):plan.id==='garden'?teeDrop(points,path):points,plan.id,wx)
  if(span.knots.length<2)return
  traceFloor(ground,path,span)
@@ -786,7 +790,7 @@ export function gardenOverview(g,pose,installed=false){
    const limit=l.path.meters-(l.path.mc4?.035:0)-.001
    const mesh=cableMesh(span,l.index,l.yaw,false,false,l.branch,limit,l.path.outlet)
    if(!mesh)return false
-   checked.set(l,mesh.geometry)
+   checked.set(l,{span,geometry:mesh.geometry})
    return true
   }
   // Only free-standing equipment reaches the garden-side route. An
@@ -797,7 +801,7 @@ export function gardenOverview(g,pose,installed=false){
   if(ac&&spans.has(ac)){
    ac.span=spans.get(ac)
    ac.cable.geometry.dispose()
-   ac.cable.geometry=checked.get(ac)
+   ac.cable.geometry=checked.get(ac).geometry
   }
   const floor=[]
   for(const link of links){
@@ -805,7 +809,8 @@ export function gardenOverview(g,pose,installed=false){
    if(span){
     link.span=span
     link.cable.geometry.dispose()
-    link.cable.geometry=checked.get(link)||cableMesh(span,link.index,link.yaw,false,false,link.branch,Infinity,link.path.outlet).geometry
+    const saved=checked.get(link)
+    link.cable.geometry=saved?.span===span?saved.geometry:cableMesh(span,link.index,link.yaw,false,false,link.branch,Infinity,link.path.outlet).geometry
    }
    traceFloor(floor,link.path,link.span)
   }
