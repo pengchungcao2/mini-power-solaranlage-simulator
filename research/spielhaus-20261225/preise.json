@@ -1,0 +1,300 @@
+{
+  "date": "2026-12-25",
+  "currency": "EUR",
+  "retailSource": "miniminipower.com",
+  "items": [
+    {
+      "id": "gid://shopify/Product/8571241726299",
+      "title": "NEUT Solarkabel H1Z2Z2-K 6mm2 schwarz/rot 10m 25m 50m 100m",
+      "handle": "neut-solarkabel-h1z2z2-k-6mm2-schwarz-rot-10m-25m-50m-100m",
+      "status": "ACTIVE",
+      "variants": [
+        {
+          "id": "gid://shopify/ProductVariant/47116403278171",
+          "title": "Schwarz / 10m",
+          "sku": "51219",
+          "price": "18.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403343707",
+          "title": "Schwarz / 15m",
+          "sku": "51220",
+          "price": "28.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403376475",
+          "title": "Schwarz / 25m",
+          "sku": "51221",
+          "price": "34.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/50887325385051",
+          "title": "Schwarz / 40m",
+          "sku": "51222",
+          "price": "59.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403442011",
+          "title": "Schwarz / 50m",
+          "sku": "51223",
+          "price": "74.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/48635336851803",
+          "title": "Schwarz / 60m",
+          "sku": "51224",
+          "price": "84.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/50887325417819",
+          "title": "Schwarz / 70m",
+          "sku": "51225",
+          "price": "99.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/50887325450587",
+          "title": "Schwarz / 80m",
+          "sku": "51226",
+          "price": "109.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403474779",
+          "title": "Schwarz / 100m",
+          "sku": "51227",
+          "price": "129.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403507547",
+          "title": "Schwarz / 200m",
+          "sku": "51228",
+          "price": "239.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403540315",
+          "title": "Schwarz / 500m",
+          "sku": "51229",
+          "price": "549.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403573083",
+          "title": "Rot / 10m",
+          "sku": "51209",
+          "price": "18.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403605851",
+          "title": "Rot / 15m",
+          "sku": "51210",
+          "price": "28.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403638619",
+          "title": "Rot / 25m",
+          "sku": "51211",
+          "price": "34.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/50887325483355",
+          "title": "Rot / 40m",
+          "sku": "51212",
+          "price": "59.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403671387",
+          "title": "Rot / 50m",
+          "sku": "51213",
+          "price": "74.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/50887325516123",
+          "title": "Rot / 70m",
+          "sku": "51214",
+          "price": "99.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/50887325548891",
+          "title": "Rot / 80m",
+          "sku": "51215",
+          "price": "109.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403704155",
+          "title": "Rot / 100m",
+          "sku": "51216",
+          "price": "129.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403736923",
+          "title": "Rot / 200m",
+          "sku": "51217",
+          "price": "239.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116403769691",
+          "title": "Rot / 500m",
+          "sku": "51218",
+          "price": "549.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116850921819",
+          "title": "Schwarz&Rot ( 2xLänge ) / 10m",
+          "sku": "51201",
+          "price": "34.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116850954587",
+          "title": "Schwarz&Rot ( 2xLänge ) / 15m",
+          "sku": "51202",
+          "price": "49.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116850987355",
+          "title": "Schwarz&Rot ( 2xLänge ) / 25m",
+          "sku": "51204",
+          "price": "64.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/50887325581659",
+          "title": "Schwarz&Rot ( 2xLänge ) / 40m",
+          "sku": "51205",
+          "price": "104.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116851020123",
+          "title": "Schwarz&Rot ( 2xLänge ) / 50m",
+          "sku": "51206",
+          "price": "139.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/50887325614427",
+          "title": "Schwarz&Rot ( 2xLänge ) / 70m",
+          "sku": "51207",
+          "price": "189.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/50887325647195",
+          "title": "Schwarz&Rot ( 2xLänge ) / 80m",
+          "sku": "51208",
+          "price": "204.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47116851052891",
+          "title": "Schwarz&Rot ( 2xLänge ) / 100m",
+          "sku": "51200",
+          "price": "239.90",
+          "availableForSale": true
+        },
+        {
+          "id": "gid://shopify/ProductVariant/47246665843035",
+          "title": "Schwarz&Rot ( 2xLänge ) / 200m",
+          "sku": "51203",
+          "price": "469.90",
+          "availableForSale": true
+        }
+      ]
+    },
+    {
+      "id": "gid://shopify/Product/8632081678683",
+      "title": "Stäubli MC4-EVO 2 Stecker und Buchse für Solaranlagen 4-6 mm²",
+      "handle": "original-staubli-mc4-stecker-paar-typ4",
+      "status": "ACTIVE",
+      "variants": [
+        {
+          "id": "gid://shopify/ProductVariant/47265970389339",
+          "title": "Default Title",
+          "sku": "31002",
+          "price": "2.79",
+          "availableForSale": true
+        }
+      ]
+    },
+    {
+      "id": "gid://shopify/Product/10610686493019",
+      "title": "KSENG Balkonkraftwerk-Montageset 0°–30° für PV-Module",
+      "handle": "kseng-balkonkraftwerk-montageset-0-30-verstellbar",
+      "status": "ACTIVE",
+      "variants": [
+        {
+          "id": "gid://shopify/ProductVariant/53638485508443",
+          "title": "Default Title",
+          "sku": "55103",
+          "price": "29.90",
+          "availableForSale": true
+        }
+      ]
+    },
+    {
+      "id": "gid://shopify/Product/10610691211611",
+      "title": "KSENG Flachdach-Ballast-Montagesystem 20° für PV-Module",
+      "handle": "kseng-flachdach-ballast-montagesystem-20-fur-pv-module",
+      "status": "ACTIVE",
+      "variants": [
+        {
+          "id": "gid://shopify/ProductVariant/53638504087899",
+          "title": "Default Title",
+          "sku": "55102",
+          "price": "29.90",
+          "availableForSale": true
+        }
+      ]
+    },
+    {
+      "id": "gid://shopify/Product/10610693341531",
+      "title": "KSENG Ziegeldach-Montagesystem für PV-Module",
+      "handle": "kseng-ziegeldach-montagesystem-fur-pv-module",
+      "status": "ACTIVE",
+      "variants": [
+        {
+          "id": "gid://shopify/ProductVariant/53638507528539",
+          "title": "Default Title",
+          "sku": "55100",
+          "price": "49.90",
+          "availableForSale": true
+        }
+      ]
+    },
+    {
+      "id": "gid://shopify/Product/10220646728027",
+      "title": "Clenergy PV-Halterung für 1 Modul verstellbar 15–30° geeignet für Balkon Waand und Flachdach",
+      "handle": "clenergy-pv-halterung-fur-1-modul",
+      "status": "ACTIVE",
+      "variants": [
+        {
+          "id": "gid://shopify/ProductVariant/51781941068123",
+          "title": "Default Title",
+          "sku": "23001",
+          "price": "42.00",
+          "availableForSale": false
+        }
+      ]
+    }
+  ]
+}

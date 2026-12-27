@@ -1,0 +1,5 @@
+const {chromium}=require("playwright"),{pathToFileURL}=require('url'),path=require('path')
+;(async()=>{let b=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+try{let p=await b.newPage({viewport:{width:1250,height:740}});p.on('pageerror',e=>console.log(e.message,e.stack?.slice(0,200)));p.on('console',e=>console.log(e.text().slice(0,128)));await p.goto(pathToFileURL(path.resolve('research/preview.html')).href);await p.waitForFunction(()=>window.at!=null,null,{timeout:15000})
+for(let name of process.argv.slice(2)){let [s,m]=name.split(':');await p.evaluate(([s,m])=>window.at(s,m),[s,m]);await p.waitForTimeout(700);await p.screenshot({path:'research/'+name.replace(':','-')+'.jpg',quality:90,timeout:18000});console.log(name)}
+}finally{await b.close()}})()

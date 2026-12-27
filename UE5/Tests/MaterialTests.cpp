@@ -1,0 +1,198 @@
+#include "../Source/Solarwerk/SolarReport.h"
+#include "../Source/Solarwerk/SolarModel.h"
+#include "../Source/Solarwerk/SolarPdf.inl"
+#include <cassert>
+#include <cstdio>
+#include <fstream>
+
+namespace
+{
+using namespace solar;
+using Text=std::string;
+int documents=0;
+void contains(const Text& pdf,const Text& label)
+{
+    double width=0.;
+    if(pdf.find(report::paper::literal(label,false,width))==Text::npos)
+    {
+        std::fprintf(stderr,"Missing %s\n",label.c_str());
+        assert(false);
+    }
+}
+void check(const Text& pdf,const char* path,int due,int prior=0)
+{
+    assert(pdf.starts_with("%PDF-1.4") && pdf.ends_with("%%EOF\n"));
+    const auto tag=pdf.find("\n%MPQUOTE1:");
+    assert(tag<32 && pdf.find("%MPQUOTE1:",tag+2)==Text::npos);
+    const auto xref=std::stoull(pdf.substr(pdf.rfind("startxref\n")+10));
+    assert(pdf.substr(xref,5)=="xref\n");
+    for(auto marker:{"MINI POWER","miniminipower","mailto:","/URI","/JavaScript","https:","Restbudget"})
+        assert(pdf.find(marker)==Text::npos);
+    contains(pdf,"Alle Preise sind simuliert");
+    contains(pdf,"Jolywood");
+    contains(pdf,"AC-Leitung");
+    contains(pdf,prior?"Nur die geplante Erweiterung":"Summe der geplanten Anlage");
+    contains(pdf,report::paper::num(due*.01)+" €");
+    if(prior)
+    {
+        contains(pdf,"Geplante Erweiterung");
+        contains(pdf,"Bestand im Spiel    "+report::paper::num(prior*.01)+" €");
+        contains(pdf,"Mit Erweiterung    "+report::paper::num((prior+due)*.01)+" €");
+    }
+    std::ofstream out(path,std::ios::binary);
+    out.write(pdf.data(),std::streamsize(pdf.size()));
+    assert(out);
+    ++documents;
+}
+struct Fixture
+{
+    Game g;
+    Life h;
+    Fixture(int unit,int count,Site site=Site::Garden)
+    {
+        g.cfg={site,0,unit,count};
+        g.budgetCents=g.balanceCents=baseBudget;
+        g.plan(true);
+        assert(report::materials(g,h).empty());
+        assert(g.cfg.count==count && g.reviewOrder());
+        const auto before=g.balanceCents;
+        const auto sheet=report::materials(g,h);
+        check(sheet,unit?"materials-roof.pdf":"materials-plan.pdf",g.receipt.total);
+        if(!unit) contains(sheet,"Hoymiles HMS-800-2WB");
+        assert(report::materials(g,h,0).empty() && report::materials(g,h,-1,0).empty());
+        assert(before==g.balanceCents && !g.paid && g.stage==Stage::Order && g.approveOrder());
+        assert(report::materials(g,h).empty());
+        g.stage=Stage::Work;
+        g.step=Step::Finish;
+        h.begin(g.cfg,g.settledPolicy,2027,3,1,7.25);
+        h.running=false;
+        h.setInvestment(g.receipt.total,0);
+        assert(g.beginUpgrade());
+        assert(report::materials(g,h).empty() && report::materials(g,h,g.upgradeCount()).empty());
+        assert(report::materials(g,h,-1,g.cfg.count).empty() && report::materials(g,h,0,0).empty());
+    }
+    int find(int unit,int pack=-1,int dock=-1,int station=0) const
+    {
+        for(int i=0;i<g.upgradeCount();++i)
+        {
+            const auto o=g.upgradeOffer(i);
+            if(o.unit==unit && o.pack==pack && o.dock==dock && o.station==station && !o.addPanel()) return i;
+        }
+        return -1;
+    }
+    void quote(int i,const char* path,const Text& label,bool buy=true)
+    {
+        assert(i>=0 && i<g.upgradeCount());
+        const auto order=g.upgradeOffer(i);
+        const auto funds=g.balanceCents;
+        const auto history=g.upgrade.history.size();
+        const auto energy=h.stored;
+        const auto data=report::materials(g,h,i);
+        check(data,path,order.dueCents,g.receipt.total+g.upgrade.spentCents);
+        contains(data,label);
+        if(history) contains(data,"Nachrüstung 01");
+        if(order.creditCents)
+        {
+            contains(data,"Gutschrift für");
+            contains(data,report::paper::num(-order.creditCents*.01)+" €");
+        }
+        if(order.addAC()) contains(data,meterchoice::name(order.meterProfile(),order.proposedMeter()));
+        if(order.addPanel())
+        {
+            contains(data,"Montagepaket");
+            contains(data,std::to_string(g.cfg.count)+" + "+std::to_string(order.quantity)+" = "+
+                std::to_string(g.cfg.count+order.quantity)+" Module");
+            if(history>=5) contains(data,"/Count 2 ");
+        }
+        if(order.newPacks()) contains(data,order.packName());
+        if(order.newDock()) contains(data,order.dockName());
+        assert(g.balanceCents==funds && g.upgrade.history.size()==history && h.stored==energy);
+        if(!buy) return;
+        if(order.addPanel()) assert(g.confirmPanelPlan());
+        assert(g.orderUpgrade(i) && report::materials(g,h,i).empty());
+        for(int n=0;n<50 && g.upgrade.phase!=UpgradePhase::Done;++n) assert(g.nextUpgrade(h));
+        assert(g.upgrade.phase==UpgradePhase::Done && g.nextUpgrade(h));
+        assert(g.balanceCents==funds-order.dueCents && g.upgrade.history.size()==history+1);
+    }
+};
+void hardware()
+{
+    Fixture f(0,2);
+    auto& g=f.g;
+    int ac=-1;
+    for(int i=0;i<g.upgradeCount();++i) if(g.upgradeOffer(i).addAC() && g.acStoreFits(i,&f.h)) { ac=i; break; }
+    f.quote(ac,"materials-ac.pdf","AC-Speicher",false);
+    f.quote(f.find(2),"materials-swap.pdf","Gerätetausch");
+    f.quote(f.find(2,1),"materials-battery.pdf","Zusatzakku");
+    f.quote(f.find(4,-1,0,1),"materials-pair.pdf","Weiteres Hauptgerät");
+    f.quote(f.find(4,2,-1,1),"materials-peer.pdf","Zusatzakku");
+    assert(g.panelLimit() && g.setPanelQuantity(1));
+    f.quote(g.upgradeCount()-1,"materials-panels.pdf","Module");
+    assert(g.cfg.count==3);
+    assert(g.panelLimit() && g.setPanelQuantity(1));
+    f.quote(g.upgradeCount()-1,"materials-multiple.pdf","Module",false);
+    // Simulate an exceptionally long purchase ledger. The visible PDF must
+    // retain every row even when the optional plain-text import is capped.
+    const auto previous=g.upgrade.history.back();
+    g.upgrade.history.resize(110,previous);
+    const auto longList=report::materials(g,f.h,g.upgradeCount()-1);
+    contains(longList,"Nachrüstung 110");
+    const auto first=longList.find("%MPQUOTE1:")+10;
+    const auto bytes=longList.find('\n',first)-first;
+    assert(bytes>14000 && bytes<=16000 && bytes%4==0);
+}
+void optimizer()
+{
+    Fixture f(8,10,Site::Flat);
+    auto& g=f.g;
+    auto& h=f.h;
+    for(int i=0;i<2;++i)
+    {
+        const auto q=g.tigoQuote(h,i);
+        const auto data=report::materials(g,h,-1,i);
+        check(data,i?"materials-second-tigo.pdf":"materials-tigo.pdf",q.priceCents,g.receipt.total+g.upgrade.spentCents);
+        contains(data,"Tigo TS4-A-O");
+        if(i) assert(data.find("(Optimierer) Tj")!=Text::npos);
+        assert(g.installTigo(h,i) && report::materials(g,h,-1,i).empty());
+    }
+}
+void huawei()
+{
+    int sets=0;
+    for(int count:{12,16,20,28,36}) for(int packs=0;packs<=3;++packs)
+    {
+        Game g;
+        Life home;
+        auto& b=g.cfg;
+        b.assignJob(int(Site::Tile));
+        b.count=count;
+        b.unit=mapSeries::first+packs;
+        b.panel=0;
+        b.widthStep=3;
+        b.depthStep=2;
+        g.budgetCents=g.balanceCents=baseBudget;
+        g.plan(true);
+        assert(b.count==count && b.unit==mapSeries::first+packs && g.reviewOrder());
+        const auto pdf=report::materials(g,home);
+        contains(pdf,"Huawei SUN2000-"+std::to_string(b.map0KW())+"K-MAP0");
+        if(packs) contains(pdf,"LUNA2000-"+std::to_string(7*packs)+"-S1");
+        else assert(pdf.find("LUNA2000")==Text::npos);
+        contains(pdf,report::paper::num(b.map0Price()*.01)+" €");
+        if(count==20 && packs==3) check(pdf,"materials-map.pdf",g.receipt.total);
+        ++sets;
+    }
+    assert(sets==20);
+    std::printf("MAP0 list variants verified %d/20.\n",sets);
+}
+}
+int main()
+{
+    assert(report::paper::quoteComment("A")=="%MPQUOTE1:QQ==\n");
+    assert(report::paper::quoteComment("AB")=="%MPQUOTE1:QUI=\n");
+    assert(report::paper::quoteComment("€")=="%MPQUOTE1:4oKs\n");
+    hardware();
+    optimizer();
+    huawei();
+    assert(documents==12);
+    std::printf("Material lists verified %d/12, including pending and purchased upgrades, neutral exports and rejected states.\n",documents);
+}

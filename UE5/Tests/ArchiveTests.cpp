@@ -1,0 +1,1436 @@
+#include "../Source/Solarwerk/SolarArchive.h"
+#include "../Source/Solarwerk/SolarModel.h"
+#include "../Source/Solarwerk/SolarPhoneControls.h"
+#include "../Source/Solarwerk/SolarEconomics.h"
+#include "../Source/Solarwerk/SolarTestBench.h"
+#include <cassert>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <string>
+
+namespace
+{
+using namespace solar;
+namespace fs=std::filesystem;
+using Bytes=std::vector<unsigned char>;
+Bytes read(const fs::path& path)
+{
+    std::ifstream file(path,std::ios::binary);
+    assert(file);
+    return {std::istreambuf_iterator<char>(file),{}};
+}
+void write(const fs::path& path,const Bytes& data)
+{
+    std::ofstream file(path,std::ios::binary|std::ios::trunc);
+    file.write(reinterpret_cast<const char*>(data.data()),std::streamsize(data.size()));
+    assert(file);
+}
+void repairCRC(Bytes& data)
+{
+    unsigned crc=~0u;
+    for(std::size_t i=16;i<data.size();++i)
+    {
+        crc^=data[i];
+        for(int bit=0;bit<8;++bit) crc=(crc>>1)^((crc&1u)?0xedb88320u:0u);
+    }
+    crc=~crc;
+    std::memcpy(data.data()+12,&crc,4);
+}
+struct HomeState
+{
+    Game g;
+    Life l;
+    int award=156;
+    bool store(const fs::path& p) const { return archive::save(p.wstring().c_str(),g,l,award); }
+    bool open(const fs::path& p) { return archive::load(p.wstring().c_str(),g,l,award); }
+    void start(Site site,int unit,int panels,bool freePlay=true,int panel=1,bool legacyDirect=false,
+               bool planned=false,bool custom=false,bool outlet=false)
+    {
+        g.cfg.assignJob(int(site));
+        g.cfg.count=panels;
+        g.cfg.unit=unit;
+        g.cfg.panel=panel;
+        g.cfg.city=2;
+        g.cfg.headingDeg=25;
+        if(site==Site::Tile) { g.cfg.widthStep=3; g.cfg.depthStep=2; }
+        if(planned)
+        {
+            g.cfg.housePlanned=g.cfg.houseLarge=true;
+            g.cfg.zones=1;
+            g.cfg.zone[0]={{Face::Roof,600.,0.},30.,70.};
+        }
+        if(outlet)
+        {
+            g.cfg.design.acFloor=Face::EG;
+            g.cfg.design.acX=45.;
+            g.cfg.design.acY=-215.;
+        }
+        g.plan(freePlay);
+        if(custom)
+        {
+            auto& d=g.cfg.design;
+            assert(d.init(g.cfg));
+            d.facade=2; d.material=3; d.roof=4; d.frame=5;
+            d.floorStyle[0]=5; d.floorStyle[1]=4;
+            d.wallStyle[0]=2; d.wallStyle[1]=3;
+            assert(d.setWall(g.cfg,-1,Partition{Face::EG,430.,460.,160.,true,80.}));
+            auto first=d.apps[0];
+            first.watts=42;
+            first.startMinute=17;
+            first.endMinute=29;
+            assert(d.put(g.cfg,0,first));
+            RoomDevice fan{7,Face::OG};
+            fan.mode=1;
+            fan.turn=3;
+            assert(d.findSpot(g.cfg,fan) && d.put(g.cfg,-1,fan));
+            assert(d.valid(g.cfg));
+        }
+        if(legacyDirect)
+        {
+            // Recreate an already commissioned pre-grouping order.
+            g.cfg.directStations=true;
+            g.cfg.peer=unit;
+            g.cfg.third=panels>8?unit:-1;
+            g.cfg.dock=connectionFor(unit,unit);
+        }
+        assert(g.reviewOrder() && g.approveOrder());
+        g.tick(freightSeconds);
+        for(int i=0;i<4;++i){ assert(g.openBox()); g.tick(boxSeconds); }
+        assert(g.beginInstallation());
+        for(int k=0;k<200 && !g.live();++k)
+        {
+            if(g.meterPending()) assert(g.meterAction(1));
+            else if(g.step==Step::Climb) g.climb(g.cfg.rungs());
+            else if(g.step==Step::Rising) g.tick(3.5);
+            else if(g.batchable()) assert(g.crew()>0);
+            else
+            {
+                if(g.wallTravel>0.) g.tick(1.);
+                if(g.step==Step::Align) g.adjust(-g.shiftU,-g.shiftV,-g.skew);
+                if(g.fastening() && !g.driver && !g.cfg.fence()) g.tool();
+                assert(g.use(true,1.,true)==Result::Ok);
+            }
+        }
+        assert(g.reply(g.requiredReply())==Result::Ok && g.finished());
+        if(legacyDirect) g.upgrade.ready=true;
+        assert(g.beginUpgrade());
+        g.phone=false;
+        l.begin(g.cfg,g.settledPolicy,2027,1,1,9.);
+        l.setInvestment(g.receipt.total,g.upgrade.spentCents);
+        assert(archive::canSave(g,l));
+    }
+    void buy(int unit,int pack=-1,int dock=-1)
+    {
+        if(g.upgrade.phase==UpgradePhase::Done) assert(g.nextUpgrade(l));
+        int choice=-1;
+        for(int i=0;i<g.upgradeCount();++i)
+        {
+            const auto o=g.upgradeOffer(i);
+            if(unit<0?o.addPanel():!o.addPanel() && o.unit==unit && o.pack==pack && o.dock==dock)
+            { choice=i; break; }
+        }
+        assert(choice>=0);
+        if(unit<0) assert(g.confirmPanelPlan());
+        assert(g.orderUpgrade(choice) && !archive::canSave(g,l));
+        for(int k=0;k<60 && g.upgrade.phase!=UpgradePhase::Done;++k)
+            assert(g.nextUpgrade(l));
+        assert(g.upgrade.phase==UpgradePhase::Done && archive::canSave(g,l));
+    }
+};
+
+void repairIfNeeded(HomeState& state)
+{
+    if(state.l.faulted && !state.l.called) assert(state.l.repair(state.l.fault));
+}
+
+void household(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto primary=dir/"House.swa",copy=dir/"Copy.swa",backup=dir/"House.swa.bak";
+    assert(!a.store(primary) && !archive::available(primary.wstring().c_str()) && !a.open(primary));
+    a.start(Site::Garden,0,2);
+    auto& l=a.l;
+    auto& g=a.g;
+    assert(a.store(primary) && archive::available(primary.wstring().c_str()));
+    assert(b.open(primary) && !b.g.cfg.needsMeter() && !b.g.receipt.hasMeter() && b.g.freePlay);
+    const auto first=read(primary);
+    a.buy(2);
+    a.buy(4,-1,0);
+    a.buy(4,2);
+    a.buy(-1);
+    assert(g.nextUpgrade(l) && g.upgrade.history.size()==4 && g.cfg.count==3);
+    assert(g.beginEnvironment(l) && !archive::canSave(g,l));
+    assert(g.addEnvironment(Item::Fir));
+    const int fir=g.environment.selected;
+    assert(g.placeEnvironment(-317.,912.) && g.resizeEnvironment(30,3) && g.applyEnvironment(l));
+    assert(g.cfg.customEnvironment && g.cfg.items>0);
+    assert(g.beginEnvironment(l) && g.addEnvironment(Item::House));
+    const int farHouse=g.environment.selected;
+    assert(g.placeEnvironment(-10000.,10000.) && g.resizeEnvironment(15,0) && g.applyEnvironment(l));
+    assert(l.previewDevice(g.cfg,l.items(),bedKind,livingFloor(g.cfg)) && l.placeDevice(g.cfg));
+    assert(l.previewDevice(g.cfg,l.items(),6,livingFloor(g.cfg)) && l.placeDevice(g.cfg));
+    assert(l.setWatts(6,413));
+    l.setMode(6,1);
+    l.shiftMinutes(1,true,13);
+    EVConfig ev;
+    ev.enabled=true;
+    ev.mode=EVMode::Cheap;
+    assert(l.setEV(ev));
+    l.advance(g.cfg,g.settledPolicy,34.75);
+    assert(l.trigger(Fault::Trip) && l.callRepair());
+    l.advance(g.cfg,g.settledPolicy,.5);
+    l.running=false;
+    l.rate=6;
+    g.review.rate=6;
+    l.backup=true;
+    assert(a.store(primary) && read(backup)==first && b.open(primary));
+    const auto& tree=b.g.cfg.decor[fir];
+    assert(tree.item==Item::Fir && tree.at.u==-317. && tree.at.v==912. && tree.scalePct==400);
+    assert(tree.width()==g.cfg.decor[fir].width() && tree.height()==g.cfg.decor[fir].height());
+    assert(b.g.cfg.spec().shadows.objects[fir]==g.cfg.spec().shadows.objects[fir]);
+    const auto& home=b.g.cfg.decor[farHouse];
+    assert(home.at.u==-10000. && home.at.v==10000. && home.scalePct==250);
+    assert(b.g.cfg.spec().shadows.objects[farHouse]==g.cfg.spec().shadows.objects[farHouse]);
+    assert(b.g.finished() && b.g.rig.finished() && b.l.currentBuild(b.g.cfg) && b.g.upgrade.history==g.upgrade.history);
+    assert(b.g.receipt.total==g.receipt.total && b.g.balanceCents==g.balanceCents && !b.g.receipt.hasMeter());
+    assert(b.g.cfg.needsMeter() && b.g.smartPage==4 && b.g.cfg.storage()==g.cfg.storage());
+    assert(b.g.upgradeCount()==g.upgradeCount() && b.l.installed==7 && b.l.furnishings==1);
+    assert(b.l.apps[6].watts==413 && b.l.apps[7].kind==bedKind && b.l.apps[1].startMinute==13);
+    assert(b.l.called && b.l.repairMinutes==60. && !b.l.running && b.l.rate==6 && b.l.backup);
+    assert(b.g.review.rate==6 && Life::speeds[b.l.rate]==108000.);
+    assert(b.l.ev.total.trips==l.ev.total.trips && b.l.ev.stored==l.ev.stored && b.l.total.euro()==l.total.euro());
+    assert(b.store(copy) && read(primary)==read(copy));
+    const auto fastSlot=dir/"FastClock.swa";
+    for(int rate:{7,8})
+    {
+        l.rate=rate;
+        assert(a.store(fastSlot) && b.open(fastSlot));
+        assert(b.l.rate==rate && Life::speeds[b.l.rate]==(rate==7?360000.:10800000.));
+        assert(b.l.hour==l.hour && b.l.days==l.days && b.l.stored==l.stored && b.l.called);
+        assert(b.store(copy) && read(fastSlot)==read(copy));
+    }
+    l.rate=6;
+    assert(b.open(primary) && b.l.rate==6);
+    for(int i=0;i<450;++i)
+    {
+        repairIfNeeded(a);
+        repairIfNeeded(b);
+        l.advance(g.cfg,g.settledPolicy,24.);
+        b.l.advance(b.g.cfg,b.g.settledPolicy,24.);
+        assert(l.stored==b.l.stored && l.total.used==b.l.total.used && l.total.pv==b.l.total.pv);
+        assert(l.ev.total.km==b.l.ev.total.km && l.ev.total.trips==b.l.ev.total.trips);
+        assert(l.fault==b.l.fault && l.incidents==b.l.incidents && l.snowWh==b.l.snowWh);
+    }
+    assert(l.incidents>5 && l.ev.total.trips>250);
+    assert(a.store(primary) && b.store(copy) && read(primary)==read(copy));
+    b.buy(-1);
+    assert(b.store(copy) && a.open(copy) && a.g.cfg.count==4 && a.g.upgrade.phase==UpgradePhase::Done);
+    assert(a.g.nextUpgrade(a.l) && a.g.upgrade.phase==UpgradePhase::Idle);
+    std::printf("PASS archive: byte-exact round trip, 450 days continued, %d incidents, %d trips, 5 upgrades, room, outage, weather and EV\n",
+        a.l.incidents,a.l.ev.total.trips);
+
+    // Load the installation with its complete purchase history, then start a
+    // fresh clock in memory. Only an explicit save writes the new timeline.
+    const auto oldSlot=read(copy);
+    const auto resetSlot=dir/"NewClock.swa";
+    const auto funds=g.balanceCents;
+    const auto history=g.upgrade.history;
+    assert(l.restart(g.cfg,g.settledPolicy,2028,2,29,1439/60.));
+    assert(!l.total.pv && !l.today.load && !l.incidents && !l.days);
+    assert(read(copy)==oldSlot && a.store(resetSlot) && read(copy)==oldSlot && b.open(resetSlot));
+    assert(b.g.balanceCents==funds && b.g.upgrade.history==history && b.award==a.award);
+    assert(b.g.cfg.spec()==g.cfg.spec() && b.g.cfg.customEnvironment && b.g.cfg.items==g.cfg.items);
+    assert(b.l.furnishings==1 && b.l.installed==7 && b.l.apps[6].watts==413 && b.l.apps[1].startMinute==13);
+    assert(!b.l.running && b.l.rate==6 && b.l.backup && b.l.ev.cfg.mode==EVMode::Cheap && !b.l.ev.total.trips);
+    assert(b.l.year==2028 && b.l.month==2 && b.l.day==29 && !b.l.days && Life::minuteOfDay(b.l.hour)==1439);
+    assert(b.l.skipPeriod(b.g.cfg,b.g.settledPolicy,90) && b.l.days==90 && b.l.pendingConnection() && b.l.hail);
+    b.l.advance(b.g.cfg,b.g.settledPolicy,.5);
+    assert(b.l.communication());
+    assert(a.open(copy) && a.l.days>400 && a.l.incidents>5 && a.l.total.pv>0.);
+    std::puts("PASS archive: date reset, leap day, installations, original save, first incident after reload");
+}
+
+void planning(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Plan.swa",copy=dir/"PlanCopy.swa";
+    auto& roof=a.g.cfg;
+    a.start(Site::Tile,4,4,true,1,false,true);
+    assert(roof.large() && roof.zonesOK() && roof.zones==1);
+    a.buy(-1);
+    auto& l=a.l;
+    assert(!roof.originalSmallLot && roof.count==5);
+    assert(l.autoEvents && l.trigger(Fault::Offline,Life::Connection::Api));
+    l.diagnosed=true;
+    l.toggleEvents();
+    assert(a.store(slot) && read(slot)[4]==5 && b.open(slot));
+    const auto& restored=b.g.cfg;
+    const auto& z=restored.zone[0];
+    assert(restored.housePlanned && restored.houseLarge && !restored.originalSmallLot);
+    assert(restored.zones==1 && z.at.face==Face::Roof && z.at.u==600. && z.at.v==0.);
+    assert(z.halfU==30. && z.halfV==70. && b.g.upgrade.history==a.g.upgrade.history);
+    assert(b.l.communication() && b.l.diagnosed && b.l.connection==Life::Connection::Api && !b.l.autoEvents);
+    assert(b.store(copy) && read(slot)==read(copy));
+    assert(b.l.repair(Fault::Offline) && !b.l.diagnosed);
+    b.l.advance(restored,b.g.settledPolicy,366.*24.);
+    assert(!b.l.incident() && b.l.incidents==1 && b.l.total.pv>0.);
+    b.l.toggleEvents();
+    b.l.advance(restored,b.g.settledPolicy,43.*24.);
+    assert(b.l.outage() && !b.l.called && b.l.repairMinutes==360.);
+    assert(b.store(copy) && a.open(copy));
+    a.l.advance(a.g.cfg,a.g.settledPolicy,6.);
+    assert(!a.l.incident() && a.l.repaired==2);
+    const auto old=read(slot);
+    roof.zone[0].halfV=0.;
+    assert(!a.store(slot) && read(slot)==old);
+    roof.zones=maxZones+1;
+    assert(!a.store(slot) && read(slot)==old);
+    std::puts("PASS archive: planned large roof and exclusion, 4 to 5 panels, API diagnosis, event toggle and restoration");
+}
+
+void independentRoofObjects(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Roof.swa",copy=dir/"RoofCopy.swa",bad=dir/"BadRoof.swa";
+    a.start(Site::Tile,4,4,true,1,false,true);
+    auto& home=a.g.cfg;
+    HouseEditor editor;
+    editor.face=Face::Rear;
+    assert(editor.add(home,Item::Chimney));
+    const int stack=editor.selected;
+    assert(editor.add(home,Item::Skylight));
+    const int skylight=editor.selected;
+    a.l.applyEnvironment(home);
+    assert(a.store(slot) && read(slot)[4]<9 && b.open(slot));
+    const auto& loaded=b.g.cfg;
+    assert(loaded.decor[stack].roofWidth()==104 && loaded.decor[stack].roofLength()==102);
+    assert(loaded.decor[skylight].roofWidth()==100 && loaded.decor[skylight].roofLength()==140);
+    assert(editor.resizeObject(home,0,85) && editor.resizeObject(home,1,173));
+    editor.selected=stack;
+    assert(editor.resizeObject(home,0,138) && editor.resizeObject(home,1,62));
+    a.l.applyEnvironment(home);
+    assert(!a.l.recent.count && a.store(slot) && read(slot)[4]==9 && b.open(slot));
+    assert(loaded.decor[stack].roofWidth()==138 && loaded.decor[stack].roofLength()==62);
+    assert(loaded.decor[skylight].roofWidth()==85 && loaded.decor[skylight].roofLength()==173);
+    assert(loaded.spec().shadows==home.spec().shadows && b.store(copy) && read(copy)==read(slot));
+    const auto clean=read(slot);
+    home.decor[stack].roofLengthCm=501;
+    assert(!a.store(slot) && clean==read(slot));
+    home.decor[stack].roofLengthCm=62;
+    const int marker[]={138,62};
+    const auto bytes=reinterpret_cast<const unsigned char*>(marker);
+    auto broken=clean;
+    auto where=std::search(broken.begin(),broken.end(),bytes,bytes+sizeof(marker));
+    assert(where!=broken.end());
+    *where=18;
+    repairCRC(broken);
+    write(bad,broken);
+    assert(!b.open(bad) && loaded.decor[stack].roofWidth()==138);
+    auto& farm=a.g.farm;
+    assert(farm.operate(4,0.) && farm.operate(5,0.) && farm.operate(1,1400.));
+    farm.years=2;
+    a.l.advance(home,a.g.settledPolicy,42.);
+    assert(a.l.recent.count && a.store(slot) && b.open(slot) && b.store(copy) && read(copy)==read(slot));
+    assert(b.g.farm.valid() && b.g.farm.cabinets==2 && b.g.farm.containers==1 && b.g.farm.years==2);
+    assert(b.g.farm.generated==farm.generated && b.g.farm.stored==farm.stored);
+    assert(b.l.recent.count==a.l.recent.count && b.l.total.pv==a.l.total.pv);
+    std::puts("PASS archive: default roof compatibility, V9 roof sizes, shading, invalid records, park ledgers and readings");
+}
+
+void relocatedOutlet(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Outlet.swa",copy=dir/"OutletCopy.swa";
+    a.start(Site::Tile,4,4,true,1,false,true,false,true);
+    auto& d=a.g.cfg.design;
+    assert(d.acFloor==Face::EG && d.acX==45. && d.acY==-215.);
+    assert(a.store(slot) && read(slot)[4]==9 && b.open(slot));
+    assert(b.g.cfg.design==d && b.g.receipt.total==a.g.receipt.total);
+    assert(b.store(copy) && read(slot)==read(copy));
+    d.acFloor=Face::Roof;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    d.acFloor=Face::EG;
+    d.acX=-1.;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    std::puts("PASS archive: independent V9 indoor AC outlet and invalid positions");
+}
+
+void retainedConnection(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Offline.swa",copy=dir/"Overlap.swa",legacy=dir/"OfflineV4.swa";
+    a.start(Site::Tile,4,12,true,0);
+    const auto& roof=a.g.cfg;
+    const auto mode=a.g.settledPolicy;
+    auto& l=a.l;
+    l.advance(roof,mode,43.*24.);
+    assert(l.communication());
+    l.diagnosed=true;
+    l.recent={}; // Recreate a pre-trend V5 export for the V4 migration.
+    assert(a.store(slot) && read(slot)[4]==5);
+    // V4 had only the frozen service date. A still-open connection gets
+    // a new seasonal appointment without replaying the old downtime.
+    auto bytes=read(slot);
+    bytes.resize(bytes.size()-5);
+    bytes[4]=4;
+    const unsigned size=unsigned(bytes.size()-16);
+    std::memcpy(bytes.data()+8,&size,sizeof(size));
+    repairCRC(bytes);
+    write(legacy,bytes);
+    assert(b.open(legacy) && b.l.communication() && b.l.diagnosed && b.l.days==43);
+    b.l.advance(roof,mode,47.*24.+9.);
+    assert(b.l.outage() && b.l.pendingConnection() && b.l.diagnosed && b.l.repairMinutes==360.);
+    assert(b.store(slot) && a.open(slot) && a.store(copy) && read(slot)==read(copy));
+    assert(l.outage() && l.pendingConnection() && !l.communication() && l.diagnosed);
+    assert(l.callRepair());
+    l.advance(roof,mode,1.5);
+    assert(l.communication() && l.diagnosed && !l.called);
+    b.l.advance(roof,mode,6.);
+    assert(b.l.communication() && b.l.diagnosed);
+    assert(b.l.skipPeriod(roof,mode,90) && b.l.hail && b.l.pendingConnection());
+    assert(b.store(slot) && a.open(slot) && l.hail && l.diagnosed);
+    l.advance(roof,mode,.5);
+    assert(l.communication() && !l.hail && l.diagnosed);
+    for(int i=0;i<8 && !l.snow;++i)
+    {
+        l.skipPeriod(roof,mode,90);
+        if(l.outage()) l.advance(roof,mode,6.);
+    }
+    assert(l.snow && l.pendingConnection() && l.diagnosed);
+    assert(a.store(slot) && b.open(slot) && b.l.snow && b.l.pendingConnection());
+    l.advance(roof,mode,17.);
+    b.l.advance(roof,mode,17.);
+    assert(l.communication() && b.l.communication() && l.diagnosed && b.l.diagnosed);
+    const double hours=(677-l.days)*24.+9.-l.hour;
+    l.advance(roof,mode,hours);
+    b.l.advance(roof,mode,hours);
+    assert(l.days==677 && l.communication() && l.diagnosed && l.incidents==6 && l.repaired==2);
+    assert(a.store(slot) && b.store(copy) && read(slot)==read(copy));
+    l.recent={}; // The following two corruptions target the V5 tail.
+    assert(a.store(slot) && read(slot)[4]==5);
+    bytes=read(slot);
+    bytes[bytes.size()-5]=1; // no concurrent physical event
+    repairCRC(bytes);
+    write(copy,bytes);
+    assert(!b.open(copy) && b.l.diagnosed && b.l.days==677);
+    bytes=read(slot);
+    bytes[bytes.size()-4]=8; // invalid phase in an eight-window calendar
+    repairCRC(bytes);
+    write(copy,bytes);
+    assert(!b.open(copy) && b.l.communication());
+    assert(l.repair(Fault::Offline) && !l.pendingConnection() && !l.diagnosed);
+    std::puts("PASS archive: V4 offline migration, outage + service, hail, snow, 677-day continuation, invalid suspended cases rejected");
+}
+
+void consumptionHistory(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Consumption.swa",copy=dir/"Continued.swa",legacy=dir/"BeforeHistory.swa";
+    a.start(Site::Garden,0,2);
+    auto& l=a.l;
+    const auto& roof=a.g.cfg;
+    const auto mode=a.g.settledPolicy;
+    assert(l.restart(roof,mode,2028,2,29,1337/60.) && l.startMinute==1337);
+    l.toggleEvents();
+    auto add=[&](int kind)
+    {
+        assert(l.previewDevice(roof,l.items(),kind,livingFloor(roof)) && l.placeDevice(roof));
+        if(catalogue[kind].watts) l.setMode(l.installed-1,1);
+    };
+    add(6);
+    add(7);
+    add(bedKind);
+    l.advance(roof,mode,.5);
+    const double demand=l.total.load;
+    const double first=l.total.app[6],second=l.total.app[7];
+    assert(first>0. && second>0. && l.removeDevice(6) && l.removeDevice(7));
+    assert(l.removedCount[6]==1 && l.removedKWh[6]==first && l.removedTodayKWh[6]==first);
+    assert(!l.removedCount[bedKind] && l.total.app[6]==second && l.apps[6].kind==7 && l.total.load==demand);
+    add(6);
+    assert(!l.total.app[7] && l.removeDevice(7) && l.removedCount[6]==1);
+    add(6);
+    l.advance(roof,mode,.5);
+    assert(l.removeDevice(7) && l.removedCount[6]==2 && l.removedKWh[6]==2.*first);
+    assert(a.store(slot) && b.open(slot) && b.store(copy) && read(copy)==read(slot));
+    assert(b.l.historyComplete && b.l.startMinute==1337 && b.l.removedCount[6]==2 &&
+           b.l.removedTodayKWh[6]==2.*first && b.l.removedKWh[6]==2.*first);
+    // V3 contained all other fields but no itemised removals, original
+    // minute or crossover stamp. Its remaining balance is not labelled.
+    auto bytes=read(slot);
+    constexpr int scheduleBytes=45,historyBytes=21+20*(wardrobeKind+1);
+    bytes.erase(bytes.end()-scheduleBytes-historyBytes,bytes.end()-scheduleBytes);
+    bytes[4]=3;
+    const unsigned size=unsigned(bytes.size()-16);
+    std::memcpy(bytes.data()+8,&size,sizeof(size));
+    repairCRC(bytes);
+    write(legacy,bytes);
+    assert(b.open(legacy) && !b.l.historyComplete && b.l.startMinute==-1 &&
+           !b.l.removedCount[6] && b.l.paybackDay==-1 && b.l.total.load==l.total.load);
+    assert(b.store(copy) && read(copy)==bytes);
+    assert(b.l.removeDevice(6) && b.store(copy) && b.open(copy) && !b.l.historyComplete &&
+           b.l.removedCount[7]==1 && !b.l.removedCount[6]);
+    assert(b.open(slot));
+    b.l.advance(roof,mode,1.);
+    assert(!b.l.removedTodayKWh[6] && b.l.removedKWh[6]==2.*first && b.l.day==1 && b.l.month==3);
+    assert(b.l.removeDevice(6) && b.l.removedTodayKWh[7]>0. && b.l.removedTodayKWh[7]<b.l.removedKWh[7]);
+    const int initial=b.g.receipt.total;
+    for(int year=0;year<30 && b.l.paybackDay<0;++year) b.l.advance(roof,mode,365.*24.);
+    assert(b.l.total.euro()>=initial*.01 && b.l.paybackDay>0 && b.l.paybackMinute>=0);
+    const int paidDay=b.l.paybackDay,paidMinute=b.l.paybackMinute;
+    b.buy(2);
+    assert(b.g.upgrade.spentCents>0 && b.store(copy) && a.open(copy));
+    assert(l.paybackDay==paidDay && l.paybackMinute==paidMinute && l.paybackInvestmentCents==initial);
+    l.removedTodayKWh[6]=100.;
+    assert(!a.store(copy));
+    l.removedTodayKWh[6]=0.;
+    ++l.paybackDay;
+    l.paybackMinute=1440;
+    assert(!a.store(copy) && a.open(copy) && l.paybackMinute==paidMinute);
+    assert(l.restart(roof,mode,2029,4,3,7.25) && l.historyComplete && l.startMinute==435 &&
+           !l.removedCount[6] && !l.removedKWh[7] && l.paybackDay==-1 && !l.paybackInvestmentCents);
+    std::printf("PASS archive: retired loads, day rollover, V3 migration, start minute 1337, first recovery day %d minute %d, upgrade and reset\n",paidDay,paidMinute);
+}
+
+void legacyRooms(const fs::path& dir)
+{
+    const auto slot=dir/"BeforeDesign.swa",copy=dir/"BeforeDesignCopy.swa";
+    for(int version=1;version<=5;++version)
+    {
+        HomeState a,b;
+        a.start(Site::Tile,4,version==2?7:4,true,1,false,version==3);
+        if(version==2) a.buy(-1);
+        auto& l=a.l;
+        const auto& g=a.g;
+        assert(l.previewDevice(g.cfg,l.items(),bedKind,Face::OG) && l.placeDevice(g.cfg));
+        assert(l.previewDevice(g.cfg,l.items(),6,Face::EG) && l.placeDevice(g.cfg));
+        l.setMode(6,1);
+        assert(l.setWatts(6,145));
+        l.advance(g.cfg,g.settledPolicy,2.25);
+        if(version<=3) { l.historyComplete=false; l.startMinute=-1; }
+        else assert(l.removeDevice(6));
+        if(version==5)
+        {
+            assert(l.trigger(Fault::Offline,Life::Connection::Api));
+            l.diagnosed=true;
+        }
+        assert(a.store(slot) && read(slot)[4]==version);
+        b.g.cfg.design.facade=3;
+        b.g.cfg.design.roomWidth=1800;
+        b.g.cfg.design.roomDepth=2400;
+        assert(b.open(slot) && !b.g.cfg.design.changed() && !b.g.original.design.changed());
+        assert(b.g.cfg.design.roomWidth==1140 && b.g.cfg.design.roomDepth==1040);
+        assert(l.items()==b.l.items() && b.g.upgrade.history==g.upgrade.history);
+        assert(std::equal(l.apps,l.apps+l.items(),b.l.apps) && b.l.total.euro()==l.total.euro());
+        assert(b.store(copy) && read(slot)==read(copy));
+    }
+    std::puts("PASS archive: V1-V5 preserve older room catalogues, original bytes and live positions");
+}
+
+void optionalDesign(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Finish.swa",copy=dir/"FinishCopy.swa";
+    a.start(Site::Flat,1,2);
+    auto& roof=a.g.cfg;
+    auto& d=roof.design;
+    d.frame=2; d.floorStyle[0]=4; d.wallStyle[0]=3;
+    assert(!d.custom && d.changed() && d.valid(roof));
+    assert(a.store(slot) && read(slot)[4]==6 && b.open(slot) && b.g.cfg.design==d);
+    assert(b.store(copy) && read(slot)==read(copy));
+    d.roomDepth+=10;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    d={};
+    auto& l=a.l;
+    assert(l.previewDevice(roof,l.items(),diningKind,Face::EG) && l.placeDevice(roof));
+    assert(a.store(slot) && read(slot)[4]==6 && b.open(slot) && !b.g.cfg.design.changed());
+    assert(b.l.furnishings==1 && b.l.apps[b.l.installed].kind==diningKind);
+    assert(b.store(copy) && read(slot)==read(copy));
+    assert(b.l.removeDevice(b.l.installed) && b.store(copy) && read(copy)[4]==4);
+    std::puts("PASS archive: independent finish choices and dining furniture without custom walls");
+}
+
+void expandedInventory(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Inventory.swa",copy=dir/"InventoryCopy.swa";
+    a.start(Site::Tile,4,4);
+    auto& l=a.l;
+    auto& roof=a.g.cfg;
+    // Even the original side table needs V6 once the old room is full.
+    for(int i=0;i<25;++i)
+    {
+        assert(l.previewDevice(roof,l.items(),11,i%2?Face::OG:Face::EG) && l.placeDevice(roof));
+        if(i==23) assert(a.store(slot) && read(slot)[4]==4);
+    }
+    const auto classic=read(slot);
+    assert(a.store(slot) && read(slot)[4]==6 && b.open(slot));
+    assert(b.l.furnishings==25 && std::equal(l.apps,l.apps+l.items(),b.l.apps));
+    assert(b.store(copy) && read(slot)==read(copy));
+    assert(b.l.removeDevice(b.l.items()-1) && b.store(copy) && read(copy)==classic);
+
+    // Exercise every furniture ID, once per floor. Fill both inventories
+    // without depending on the objects supplied by a particular preset.
+    auto& d=roof.design;
+    assert(d.init(roof));
+    while(int(d.apps.size())>d.installed) assert(d.remove(int(d.apps.size())-1));
+    std::vector<int> kinds;
+    for(int i=0;i<roomKinds;++i) if(!catalogue[i].watts) kinds.push_back(i);
+    assert(kinds.size()==furnitureKinds);
+    std::sort(kinds.begin(),kinds.end(),[](int i,int j)
+        { return catalogue[i].width*catalogue[i].depth>catalogue[j].width*catalogue[j].depth; });
+    auto add=[&](int kind,Face floor)
+    {
+        RoomDevice item{kind,floor};
+        item.turn=int(d.apps.size()/2%4);
+        assert(d.findSpot(roof,item) && d.put(roof,-1,item));
+    };
+    for(int kind:kinds) for(Face floor:{Face::EG,Face::OG}) add(kind,floor);
+    while(d.installed<roomCapacity) add(7,d.installed%2?Face::EG:Face::OG);
+    assert(d.valid(roof) && d.apps.size()==roomObjects);
+    l.begin(roof,a.g.settledPolicy,2028,2,29,9.25);
+    l.setInvestment(a.g.receipt.total,a.g.upgrade.spentCents);
+    assert(l.installed==roomCapacity && l.furnishings==furnitureCapacity && !l.canAdd(true) && !l.canAdd(false));
+    assert(a.store(slot) && read(slot)[4]==6 && b.open(slot));
+    assert(b.g.cfg.design==d && b.g.original.design==d && b.l.items()==roomObjects);
+    assert(std::equal(d.apps.begin(),d.apps.end(),b.l.apps) && b.store(copy) && read(slot)==read(copy));
+    assert(b.l.removeDevice(b.l.installed) && b.l.removeDevice(b.l.installed-1));
+    assert(b.store(copy) && a.open(copy));
+    assert(a.g.cfg.design==b.g.cfg.design && a.g.cfg.design.apps.size()==roomObjects);
+    assert(l.installed==roomCapacity-1 && l.furnishings==furnitureCapacity-1);
+    assert(std::equal(l.apps,l.apps+l.items(),b.l.apps));
+    const auto valid=read(copy);
+    l.furnishings=furnitureCapacity+1;
+    assert(!a.store(copy) && read(copy)==valid);
+    b.g.cfg.design.apps.push_back(b.g.cfg.design.apps.back());
+    assert(!b.store(copy) && read(copy)==valid);
+    std::printf("PASS archive: classic slot 24/25 boundary, %d furniture types, %d appliances and %d furnishings\n",
+                furnitureKinds,roomCapacity,furnitureCapacity);
+}
+
+void roomDimensions(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Dimensions.swa",copy=dir/"DimensionsCopy.swa";
+    a.start(Site::Tile,4,4);
+    auto& roof=a.g.cfg;
+    auto& d=roof.design;
+    auto& l=a.l;
+    assert(d.init(roof));
+    auto roundTrip=[&](int width,int depth)
+    {
+        assert(d.valid(roof) && d.roomWidth==width && d.roomDepth==depth);
+        l.begin(roof,a.g.settledPolicy,2028,2,29,9.25);
+        l.setInvestment(a.g.receipt.total,a.g.upgrade.spentCents);
+        assert(a.store(slot) && read(slot)[4]==6 && b.open(slot));
+        const auto& restored=b.g.cfg.design;
+        assert(restored==d && b.g.original.design==d);
+        assert(restored.half()==width*.5 && restored.rear()==apartment::front+depth);
+        assert(apartment::stairs(restored).hi==width*.5-16.);
+        assert(std::equal(d.apps.begin(),d.apps.end(),b.l.apps));
+        assert(b.store(copy) && read(copy)==read(slot));
+    };
+    // Keep the entire two-floor plan, including moved walls and doors.
+    const auto shell=roof.house();
+    assert(d.matchShell(roof));
+    roundTrip(int(2.*shell.halfWidth-60.),int(shell.back-shell.front-60.));
+    assert(d.resize(roof,1381,1563));
+    roundTrip(1381,1563);
+    // Use a minimal household to test both extremes independently of
+    // which furniture happens to be included with the house preset.
+    while(int(d.apps.size())>roomDefaults) assert(d.remove(int(d.apps.size())-1));
+    d.walls.clear();
+    assert(d.resize(roof,600,550));
+    roundTrip(600,550);
+    assert(d.resize(roof,1800,2400));
+    roundTrip(1800,2400);
+    // Both live floors may now hold furniture beyond the classic bounds.
+    for(Face floor:{Face::EG,Face::OG})
+    {
+        assert(l.previewDevice(roof,l.items(),nightstandKind,floor));
+        l.room.preview.x=d.rear()-52.;
+        l.room.preview.y=d.half()-51.;
+        assert(l.placeDevice(roof));
+    }
+    assert(a.store(slot) && b.open(slot) && b.g.cfg.design==d);
+    assert(b.l.furnishings==2 && std::equal(l.apps,l.apps+l.items(),b.l.apps));
+    assert(b.store(copy) && read(copy)==read(slot));
+    // A smaller room cannot be saved over this file while those objects
+    // still stand outside it. The original, unfurnished design still fits.
+    d.roomWidth-=100;
+    assert(d.valid(roof) && !a.store(slot) && read(copy)==read(slot));
+    std::puts("PASS archive: room limits, matched shell, centimetres and independent live furniture on both floors");
+}
+
+void advancedRooms(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Design.swa",copy=dir/"DesignCopy.swa",bad=dir/"BrokenDesign.swa";
+    a.start(Site::Tile,4,4,true,1,false,true,true);
+    auto& l=a.l;
+    auto& roof=a.g.cfg;
+    const auto design=roof.design;
+    assert(design.custom && design.installed==7 && !design.walls.empty());
+    assert(std::find_if(design.apps.begin(),design.apps.end(),[](auto& d){return d.kind==diningKind;})!=design.apps.end());
+    assert(l.installed==design.installed && l.items()==int(design.apps.size()));
+    assert(std::equal(design.apps.begin(),design.apps.end(),l.apps));
+    assert(a.store(slot) && read(slot)[4]==6);
+    const auto first=read(slot);
+    // The live household changes the layout, settings and appliance count.
+    // Loading the original design into Life again would erase those changes.
+    l.advance(roof,a.g.settledPolicy,3.);
+    assert(l.total.app[6]>0. && l.removeDevice(6) && l.removedCount[7]==1);
+    assert(l.removeDevice(l.items()-1));
+    assert(l.previewDevice(roof,0,0,Face::OG) && l.placeDevice(roof));
+    assert(l.setWatts(0,177));
+    l.shiftMinutes(0,true,9);
+    assert(l.trigger(Fault::Offline,Life::Connection::Api));
+    l.diagnosed=true;
+    assert(a.store(slot) && read(dir/"Design.swa.bak")==first && b.open(slot));
+    const auto data=read(slot);
+    assert(data[4]==6 && b.g.cfg.design==design && b.g.original.design==design);
+    assert(b.g.cfg.zones==1 && b.g.cfg.zone[0].at.u==600.);
+    assert(b.l.diagnosed && b.l.communication() && b.l.installed==6 && b.l.furnishings==l.furnishings);
+    assert(std::equal(l.apps,l.apps+l.items(),b.l.apps) && b.l.removedKWh[7]==l.removedKWh[7]);
+    assert(b.l.apps[0].floor==Face::OG && b.l.apps[0].watts==177 && b.l.apps[0].startMinute==26);
+    assert(b.store(copy) && read(copy)==data);
+    assert(b.l.restart(b.g.cfg,b.g.settledPolicy,2028,2,29,6.5));
+    assert(b.l.items()==l.items() && std::equal(l.apps,l.apps+l.items(),b.l.apps));
+    assert(b.g.cfg.design==design && !b.l.removedCount[7] && b.store(copy) && b.open(copy));
+    assert(b.g.cfg.design==design && std::equal(l.apps,l.apps+l.items(),b.l.apps));
+    assert(b.open(slot));
+
+    // V6 appends 8 finish IDs, a flag, 3 counts, 2 dimensions, each wall and
+    // start-layout item. Recompute the checksum to exercise field checks.
+    constexpr std::size_t layoutHeader=53,wallBytes=37,itemBytes=52;
+    const auto objects=data.size()-design.apps.size()*itemBytes;
+    const auto walls=objects-design.walls.size()*wallBytes;
+    const auto begin=walls-layoutHeader;
+    int cases=0;
+    auto reject=[&](Bytes bytes)
+    {
+        const auto size=unsigned(bytes.size()-16);
+        std::memcpy(bytes.data()+8,&size,4);
+        repairCRC(bytes);
+        write(bad,bytes);
+        assert(!archive::available(bad.wstring().c_str()) && !b.open(bad));
+        assert(b.l.communication() && b.g.cfg.design==design && b.l.apps[0]==l.apps[0]);
+        ++cases;
+    };
+    auto corrupt=[&](std::size_t pos,auto value)
+    {
+        auto bytes=data;
+        assert(pos+sizeof(value)<=bytes.size());
+        std::memcpy(bytes.data()+pos,&value,sizeof(value));
+        reject(std::move(bytes));
+    };
+    for(int k=0;k<8;++k) corrupt(begin+4*k,99);
+    corrupt(begin+32,std::uint8_t(2));
+    corrupt(begin+32,std::uint8_t(0));
+    corrupt(begin+33,roomCapacity+1);
+    corrupt(begin+37,maxWalls+1);
+    corrupt(begin+41,-1);
+    corrupt(begin+41,roomObjects+1);
+    corrupt(begin+45,599);
+    corrupt(begin+45,1801);
+    corrupt(begin+49,549);
+    corrupt(begin+49,2401);
+    corrupt(walls,int(Face::Roof));
+    corrupt(walls+4,std::numeric_limits<double>::quiet_NaN());
+    corrupt(walls+12,1.e6);
+    corrupt(walls+20,-1.);
+    corrupt(walls+28,std::uint8_t(2));
+    corrupt(walls+29,1.e6);
+    corrupt(objects,roomKinds);
+    corrupt(objects+4,0);
+    corrupt(objects+20,60);
+    corrupt(objects+28,int(Face::Auto));
+    corrupt(objects+32,99999.);
+    corrupt(objects+48,4);
+    corrupt(data.size()-itemBytes,-1);
+    corrupt(4u,5u);
+    auto truncated=data;
+    truncated.pop_back();
+    reject(std::move(truncated));
+    roof.design.walls.resize(maxWalls+1);
+    assert(!a.store(slot) && read(slot)==data && read(dir/"Design.swa.bak")==first);
+    roof.design=design;
+    // A bad live position is invalid even with an intact original plan.
+    l.apps[0]=l.apps[1]; l.apps[0].kind=0;
+    assert(!a.store(slot) && read(slot)==data);
+    assert(a.open(dir/"Design.swa.bak") && a.l.installed==7 && a.g.cfg.design==design);
+    std::printf("PASS archive: independent V6 plan and live rooms, restored calendar, backup and %d damaged designs refused\n",cases);
+}
+
+void protect(const fs::path& dir)
+{
+    HomeState a,b;
+    a.start(Site::Tile,12,10,false);
+    assert(a.g.installTigo(a.l,5));
+    const auto primary=dir/"Roof.swa",backup=dir/"Roof.swa.bak",bad=dir/"broken.swa";
+    assert(a.store(primary));
+    const auto data=read(primary);
+    a.l.advance(a.g.cfg,a.g.settledPolicy,2.);
+    assert(a.store(primary) && read(backup)==data);
+    assert(b.open(primary) && !b.g.freePlay && b.g.cfg.optimized(5) && b.g.upgrade.tigoCents>0);
+    assert(!b.g.installTigo(b.l,5) && b.g.cfg.widthStep==3 && b.g.cfg.depthStep==2);
+    const auto now=read(primary);
+    const auto money=b.g.balanceCents;
+    const auto total=b.l.total.pv;
+    b.award=55;
+    int cases=0;
+    auto reject=[&](Bytes bytes)
+    {
+        write(bad,bytes);
+        assert(!archive::available(bad.wstring().c_str()) && !b.open(bad));
+        assert(b.g.balanceCents==money && b.g.cfg.optimized(5) && b.l.total.pv==total && b.award==55);
+        ++cases;
+    };
+    for(auto offset:{0u,4u,8u,12u,49u,unsigned(data.size()-1)})
+    {
+        auto bytes=data;
+        bytes[offset]^=0x40;
+        reject(bytes);
+    }
+    auto bytes=data;
+    bytes.pop_back();
+    reject(bytes);
+    bytes=data; bytes.push_back(1); reject(bytes);
+    reject(Bytes(512*1024));
+    // Invalid enum, panel count and boolean even with an otherwise valid checksum.
+    for(auto offset:{20u,24u,28u,32u,40u,48u})
+    {
+        bytes=data;
+        bytes[offset]=255;
+        repairCRC(bytes);
+        reject(bytes);
+    }
+    auto& g=a.g;
+    ++g.balanceCents;
+    assert(!a.store(primary) && read(primary)==now && read(backup)==data);
+    --g.balanceCents;
+    a.l.hour=std::numeric_limits<double>::quiet_NaN();
+    assert(!a.store(primary) && read(primary)==now);
+    assert(b.open(backup) && b.l.hour==9. && b.g.cfg.optimized(5));
+    assert(fs::create_directory(dir/"Roof.swa.tmp"));
+    assert(!b.store(primary) && read(primary)==now && read(backup)==data);
+    assert(fs::remove(dir/"Roof.swa.tmp"));
+    write(primary,Bytes(7));
+    assert(!b.open(primary) && b.open(backup) && b.store(primary));
+    assert(read(primary)==data && read(backup)==data && b.open(primary));
+    std::printf("PASS archive: %d damaged files refused, no live-state changes, backup and failed writes, Tigo billing\n",cases);
+}
+
+void layouts(const fs::path& dir)
+{
+    const auto slot=dir/"Layouts.swa";
+    for(int i=0;i<6;++i)
+    {
+        HomeState a,b;
+        a.start(Site(i),i==0?0:1,2,i%2==0);
+        assert(a.store(slot) && b.open(slot));
+        assert(b.g.cfg.site==Site(i) && b.l.currentBuild(b.g.cfg) && b.g.score()==a.g.score());
+    }
+    for(int count:{5,12}) for(bool direct:{false,true})
+    {
+        HomeState a,b;
+        a.start(Site::Tile,count==5?4:16,count,true,direct?1:0,direct);
+        assert(a.store(slot) && b.open(slot));
+        const auto& cfg=b.g.cfg;
+        assert(cfg.directStations==direct && cfg.multiPV()==direct && cfg.groupedPV()!=direct && !cfg.originalSmallLot);
+        assert(cfg.stationCount()==(direct?(count==5?2:3):1));
+        assert(b.g.receipt.schedule.runs==(direct?count:4) && b.g.seatedPorts==a.g.seatedPorts);
+        assert(b.g.seatedPorts==(direct?(1u<<count)-1:15u));
+        assert(a.g.balanceCents==b.g.balanceCents && a.g.cfg.storage()==b.g.cfg.storage());
+        if(!direct)
+        {
+            assert(cfg.dock==-1 && cfg.strings()==4 && cfg.storage()==batteryWh[cfg.unit]);
+            int perInput[4]{};
+            for(int i=0;i<cfg.count;++i)
+            {
+                assert(cfg.inputFor(i)>=0 && cfg.inputFor(i)<4);
+                ++perInput[cfg.inputFor(i)];
+            }
+            for(int n:perInput) assert(n>=1 && n<=3);
+            // Legacy receipts used separate cuts for every module. Split
+            // each kit on its own roll to exercise that older layout,
+            // without altering the purchased rolls, lengths or price.
+            auto& schedule=a.g.receipt.schedule;
+            const auto prior=schedule;
+            schedule.runs=count;
+            for(int i=0;i<count;++i)
+            {
+                const int c=cfg.inputFor(i);
+                schedule.cutCm[i]=prior.cutCm[c]/perInput[c];
+                schedule.cutRoll[i]=prior.cutRoll[c];
+            }
+            assert(a.store(slot) && b.open(slot));
+            assert(b.g.receipt.schedule.runs==count && b.g.receipt.total==a.g.receipt.total);
+            assert(b.g.balanceCents==a.g.balanceCents && b.g.receipt.measured==a.g.receipt.measured);
+            for(int i=0;i<count;++i)
+                assert(b.g.receipt.schedule.cutCm[i]==schedule.cutCm[i]);
+        }
+    }
+    HomeState four,five;
+    four.start(Site::Tile,4,4);
+    const auto oldHouse=four.g.cfg.house();
+    const auto oldUnit=four.g.cfg.unitPos();
+    four.buy(-1);
+    assert(four.store(slot) && five.open(slot));
+    const auto& cfg=five.g.cfg;
+    assert(cfg.count==5 && cfg.originalSmallLot && !cfg.large() && cfg.groupedPV());
+    assert(cfg.house().right==oldHouse.right && (cfg.unitPos()-oldUnit).size()<1.e-7);
+    assert(five.g.upgrade.history==four.g.upgrade.history);
+    const auto& order=five.g.upgrade.history.back();
+    assert(order.y2==1 && !order.y3 && order.yCents==yPairCents(2));
+    std::puts("PASS archive: six surfaces, 4 to 5 expansion, four input groups, legacy two and three storage heads");
+}
+
+void equipment(const fs::path& dir)
+{
+    const auto slot=dir/"Equipment.swa",copy=dir/"EquipmentCopy.swa";
+    struct Kit { int unit,count; };
+    constexpr Kit kits[]={{2,5},{2,8},{4,9},{16,12},{17,4},{18,4},{18,8},{19,4},{19,6},{20,13},{21,40}};
+    for(auto kit:kits)
+    {
+        HomeState a,b;
+        a.start(Site::Tile,kit.unit,kit.count,true,0);
+        a.l.advance(a.g.cfg,a.g.settledPolicy,2.);
+        assert(a.store(slot) && b.open(slot) && b.store(copy) && read(slot)==read(copy));
+        const auto& g=b.g;
+        const auto& cfg=g.cfg;
+        assert(cfg.unit==kit.unit && cfg.count==kit.count && !cfg.directStations && !cfg.originalSmallLot);
+        assert(g.balanceCents==a.g.balanceCents && cfg.storage()==batteryWh[kit.unit]);
+        assert(g.receipt.hasMeter()==(kit.unit<17 || kit.unit>19));
+        assert(g.receipt.schedule.runs==(cfg.grouped()?cfg.strings():kit.count));
+        int pairs[4]{};
+        for(int i=0;i<g.receipt.size;++i)
+        {
+            const auto& row=g.receipt.rows[i];
+            if(row.kind!=Supply::YBranch) continue;
+            assert((row.number==2 || row.number==3) && row.cents==row.amount*yPairCents(row.number));
+            pairs[row.number]+=row.amount;
+        }
+        assert(pairs[2]==cfg.branchPairs(2) && pairs[3]==cfg.branchPairs(3));
+        assert(g.seatedPorts==a.g.seatedPorts && cfg.dock==-1 && cfg.peer==-1);
+        for(int i=0;i<cfg.count;++i)
+        {
+            assert(g.portSeated(g.leadPort(i)));
+            assert(cfg.stationFor(i)==a.g.cfg.stationFor(i) && cfg.inputFor(i)==a.g.cfg.inputFor(i));
+        }
+        if(cfg.dualHMS())
+        {
+            assert(cfg.stationCount()==2 && cfg.stationUnit(0)==17 && cfg.stationUnit(1)==(kit.unit==18?17:0));
+            assert(g.seatedPorts==(1u<<kit.count)-1);
+            for(int i=0;i<a.g.receipt.size;++i)
+                if(a.g.receipt.rows[i].kind==Supply::Device)
+                {
+                    a.g.receipt.rows[i].number=1;
+                    assert(!a.store(slot) && read(slot)==read(copy));
+                    break;
+                }
+        }
+        if(kit.unit==17 || (cfg.dualHMS() && cfg.count==4))
+        {
+            const bool swap=kit.unit==17;
+            b.buy(swap?2:-1);
+            assert(b.store(slot) && a.open(slot));
+            const auto& next=a.g.cfg;
+            assert(next.unit==(swap?2:kit.unit) && next.count==(swap?4:5));
+            assert(next.needsMeter()==swap && next.originalSmallLot==!swap && !next.large());
+            assert(a.g.upgrade.history==b.g.upgrade.history && a.g.seatedPorts==b.g.seatedPorts);
+        }
+    }
+    std::puts("PASS archive: Solarbank 3, Pro 4, STREAM, single and dual HMS, Huawei with and without LUNA");
+}
+
+void phoneReserve(const fs::path& dir)
+{
+    const auto slot=dir/"Phone.swa",copy=dir/"PhoneCopy.swa",bad=dir/"BrokenReserve.swa";
+    HomeState a,b;
+    a.start(Site::Tile,16,4);
+    auto& l=a.l;
+    auto& g=a.g;
+    l.advance(g.cfg,g.settledPolicy,5.);
+    l.running=false;
+    solarphone::State ui;
+    const auto oldPV=l.total.pv,oldCharge=l.stored;
+    assert(a.store(slot) && read(slot)[4]<=6 && b.open(slot) && b.l.reservePercent==80 && !b.l.recent.count);
+    for(int pct:{10,40,90,80})
+    {
+        assert(ui.reserve(g,l,pct));
+        assert(l.trigger(Fault::Offline,Life::Connection::Api));
+        l.diagnosed=true;
+        assert(a.store(slot) && b.open(slot) && b.store(copy));
+        auto bytes=read(slot);
+        assert(bytes==read(copy) && (pct==80?bytes[4]<=6:bytes[4]==7));
+        assert(b.l.reservePercent==pct && b.g.settledPolicy==Policy::Reserve);
+        assert(b.l.communication() && b.l.diagnosed && b.l.connection==Life::Connection::Api);
+        assert(!b.l.running && b.l.total.pv==oldPV && b.l.stored==oldCharge);
+        if(pct!=80)
+            for(int invalid:{9,91})
+            {
+                std::memcpy(bytes.data()+bytes.size()-sizeof(int),&invalid,sizeof(int));
+                repairCRC(bytes);
+                write(bad,bytes);
+                assert(!b.open(bad) && b.l.reservePercent==pct && b.l.communication());
+            }
+        assert(l.repair(Fault::Offline));
+        auto expected=l;
+        assert(b.l.repair(Fault::Offline));
+        expected.advance(g.cfg,g.settledPolicy,24.*3.);
+        b.l.advance(b.g.cfg,b.g.settledPolicy,24.*3.);
+        assert(expected.stored==b.l.stored && expected.total.euro()==b.l.total.euro());
+    }
+    std::puts("PASS archive: phone reserve 10/40/90, legacy 80, unchanged ledgers, open cases and continuation");
+}
+
+void phoneTrend(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Readings.swa",copy=dir/"ReadingsCopy.swa",bad=dir/"DamagedReadings.swa";
+    a.start(Site::Tile,16,6);
+    auto& l=a.l;
+    auto& g=a.g;
+    EVConfig car;
+    car.enabled=true;
+    car.mode=EVMode::Cheap;
+    car.cheapRate=.13;
+    assert(l.setEV(car));
+    solarphone::State ui;
+    assert(ui.reserve(g,l,40));
+    l.advance(g.cfg,g.settledPolicy,34.*24.);
+    assert(l.recent.count==29 && l.recent.next!=0);
+    assert(l.trigger(Fault::Offline,Life::Connection::Wifi) && l.trigger(Fault::Trip));
+    l.advance(g.cfg,g.settledPolicy,16.);
+    assert(l.reading(1).unmet>0. && l.pendingConnection() && l.outage());
+    assert(a.store(slot) && read(slot)[4]==8 && b.open(slot) && b.store(copy) && read(slot)==read(copy));
+    assert(b.l.reservePercent==40 && b.l.pendingConnection() && b.l.outage());
+    auto compare=[&]()
+    {
+        assert(b.l.recent.count==29);
+        for(int i=0;i<30;++i)
+        {
+            const auto x=l.reading(i),y=b.l.reading(i);
+            assert(x.pv==y.pv && x.load==y.load && x.used==y.used && x.gridIn==y.gridIn &&
+                   x.gridOut==y.gridOut && x.charge==y.charge && x.discharge==y.discharge &&
+                   x.unmet==y.unmet && x.savings==y.savings);
+        }
+    };
+    compare();
+    assert(l.callRepair() && b.l.callRepair());
+    l.advance(g.cfg,g.settledPolicy,49.);
+    b.l.advance(b.g.cfg,b.g.settledPolicy,49.);
+    compare();
+    assert(l.communication() && b.l.communication());
+    const auto original=read(slot);
+    const auto offset=original.size()-29*9*sizeof(double);
+    auto reject=[&](std::size_t pos,auto value)
+    {
+        auto bytes=original;
+        std::memcpy(bytes.data()+pos,&value,sizeof(value));
+        repairCRC(bytes);
+        write(bad,bytes);
+        assert(!b.open(bad) && b.l.communication());
+        compare();
+    };
+    reject(offset-sizeof(int),30);
+    reject(offset-sizeof(int),0);
+    reject(offset,-1.);
+    reject(offset,43.);
+    reject(offset+sizeof(double),std::numeric_limits<double>::quiet_NaN());
+    assert(l.restart(g.cfg,g.settledPolicy,2028,2,29,8.) && !l.recent.count);
+    assert(a.store(slot) && read(slot)[4]==7 && b.open(slot) && !b.l.recent.count);
+    std::puts("PASS archive: V8 daily history, EV, outage, suspended Wi-Fi, rollover, corruption and date reset");
+}
+
+void relocatedInverter(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Exchange.swa",copy=dir/"ExchangeCopy.swa";
+    a.start(Site::Garden,0,2,true,0);
+    auto& g=a.g;
+    auto& l=a.l;
+    const auto old=g.cfg.unitAnchor();
+    const int initial=g.balanceCents;
+    assert(g.beginReplacement(0,&l) && !archive::canSave(g,l));
+    assert(g.replacementFloor(Face::OG,&l) && g.confirmReplacement(&l));
+    const auto offer=g.upgradeOffer(0);
+    assert(offer.unit==2 && offer.relocated && offer.targetFace==Face::OG);
+    assert(g.cfg.unitAnchor().face==old.face && g.balanceCents==initial);
+    a.buy(2);
+    assert(g.upgrade.history.back()==offer && g.cfg.unitAnchor().face==Face::OG);
+    assert(g.balanceCents==initial-offer.dueCents && !g.receipt.hasMeter());
+    assert(a.store(slot) && read(slot)[4]==10 && b.open(slot));
+    assert(b.g.upgrade.offer==offer && b.g.upgrade.history==g.upgrade.history && b.l.currentBuild(b.g.cfg));
+    assert(b.g.cfg.unitAnchor().face==Face::OG && b.g.cfg.unitAnchor().u==offer.targetU &&
+           b.g.cfg.unitAnchor().v==offer.targetV && b.store(copy) && read(slot)==read(copy));
+    auto& order=g.upgrade.history.front();
+    order.targetU+=1.;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    order=offer;
+    ++order.acCents;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    b.buy(2,1);
+    assert(b.store(copy) && a.open(copy) && a.g.upgrade.history.front()==offer);
+    std::puts("PASS archive: V10 exchange, secondary battery, no repeat debit, tampered position and AC charge refused");
+}
+
+void combinedStacks(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Towers.swa",copy=dir/"TowersCopy.swa",named=dir/"TowersNamed.swa";
+    economics::Cache forecast;
+    a.start(Site::Garden,1,4,true,0);
+    auto& g=a.g;
+    auto& l=a.l;
+    l.autoEvents=false;
+    EVConfig car;
+    car.enabled=true;
+    assert(l.setEV(car));
+    auto equip=[&](int unit,int family,int count,int station,bool main)
+    {
+        if(g.upgrade.phase==UpgradePhase::Done) assert(g.nextUpgrade(l));
+        int i=-1;
+        const int pack=main?-1:family,dock=main && station?0:-1;
+        for(int j=0;j<g.upgradeCount();++j)
+        {
+            const auto o=g.upgradeOffer(j);
+            if(o.unit==unit && o.pack==pack && !o.addPanel() && o.station==station && o.dock==dock) i=j;
+        }
+        assert(i>=0 && g.setUpgradePacks(i,family,count));
+        const auto order=g.upgradeOffer(i);
+        const auto before=g.balanceCents;
+        const auto soc=l.stored;
+        const auto saved=l.total.euro();
+        const auto initial=forecast.live(g,g.settledPolicy,l);
+        const auto delta=forecast.upgrade(g,g.settledPolicy,l,order);
+        assert(initial.valid && delta.valid && delta.before==initial.annual &&
+               std::abs(delta.cost-.01*order.dueCents)<1.e-7);
+        a.buy(unit,pack,dock);
+        assert(g.balanceCents==before-order.dueCents && g.upgrade.history.back()==order);
+        assert(l.stored==soc && l.total.euro()==saved);
+        assert(a.store(slot) && read(slot)[4]==12 && b.open(slot) && b.store(copy));
+        assert(read(slot)==read(copy) && g.upgrade.history==b.g.upgrade.history);
+        assert(b.g.cfg.storage()==g.cfg.storage() && b.g.balanceCents==g.balanceCents);
+        assert(b.g.cfg.stationPacks(station)==g.cfg.stationPacks(station));
+        const auto readback=economics::Cache{}.live(b.g,b.g.settledPolicy,b.l);
+        assert(readback.valid && std::abs(readback.invested-initial.invested-delta.cost)<1.e-7);
+        assert(std::abs(readback.annual-delta.after)<1.e-7 &&
+               std::abs(readback.annual-initial.annual-delta.annual)<1.e-7);
+        assert(readback.saved==initial.saved && std::abs(readback.balance-.01*g.balanceCents)<1.e-7);
+        std::printf("Tower %d +%d packs: %.3f kWh, %.2f EUR invested, forecast %.6f->%.6f, restored %.6f EUR/year\n",
+                    station+1,count,.001*g.cfg.storage(),readback.invested,delta.before,delta.after,readback.annual);
+        for(auto* h:{&a,&b}) h->l.advance(h->g.cfg,h->g.settledPolicy,25.25);
+        assert(l.stored==b.l.stored && l.ev.stored==b.l.ev.stored && l.total.charge==b.l.total.charge);
+        assert(l.total.pv==b.l.total.pv && l.total.gridIn==b.l.total.gridIn && l.total.euro()==b.l.total.euro());
+        // Continue upgrading from the saved copy, not an uninterrupted simulation.
+        assert(b.store(copy) && a.open(copy));
+    };
+    equip(2,1,2,0,true);
+    equip(2,1,3,0,false);
+    equip(4,2,2,1,true);
+    equip(4,2,3,1,false);
+    equip(2,1,5,2,true);
+    assert(g.cfg.packs==5 && g.cfg.peerPacks==5 && g.cfg.thirdPacks==5);
+    assert(g.upgrade.history.size()==5 && g.upgrade.history[2].newDock() && !g.upgrade.history[4].newDock());
+    const int net=2*devicePrices[2]+devicePrices[4]+interconnects[0].cents+
+                  10*storagePacks[1].cents+5*storagePacks[2].cents-retrofit::deviceCents(g.receipt)/2;
+    assert(net==g.upgrade.spentCents && g.balanceCents==g.receipt.remaining()-net);
+    assert(archive::save(named.wstring().c_str(),g,l,a.award,L"Drei Speicher"));
+    archive::Details info;
+    assert(read(named)[4]==11 && archive::inspect(named.wstring().c_str(),info) && info.title==L"Drei Speicher");
+    assert(b.open(named) && b.store(slot) && read(slot)==read(copy));
+    ++g.upgrade.history.front().extraPacks;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    --g.upgrade.history.front().extraPacks;
+    ++g.upgrade.history[1].quantity;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    std::puts("PASS archive: V12 batched packs, repeated reloads, single dock, V11 title, EV and earnings continuity");
+}
+
+void namedSlots(const fs::path& dir)
+{
+    HomeState a,b;
+    a.start(Site::Tile,4,8,true,1,false,true,true,true);
+    auto file=[&](int i){ return dir/("Anlage-"+std::to_string(i)+".swa"); };
+    const auto legacy=dir/"Before.swa";
+    assert(a.store(legacy));
+    const auto old=read(legacy);
+    archive::Details info;
+    assert(archive::inspect(legacy.wstring().c_str(),info) && info.title.empty());
+    assert(archive::renameSlot(legacy.wstring().c_str(),info.revision,L"München • 屋面"));
+    assert(b.open(legacy) && b.store(file(1)) && read(file(1))==old);
+    for(int i=1;i<=archive::slotCount;++i)
+    {
+        a.l.advance(a.g.cfg,a.g.settledPolicy,24.5);
+        const auto title=L"Haus am See "+std::to_wstring(i);
+        const auto slot=file(i);
+        assert(archive::save(slot.wstring().c_str(),a.g,a.l,a.award,title));
+        assert(read(slot)[4]==11 && archive::inspect(slot.wstring().c_str(),info));
+        assert(info.title==title && info.pv==a.l.total.pv && info.panels==8 && info.day==a.l.days+1);
+        assert(b.open(slot) && b.g.cfg.design.custom && b.g.cfg.design.acX==45. && b.g.cfg.zones==1);
+        assert(b.g.cfg.unit==4 && b.g.cfg.design.apps[0].watts==42 && b.l.total.pv==a.l.total.pv);
+    }
+    const auto slot=file(10),backup=dir/"Anlage-10.swa.bak",bad=dir/"BadName.swa";
+    const auto before=read(slot);
+    assert(archive::save(slot.wstring().c_str(),a.g,a.l,a.award,L"Grünes Haus"));
+    assert(read(backup)==before && !archive::renameSlot(slot.wstring().c_str(),info.revision,L"Old view"));
+    assert(archive::inspect(slot.wstring().c_str(),info) && info.title==L"Grünes Haus");
+    const std::wstring limit(archive::maxTitle,L'x');
+    assert(archive::renameSlot(slot.wstring().c_str(),info.revision,limit));
+    assert(archive::inspect(slot.wstring().c_str(),info) && info.title==limit && read(backup)==before);
+    const auto named=read(slot);
+    assert(!archive::save(slot.wstring().c_str(),a.g,a.l,0,limit+L"x"));
+    assert(!archive::renameSlot(slot.wstring().c_str(),info.revision,L"\n"));
+    assert(!archive::renameSlot(slot.wstring().c_str(),info.revision,L""));
+    assert(!archive::renameSlot(slot.wstring().c_str(),info.revision,L"\u202eTest"));
+    assert(read(slot)==named && read(backup)==before);
+    assert(archive::inspect(backup.wstring().c_str(),info) && info.title==L"Haus am See 10");
+    for(int offset:{16,20,24})
+    {
+        auto broken=named;
+        std::fill_n(broken.begin()+offset,4,std::uint8_t(255));
+        repairCRC(broken);
+        write(bad,broken);
+        assert(!archive::inspect(bad.wstring().c_str(),info) && !b.open(bad) && b.l.total.pv==a.l.total.pv);
+    }
+    for(int i=1;i<=archive::slotCount;++i)
+        assert(b.open(file(i)) && b.l.days==i && b.g.cfg.design.custom);
+    std::puts("PASS archive: 10 named V11 slots, custom house and AC, equipment, PV, legacy bytes, rename, recovery and invalid names");
+}
+
+void branches(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"Branches.swa",copy=dir/"BranchCopy.swa";
+    a.start(Site::Tile,16,8,true,0);
+    const auto before=a.g.balanceCents;
+    a.buy(-1);
+    assert(a.store(slot) && b.open(slot) && b.store(copy) && read(slot)==read(copy));
+    auto& order=a.g.upgrade.history.back();
+    assert(order.y2==0 && order.y3==1 && order.yCents==yPairCents(3));
+    assert(b.g.cfg.branchPairs(2)==3 && b.g.cfg.branchPairs(3)==1);
+    assert(b.g.balanceCents==before-order.dueCents && b.g.upgrade.history==a.g.upgrade.history);
+    ++order.y2;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    --order.y2;
+    order.yCents=order.cableCents+1;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    std::puts("PASS archive: branch pairs, 8 to 9 panels, invalid count and duplicate charge refused");
+}
+void integratedStorage(const fs::path& dir)
+{
+    const auto slot=dir/"Storage.swa",copy=dir/"Storage-copy.swa";
+    for(int unit:{3,22,23,24}) for(int panels=1;panels<=9;++panels)
+    {
+        const bool available=unit==22 || unit==24?panels>=4 && panels<=8:panels<=4;
+        Build setup{Site::Garden,0,unit,panels};
+        setup.resetPose();
+        assert(setup.systemOK()==available);
+        if(!available) { assert(!quote(setup,baseBudget).size); continue; }
+        HomeState a,b;
+        a.start(Site::Garden,unit,panels,true,0);
+        auto& g=a.g;
+        const int cents=unit==22?129900:unit==24?134900:unit==23?64900:47900;
+        const int pack=setup.sunEnergyXT()?6:unit==23?7:3;
+        assert(g.receipt.unit==unit && retrofit::deviceCents(g.receipt)==cents);
+        assert(g.cfg.strings()==4 && g.cfg.branchPairs(2)==std::max(0,panels-4));
+        assert(a.store(slot) && b.open(slot) && b.store(copy) && read(slot)==read(copy));
+        assert(b.g.cfg.unit==unit && b.g.receipt.total==g.receipt.total);
+        if(setup.sunEnergyXT())
+        {
+            const auto spec=g.cfg.spec();
+            assert(spec.inputLimitW==625 && spec.dcInputW==2500.);
+            double power[12]{};
+            std::fill_n(power,panels,500.);
+            spec.capInputs(power);
+            double total=0.;
+            for(int i=0;i<panels;++i) total+=power[i];
+            assert(total==2000.+125.*(panels-4));
+        }
+        if(panels==4)
+        {
+            const int amount=setup.sunEnergyXT()?99900:unit==23?46900:storagePacks[3].cents;
+            a.buy(unit,pack);
+            assert(g.upgrade.spentCents==amount && g.cfg.packs==1 && g.cfg.pack==pack);
+            assert(a.store(slot) && b.open(slot) && b.store(copy) && read(slot)==read(copy));
+            assert(b.g.cfg.storage()==batteryWh[unit]+storagePacks[pack].wh && b.g.upgrade.history==g.upgrade.history);
+        }
+    }
+    std::puts("PASS archive: 18 integrated systems, cabinet prices, expansions, MPPT caps and unsupported sizes.");
+}
+
+void mapStorage(const fs::path& dir)
+{
+    const auto slot=dir/"Huawei.swa",copy=dir/"HuaweiCopy.swa";
+    int checked=0;
+    for(int n:{12,15,16,19,25,31,40}) for(int packs=0;packs<=3;++packs)
+    {
+        HomeState a,b;
+        a.start(Site::Tile,26+packs,n,true,0);
+        const auto& cfg=a.g.cfg;
+        assert(cfg.map0Modules()==packs && cfg.luna()==bool(packs) && cfg.storage()==6900*packs);
+        assert(a.g.receipt.hasMeter() && a.g.receipt.groups[2]==cfg.map0Price() && a.g.receipt.schedule.runs==2);
+        int inputs[2]{};
+        for(int p=0;p<n;++p) ++inputs[routing::channel(cfg,p)];
+        assert(inputs[0]==(n+1)/2 && inputs[1]==n/2);
+        assert(a.store(slot) && b.open(slot) && b.store(copy) && read(slot)==read(copy));
+        assert(b.g.cfg.map0KW()==cfg.map0KW() && b.g.cfg.unit==26+packs && b.g.cfg.storage()==6900*packs);
+        for(auto& line:b.g.receipt.rows) if(line.kind==Supply::Device)
+        {
+            assert(line.amount==1 && line.cents==cfg.map0Price() && line.number==cfg.map0KW());
+            line.number=15;
+            assert(!b.store(copy) && read(slot)==read(copy));
+            ++checked;
+        }
+    }
+    assert(checked==28);
+    HomeState primary,reloaded;
+    primary.start(Site::Tile,27,15,true,0);
+    const int original=primary.g.receipt.groups[2];
+    for(int n=16;n<=18;++n)
+    {
+        primary.buy(-1);
+        assert(primary.g.cfg.count==n && primary.g.cfg.map0KW()==5 && primary.g.cfg.map0Price()==original);
+        assert(primary.store(slot) && reloaded.open(slot) && reloaded.g.cfg.map0KW()==5);
+        assert(reloaded.g.cfg.pvLimitW()==9000 && reloaded.g.cfg.map0Price()==original);
+    }
+    assert(reloaded.g.nextUpgrade(reloaded.l) && !reloaded.g.panelLimit());
+    TestBench lab;
+    lab.open(reloaded.g.cfg,Policy::Self,reloaded.l,false,0);
+    assert(lab.setup(1).map0KW()==5 && lab.acMaximum(1)==5000);
+    reloaded.g.reset();
+    assert(reloaded.g.cfg.map0KW()==6);
+    std::puts("PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp");
+    std::printf("PASS MAP0: %d orders through wiring, commissioning, save/load, identical re-save and invalid power rejection\n",checked);
+}
+
+void nepFlex(const fs::path& dir)
+{
+    static_assert(bdm600x==25 && batteryWh[bdm600x]==0 && devicePrices[bdm600x]==4900);
+    int checked=0;
+    for(int panel=0;panel<panelCount;++panel) for(int n=1;n<=40;++n)
+    {
+        Build probe{Site::Fence,panel,bdm600x,n};
+        const bool available=panel==3 && n==2;
+        assert((probe.flexUnit()==bdm600x)==available && probe.systemOK()==available);
+        ++checked;
+    }
+    for(bool freePlay:{false,true})
+    {
+        HomeState a,b;
+        a.start(Site::Fence,bdm600x,2,freePlay,3);
+        const auto& g=a.g;
+        const auto& cfg=g.cfg;
+        assert(cfg.nep() && cfg.count*cfg.watts()==500 && cfg.microPV() && cfg.inputs()==2 && cfg.strings()==2);
+        assert(!cfg.storage() && !cfg.needsMeter() && !g.receipt.hasMeter() && g.receipt.groups[2]==4900);
+        assert(cfg.installedACW()==600. && cfg.spec().acLimitW==600. && cfg.pvLimitW()==900.);
+        const auto left=routing::hmsTail(cfg,0),right=routing::hmsTail(cfg,1);
+        assert(left.sign()<0. && right.sign()>0. && left.edge()==11.35 && left.face()<right.face());
+        const auto slot=dir/"BDM600X.swa",copy=dir/"BDM600XCopy.swa";
+        assert(a.store(slot) && b.open(slot) && b.g.cfg.nep() && !b.g.receipt.hasMeter());
+        assert(b.store(copy) && read(slot)==read(copy));
+        TestBench lab;
+        lab.open(cfg,g.settledPolicy,a.l,false,0);
+        assert(lab.acMaximum(1)==600 && !lab.requestAC(1,800));
+        assert(lab.cycle(1,1) && !lab.setup(1).nep() && lab.restore(1) && lab.setup(1).acLimitW()==600.);
+    }
+    std::printf("PASS NEP BDM-600X: %d combinations, career and free play through order, wiring, bench and save/load\n",checked);
+}
+
+void meterIdentities(const fs::path& dir)
+{
+    using meterchoice::Id;
+    const auto slot=dir/"Meter.swa",copy=dir/"MeterCopy.swa";
+    for(const auto device:{Id::Solix2,Id::TrackerIR,Id::Shelly,Id::ShellyPro,Id::Legacy,Id::LegacyLan})
+    {
+        HomeState a,b;
+        a.start(Site::Garden,4,4);
+        auto& g=a.g;
+        const bool legacy=device==Id::Legacy || device==Id::LegacyLan;
+        g.cfg.chooseMeter(legacy?Id::Legacy:device);
+        if(legacy) g.cfg.meterLan=device==Id::LegacyLan;
+        g.receipt.meterLan=g.cfg.meterLan;
+        for(auto& line:g.receipt.rows) if(line.kind==Supply::SmartMeter) line.number=int(device);
+        assert(a.store(slot) && b.open(slot) && b.store(copy) && read(slot)==read(copy));
+        assert(b.g.cfg.meterId==g.cfg.meterId && b.g.cfg.meterLan==g.cfg.meterLan &&
+               b.g.receipt.meterNumber()==int(device));
+        g.cfg.chooseMeter(Id::ZenD0);
+        assert(!archive::canSave(g,a.l));
+    }
+    for(int steps:{1,3})
+    {
+        HomeState a,b;
+        a.start(Site::Garden,0,2);
+        auto& g=a.g;
+        const auto device=steps==1?Id::ShellyPro:Id::TrackerIR;
+        assert(g.upgradeOffer(0).unit==2);
+        for(int i=0;i<steps;++i) assert(g.switchUpgradeMeter(0));
+        assert(g.upgradeOffer(0).meterId==device);
+        a.buy(2);
+        assert(!g.receipt.hasMeter() && g.cfg.meterId==device && g.upgrade.history.back().meterId==device);
+        assert(a.store(slot) && read(slot)[4]==14 && b.open(slot) && b.g.cfg.meterId==device);
+        assert(!b.g.receipt.hasMeter() && b.store(copy) && read(copy)==read(slot));
+        if(device==Id::TrackerIR)
+            for(int i=0;i<b.g.upgradeCount();++i) assert(b.g.upgradeOffer(i).dock!=0);
+    }
+    std::puts("PASS archive: named and legacy smart meters, V14 replacement orders and unsupported combinations");
+}
+
+void temporaryWeather(const fs::path& dir)
+{
+    HomeState a,b;
+    a.start(Site::Garden,0,2);
+    auto& l=a.l;
+    const auto slot=dir/"Weather.swa",copy=dir/"WeatherCopy.swa";
+    assert(l.setWeatherTest(energy::Irradiance::Snow));
+    l.advance(a.g.cfg,a.g.settledPolicy,3.);
+    l.running=false;
+    auto normal=l;
+    assert(normal.setWeatherTest(energy::Irradiance::Typical) && normal.pv!=l.pv);
+    assert(a.store(slot) && b.open(slot) && std::abs(l.weatherHours()-21.)<1.e-8 && b.l.weatherHours()==0.);
+    assert(!b.l.running && b.l.pv==normal.pv && b.l.total.pv==l.total.pv &&
+           b.l.total.euro()==l.total.euro() && b.l.hour==l.hour);
+    assert(b.store(copy) && read(slot)==read(copy));
+    std::puts("PASS archive: temporary weather keeps energy history and restores automatic readings");
+}
+}
+
+int main()
+{
+    const auto unique=std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto dir=fs::temp_directory_path()/("SolarArchiveTests-"+std::to_string(unique))/"saves";
+    household(dir);
+    protect(dir);
+    layouts(dir);
+    equipment(dir);
+    branches(dir);
+    relocatedInverter(dir);
+    combinedStacks(dir);
+    phoneReserve(dir);
+    phoneTrend(dir);
+    planning(dir);
+    independentRoofObjects(dir);
+    relocatedOutlet(dir);
+    retainedConnection(dir);
+    consumptionHistory(dir);
+    legacyRooms(dir);
+    optionalDesign(dir);
+    expandedInventory(dir);
+    roomDimensions(dir);
+    advancedRooms(dir);
+    namedSlots(dir);
+    integratedStorage(dir);
+    mapStorage(dir);
+    nepFlex(dir);
+    meterIdentities(dir);
+    temporaryWeather(dir);
+    for(const auto& item:fs::directory_iterator(dir)) assert(fs::remove(item.path()));
+    assert(fs::remove(dir) && fs::remove(dir.parent_path()));
+}

@@ -1,0 +1,543 @@
+#include "SolarRuntime.h"
+#include "SolarEconomics.h"
+#include "SolarPhoto.h"
+#include "SolarFreightView.h"
+
+#include "ContentStreaming.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/DateTime.h"
+#include "Misc/EngineVersion.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+#if WITH_EDITOR
+#include "AssetCompilingManager.h"
+#include "ShaderCompiler.h"
+#endif
+
+namespace solarcapture
+{
+constexpr int32 MovieRate=24, MovieFrames=MovieRate*33;
+constexpr int32 StudyRate=48, StudySpan=StudyRate*4;
+int32 StudyAdvance()
+{
+    static const int32 Advance=FParse::Param(FCommandLine::Get(),TEXT("SolarStudyCheck"))?16:1;
+    return Advance;
+}
+constexpr int32 StudyShots[]={25,24,1,1,1,1,15,17,25};
+constexpr int32 StudyFrames=StudySpan*UE_ARRAY_COUNT(StudyShots);
+constexpr const TCHAR* Views[]={
+    TEXT("empty"),TEXT("house"),TEXT("roof"),TEXT("balcony"),TEXT("wire"),TEXT("plan"),TEXT("dusk"),
+    TEXT("arrival"),TEXT("lift"),TEXT("yard"),TEXT("unpack"),
+    TEXT("cart"),TEXT("unboxing"),TEXT("solar"),TEXT("success"),
+    TEXT("menu"),TEXT("bungalow"),TEXT("duplex"),TEXT("townhouse"),TEXT("apartment"),TEXT("villa"),TEXT("career"),
+    TEXT("ladder"),TEXT("hoist"),TEXT("clamp"),TEXT("phone"),TEXT("careerEnd"),TEXT("night"),
+    TEXT("portrait"),TEXT("tiller"),TEXT("stride"),TEXT("canopy"),TEXT("valley")
+};
+constexpr int32 Base=int32(solar::photo::View::Count), Count=Base+26;
+static_assert(UE_ARRAY_COUNT(Views)==Count);
+
+bool LocatePart(AActor* Owner,FName Mesh,FTransform& Transform)
+{
+    if(!Owner) return false;
+    TInlineComponentArray<UInstancedStaticMeshComponent*> Instances(Owner);
+    for(auto* Component:Instances)
+    {
+        if(Component->GetStaticMesh() && Component->GetStaticMesh()->GetFName()==Mesh &&
+           Component->GetInstanceTransform(0,Transform,true)) return true;
+    }
+    return false;
+}
+
+// A screenshot request can be consumed before its file is ready. Require
+// the PNG header, actual dimensions and full end chunk in the new run folder.
+bool HasPng(const FString& Path,FIntPoint& Dimensions)
+{
+    if(IFileManager::Get().FileSize(*Path)<45) return false;
+    TArray<uint8> Bytes;
+    if(!FFileHelper::LoadFileToArray(Bytes,*Path) || Bytes.Num()<45) return false;
+    constexpr uint8 Signature[]={137,80,78,71,13,10,26,10};
+    constexpr uint8 End[]={0,0,0,0,73,69,78,68,174,66,96,130};
+    if(FMemory::Memcmp(Bytes.GetData(),Signature,sizeof(Signature)) ||
+       FMemory::Memcmp(Bytes.GetData()+Bytes.Num()-sizeof(End),End,sizeof(End))) return false;
+    auto Read=[&](int Offset)
+    {
+        return int32((uint32(Bytes[Offset])<<24)|(uint32(Bytes[Offset+1])<<16)|
+                     (uint32(Bytes[Offset+2])<<8)|uint32(Bytes[Offset+3]));
+    };
+    Dimensions=FIntPoint(Read(16),Read(20));
+    return Dimensions.X>0 && Dimensions.Y>0;
+}
+}
+
+bool ASolarPawn::StartCapture()
+{
+    // SolarRun replays request viewport screenshots independently. Leave the
+    // preset renderer disarmed unless -SolarCapture explicitly selects a run.
+    CaptureIndex=-1;
+    CaptureLimit=0;
+    CaptureStart=0.;
+    // Do not quit a regular editor process or a Play-In-Editor session.
+    if(GetWorld()->WorldType!=EWorldType::Game) return false;
+    FString Chosen;
+    const TCHAR* Args=FCommandLine::Get();
+    if(!FParse::Value(Args,TEXT("-SolarCapture="),Chosen)) return false;
+    CanSave=CareerMode=false;
+    CaptureIndex=0;
+    CaptureLimit=solarcapture::Count;
+    if(Chosen.Equals(TEXT("freightfilm"),ESearchCase::IgnoreCase)) CaptureLimit=solarcapture::MovieFrames;
+    else if(Chosen.Equals(TEXT("werkfilm"),ESearchCase::IgnoreCase)) CaptureLimit=solarcapture::StudyFrames;
+    else if(Chosen.Equals(TEXT("finale"),ESearchCase::IgnoreCase)) { CaptureIndex=solarcapture::Base+19; CaptureLimit=CaptureIndex+2; }
+    else if(Chosen.Equals(TEXT("bench"),ESearchCase::IgnoreCase)) CaptureIndex=solarcapture::Base+15;
+    else if(Chosen.Equals(TEXT("craft"),ESearchCase::IgnoreCase)) CaptureIndex=solarcapture::Base+21;
+    else if(Chosen.Equals(TEXT("truck"),ESearchCase::IgnoreCase)) { CaptureIndex=solarcapture::Base; CaptureLimit=CaptureIndex+4; }
+    else if(!Chosen.Equals(TEXT("all"),ESearchCase::IgnoreCase))
+    {
+        while(CaptureIndex<CaptureLimit &&
+              !Chosen.Equals(solarcapture::Views[CaptureIndex],ESearchCase::IgnoreCase)) ++CaptureIndex;
+        if(CaptureIndex==CaptureLimit) { StopCapture(TEXT("Unknown -SolarCapture view.")); return true; }
+        CaptureLimit=CaptureIndex+1;
+    }
+    MissingMaterials=ASolarSet::MissingSurfaces();
+    if(!MissingMaterials.IsEmpty() && !FParse::Param(Args,TEXT("SolarAllowFallback")))
+    {
+        UE_LOG(LogTemp,Error,TEXT("SolarCapture missing materials: %s"),*MissingMaterials);
+        StopCapture(TEXT("Prepare the surfaces with Play.cmd first."));
+        return true;
+    }
+    const FString Run=FDateTime::UtcNow().ToString(TEXT("%Y%m%d-%H%M%S-"))+
+        FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(12);
+    CaptureFolder=FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ScreenShotDir(),
+        MissingMaterials.IsEmpty()?TEXT("Solarwerk"):TEXT("Solarwerk-Fallback"),Run));
+    if(!IFileManager::Get().MakeDirectory(*CaptureFolder,true))
+    {
+        StopCapture(TEXT("Unable to create the screenshot directory."));
+        return true;
+    }
+    UE_LOG(LogTemp,Display,TEXT("SolarCapture output: %s"),*CaptureFolder);
+    CaptureReport=TEXT("view,engine,width,height,camera_x_cm,camera_y_cm,camera_z_cm,pitch,yaw,hfov,items,wire_m,warmup_frames,missing_materials\n");
+    SetCaptureFrame();
+    return true;
+}
+
+void ASolarPawn::SetCaptureFrame()
+{
+    CaptureFocus=0.f;
+    const bool Study=CaptureLimit==solarcapture::StudyFrames;
+    const bool Film=CaptureLimit==solarcapture::MovieFrames || Study;
+    const int32 Preset=Study?solarcapture::StudyShots[CaptureIndex/solarcapture::StudySpan]:Film?0:CaptureIndex-solarcapture::Base;
+    const bool Operator=Preset>=21 && Preset<=23;
+    const int32 Shot=Operator?1:Preset>=24?-1:Preset;
+    Front=Page::Location;
+    Profile={};
+    Award=0;
+    ReviewPage=Report::Score;
+    const auto View=Preset>=0?solar::photo::View::House:static_cast<solar::photo::View>(CaptureIndex);
+    CareerMode=false;
+    if(!solar::photo::arrange(Session,View)) { StopCapture(TEXT("Preset failed layout validation.")); return; }
+    if(Preset==24 || Preset==25)
+    {
+        // Use the real neighbourhood here, including its whole street,
+        // instead of the legacy hand-placed, empty-lot validation scene.
+        Session.cfg.items=0;
+        Session.cfg.emptyLot=false;
+    }
+    // Render through the same pawn, receipt, animated lift and camera as real play.
+    if(Shot>=0 && Shot<=5)
+    {
+        Session.cfg.emptyLot=false;
+        Session.plan(true);
+        if(!Session.reviewOrder() || (Shot!=4&&!Session.approveOrder()))
+        { StopCapture(TEXT("Checkout rejected the preset.")); return; }
+        if(Shot!=4 && !Film)
+        {
+            constexpr double Times[]={.158,.587,.946,1.,0.,1.};
+            const double FreightTime=Preset==21?.628:Preset==22?.756:Preset==23?.872:Times[Shot];
+            Session.tick(FreightTime*solar::freightSeconds);
+            const int Boxes=Shot==3?4:Shot==5?2:0;
+            for(int I=0;I<Boxes;++I)
+            {
+                if(!Session.openBox()){ StopCapture(TEXT("Unpacking rejected the preset.")); return; }
+                Session.tick(solar::boxSeconds);
+            }
+        }
+    }
+    if((Shot>=6&&Shot<=7)||Shot>=15)
+    {
+        // Exercise the real order and construction state machine. Only the
+        // physical aim and the camera are scripted in this capture pass.
+        using namespace solar;
+        auto& G=Session;
+        CareerMode=Shot==19;
+        if(CareerMode)
+        {
+            G.cfg=Build{Site::Fence,3,0,1};
+            G.cfg.city=0;
+        }
+        G.cfg.emptyLot=false;
+        G.plan(!CareerMode);
+        if(!G.reviewOrder()||!G.approveOrder()){StopCapture(TEXT("Checkout failed."));return;}
+        G.tick(freightSeconds);
+        for(int I=0;I<4;++I)
+        {
+            if(!G.openBox()){StopCapture(TEXT("Failed to open carton."));return;}
+            G.tick(boxSeconds);
+        }
+        if(!G.beginInstallation()){StopCapture(TEXT("Failed to confirm the unpacked order."));return;}
+        for(int I=0;I<256 && !G.live();++I)
+        {
+            if(G.meterPending())
+            {
+                if(!G.meterAction(1)){StopCapture(TEXT("Meter acceptance failed."));return;}
+            }
+            else if(G.step==Step::Climb)
+            {
+                if(Shot==15){G.climb(G.cfg.rungs()*.36); Heading=0.; Elevation=17.; break;}
+                G.climb(G.cfg.rungs());
+            }
+            else if(G.step==Step::Rising)
+            {
+                if(Shot==16){G.tick(1.86);break;}
+                G.tick(3.55);
+            }
+            else
+            {
+                if(G.step==Step::Align) G.adjust(-G.shiftU,-G.shiftV,-G.skew);
+                if(G.fastening()&&!G.driver) G.tool();
+                if(Shot==17 && G.step==Step::Clamp)
+                {
+                    G.use(true,.38,true);
+                    DetailView->CloseUp(G);
+                    break;
+                }
+                if(G.use(true,G.fastening()?G.fasteningSeconds():1.,true)!=Result::Ok){StopCapture(TEXT("Construction blocked."));return;}
+            }
+        }
+        if(Shot==6 || Shot==7 || Shot==19 || Shot==20)
+        {
+            if(G.reply(G.requiredReply())!=Result::Ok || !G.finished() || G.celebration<=0.)
+            {StopCapture(TEXT("Startup failed."));return;}
+            G.phone=Shot==7 || Shot==19;
+            if(G.phone)
+            {
+                Award=Profile.award(G.cfg.site,G.score(),solar::economics::awardUsage(G),G.freePlay);
+                ReviewPage=FParse::Param(FCommandLine::Get(),TEXT("SolarMonths"))?Report::Months:
+                    FParse::Param(FCommandLine::Get(),TEXT("SolarApp"))?Report::App:Report::Score;
+                G.review.compare=FParse::Param(FCommandLine::Get(),TEXT("SolarCompare"));
+                if(ReviewPage!=Report::Score || G.review.compare) G.celebration=0.;
+            }
+            G.tick(Shot==7?1.15:4.);
+            G.review.hour=Shot==20?0.25:Shot==19?12.75:Shot==6?13.25:16.5;
+            if(Shot==7 && ReviewPage==Report::App && FParse::Param(FCommandLine::Get(),TEXT("SolarNight")))
+                G.review.hour=23.75;
+            G.review.running=false;
+            G.review.display(G.cfg,G.meter);
+            if((Shot==19 && (G.freePlay || G.review.now[G.review.model]<=0.)) ||
+               (Shot==20 && G.review.now[G.review.model]!=0.))
+            {StopCapture(TEXT("Unexpected yield in playthrough."));return;}
+        }
+        if(Shot==18 && (!G.live()||!G.phone)) {StopCapture(TEXT("No monitor."));return;}
+        UE_LOG(LogTemp,Display,TEXT("SolarCapture playthrough view=%d boxes=%d items=%d paid=%d links=%d complete=%d"), Shot,G.boxes,G.cfg.count,int(G.paid),G.links,int(G.finished()));
+    }
+    else if(Shot>=8 && Shot<=14)
+    {
+        Session.reset();
+        auto& B=Session.cfg;
+        B=solar::Build{};
+        CareerMode=Shot==14;
+        if(!CareerMode)
+        {
+            B.dwelling(Shot==11?0:Shot==13?2:Shot-8);
+            if(Shot==11) B.site=solar::Site::Wall;
+            if(Shot==13) B.site=solar::Site::Tile;
+            B.count=B.roof()?4:2;
+            B.unit=B.roof()?1:0;
+        }
+        else {B.panel=3; B.count=1;}
+        if(Shot==8)
+        {
+            Front=Page::Home;
+            if(FParse::Param(FCommandLine::Get(),TEXT("SolarWallet"))) OpenWallet();
+            if(FParse::Param(FCommandLine::Get(),TEXT("SolarEquipment"))) Front=Page::Equipment;
+        }
+        Row=Front==Page::Equipment?5:CareerMode?2:1;
+    }
+    CaptureWithHud=!Study && (Film || View==solar::photo::View::Plan || Shot>=4);
+    PlanningFace=CaptureWithHud?Session.cfg.workFace():solar::Face::Auto;
+    Rebuild();
+    Animate();
+    const auto Lens=solar::photo::camera(View);
+    Eye=FVector(Lens.eye.x,Lens.eye.y,Lens.eye.z);
+    Look=(FVector(Lens.aim.x,Lens.aim.y,Lens.aim.z)-Eye).Rotation();
+    CaptureFov=float(Lens.horizontalFov);
+    if(Shot==19)
+    {
+        Eye=FVector(72.,-111.,161.);
+        Look=(FVector(339.,0.,99.)-Eye).Rotation();
+        CaptureFov=57.f;
+    }
+    else if(Shot==20) CaptureFov=56.f;
+    else if(Shot==16)
+    {
+        Eye=FVector(-728.,-312.,379.);
+        Look=(FVector(-32.,solar::liftY,248.)-Eye).Rotation();
+        CaptureFov=62.f;
+    }
+    else if(Session.delivering() || Shot==4 || Shot>=8)
+    {
+        Animate();
+        CaptureFov=Shot==4?68.f:Shot==17?56.f:Shot>=15?87.f:Shot==8 && AtTitle()?63.f:Shot>=8?72.f:64.f;
+    }
+    if(Operator && FreightActor)
+    {
+        TInlineComponentArray<UInstancedStaticMeshComponent*> Instances(FreightActor);
+        bool Found=false;
+        for(auto* Component:Instances)
+        {
+            FTransform Frame;
+            if(!Component->GetStaticMesh()) continue;
+            const FName MeshName=Component->GetStaticMesh()->GetFName();
+            if((MeshName!=FName(TEXT("SM_Work_099")) && MeshName!=FName(TEXT("SM_Work_040"))) ||
+               !Component->GetInstanceTransform(0,Frame,true)) continue;
+            const FVector Head=Frame.GetLocation();
+            const auto Axis=Frame.GetRotation();
+            const FVector Offset=Preset==21?FVector(43.,89.,-6.):Preset==22?FVector(-115.,98.,-20.):FVector(281.,76.,-45.);
+            Eye=Head+Axis.RotateVector(Offset);
+            const FVector Target=Head+FVector(0,0,Preset==21?-7.:Preset==22?-36.:-69.);
+            Look=(Target-Eye).Rotation();
+            CaptureFov=Preset==21?50.f:Preset==22?64.f:78.f;
+            if(Preset==21)
+                CaptureFocus=float(FVector::DotProduct(Frame.TransformPosition(FVector(0,7.85,.60))-Eye,Look.Vector()));
+            Found=true;
+            break;
+        }
+        if(!Found) {StopCapture(TEXT("Operator head mesh unavailable."));return;}
+    }
+    else if(Preset==24 || Preset==25)
+    {
+        Eye=Preset==24?FVector(661.,-850.,182.):FVector(-30.,-185.,960.);
+        Look=Preset==24?FRotator(16.,-27.,0.):FRotator(-5.,72.,0.);
+        CaptureFov=Preset==24?70.f:49.f;
+    }
+    if(Study) StudyFrame();
+    SetActorLocationAndRotation(Eye,Look);
+    CaptureFile.Reset();
+    CaptureStart=FPlatformTime::Seconds();
+    ReadySince=0.;
+    StableFrames=0;
+    UE_LOG(LogTemp,Display,TEXT("SolarCapture waiting for %s"),Study?TEXT("werkfilm"):Film?TEXT("freightfilm"):solarcapture::Views[CaptureIndex]);
+}
+
+// Dedicated close-up reel. Always render the current runtime's objects. No
+// camera or state changes are made to the playable tours or normal sessions.
+void ASolarPawn::StudyFrame()
+{
+    using namespace solarcapture;
+    const int32 Cut=CaptureIndex/StudySpan;
+    const int32 Local=CaptureIndex%StudySpan;
+    const double U=double(Local)/(StudySpan-1);
+    const double Ease=U*U*(3.-2.*U);
+    const FVector Z=FVector::UpVector;
+    const auto Aim=[&](FVector Camera,FVector Focus,double Fov)
+    {
+        Eye=Camera;
+        Look=(Focus-Eye).Rotation();
+        CaptureFov=float(Fov);
+    };
+    if(Cut==0)
+    {
+        Eye=FVector(-320.+311.*U,-140.+309.*U,913.+196.*U);
+        Look=FRotator(-6.+3.*Ease,74.-8.*U,0.);
+        CaptureFov=54.f;
+    }
+    else if(Cut==1)
+    {
+        Aim(FVector(580.+98.*U,-1015.+305.*U,146.+81.*U),
+            FVector(1062.,-1126.+53.*U,332.+42.*U),70.);
+    }
+    else if(Cut>=2 && Cut<=5)
+    {
+        // Time remapping happens only on the freight clock, so the load,
+        // hydraulics, trolley and operator stay on precisely the same beat.
+        constexpr double Start[]={.402,.556,.678,.798}, End[]={.555,.665,.796,.949};
+        const double T=FMath::Lerp(Start[Cut-2],End[Cut-2],U);
+        Session.tick(FMath::Max(0.,T-Session.freightT)*solar::freightSeconds);
+        Animate();
+        const auto P=solartruck::Route(solartruck::Phase(Session.freightT),solartruck::TruckY(Session.freightT));
+        const auto F=P.Forward(),L=FVector(-F.Y,F.X,0.);
+        const auto Deck=Z*solartruck::DeckHeight(Session.freightT);
+        if(Cut==2)
+            Aim(P.Center+FVector(474.-40.*U,-329.-46.*U,270.-43.*U),
+                P.Center+F*53.+Deck+Z*72.,60.);
+        else if(Cut==3)
+        {
+            const auto Target=P.Center+F*170.+Z*151.+Deck;
+            Aim(Target+FVector(113.-14.*U,-62.+50.*U,4.-15.*U),Target,48.);
+            FTransform FaceFrame;
+            if(LocatePart(FreightActor,TEXT("SM_Work_099"),FaceFrame))
+                CaptureFocus=float(FVector::DotProduct(FaceFrame.TransformPosition(FVector(0,7.85,.60))-Eye,Look.Vector()));
+        }
+        else if(Cut==4)
+        {
+            FTransform HandleFrame;
+            const auto Pivot=LocatePart(FreightActor,TEXT("SM_Work_088"),HandleFrame)?
+                HandleFrame.GetLocation():P.Center+F*129.+Z*108.;
+            const auto Target=Pivot-F*4.+Z*3.;
+            Aim(Target-L*(77.+15.*U)-F*(38.+18.*U)+Z*(31.+8.*U),Target,48.);
+            CaptureFocus=float(FVector::DotProduct(Pivot-Eye,Look.Vector()))-8.f;
+        }
+        else
+            Aim(P.Center+F*238.-L*335.+Z*(98.+15.*U), P.Center+F*89.+Z*86.,69.);
+    }
+    else if(Cut==6)
+    {
+        if(Local) Session.climb(6.*StudyAdvance()/(StudySpan-1));
+        Animate();
+        CaptureFov=86.f;
+    }
+    else if(Cut==7)
+    {
+        // A single, slowed ratchet action, with the same glove/socket contact
+        // function and full return stroke as the hold-to-tighten interaction.
+        Session.torque=.022+.956*U;
+        Animate();
+        CaptureFov=53.f;
+    }
+    else
+        Aim(FVector(-1540.+370.*U,-870.-490.*U,717.+122.*U),
+            FVector(430.,35.,318.),54.);
+    SetActorLocationAndRotation(Eye,Look);
+}
+
+void ASolarPawn::TickCapture()
+{
+    if(CaptureEnded) return;
+    // An index alone isn't a running preset. In particular a replay never
+    // calls SetCaptureFrame. Subtracting zero from the platform clock would
+    // count the machine's uptime and could close the entire game on frame 1.
+    if(CaptureStart<=0. || CaptureLimit<=0 || CaptureFolder.IsEmpty())
+    {
+        UE_LOG(LogTemp,Warning,TEXT("SolarCapture inactive, ignoring frame index=%d limit=%d start=%.3f tour=%d"),
+            CaptureIndex,CaptureLimit,CaptureStart,int(Tour.IsValid()));
+        CaptureIndex=-1;
+        return;
+    }
+    const bool Study=CaptureLimit==solarcapture::StudyFrames;
+    const bool Film=CaptureLimit==solarcapture::MovieFrames || Study;
+    const double Now=FPlatformTime::Seconds();
+    if(!CaptureFile.IsEmpty())
+    {
+        if(Now-CaptureStart>60.) { StopCapture(TEXT("Viewport PNG not written.")); return; }
+        FIntPoint Size;
+        if(FScreenshotRequest::IsScreenshotRequested() || !solarcapture::HasPng(CaptureFile,Size)) return;
+        if(Study)
+        {
+            if(CaptureIndex%solarcapture::StudyRate==0)
+            {
+                UE_LOG(LogTemp,Display,TEXT("SolarCapture werkfilm: %d / %d"),CaptureIndex,CaptureLimit);
+            }
+            CaptureIndex+=solarcapture::StudyAdvance();
+            if(CaptureIndex>=CaptureLimit) { StopCapture(); return; }
+            if(CaptureIndex%solarcapture::StudySpan==0) { SetCaptureFrame(); return; }
+            StudyFrame();
+            CaptureFile.Reset();
+            CaptureStart=Now;
+            StableFrames=0;
+            return;
+        }
+        if(Film)
+        {
+            if(CaptureIndex%solarcapture::MovieRate==0)
+            {
+                UE_LOG(LogTemp,Display,TEXT("SolarCapture freightfilm: %d / %d"),CaptureIndex,CaptureLimit);
+            }
+            if(++CaptureIndex>=CaptureLimit)
+            {
+                if(Session.stage!=solar::Stage::Unpack || Session.opening!=4.)
+                    StopCapture(TEXT("Freight sequence did not finish."));
+                else StopCapture();
+                return;
+            }
+            // Deterministic timeline, independent of readback and GPU speed.
+            const double Seconds=double(CaptureIndex)/solarcapture::MovieRate;
+            if(Seconds<=26.) Session.tick(1./solarcapture::MovieRate);
+            else
+            {
+                const double Delta=Seconds-26.;
+                const int N=FMath::Clamp(int((Delta-.5)/1.53)+1,0,4);
+                if(Delta>=.5 && Session.boxes<N) Session.openBox();
+                if(Session.opening<Session.boxes) Session.tick(1./solarcapture::MovieRate);
+            }
+            Animate();
+            CaptureFile.Reset();
+            CaptureStart=Now;
+            StableFrames=0;
+            return;
+        }
+        CaptureReport+=FString::Printf(TEXT("%s,%s,%d,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f,%d,%.3f,%d,%s\n"),
+            solarcapture::Views[CaptureIndex],*FEngineVersion::Current().ToString(),Size.X,Size.Y,
+            Eye.X,Eye.Y,Eye.Z,Look.Pitch,Look.Yaw,double(CaptureFov),Session.cfg.items,
+            Session.cfg.wireLength()*.01,StableFrames,*MissingMaterials);
+        UE_LOG(LogTemp,Display,TEXT("SolarCapture saved %dx%d: %s"),Size.X,Size.Y,*CaptureFile);
+        if(++CaptureIndex==CaptureLimit)
+        {
+            if(!FFileHelper::SaveStringToFile(CaptureReport,*FPaths::Combine(CaptureFolder,TEXT("frames.csv")),
+                FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+                StopCapture(TEXT("Could not save frames.csv."));
+            else StopCapture();
+        }
+        else SetCaptureFrame();
+        return;
+    }
+    if(Now-CaptureStart>1800.)
+    {
+        UE_LOG(LogTemp,Error,TEXT("SolarCapture view=%d elapsed=%.3f s warmup=%d"),CaptureIndex,Now-CaptureStart,StableFrames);
+        StopCapture(TEXT("Timed out waiting for rendering."));
+        return;
+    }
+    const auto* Client=GetWorld()->GetGameViewport();
+    if(!Client || !Client->Viewport || !GetController() || Client->Viewport->GetSizeXY().X<=0 ||
+       Client->Viewport->GetSizeXY().Y<=0 || FScreenshotRequest::IsScreenshotRequested()) return;
+#if WITH_EDITOR
+    if((GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) ||
+        FAssetCompilingManager::Get().GetNumRemainingAssets()>0)
+    {
+        ReadySince=0.;
+        StableFrames=0;
+        return;
+    }
+#endif
+    // Wait again after a camera cut. Give streaming, automatic exposure,
+    // Lumen history and temporal anti-aliasing time to settle on this view.
+    const bool Cut=!Film || !CaptureIndex || (Study && CaptureIndex%solarcapture::StudySpan==0);
+    if(++StableFrames<(Cut?16:3)) return;
+    if(ReadySince==0.)
+    {
+        if(IStreamingManager::Get().BlockTillAllRequestsFinished(1.f,false)>0) return;
+        ReadySince=Now;
+        StableFrames=16;
+    }
+    if(Cut && (Now-ReadySince<3. || StableFrames<80)) return;
+    const FString Name=Study?FString::Printf(TEXT("werk-%04d.png"),CaptureIndex):Film?FString::Printf(TEXT("truck-%04d.png"),CaptureIndex):FString(solarcapture::Views[CaptureIndex])+TEXT(".png");
+    CaptureFile=FPaths::Combine(CaptureFolder,Name);
+    CaptureStart=Now;
+    FScreenshotRequest::RequestScreenshot(CaptureFile,false,false,false);
+}
+
+void ASolarPawn::StopCapture(const TCHAR* Error)
+{
+    CaptureEnded=true;
+    if(Error) { UE_LOG(LogTemp,Error,TEXT("SolarCapture aborted: %s"),Error); }
+    else { UE_LOG(LogTemp,Display,TEXT("SolarCapture complete: %s"),*CaptureFolder); }
+    FPlatformMisc::RequestExit(false);
+}
+

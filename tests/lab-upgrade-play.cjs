@@ -1,0 +1,127 @@
+// Launch the self-contained player with a paid balcony installation. Compare
+// from the actual shop without allowing a charge or modifying Freier Test.
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const fs=require('node:fs'),path=require('node:path')
+const {fixture}=require('./retrofit-location-play.cjs')
+const key='mp.solarwerk.webtrial.20261225.v1'
+const root=path.resolve(process.env.SOLAR_QA_DIR||'tmp/upgrade-compare')
+const raw=fs.readFileSync(process.env.SOLAR_RELEASE_FILE||'web-trial-20261225/Labor.html','utf-8')
+const cpu=process.argv.includes('--cpu')
+const cash=s=>Math.round(Number(s.replaceAll('.','').replace(',','.').replace(/[^\d.+\-]/g,''))*100)
+const folder=path.join(root,cpu?'cpu':'gpu')
+fs.mkdirSync(folder,{recursive:true})
+async function run(b,w,h){
+ const phone=w<600,ctx=await b.newContext({viewport:{width:w,height:h},isMobile:phone,hasTouch:phone,reducedMotion:'reduce'})
+ const p=await ctx.newPage(),errors=[],log=[]
+ const shot=async label=>p.screenshot({path:path.join(folder,w+'-'+label+'.jpg'),quality:83})
+ p.setDefaultTimeout(110000)
+ p.on('pageerror',err=>{errors.push(err.message);console.error(err.message)})
+ p.on('console',m=>{if(['warning','error'].includes(m.type())&&/Anlagenvergleich|TypeError|ReferenceError|Uncaught/.test(m.text()))errors.push(m.text())})
+ await p.route('**/*',r=>r.request().resourceType()==='document'?r.fulfill({contentType:'text/html; charset=utf-8',body:raw}):r.fulfill({status:204}))
+ const go=async selector=>{
+  log.push(selector)
+  const el=p.locator(selector).first()
+  if(phone)await el.tap()
+  else await el.click()
+  assert.deepEqual(errors,[])
+ }
+ const tap=k=>go('[data-do="'+k+'"]'),rt=k=>tap('retrofit:'+k)
+ const inputs=()=>p.evaluate(key=>{
+  const g=JSON.parse(localStorage.getItem(key)).ongoing.free
+  return {dev:g.dev,receipt:g.receipt,retrofit:g.retrofit,clock:[g.operation.days,g.operation.minute,g.operation.ac,g.operation.stored],free:localStorage['mp.solarwerk.test.1'],draft:localStorage['mp.solarwerk.test.1.auto']}
+ },key)
+ const total=async()=>Number(await p.locator('[data-rt-total]').getAttribute('data-rt-total'))
+ const summary=async()=>p.locator('.lv-returns strong').allTextContents()
+ const ledger=async()=>p.locator('.v-cell [data-val=euros]').allTextContents()
+ try{
+  await p.goto('http://upgrade.test/'+(cpu?'#plan':'#eco'))
+  await p.evaluate(([k,g])=>{
+   localStorage.setItem(k,JSON.stringify(g))
+   localStorage['mp.solarwerk.test.1']='[]'
+   localStorage['mp.solarwerk.test.1.auto']=JSON.stringify({name:'Draft 01'})
+  },[key,await fixture()])
+  await p.reload()
+  await tap('free');await tap('resume:free')
+  await rt('open');await rt('category:storage');await rt('offer:swap-solix')
+  await rt('chooseLocation')
+  await p.locator('[data-ui=face]').selectOption('floor2')
+  await tap('dshift:0');await tap('useXY')
+  await rt('packs:bp2700:2')
+  const cost=await total(),game=await inputs()
+  assert.equal(await p.locator('[data-rt-location]').getAttribute('data-rt-location'),'floor2')
+  const card=p.locator('[data-economics=swap] [data-eco=annual]')
+  await card.waitFor({state:'attached'})
+  const delta=cash(await card.textContent())
+  await card.scrollIntoViewIfNeeded()
+  await shot('quote')
+  assert.match(await p.locator('.rt-pack-total').textContent(),/2 × .*BP2700.*8,06/)
+  const meter=p.locator('[data-economics=swap] [data-eco-meter]')
+  assert.match(await p.locator('[data-economics=swap] small').first().textContent(),/Anlagentest · 366 Tage/)
+  assert.equal(await meter.locator('[data-eco=run-delta]').count(),0)
+  await go('[data-economics=swap] [data-eco-meter] summary')
+  const met=async k=>cash(await meter.locator('[data-eco=run-'+k+']').textContent())
+  const change=await met('delta')
+  assert.equal(change,(await met('after'))-(await met('before')))
+  assert.equal(await met('net'),change-cost)
+  await meter.scrollIntoViewIfNeeded()
+  await shot('meter')
+  await go('[data-economics=swap] [data-eco-meter] summary')
+  await rt('compareQuote')
+  await p.locator('#solar-lab .lv-upgrade canvas.v-image[data-view]').waitFor()
+  const top=await summary(),amounts=await ledger()
+  assert.equal(top.length,5)
+  assert.equal(amounts.length,2)
+  assert.equal(cash(top[0]),cost)
+  assert.equal(cash(top[1]),delta)
+  assert.equal(cash(amounts[1])-cash(amounts[0]),delta)
+  assert.equal(await p.locator('.v-cell [data-live-rig]').count(),0)
+  assert.match(await p.locator('.lv-installed').last().textContent(),/8,06/)
+  const layout=await p.locator('.lv-run').evaluate(el=>({
+   width:el.clientWidth,scroll:el.scrollWidth,overflow:[...el.querySelectorAll('.lv-summary strong,.lv-money strong,.lv-installed strong,.lv-summary span,.lv-installed span')].filter(a=>a.scrollWidth>a.clientWidth+2&&a.clientWidth).map(a=>a.innerText)
+  }))
+  console.log(w,'annual',top,amounts,layout)
+  assert.ok(layout.width>=layout.scroll-2)
+  assert.deepEqual(layout.overflow,[])
+  for(const name of ['lv-money','lv-battery','lv-energy','lv-difference']){
+   const y=await p.locator('.lv-upgrade .'+name).evaluateAll(els=>els.map(el=>el.getBoundingClientRect().top))
+   assert.ok(Math.abs(y[0]-y[1])<2,name+' '+y)
+  }
+  await shot('year')
+  await p.locator('.lv-money').first().scrollIntoViewIfNeeded()
+  await shot('savings')
+  await go('[data-live=reset]')
+  await go('[data-live-jump=month]')
+  assert.deepEqual(await summary(),top)
+  assert.notDeepEqual(await ledger(),amounts)
+  await go('[data-live-view="installation"]')
+  await p.locator('canvas.v-image[data-view=installation]').waitFor()
+  await shot('panels')
+  await go('[data-live-view="battery"]')
+  await p.locator('canvas.v-image[data-view=battery]').waitFor()
+  await shot('equipment')
+  await p.locator('[data-live=weather]').selectOption('snow')
+  await go('[data-live=finish]')
+  const snowy=await ledger()
+  assert.notDeepEqual(snowy,amounts)
+  assert.equal(cash((await summary())[1]),cash(snowy[1])-cash(snowy[0]))
+  await go('#solar-lab [data-act="exit"]')
+  await p.locator('#solar-lab').waitFor({state:'detached'})
+  assert.deepEqual(await inputs(),game)
+  assert.equal(cost,await total())
+  assert.equal(await p.locator('[data-rt-location]').getAttribute('data-rt-location'),'floor2')
+  assert.deepEqual(errors,[])
+  console.log(w,'PASS',cost,delta,'snowy',snowy)
+ }catch(e){
+  await shot('failure')
+  console.error(w,log.slice(-4),(await p.locator('body').innerText()).slice(-900),errors)
+  throw e
+ }finally{await ctx.close()}
+}
+;(async()=>{
+ const b=await chromium.launch({channel:'chrome',headless:true,args:cpu?['--disable-webgl']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+ try{
+  const sizes=[[1366,768],[390,844],[960,540],[320,640]]
+  for(const [w,h] of sizes)if(!process.argv.slice(2).some(x=>Number(x))||process.argv.includes(String(w)))await run(b,w,h)
+ }finally{await b.close()}
+})().catch(err=>{console.error(err);process.exitCode=1})

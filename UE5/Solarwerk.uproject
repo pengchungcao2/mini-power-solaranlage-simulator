@@ -1,0 +1,18 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "Mini Power - Solarwerk Europa",
+    "Modules": [
+        {
+            "Name": "Solarwerk",
+            "Type": "Runtime",
+            "LoadingPhase": "Default"
+        },
+        {
+            "Name": "SolarwerkAssets",
+            "Type": "Editor",
+            "LoadingPhase": "Default"
+        }
+    ]
+}

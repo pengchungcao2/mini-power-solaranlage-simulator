@@ -1,0 +1,1 @@
+SolarTour PASS mode=Campaign frames=17211 saved=17211 score=100 boxes=4 modules=4 leads=5 paid=1 days=43 solar=109.72 own=109.71 euros=41.66 events=1 repaired=1 stage=4 step=21 target=254.8 pos=(173.2,37.6,714.0) yaw=73.5 pitch=-40.9 note=Team   ·   2 Arbeitsschritte erledigt

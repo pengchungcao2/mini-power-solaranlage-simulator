@@ -1,0 +1,66 @@
+[
+  {
+    "question": "Viel Solarstrom, aber kaum Ersparnis – woran liegt das?",
+    "brief": "Der kleine Haushalt braucht insgesamt 1.052 kWh im Jahr. Einzelgeräte sind im Verbrauch enthalten. Für Strom ins Netz gibt es im Beispiel 0 Cent.",
+    "watch": "Vergleiche „Direkt genutzt“, „Ins Netz“ und den Vorteil in Euro. Wie viel Netzbezug spart ein Akku zusätzlich?",
+    "discussion": "https://www.reddit.com/r/Balkonkraftwerk/comments/1tqze2y/gestern_bester_erzeugungstag_meines_bkw_623_kwh/",
+    "primary": "https://solar.htw-berlin.de/stecker-solar-simulator/pdf/Dokumentation_Stecker_Solar_Simulator.pdf#page=11",
+    "changes": {"demand": 1052, "loadScale": 0, "night": 0, "tariff": 0}
+  },
+  {
+    "question": "Was kostet es, erst abends zu spülen?",
+    "brief": "Alle Geräte mit Zeitplan starten acht Stunden später. Im Beispiel läuft der Geschirrspüler ab 20 statt ab 12 Uhr. Der Tagesbedarf bleibt gleich.",
+    "watch": "Prüfe den Netzbezug bei 480 und 0 Minuten Verschiebung. Für den Geschirrspüler allein lass den Wert auf 0 und ändere nur seinen Zeitplan.",
+    "discussion": "https://www.photovoltaikforum.com/thread/240149-jahresertr%C3%A4ge-bakonkraftwerk-mit-anteil-an-selbstgenutzten-strom/?postID=4090503#post4090503",
+    "primary": "https://solar.htw-berlin.de/wp-content/uploads/SCHOLZ-2016-Vergleich-Lastmanagement-und-Batteriespeicher-PV-Eigenversorgung.pdf#page=15",
+    "changes": {"shift": 480}
+  },
+  {
+    "question": "Warum fehlt bei Ost und West die hohe Mittagsspitze?",
+    "brief": "Bei 30° Neigung drehen sich die Module abwechselnd um 90° nach Osten und Westen. Individuelle Drehwinkel bleiben zusätzlich wirksam.",
+    "watch": "Vergleiche mit 0° Versatz. Prüfe bei einer Variante ohne Akku die Leistung um 9, 13 und 17 Uhr und dann den Jahresertrag.",
+    "discussion": "https://www.photovoltaikforum.com/thread/251888-4-pv-module-ost-west-eingangsleistung/",
+    "primary": "https://solar.htw-berlin.de/wp-content/uploads/HTW-PV-Wegweiser.pdf#page=16",
+    "changes": {"azimuth": 0, "tilt": 30, "spread": 90}
+  },
+  {
+    "question": "Wie viel Strom kostet mich der Schatten ab 15:45 Uhr?",
+    "brief": "Von 15:45 bis 18:15 Uhr sinkt die Leistung aller Module im Modell täglich um 35 %. Damit lässt sich der Effekt eines Zeitfensters abschätzen.",
+    "watch": "Vergleiche mit 0 % Schatten. Wie viel fehlt bei „PV vor Kabel“ und wie viel davon musst du tatsächlich aus dem Netz zukaufen?",
+    "discussion": "https://www.photovoltaikforum.com/thread/201940-ertr%C3%A4ge-der-old-school-balkonkraftwerke-2-module-und-max-800w-wechselrichter/?postID=3189422#post3189422",
+    "primary": "https://solar.htw-berlin.de/wp-content/uploads/HOELGER-2021-Nutzungsmodelle-Rahmenbedingungen-fuer-Steckersolarsysteme_v3.pdf#page=13",
+    "changes": {"shadowFrom": 945, "shadowTo": 1095, "shadow": 35}
+  },
+  {
+    "question": "Akku voll, Sonne da – warum fällt die Leistung ab?",
+    "brief": "Der Haushalt mit 1.052 kWh Jahresbedarf darf im Modell 0 W ins Netz abgeben. Ist der Akku voll, kann die Anlage Überschüsse abregeln.",
+    "watch": "Prüfe an einem sonnigen Mittag „Laden“, „Bedarf“ und „Ins Netz“. Vergleiche die Abregelung bei 0 und 800 W Einspeisegrenze. Das AC-Limit bleibt gleich.",
+    "discussion": "https://www.reddit.com/r/Balkonkraftwerk/comments/1sudk53/leistungseinbruch_seit_speicher_installiert_wurde/",
+    "primary": "https://www.ankersolix.com/de/blogs/heimenergielosungen/pv-anlage-mit-speicher-ohne-einspeisung",
+    "changes": {"demand": 1052, "loadScale": 0, "night": 0, "tariff": 0, "exportLimit": 0}
+  },
+  {
+    "question": "Reicht der Akku bei 100 W mehr Nachtlast bis morgens?",
+    "brief": "Zum Verbrauch von 1.052 kWh im Jahr kommen von 22 bis 7 Uhr täglich 0,9 kWh hinzu. Die 100 W zählen zusätzlich zum normalen Nachtverbrauch.",
+    "watch": "Prüfe um 6 Uhr im Juni und Januar „Verfügbar“ und „Netzbezug“. Kopiere die Akkuvariante und ändere nur die Kapazität. Was bringt der größere Akku?",
+    "discussion": "https://www.reddit.com/r/Balkonkraftwerk/comments/1cgbyyo/eure_grundlast_und_k%C3%B6nnt_ihr_sie_per_speicher/",
+    "primary": "https://solar.htw-berlin.de/publikationen/wirkungsgradunterschiede-von-pv-speichersystemen-im-teillastbetrieb/",
+    "changes": {"demand": 1052, "loadScale": 0, "night": 100}
+  },
+  {
+    "question": "Warum beziehe ich Strom, obwohl der Akku noch Ladung hat?",
+    "brief": "Im Beispiel bleiben 20 % als Reserve gesperrt. Der Haushalt braucht 1.052 kWh pro Jahr plus 100 W nachts. „Verfügbar“ zeigt nur die Energie oberhalb der Reserve.",
+    "watch": "Vergleiche im Modell mit 10 % Reserve. Wann endet die Entladung? Wie viele Stunden steht der Akku an der Grenze und wie viel Netzstrom brauchst du?",
+    "discussion": "https://www.reddit.com/r/Balkonkraftwerk/comments/1vwduy6/anker_solarbank_3_pro_soc/",
+    "primary": "https://www.ankersolix.com/de/blogs/heimenergielosungen/soc-pv-anlage",
+    "changes": {"demand": 1052, "loadScale": 0, "night": 100, "reserve": 20}
+  },
+  {
+    "question": "Was kosten 13 W Standby, wenn der Speicher nichts tut?",
+    "brief": "Im Beispiel braucht der Speicher zusätzlich 13 W, wenn er weder lädt noch entlädt. Bereits erfassten Verbrauch nur einmal zählen.",
+    "watch": "Wähle unter „Haushalt“ die Messreihe „Konstanz · Wohnung 2018“. Vergleiche bei 13 und 0 W den Zusatzverbrauch, den Netzbezug und den Vorteil in Euro.",
+    "discussion": "https://www.photovoltaikforum.com/thread/232577-sunbooster-grid-mentech-baugleich-speicher-f%C3%BCr-bkw-sammelthread/?postID=3987624#post3987624",
+    "primary": "https://solar.htw-berlin.de/publikationen/faktencheck-wie-finde-ich-einen-effizienten-speicher-fuer-meine-pv-anlage/",
+    "changes": {"standby": 13}
+  }
+]

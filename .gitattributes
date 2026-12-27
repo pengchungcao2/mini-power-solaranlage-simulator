@@ -1,0 +1,9 @@
+# Preserve byte-for-byte inputs, especially UE assets and Windows scripts.
+* -text
+*.uasset binary
+*.wav binary
+*.ttf binary
+*.mp3 binary
+*.png binary
+*.jpg binary
+*.hdr binary

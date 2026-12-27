@@ -1,0 +1,181 @@
+#include "../Source/Solarwerk/SolarLayout.h"
+#include <cassert>
+#include <cstdio>
+
+namespace
+{
+using namespace solar;
+constexpr Face ground=Face::EG,upper=Face::OG;
+
+void checkFloor(const Build& b,const HouseDesign& before)
+{
+    const auto& d=b.design;
+    assert(d.custom && d.changed() && d.valid(b));
+    assert(d.rear()==45.+d.roomDepth && d.half()*2.==d.roomWidth && d.centre()==45.+d.roomDepth*.5);
+    assert(d.apps.size()==before.apps.size() && d.installed==before.installed);
+    for(int i=0;i<int(d.apps.size());++i)
+    {
+        const auto& a=d.apps[i];
+        auto copy=before.apps[i];
+        copy.x=a.x;
+        copy.y=a.y;
+        copy.turn=a.turn;
+        assert(a==copy); // same type, floor, schedule, power and operating mode
+        assert(a.dx()*a.dy()==before.apps[i].dx()*before.apps[i].dy());
+        assert(roomFits(b,d.apps.data(),int(d.apps.size()),i,a));
+        assert(a.x-a.dx()>=45.-1.e-7 && a.x+a.dx()<=d.rear()+1.e-7);
+        assert(std::abs(a.y)+a.dy()<=d.half()+1.e-7);
+    }
+    const auto steps=apartment::stairs(d);
+    assert(steps.left==65. && steps.right==324. && steps.hi==d.half()-16. && steps.hi-steps.lo==118.);
+    assert(apartment::fixed(b,180.,d.half()-72.,15.,15.)==twoStoreys(b));
+    assert(!roomClear(b,livingFloor(b),95.,25.));
+    for(const auto& wall:d.walls) if(wall.door)
+    {
+        const double axis=wall.start()+wall.door;
+        assert(wall.door>=60. && wall.length-wall.door>=60.-1.e-7 && Partition::opening==90.);
+        RoomDevice a(7,wall.floor);
+        a.x=wall.alongX?axis:wall.x;
+        a.y=wall.alongX?wall.y:axis;
+        assert(!roomFits(b,nullptr,0,0,a));
+        assert(!roomClear(b,wall.floor,a.x,a.y));
+    }
+}
+
+void shells()
+{
+    int total=0;
+    for(Site site:{Site::Garden,Site::Tile,Site::Flat,Site::Fence,Site::Wall,Site::Balcony})
+    for(int model=0;model<=int(site==Site::Tile || site==Site::Flat);++model)
+    {
+        Build b{site,0,2,2};
+        b.housePlanned=true;
+        b.houseLarge=(b.roof() && model==0) || b.site==Site::Garden;
+        auto& d=b.design;
+        assert(!d.changed() && d.valid(b));
+        assert(d.roomWidth==1140 && d.roomDepth==1040);
+        assert(d.init(b));
+        if(b.style()==4) assert(d.roomWidth==1140 && d.roomDepth==1040 && !b.roomsFollowHouse());
+        else assert(b.roomsFollowHouse() && d.roomWidth==d.shellWidth(b) && d.roomDepth==d.shellDepth(b));
+        const auto original=d;
+        for(int w=b.minWidthStep();w<=Build::maxWidthStep;++w)
+        for(int z=b.minDepthStep();z<=Build::maxDepthStep;++z)
+        {
+            b.widthStep=w;
+            b.depthStep=z;
+            d=original;
+            const auto h=b.house();
+            HouseDesign fresh;
+            assert(fresh.init(b) && fresh.valid(b));
+            if(b.style()!=4)
+            {
+                assert(fresh.roomWidth==std::lround(2.*h.halfWidth-60.));
+                assert(fresh.roomDepth==std::lround(h.back-h.front-60.));
+            }
+            else assert(fresh.roomWidth==1140 && fresh.roomDepth==1040);
+            assert(d.matchShell(b));
+            assert(d.roomWidth==std::lround(2.*h.halfWidth-60.));
+            assert(d.roomDepth==std::lround(h.back-h.front-60.));
+            auto matched=d;
+            assert(d.matchShell(b) && d==matched);
+            assert(h.back==b.house().back && h.halfWidth==b.house().halfWidth);
+            checkFloor(b,original);
+            for(Face floor:{ground,upper}) if(b.has(floor))
+                for(int style:{0,1,2}) assert(d.preset(b,floor,style));
+            assert(d.restore(b));
+            assert(d.roomWidth==matched.roomWidth && d.roomDepth==matched.roomDepth);
+            checkFloor(b,original);
+            ++total;
+        }
+    }
+    std::printf("Matched %d exterior sizes, including minimum, default and maximum on six sites.\n",total);
+}
+
+void customSizes()
+{
+    for(Site site:{Site::Garden,Site::Tile,Site::Flat,Site::Fence,Site::Wall,Site::Balcony})
+    {
+        Build b{site,0,2,2};
+        auto& d=b.design;
+        assert(d.init(b));
+        d.apps[0].watts=324;
+        d.apps[1].startMinute=29;
+        d.apps[4].mode=-1;
+        d.floorStyle[0]=4;
+        d.wallStyle[1]=3;
+        d.material=2;
+        const auto old=d;
+        assert(d.resize(b,1140,1040) && old==d);
+        for(int w:{600,887,1800}) for(int z:{550,733,2400})
+        {
+            d=old;
+            assert(d.resize(b,w,z));
+            assert(d.roomWidth==w && d.roomDepth==z && d.walls.size()==old.walls.size());
+            assert(d.floorStyle[0]==4 && d.wallStyle[1]==3 && d.material==2);
+            checkFloor(b,old);
+            for(Face floor:{ground,upper}) if(b.has(floor))
+                for(int style:{0,1,2}) assert(d.preset(b,floor,style));
+            checkFloor(b,old);
+            assert(d.restore(b) && d.valid(b) && d.roomWidth==w && d.roomDepth==z);
+            Partition moving{livingFloor(b),3000.,2000.,160.,true,0.};
+            d.snap(b,-1,moving);
+            assert(moving.x+moving.dx()==d.rear() && moving.y+moving.dy()==d.half());
+        }
+        RoomDevice a(7,livingFloor(b));
+        a.x=2300.;
+        a.y=800.;
+        assert(d.findSpot(b,a) && a.x>apartment::rear && a.y>apartment::half);
+        assert(d.put(b,-1,a));
+        d.classic();
+        assert(!d.custom && d.valid(b) && d.roomWidth==1140 && d.roomDepth==1040);
+        d.roomWidth=1141;
+        assert(d.changed() && !d.valid(b));
+    }
+}
+
+void transactions()
+{
+    Build b{Site::Garden,0,2,2};
+    auto& d=b.design;
+    assert(d.init(b));
+    while(int(d.apps.size())>roomDefaults) assert(d.remove(roomDefaults));
+    d.walls.clear();
+    assert(d.setWall(b,-1,{ground,420.,480.,150.,true,75.}));
+    auto first=d;
+    assert(d.resize(b,800,720)); // The raw scaled wall would cross the stairs.
+    assert(d.walls.size()==1 && d.walls[0].door>0.);
+    checkFloor(b,first);
+    auto compact=d;
+    for(int w:{-1,599,1801}) assert(!d.resize(b,w,700) && d==compact);
+    for(int z:{-1,549,2401}) assert(!d.resize(b,900,z) && d==compact);
+    b.widthStep=Build::maxWidthStep+1;
+    assert(!d.matchShell(b) && d==compact);
+    b.widthStep=0;
+    d.walls.clear();
+    assert(d.resize(b,1800,2400));
+    for(int i=0;i<16;++i)
+    {
+        RoomDevice bed(bedKind,ground);
+        bed.x=1560.+(i%4)*216.;
+        bed.y=-755.+(i/4)*176.;
+        assert(d.put(b,-1,bed));
+    }
+    const auto crowded=d;
+    assert(!d.resize(b,600,550) && d==crowded && d.valid(b));
+    assert(d.restore(b) && d.resize(b,600,550));
+    b.homeStyle=1;
+    assert(d.sync(b) && d.valid(b) && d.apps.size()==18 && d.roomDepth==550);
+    b.homeStyle=4;
+    assert(d.sync(b) && d.valid(b) && d.apps[0].floor==upper);
+    b.homeStyle=2;
+    assert(d.sync(b) && d.valid(b) && d.apps.size()==30 && d.roomWidth==600);
+}
+}
+
+int main()
+{
+    shells();
+    customSizes();
+    transactions();
+    std::puts("Room dimensions OK: fixed furniture sizes, 90 cm doors, stair alignment, presets, level changes and atomic rejection.");
+}

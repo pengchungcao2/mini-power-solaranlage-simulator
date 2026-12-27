@@ -1,0 +1,17 @@
+#ui .weatherSwitch{display:grid;grid-template-columns:.73fr 1fr 1.17fr .9fr 1fr;gap:3px}
+/* Localized captions have very different widths, even on a wide display. */
+html:not(:lang(de)) #ui .weatherSwitch{display:flex;flex-wrap:wrap}
+html:not(:lang(de)) #ui .weatherSwitch>:is(small,.weatherTrial){flex:0 0 100%;min-width:0}
+html:not(:lang(de)) #ui .weatherSwitch>.bt{flex:1 0 auto;max-width:100%}
+html:not(:lang(de)) #ui .weatherTrial{flex-wrap:wrap}
+html:not(:lang(de)) #ui .weatherTrial small{min-width:min(100%,130px);overflow-wrap:anywhere}
+#ui .weatherSwitch small{grid-column:1/-1;color:var(--muted);font-size:11px}
+#ui .weatherSwitch .bt{min-width:0;padding:4px 2px;min-height:36px;font-size:clamp(11px,1.3vw,12px);white-space:nowrap;letter-spacing:-.025em}
+#ui .weatherSwitch .bt[aria-pressed=true]{color:var(--aqua);border-color:#65edc481;background:#143d43}
+#ui .weatherTrial{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin-top:3px}
+#ui .weatherTrial small{flex:1;line-height:1.35}
+#ui .weatherTrial .bt{padding-inline:10px;color:#ffda8d;border-color:#ffc15a80}
+#ui #runWeatherTime{font-weight:800;color:#ffda8d}
+@media(max-height:690px),(max-width:780px) and (orientation:portrait),(max-width:689px){
+ #ui .sunpanel:not(.settingsOpen) .weatherSwitch{display:none}
+}

@@ -1,0 +1,42 @@
+#ui .saveMenu{display:grid;grid-template-columns:minmax(0,1.44fr) minmax(0,1fr);gap:8px}
+#ui .saveMenu .bt{min-width:0;padding-inline:.68em}
+#ui .saveMenu .bt>span{width:100%;justify-content:flex-start}
+#ui .saveMenu .bt svg{display:none}
+#ui #quickSlot{width:100%;height:auto;min-width:0;min-height:0;align-self:stretch;border:1px solid #609aab;border-radius:.68em;box-shadow:0 4px 1px #04142266;color:#b5eee6;background:#133748;color-scheme:dark;pointer-events:auto;font:750 clamp(14px,min(1.43vw,2.7vh),27px) Manrope,sans-serif;cursor:pointer;padding:0 .45em}
+#ui #quickSlot:hover{background:#1b4a58}
+#ui #quickSlot:focus-visible,#overlay .slotName:focus-visible{outline:2px solid #ffbf3e;outline-offset:2px}
+#overlay .sheet.saves{width:min(650px,95vw);padding-block-start:0;scroll-padding-top:72px}
+#overlay .sheet.saves>.trow{position:sticky;top:0;z-index:2;background:#172e3e;padding:12px 0 6px}
+#overlay .saveRow{display:flex;align-items:center;gap:8px;padding:12px 0;border-top:1px solid #c9e6f428;scroll-margin-block:8px}
+#overlay .saveRow>div{flex:1;min-width:0}
+#overlay .saveRow small{font-size:12px;line-height:1.55}
+#overlay .saveRow b{display:block;font-size:15px}
+#overlay .slotTitle{display:flex;align-items:baseline;gap:4px 10px;justify-content:space-between;margin-bottom:4px}
+#overlay .slotTitle b,#overlay .slotSummary{overflow-wrap:anywhere;white-space:normal}
+#overlay .slotName{display:block;width:100%;min-width:0;height:42px;padding:8px 10px;font-size:16px;font-weight:600;color:white;background:#071e2d;border:1px solid #4d728b;border-radius:8px;user-select:text;pointer-events:auto}
+#overlay .slotName::placeholder{color:#a7bac9}
+#overlay .saveRow .bt{padding:9px;min-height:42px;font-size:13px}
+#overlay .saveRow .slotRename{flex:none;padding:3px;min-height:30px;white-space:nowrap;font-size:12px;background:none;border:0;color:#91e7d8;text-decoration:underline;text-underline-offset:3px;box-shadow:none}
+#saveFileStatus:empty{display:none}
+#saveFileStatus{display:grid;gap:8px;font-size:14px;color:#ffe4a8}
+#ui .back .saveAlert,#ui .gameMenu .saveAlert{color:#ffd58b}
+#ui .back .saveAlert{letter-spacing:0;font-size:11px;text-transform:none}
+#overlay .saveWarning{display:grid;gap:7px;padding:12px;border:1px solid #ffc16b80;border-radius:12px;background:#372d27;color:#ffda90}
+#overlay .saveWarning small{color:#ffeacf;line-height:1.45}
+#overlay .saveWarning .bt{flex:1;min-width:0;padding:8px 6px;font-size:13px;min-height:44px}
+@media(max-width:450px){
+ #overlay .saveWarning .bt svg{display:none}
+ #overlay .saveWarning .bt{white-space:normal}
+}
+#overlay .saves .row .bt{padding-inline:7px;min-width:0;font-size:14px}
+#overlay .saves .resume{justify-content:flex-start;text-align:left;background:#215a5352;border-color:#76c6ae73}
+#overlay .saves .resume small{margin-top:4px}
+@media(max-width:570px){
+ #overlay .saveRow{flex-wrap:wrap}
+ #overlay .saveRow>div{flex-basis:100%}
+ #overlay .saveRow .bt{flex:1}
+ #overlay .saveRow .bt svg{display:none}
+ #overlay .saveRow .slotRename{min-height:37px;flex:none}
+ #ui #quickSlot{font-size:16px}
+}
+@media(max-width:900px) and (max-height:520px){#ui #quickSlot{font-size:13px;padding:0 .28em}}

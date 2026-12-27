@@ -1,0 +1,198 @@
+#include "../Source/Solarwerk/SolarTestBench.h"
+#include "../Source/Solarwerk/SolarEconomics.h"
+#include <cassert>
+#include <cstdio>
+
+using namespace solar;
+
+static void wallet()
+{
+    static_assert(Career::catalogue[3]==Career::parkPass && Career::goods==6 &&
+                  Career::catalogue[4]==Career::brandPass && Career::catalogue[5]==Career::hallPass);
+    constexpr int brands=Career::brandPass,hall=Career::hallPass;
+    Career old;
+    old.restoreEquipment(511,-1);
+    assert(old.owns(3) && !old.parkReady() && !old.owns(brands) && !old.owns(hall));
+    assert(old.cost(brands)==10000 && old.cost(hall)==10000 && !old.cost(11));
+    old.best[0]=70; old.best[1]=100; old.studio[2]=1;
+    old.restoreCredits(5999,0);
+    assert(old.milestones==4 && old.coins==9999 && !old.purchase(brands) && !old.purchase(hall));
+    assert(!old.claimMilestones() && old.coins==9999);
+    ++old.coins;
+    assert(old.purchase(brands) && !old.coins && !old.purchase(brands) && !old.owns(hall));
+    Career loaded=old;
+    loaded.restoreCredits(old.coins,old.milestones);
+    loaded.restoreEquipment(old.tools,-1);
+    assert(loaded.owns(brands) && !loaded.owns(hall) && !loaded.coins && !loaded.claimMilestones());
+    loaded.best[0]=100;
+    assert(loaded.claimMilestones()==1000 && !loaded.claimMilestones());
+    for(int i=0;i<levelCount;++i)
+    {
+        loaded.best[i]=100;
+        if(i!=int(Site::Park)) loaded.studio[i]=1;
+    }
+    assert(loaded.claimMilestones()==15000);
+    assert(loaded.purchase(hall) && !loaded.purchase(hall) && loaded.coins==6000);
+    old.restoreEquipment(loaded.tools,-1);
+    assert(old.owns(brands) && old.owns(hall) && old.owns(3));
+    for(int i=0;i<deviceCount;++i) assert(old.deviceReady(i));
+    for(int bits:{0,1<<10,1<<11,3<<10})
+    {
+        Career p;
+        p.restoreEquipment(bits,-1);
+        p.restoreCredits(20000,0);
+        assert(p.owns(brands)==bool(bits) && !p.owns(hall) && !p.purchase(11) && p.coins==20000);
+        assert(p.purchase(hall) && !p.purchase(hall) && p.coins==10000);
+        Career reread;
+        reread.restoreCredits(p.coins,p.milestones);
+        reread.restoreEquipment(p.tools,-1);
+        assert(reread.owns(hall) && reread.owns(brands)==bool(bits));
+        assert(reread.purchase(brands)==!bits && reread.coins==(bits?10000:0));
+    }
+    std::puts("PASS 4/4 legacy wallet masks, independent redemptions, persistence and repeat guards");
+}
+
+static void menus()
+{
+    auto t=std::make_unique<TestBench>();
+    auto home=std::make_unique<Life>();
+    Build origin{Site::Garden};
+    int total=0;
+    for(int panels:{1,2,4,6,8,10,12,16,40})
+    for(int bits=0;bits<8;++bits)
+    {
+        Career p;
+        p.restoreEquipment(bits<<10,-1);
+        t->setLabPasses(p);
+        t->open(origin,Policy::Self,*home,true,0,panels,0,1);
+        const auto& base=t->originalSetup();
+        bool seen[labModelCount]{};
+        for(int i=0;i<t->choices();++i)
+        {
+            if(const auto* model=t->setup(2).labModel())
+            {
+                const int id=int(model-labModels);
+                assert(!seen[id]);
+                seen[id]=true;
+            }
+            assert(t->cycle(2,1));
+        }
+        for(int i=0;i<labModelCount;++i)
+        {
+            const auto& m=labModels[i];
+            const bool bought=i<hallFirst?(bits&3)!=0:(bits&4)!=0;
+            const bool fits=m.coupling==1?base.microPV():panels<=m.inputs && panels*base.watts()<=m.pv;
+            assert(seen[i]==(bought && fits));
+        }
+        ++total;
+    }
+    std::printf("PASS %d/%d wallet-mask and panel-count combinations\n",total,total);
+}
+
+static void products(int panels)
+{
+    static_assert(labModelCount>hallFirst && labModels[6].wh==2048 && labModels[6].pv==2600 &&
+                  labModels[7].wh==2560 && labModels[7].pv==2400);
+    static_assert(labModels[8].wh==2010 && labModels[8].pv==3000 &&
+                  labModels[8].inputs==4 && labModels[8].ac==1000);
+    static_assert(labModels[6].inputs==4 && labModels[7].inputs==4 &&
+                  labModels[6].ac==800 && labModels[7].ac==800);
+    auto t=std::make_unique<TestBench>();
+    auto home=std::make_unique<Life>();
+    Build origin{Site::Garden};
+    Career profile;
+    auto open=[&]()
+    {
+        t->setLabPasses(profile);
+        t->open(origin,Policy::Self,*home,true,0,panels,0,1,true);
+    };
+    open();
+    const int ordinary=t->choices();
+    for(int n=0;n<ordinary;++n) {assert(!t->setup(1).labModel()); assert(t->cycle(1,1));}
+    profile.coins=20000;
+    assert(profile.purchase(Career::brandPass));
+    open();
+    assert(t->choices()>ordinary && !profile.owns(Career::hallPass));
+    assert(profile.purchase(Career::hallPass));
+    open();
+    t->finish();
+    const double originalPV=t->columns[0].pv;
+    assert(originalPV>0.);
+    int checked=0;
+    for(int i=labModelCount-1;i>=0;--i)
+    {
+        const auto& model=labModels[i];
+        if(!TestBench::fitsLabModel(t->originalSetup(),model)) continue;
+        assert(t->cycle(1,-1));
+        const auto& b=t->setup(1);
+        const auto& result=t->columns[1];
+        assert(b.labModel()==&model && !t->setup(0).labModel() && t->renderSource(1)==1);
+        const int maximum=model.coupling==1?800:model.ac;
+        const int initialAC=std::min(TestBench::acStandard,maximum);
+        assert(b.acLimitW()==initialAC && b.storage()==model.wh && result.wh==model.wh);
+        assert(!t->canBattery(1) && !t->setBattery(1,1,1));
+        const bool hasTest=model.roundTrip>0.;
+        assert((result.cycle.source==TestBench::StorageCycle::LabReference)==hasTest && result.ac==initialAC);
+        if(hasTest) assert(std::abs(result.cycle.roundTrip-model.roundTrip*.01)<1.e-10 &&
+                            *result.cycle.reference && result.cycle.reference==model.reference);
+        assert(result.pv>0. && std::isfinite(result.saved) && t->columns[0].pv==originalPV);
+        assert(t->acMaximum(1)==maximum && !t->requestAC(1,maximum+100));
+        assert(t->requestAC(1,300) && result.ac==300 && t->requestAC(1,initialAC));
+        assert(result.ac==initialAC && !t->signedAC(1));
+        if(maximum>TestBench::acStandard)
+        {
+            assert(t->requestAC(1,maximum) && t->pendingAC()==maximum && result.ac==800);
+            assert(!t->signAC(0,maximum) && t->signAC(1,maximum) && t->signedAC(1) && result.ac==maximum);
+            assert(b.spec().acLimitW==maximum && t->requestAC(1,800) && !t->signedAC(1) && result.ac==800);
+        }
+        assert(economics::equipmentCents(b)==-1 && t->elapsed==24.);
+        if(model.wh)
+        {
+            const auto spec=b.spec();
+            assert(result.charge>0. && spec.dcInputW==model.pv);
+            if(model.chargeLimit) assert(spec.dcChargeW==model.chargeLimit);
+            if(model.dischargeLimit) assert(spec.batteryLimitW==model.dischargeLimit);
+            if(model.coupling==1)
+                assert(!spec.dcChargeW && b.unit==t->originalSetup().unit && spec.batteryLimitW==model.ac &&
+                       std::abs(result.pv-originalPV)<1.e-8);
+            else assert(spec.dcChargeW>0. && (model.coupling!=2 || spec.batteryLimitW==model.ac));
+            const double leg=result.cycle.oneWay();
+            assert(std::abs(t->live(1).stored-result.startWh-1000.*(result.charge*leg-result.discharge/leg))<1.e-5);
+            const auto used=result.used;
+            t->togglePractice();
+            assert(result.cycle.source==TestBench::StorageCycle::Standard && t->columns[0].pv==originalPV);
+            t->togglePractice();
+            assert(std::abs(result.used-used)<1.e-8);
+        }
+        else
+        {
+            const auto spec=b.spec();
+            assert(std::abs(spec.conversion-.95*model.euroEfficiency*.01)<1.e-12);
+            assert(result.pv>originalPV);
+            auto uncut=spec;
+            uncut.acLimitW=100000.;
+            auto ideal=uncut; ideal.conversion=1.;
+            const auto measured=energy::production(uncut,5);
+            const auto reference=energy::production(ideal,5);
+            const auto capped=energy::production(spec,5);
+            for(int h=0;h<24;++h)
+            {
+                assert(std::abs(measured.h[h].pv-reference.h[h].pv*spec.conversion)<1.e-6);
+                assert(capped.h[h].pv<=model.ac*energy::yieldFactor+1.e-6);
+            }
+        }
+        std::printf("%s AC=%d Wh=%d PV=%.4f charged=%.4f saved=%.4f\n",
+            model.key,result.ac,result.wh,result.pv,result.charge,result.saved);
+        ++checked;
+    }
+    assert(t->choices()==ordinary+checked);
+    if(panels==1) assert(checked==labModelCount);
+    std::printf("PASS %d/%d eligible comparisons for %d panels\n",checked,t->choices()-ordinary,panels);
+    assert(t->restore(1) && !t->setup(1).labModel() && t->renderSource(1)==0);
+}
+
+int main()
+{
+    wallet(); menus(); products(1); products(2);
+    std::puts("Lab passes, legacy credits and private equipment trials passed.");
+}

@@ -1,0 +1,133 @@
+#include "../Source/Solarwerk/SolarLife.h"
+#include <cassert>
+#include <cstdio>
+using namespace solar;
+// The fast candidate filter must agree exactly with unfiltered ray tracing
+// even on sloped roofs, elevated terrain and very low winter sun.
+static void checkRays()
+{
+    energy::ShadowField f;
+    f.panels.push_back({81.,57.,240.,18.,-7.,13.,8.,20.});
+    f.c=std::cos(.6);
+    f.s=std::sin(.6);
+    f.items=1;
+    f.objects.resize(1);
+    int hits=0,misses=0;
+    for(int m=0;m<12;++m)
+    {
+        energy::Sky sky(1,m);
+        for(int k=0;k<18;++k)
+        {
+            const auto sun=sky.at(3.5+k+sky.offset);
+            if(sun.up<=0.) continue;
+            const double sx=-sun.south*f.c-sun.west*f.s,sy=sun.south*f.s-sun.west*f.c;
+            for(int j=0;j<20;++j)
+            {
+                const double t=double(j*j*22);
+                const double h=j>9?3000.:100.;
+                auto& obj=f.objects[0];
+                obj={j%5,sx*t+80.+(j%3-1)*90.,sy*t+60.,sun.up*t+240.-.4*h,
+                     64.,54.,h,.8*h,j%5>2?.7:0.};
+                const auto& p=f.panels[0];
+                double total=0.;
+                for(int u=-2;u<=2;++u) for(int v=-2;v<=2;++v)
+                    total+=obj.opacity(p.x+p.ux*u+p.vx*v,p.y+p.uy*u+p.vy*v,p.z+p.uz*u,sx,sy,sun.up);
+                assert(f.cover(0,sun)==total/25.);
+                if(total) ++hits; else ++misses;
+            }
+        }
+    }
+    assert(hits && misses);
+}
+int main()
+{
+    checkRays();
+    for(int id:{2,4,16})
+    {
+        const int n=id==2?8:12;
+        Build setup{Site::Tile,0,id,n};
+        const auto spec=setup.spec();
+        assert(!spec.strings && spec.inputLimitW==(id==2?900:1250));
+        double p[12]{},watts=0.;
+        for(int i=0;i<n;++i)p[i]=i%4?500.:100.;
+        spec.capInputs(p);
+        for(int i=0;i<n;++i)
+        {
+            if(!(i%4)) assert(p[i]==100.);
+            watts+=p[i];
+        }
+        assert(std::abs(watts-(3.*spec.inputLimitW+100.*n/4.))<1.e-7);
+        for(int i=0;i<n;++i)p[i]=500.;
+        spec.capInputs(p);
+        watts=0.;
+        for(int i=0;i<n;++i) watts+=p[i];
+        assert(std::abs(watts-setup.pvLimitW())<1.e-7);
+    }
+    double weaker[]={500.,500.,500.,500.,100.,200.,200.,200.,200.,200.};
+    auto output=[&](unsigned long long mask)
+    {
+        double p[10]{};
+        std::copy(weaker,weaker+10,p);
+        energy::seriesPower(p,10,2,mask);
+        double sum=0.;
+        for(int i=0;i<10;++i)
+        {
+            assert(p[i]>=0. && p[i]<=weaker[i]);
+            if(i>=5) assert(p[i]==200.);
+            sum+=p[i];
+        }
+        return sum;
+    };
+    assert(std::abs(output(0)-3050.)<1.e-7);
+    assert(output(1)==output(0));
+    assert(std::abs(output(16)-3090.)<1.e-7);
+    assert(output(31)==output(16));
+    Build b{Site::Garden,0,8,6};
+    assert(tigoMaskFor(b,0)==1ULL);
+    b.pose[1].yaw=30;
+    assert(tigoMaskFor(b,0)==63ULL);
+    b.tigoMask=1ULL;
+    assert(!tigoLayoutOK(b) && b.spec().optimized==0);
+    b.tigoMask=0;
+    b.pose[1].yaw=0;
+    b.items=1;
+    const auto p=b.center(0);
+    auto& tree=b.decor[0];
+    tree={Item::Maple,{Face::Ground,p.x-280.,p.y},0};
+    tree.heightCm=630.;
+    const energy::Sky sky(b.city,5);
+    const auto hour=12.+sky.offset;
+    assert(shadeAt(b,0,6,hour)>0. && shadeAt(b,0,6,2.)==0.);
+    assert(shadeAt(b,0,6,hour)>shadeAt(b,1,6,hour));
+    const auto shade=shadeAt(b,0,6,hour);
+    const double shadow=b.forecast().total;
+    Life l;
+    l.begin(b,Policy::Self,2027,6,1,hour);
+    const auto before=l.pv;
+    b.tigoMask=tigoMaskFor(b,0);
+    assert(tigoLayoutOK(b) && shadeAt(b,0,6,hour)==shade);
+    const double after=b.forecast().total;
+    assert(after>shadow);
+    const auto preview=l.previewEnvironment(b);
+    assert(l.pv==before && !l.currentBuild(b));
+    const auto h=l.hour,stored=l.stored,kwh=l.total.pv;
+    l.applyEnvironment(b);
+    assert(l.pv==preview && preview>=before && l.currentBuild(b));
+    assert(h==l.hour && l.stored==stored && l.total.pv==kwh);
+    auto empty=b;
+    empty.items=0;
+    const auto ceiling=empty.forecast().total;
+    assert(ceiling>after);
+    empty.tigoMask=0;
+    assert(ceiling==empty.forecast().total);
+    b.unit=4;
+    assert(!tigoLayoutOK(b) && tigoMaskFor(b,1)==0 && !b.spec().optimized);
+    b.items=capacity;
+    for(int i=1;i<capacity;++i)b.decor[i]=tree;
+    assert(shadeAt(b,0,6,hour)==shade);
+    tree.heightCm=200.;
+    b.items=1;
+    assert(shadeAt(b,0,6,hour)<shade);
+    std::printf("Shade: %.2f kWh shaded, %.2f with Tigo, %.2f unobstructed; %.2f W -> %.2f W\n",
+                shadow,after,ceiling,before,preview);
+}

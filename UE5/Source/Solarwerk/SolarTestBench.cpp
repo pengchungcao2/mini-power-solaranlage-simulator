@@ -1,0 +1,902 @@
+#include "SolarTestBench.h"
+#include "Components/DirectionalLightComponent.h"
+#include "SolarRuntime.h"
+#include "SolarLabControls.h"
+#include "SolarEconomics.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformMemory.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/DateTime.h"
+
+namespace solartestui
+{
+// When expanded, keep the per-column reset immediately to the right of the limit.
+constexpr Rect acLimit(int Col,bool Expanded)
+{ return {left(Col)+(Expanded?177.f:303.f),213,142,34}; }
+static_assert(before(acLimit(0,true),restore(0)) && above(acLimit(0,false),control(0,1,0)));
+FVector Point(solar::V P){return FVector(P.x,P.y,P.z);}
+void ReleaseView(TObjectPtr<USceneCaptureComponent2D>& Camera,TObjectPtr<ASolarSet>& Model,
+                 TObjectPtr<UTextureRenderTarget2D>& Image)
+{
+    if(Camera) { Camera->TextureTarget=nullptr; Camera->DestroyComponent(); }
+    if(Model) Model->Destroy();
+    Camera=nullptr; Model=nullptr; Image=nullptr;
+}
+FString Stamp(int Y,int M,int D,double Hour)
+{
+    const int Minute=FMath::Clamp(int(Hour*60.+.00001),0,1439);
+    return FString::Printf(TEXT("%02d.%02d.%04d   %02d:%02d"),D,M,Y,Minute/60,Minute%60);
+}
+FString CycleText(const solar::TestBench::StorageCycle& Rate,bool Practice)
+{
+    using Source=solar::TestBench::StorageCycle;
+    const TCHAR* Detail=Practice?TEXT("Annahme ohne Testwert"):TEXT("Modellannahme");
+    switch(Rate.source)
+    {
+        case Source::Notebookcheck: Detail=TEXT("Notebookcheck   ·   400 W"); break;
+        case Source::Chip: Detail=TEXT("CHIP"); break;
+        case Source::Smartzone: Detail=TEXT("SMARTzone"); break;
+        case Source::P1Meter: Detail=TEXT("P1Meter · BP2700, Laden mit 1,2 kW"); break;
+        case Source::Energienerds: Detail=TEXT("Energienerds · BP5000, 800 W"); break;
+        case Source::ComputerBildAC: Detail=TEXT("COMPUTER BILD"); break;
+        case Source::EnergienerdsAC: Detail=TEXT("Energienerds · 800 W"); break;
+        case Source::TechtestAC: Detail=TEXT("Techtest · 800 W"); break;
+        case Source::LabReference:
+            return FString(TEXT("Speicherpfad   "))+solarui::Num(Rate.roundTrip*100.,2)+TEXT(" %   ·   ")+UTF8_TO_TCHAR(Rate.reference);
+        case Source::Standard: break;
+    }
+    return FString(Rate.source==Source::Standard?TEXT("Speicherpfad   "):TEXT("AC-Rundlauf   "))+solarui::Num(Rate.roundTrip*100.,2)+TEXT(" %   ·   ")+Detail;
+}
+}
+
+void ASolarPawn::LabView(bool Device)
+{
+    LabDevice=Device;
+    LabStats=false;
+    LabDirty=7;
+    LabDrag=-1;
+    LabYaw=LabPitch=0.;
+    LabZoom=1.;
+    LabLight=-999;
+}
+
+void ASolarPawn::OpenTestBench()
+{
+    if(AppView==8) return;
+    // The upgrade screen has already prepared the two quoted systems.
+    if(!UpgradeComparing)
+    {
+        TestBench.setLabPasses(Profile);
+        TestBench.openSession(Session,Life,AppView);
+    }
+    LabPrice=TestBench.demo?solar::economics::estimate(TestBench.originalSetup()):
+        (Session.budgetCents-Session.balanceCents)*.01;
+    AppView=8;
+    NoticeTime=0.f;
+    LabSetup=true;
+    LabAdvanced=false;
+    LabJumped=false;
+    for(int& Station:LabStation) Station=0;
+    LabView(UpgradeComparing && TestBench.setup(0).count==TestBench.setup(1).count &&
+        TestBench.setup(0).tigoMask==TestBench.setup(1).tigoMask);
+}
+
+void ASolarPawn::CloseLab()
+{
+    ACLane=-1;
+    TestBench.cancelAC();
+    for(int I=0;I<3;++I)
+        solartestui::ReleaseView(LabCameras[I],LabModels[I],LabImages[I]);
+    if(LabFill) { LabFill->DestroyComponent(); LabFill=nullptr; }
+    if(LabBuilding) LabBuilding->Destroy();
+    if(LabTrees) LabTrees->Destroy();
+    LabBuilding=nullptr; LabTrees=nullptr;
+    AppView=TestBench.previousView;
+    // The main simulation's clock, camera and energy counters never leave the session.
+    Yard->TimeOfDay(Session,&Life,Life.active && AppView==1,ShowingUpgrade());
+}
+
+// The roof and neighbourhood are common to all variants. Each distinct
+// installation owns one camera and texture, including during linked orbits.
+// There is no second map, world tick or browser instance.
+void ASolarPawn::UpdateLab(double Dt)
+{
+    using solartestui::Point;
+    // Show the exact destination on the click frame, even at maximum speed.
+    if(!StartTime.open && !LabJumped && ACLane<0) TestBench.tick(Dt);
+    LabJumped=false;
+    LabWait+=Dt;
+    if(LabStats) return;
+    // The unattended A/B run can request the previous full-size triple pass.
+    static const bool Compare=FParse::Param(FCommandLine::Get(),TEXT("SolarLabBaseline"));
+    const bool Baseline=Tour && Compare;
+    int32 W=0,H=0;
+    if(!Baseline)
+        if(auto* PC=Cast<APlayerController>(GetController())) PC->GetViewportSize(W,H);
+    const int Allocated=LabImages[0]?LabImages[0]->SizeY:0;
+    const auto Extent=solar::TestBench::previewSize(W,H,Allocated);
+    const bool Resize=Allocated && Allocated!=Extent.height;
+    const auto& Clock=TestBench.live();
+    const int Light=LabDevice?-1:int(Clock.hour*12.)+Clock.days*288;
+    // Orbit/zoom changes invalidate the camera immediately. Only clock-driven
+    // updates are rate-limited, including when all three devices differ.
+    if(!LabDirty && !Resize && LabLight!=-999 && (LabLight==Light || LabWait<.12)) return;
+    const bool Measure=Tour && (LabDirty || Resize);
+    const double Started=Measure?FPlatformTime::Seconds():0.;
+    LabWait=0.;
+    LabLight=Light;
+    const auto& Base=TestBench.setup(0);
+    auto Copy=MakeUnique<solar::Game>();
+    Copy->cfg=Base;
+    Copy->index=Base.count;
+    Copy->step=solar::Step::Finish;
+    Copy->links=Copy->routeCount();
+    if(LabSetup && !LabDevice)
+    {
+        if(!LabBuilding) LabBuilding=GetWorld()->SpawnActor<ASolarSet>();
+        if(!LabTrees) LabTrees=GetWorld()->SpawnActor<ASolarSet>();
+        LabBuilding->Environment(Base);
+        LabTrees->Additions(*Copy);
+        LabSetup=false;
+    }
+    Yard->TimeOfDay(*Copy,&Clock,false,LabDevice);
+    // Off-screen comparison cameras do not receive the main viewport's sky bounce.
+    if(!LabFill)
+    {
+        LabFill=NewObject<UDirectionalLightComponent>(this);
+        LabFill->SetMobility(EComponentMobility::Movable);
+        LabFill->SetCastShadows(false);
+        LabFill->SetAtmosphereSunLight(false);
+        LabFill->SetLightColor(FLinearColor(.78f,.89f,1.f));
+        LabFill->RegisterComponent();
+    }
+    LabFill->SetWorldRotation(FRotator(-47.,24.+LabYaw,0.));
+    LabFill->SetIntensity(LabDevice?13000.f:17500.f-14500.f*Yard->DuskLevel());
+    int Captures=0;
+    int Sources[3]{-1,-1,-1};
+    for(int I=0;I<(TestBench.upgradeView()?2:3);++I)
+    {
+        const int Source=Baseline?I:TestBench.renderSource(I);
+        Sources[I]=Source;
+        if(Source>=0 && Source<I && LabImages[Source])
+        {
+            if(LabCameras[I]) solartestui::ReleaseView(LabCameras[I],LabModels[I],LabImages[I]);
+            LabImages[I]=LabImages[Source];
+            continue;
+        }
+        const auto& B=TestBench.setup(I);
+        // A changed earlier column can split a previously shared view even
+        // when there was no edit to this column. Rebuild before first capture.
+        const bool NewView=!LabCameras[I];
+        if(NewView)
+        {
+            LabImages[I]=NewObject<UTextureRenderTarget2D>(this);
+            auto* Texture=LabImages[I].Get();
+            Texture->RenderTargetFormat=RTF_RGBA8;
+            Texture->TargetGamma=2.2f;
+            Texture->ClearColor=FLinearColor(.025f,.055f,.085f);
+            Texture->InitAutoFormat(Extent.width,Extent.height);
+            Texture->UpdateResourceImmediate(true);
+            LabCameras[I]=NewObject<USceneCaptureComponent2D>(this);
+            auto* Camera=LabCameras[I].Get();
+            Camera->bCaptureEveryFrame=false;
+            Camera->bCaptureOnMovement=false;
+            Camera->bAlwaysPersistRenderingState=true;
+            Camera->PrimitiveRenderMode=ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
+            Camera->CaptureSource=ESceneCaptureSource::SCS_FinalColorLDR;
+            Camera->TextureTarget=Texture;
+            Camera->FOVAngle=53.f;
+            Camera->ShowFlags.SetMotionBlur(false);
+            Camera->ShowFlags.SetTemporalAA(false);
+            Camera->ShowFlags.SetDepthOfField(false);
+            auto& Post=Camera->PostProcessSettings;
+            Post.bOverride_AutoExposureMinBrightness=true;
+            Post.bOverride_AutoExposureMaxBrightness=true;
+            Post.bOverride_AutoExposureBias=true;
+            Post.AutoExposureBias=0.f;
+            Camera->PostProcessBlendWeight=1.f;
+            Camera->RegisterComponent();
+            LabModels[I]=GetWorld()->SpawnActor<ASolarSet>();
+        }
+        else if(Resize) LabImages[I]->ResizeTarget(Extent.width,Extent.height);
+        auto* Camera=LabCameras[I].Get();
+        if(NewView || (LabDirty&(1<<I)))
+        {
+            Copy->cfg=B;
+            Copy->index=B.count;
+            Copy->links=Copy->routeCount();
+            if(LabDevice) LabModels[I]->LabProduct(*Copy);
+            else LabModels[I]->Installation(*Copy);
+            Camera->ClearShowOnlyComponents();
+            if(!LabDevice)
+            {
+                Camera->ShowOnlyActorComponents(LabBuilding);
+                Camera->ShowOnlyActorComponents(LabTrees);
+            }
+            Camera->ShowOnlyActorComponents(LabModels[I]);
+        }
+        FVector Center;
+        double Distance=0.;
+        FQuat Frame=FQuat::Identity;
+        if(LabDevice)
+        {
+            double Height=B.stringInverter()?117.:B.storage()>0.?78.:69.;
+            constexpr double Pitch[]={18.8,21.75,31.,17.55,31.4,51.9};
+            for(int N=0;N<B.stationCount();++N)
+            {
+                const int Pack=B.stationPack(N);
+                if(Pack>=0 && Pack<solar::storagePackCount)
+                    Height=FMath::Max(Height,78.+Pitch[Pack]*B.stationPacks(N));
+            }
+            if(B.luna())Height=FMath::Max(78.,B.lunaHeight()+8.);
+            const double Bank=B.stationOffset(B.luna()?1:B.stationCount()-1);
+            Center=Point(B.unitAt(0.,Bank*.5,Height*.49));
+            Frame=FRotator(B.inclination(B.unitAnchor().face),0.,0.).Quaternion();
+            Distance=FMath::Max(Height*2.35,(FMath::Abs(Bank)+112.)*1.25);
+            if(B.hasACStore())
+            {
+                const double Left=std::min({0.,Bank,double(B.acStoreOffset)});
+                const double Right=std::max({0.,Bank,double(B.acStoreOffset)});
+                Center=Point(B.unitAt(0.,(Left+Right)*.5,35.));
+                Distance=FMath::Max(184.,(Right-Left+102.)*1.19);
+            }
+            if(const auto* Model=B.labModel())
+            {
+                const double Tray=Model->coupling==1?(B.unit==6?3.5:18.):8.;
+                Center=Point(B.unitAt(Model->wh?0.:15.-Model->depth*.5,0.,Model->wh?Tray+Model->height*.5:44.));
+                Distance=Model->wh?FMath::Max(104.,Model->height*2.85):73.;
+            }
+        }
+        else
+        {
+            FBox Bounds(ForceInit);
+            for(int N=0;N<B.count;++N)
+                for(double U:{-.5,.5}) for(double V:{-.5,.5})
+                    Bounds+=Point(B.local(N,U*B.panelHeight(N),V*B.panelWidth(N),0.));
+            Center=Bounds.GetCenter();
+            const auto Size=Bounds.GetSize();
+            Distance=FMath::Max(465.,FMath::Max(1.37*Size.Y,2.1*FMath::Sqrt(Size.X*Size.X+Size.Z*Size.Z))+.27*Size.X);
+            if(!B.vertical()) { Distance*=1.43; Center.Z+=.064*Distance; }
+        }
+        const double Elev=FMath::Clamp((LabDevice?17.:B.vertical()?14.:30.)+LabPitch,4.,86.);
+        const auto Angle=FRotator(Elev,180.+(LabDevice?20.:11.)+LabYaw,0.);
+        const auto From=Center+Frame.RotateVector(Angle.Vector())*(Distance*LabZoom);
+        Camera->SetWorldLocationAndRotation(From,(Center-From).Rotation());
+        auto& Post=Camera->PostProcessSettings;
+        const float Exposure=LabDevice?12.7f:12.45f-.8f*Yard->DuskLevel();
+        Post.AutoExposureMinBrightness=Post.AutoExposureMaxBrightness=Exposure;
+        Camera->CaptureScene();
+        ++Captures;
+    }
+    if(Measure)
+    {
+        const double SubmitMs=(FPlatformTime::Seconds()-Started)*1000.;
+        UE_LOG(LogTemp,Display,TEXT("SolarLabRender captures=%d sources=%d/%d/%d device=%d target=%dx%d pixels=%d submitMs=%.3f rssMiB=%.2f baseline=%d"),
+            Captures,Sources[0],Sources[1],Sources[2],int(LabDevice),Extent.width,Extent.height,
+            Captures*Extent.width*Extent.height,SubmitMs,double(FPlatformMemory::GetStats().UsedPhysical)/1048576.,int(Baseline));
+    }
+    LabDirty=0;
+}
+
+void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
+{
+    using namespace solartestui;
+    if(!PC || AppView!=8) return;
+    if(ACLane>=0) { ACLimitInput(PC); return; }
+    auto Press=[&](FKey K){ return PC->WasInputKeyJustPressed(K); };
+    float X=0.f,Y=0.f;
+    const bool Pointed=solarrun::Pointer(PC,X,Y);
+    const bool Click=Pointed && Press(EKeys::LeftMouseButton);
+    auto On=[&](solarfront::Rect R){return Click && R.hit(X,Y);};
+    if(Press(EKeys::Escape) || Press(EKeys::BackSpace) || Press(EKeys::L) || On(leave))
+    { CloseLab(); return; }
+    if(On(start) || Press(EKeys::D)) { OpenStartTime(); return; }
+    const bool Pair=TestBench.upgradeView();
+    if(!Pair && On(advanced)) { LabDrag=-1; LabAdvanced=!LabAdvanced; return; }
+    if(Pair && On(origin))
+    {
+        CloseLab();
+        UpgradeComparing=false;
+        return;
+    }
+    if(!Pair && ((LabAdvanced && On(storageCase)) || Press(EKeys::P))) { LabDrag=-1; TestBench.togglePractice(); return; }
+    if(On(play) || Press(EKeys::SpaceBar)) {TestBench.toggle();return;}
+    if(On(speed) || Press(EKeys::Tab))
+    {
+        TestBench.faster(PC->IsInputKeyDown(EKeys::LeftShift)?-1:1);
+        return;
+    }
+    if(On(reset) || Press(EKeys::R)) {TestBench.reset();return;}
+    if(On(finish) || Press(EKeys::End)) {TestBench.finish();return;}
+    if(!Pair && LabAdvanced && On(origin))
+    {
+        for(int I=0;I<3;++I) { TestBench.restore(I); LabStation[I]=0; }
+        LabDirty=7;
+        return;
+    }
+    if(On(solartestui::system) || On(device) || Press(EKeys::V))
+    { LabView(Press(EKeys::V)?!LabDevice:On(device));return; }
+    if(On(stats) || Press(EKeys::B)){ LabStats=!LabStats; LabDrag=-1; LabLight=-999; return; }
+    if((On(home) && LabStats) || Press(EKeys::J))
+    {
+        TestBench.period(365);
+        TestBench.finish();
+        LabStats=true;
+        return;
+    }
+    if(On(home) || Press(EKeys::F)){LabView(LabDevice);return;}
+    if(TestBench.demo)
+    {
+        const int Delta=int(Press(EKeys::Up) || On(more))-int(Press(EKeys::Down) || On(less));
+        const bool CityNext=On(city);
+        if(Delta || CityNext)
+        {
+            const int Count=FMath::Clamp(TestBench.panels()+Delta,1,40);
+            const int Region=(TestBench.city()+int(CityNext))%3;
+            if(Count!=TestBench.panels() || CityNext)
+            {
+                const int Y0=TestBench.year(),M0=TestBench.month(),D0=TestBench.day();
+                const double H0=TestBench.hour();
+                TestBench.open(Session.cfg,Session.settledPolicy,Life,true,TestBench.previousView,Count,Region,
+                               TestBench.days,TestBench.practice());
+                TestBench.restart(Y0,M0,D0,H0);
+                LabPrice=solar::economics::estimate(TestBench.originalSetup());
+                LabSetup=true;
+                for(int& Station:LabStation) Station=0;
+                LabView(false);
+            }
+            return;
+        }
+    }
+    const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
+    const bool Shift=PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+    for(int I=0;I<6;++I)
+        if(On(jumpButton(I)) || (Shift && Press(Keys[I])))
+        {
+            LabDrag=-1;
+            LabJumped=TestBench.jump(solar::TestBench::Jump(I));
+            LabWait=.12;
+            return;
+        }
+    for(int I=0;I<4;++I)
+        if(Press(Keys[I]) || On(period(I)))
+        {
+            TestBench.period(durations[I]);
+            return;
+        }
+    const int Wheel=int(Press(EKeys::MouseScrollUp))-int(Press(EKeys::MouseScrollDown));
+    for(int Col=0;Col<(Pair?2:3);++Col)
+    {
+        if(!Pair && On(acLimit(Col,LabAdvanced)))
+        { LabDrag=-1; OpenACLimit(Col); return; }
+        if(!Pair && LabAdvanced && On(restore(Col)))
+        { LabDrag=-1; TestBench.restore(Col); LabStation[Col]=0; LabDirty|=1<<Col; return; }
+        if(!LabStats && Pointed && (Pair?pairView(Col):view(Col)).hit(X,Y))
+        {
+            if(Click || Press(EKeys::RightMouseButton))
+            { LabDrag=Col; LabPointer=FVector2D(X,Y); }
+            if(Wheel)
+            { LabZoom=FMath::Clamp(LabZoom*std::pow(.85,Wheel),.36,3.8); LabLight=-999; }
+        }
+        if(Pair) continue; // read-only quote: never edit the order or the reference
+        if(LabAdvanced && On(mode(Col)) && TestBench.columns[Col].wh){TestBench.policy(Col);return;}
+        const auto& System=TestBench.setup(Col);
+        const int Stations=System.stationCount(),Tower=LabStation[Col];
+        const bool Towers=Stations>1 && !System.dualHMS();
+        if(On(station(Col)) && Towers)
+        {LabStation[Col]=(LabStation[Col]+1)%Stations;return;}
+        if(TestBench.canBattery(Col,Tower) && Click)
+        {
+            const int Limit=TestBench.batteryLimit(Col,Tower);
+            int Pack=TestBench.batteryPack(Col,Tower),Count=TestBench.batteryPacks(Col,Tower);
+            if(LabAdvanced && TestBench.batteryFamilies(Col,Tower)>1)
+                for(int Id:{1,2}) if(On(packType(Col,Id))) Pack=Id;
+            if(LabAdvanced) for(int N=0;N<=Limit;++N) if(On(packCount(Col,N,Limit))) Count=N;
+            if(On(control(Col,-1,1))) Count=FMath::Max(0,Count-1);
+            if(On(control(Col,1,1))) Count=FMath::Min(Limit,Count+1);
+            if(Pack!=TestBench.batteryPack(Col,Tower) || Count!=TestBench.batteryPacks(Col,Tower))
+            {
+                if(TestBench.setBattery(Col,Pack,Count,Tower))
+                {
+                    if(!LabDevice && !LabStats) LabView(true);
+                    LabDirty|=1<<Col;
+                }
+                return;
+            }
+        }
+        for(int Dir:{-1,1})
+        {
+            const auto Key=Col==0?(Dir<0?EKeys::A:EKeys::S):
+                Col==1?(Dir<0?EKeys::Q:EKeys::E):(Dir<0?EKeys::Left:EKeys::Right);
+            if(!Press(Key) && !On(control(Col,Dir,0))) continue;
+            if(TestBench.cycle(Col,Dir))
+            {
+                LabStation[Col]=0;
+                if(!LabDevice && !LabStats) LabView(true);
+                LabDirty|=1<<Col;
+            }
+            return;
+        }
+    }
+    if(!Pointed || (!PC->IsInputKeyDown(EKeys::LeftMouseButton) && !PC->IsInputKeyDown(EKeys::RightMouseButton))) LabDrag=-1;
+    if(LabDrag>=0 && Dt>0.)
+    {
+        const auto Delta=FVector2D(X,Y)-LabPointer;
+        LabPointer=FVector2D(X,Y);
+        if(!Delta.IsNearlyZero())
+        {
+            LabYaw=FMath::Fmod(LabYaw-Delta.X*.45,360.);
+            LabPitch=FMath::Clamp(LabPitch+Delta.Y*.32,-36.,72.);
+            LabLight=-999;
+        }
+    }
+}
+
+void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
+{
+    using namespace solarui;
+    using namespace solartestui;
+    const auto& Test=PlayerView.TestBench;
+    const bool Pair=Test.upgradeView();
+    const auto& Clock=Test.live();
+    constexpr const TCHAR* Cities[]={TEXT("München"),TEXT("Berlin"),TEXT("Hamburg")};
+    constexpr const TCHAR* Ranges[]={TEXT("1 Tag"),TEXT("7 Tage"),TEXT("30 Tage"),TEXT("1 Jahr")};
+    const auto Background=rgb(0x091d2c),Surface=rgb(0x102a3e),Grid=rgb(0x85b9eb);
+    const auto Border=rgb(0x365568),KeyColor=rgb(0x153347),Selected=rgb(0x23506b);
+    const auto LocalBar=rgb(0x69edc6);
+    const FLinearColor ActionBlue(Gold.R,Gold.G,Gold.B,.999f);
+    const bool Expanded=!Pair && PlayerView.LabAdvanced;
+    auto Frame=[&](solarfront::Rect R,const FLinearColor& Fill,float Radius=7.f)
+    {
+        Round(R.x,R.y,R.w,R.h,Radius,Border);
+        Round(R.x+1,R.y+1,R.w-2,R.h-2,Radius-1,Fill);
+    };
+    auto Button=[&](solarfront::Rect R,const FString& Title,bool Active=false,bool Primary=false)
+    {
+        const float Height=R.w<=48?23.f:19.f;
+        if(Primary) Round(R.x,R.y,R.w,R.h,7,ActionBlue);
+        else Frame(R,Active?Selected:KeyColor);
+        Hover(R.x,R.y,R.w,R.h,7);
+        Typeface(R.center(),R.mid()-Height*.5f,Title,Height,Primary?Ink:Snow,R.w-12,true,1);
+    };
+    auto Tab=[&](solarfront::Rect R,const FString& Title,bool Active)
+    {
+        if(Active) Frame(R,Selected);
+        Hover(R.x,R.y,R.w,R.h,7);
+        Typeface(R.center(),R.mid()-10,Title,19,Active?Snow:Soft,R.w-10,true,1);
+    };
+    Round(0,0,1440,810,0,Background);
+    Round(0,0,1440,52,0,rgb(0x0e283a));
+    Box(0,51,1440,1,Border);
+    Frame(leave,KeyColor,20);
+    Hover(leave.x,leave.y,leave.w,leave.h,20);
+    Line(47,20,41,26,2,Snow); Line(41,26,47,32,2,Snow);
+    Typeface(78,10,Test.demo?TEXT("Freier Test"):Pair?TEXT("Ausbau vergleichen"):TEXT("Anlagentest"),30,Snow,Pair?310:173,false,1);
+    if(Pair)
+    {
+        Label(395,16,FString::Printf(TEXT("%s   ·   %s   ·   Gleicher Haushalt   ·   Vorschau ohne Kauf"),
+            Cities[Test.city()],Sites[int(Test.site())]),19,Soft,804);
+        Button(origin,TEXT("Zum Angebot"));
+    }
+    else
+    {
+        if(Test.demo)
+        {
+            Label(258,16,FString::Printf(TEXT("%s   ·   %s kWp"),Sites[int(Test.site())],*Num(Test.watts()*.001,2)),19,Soft,430);
+            Button(less,TEXT("−"));
+            Label(803,15,FString::Printf(TEXT("%d %s"),Test.panels(),Test.panels()==1?TEXT("Modul"):TEXT("Module")),20,Snow,107,true);
+            Button(more,TEXT("+")); Button(city,FString(Cities[Test.city()])+TEXT("   >"));
+        }
+        else Label(258,16,FString::Printf(TEXT("%s   ·   %d %s   ·   %s kWp   ·   %s   ·   %s"),
+            *DeviceName(Test.originalSetup()),Test.panels(),Test.panels()==1?TEXT("Modul"):TEXT("Module"),
+            *Num(Test.watts()*.001,2),Cities[Test.city()],Sites[int(Test.site())]),19,Soft,Expanded?775:965);
+        if(Expanded)
+        {
+            Button(storageCase,Test.practice()?TEXT("Speicher: Praxis"):TEXT("Speicher: Standard"),Test.practice());
+            Button(origin,TEXT("Alle wie Original"));
+        }
+        else if(Test.practice()) Label(origin.center(),166,TEXT("Praxiswerte"),18,Mint,origin.w,true);
+        Frame(advanced,Expanded?Selected:KeyColor);
+        Hover(advanced.x,advanced.y,advanced.w,advanced.h);
+        for(int I=0;I<2;++I)
+        {
+            const float At=advanced.y+16+I*8.f;
+            Line(advanced.x+14,At,advanced.x+32,At,2,Snow);
+            Round(advanced.x+17+I*7,At-3,5,6,1,Snow);
+        }
+        Typeface(advanced.center()+13,16,Expanded?TEXT("Weniger"):TEXT("Erweitert"),19,Snow,116,true,1);
+    }
+    // One shared timeline, in the same order as the web Anlagentest.
+    const bool Extended=Test.intervals()>1;
+    const int Period=Test.days==1?0:Test.days==7?1:Test.days==30?2:3;
+    const FString Duration=Extended?FString::Printf(TEXT("%d × %s"),Test.intervals(),Ranges[Period]):FString(Ranges[Period]);
+    Frame({24,62,348,47},rgb(0x061826),10);
+    for(int I=0;I<4;++I) Tab(period(I),Ranges[I],I==Period);
+    Round(play.x,play.y,play.w,play.h,8,ActionBlue);
+    Hover(play.x,play.y,play.w,play.h);
+    const bool Running=!Test.paused && !Test.finished();
+    if(Running)
+    {
+        Box(play.x+17,78,2,15,Ink); Box(play.x+24,78,2,15,Ink);
+    }
+    else
+    {
+        Line(play.x+15,78,play.x+15,93,2,Ink);
+        Line(play.x+15,78,play.x+26,85.5f,2,Ink);
+        Line(play.x+15,93,play.x+26,85.5f,2,Ink);
+    }
+    Typeface(play.center()+11,75,Test.finished()?TEXT("Neustart"):Running?TEXT("Pause"):
+        Test.progress()>0.?TEXT("Weiter"):TEXT("Start"),20,Ink,play.w-39,true,1);
+    auto Factor=[](int Rate)
+    {
+        FString Digits=FString::FromInt(Rate);
+        for(int I=Digits.Len()-3;I>0;I-=3) Digits.InsertAt(I,TEXT('.'));
+        return Digits+TEXT(" ×");
+    };
+    Frame(speed,Background);
+    Hover(speed.x,speed.y,speed.w,speed.h);
+    const bool Measured=Running && Test.speed>=360000;
+    Typeface(speed.center()-8,Measured?65:76,Factor(Test.speed),19,Snow,127,true,1);
+    if(Measured) Label(speed.center()-8,85,TEXT("Jetzt ")+Factor(FMath::RoundToInt32(Test.effectiveSpeed())),17,Soft,127,true);
+    Line(speed.x+135,83,speed.x+140,88,2,Snow); Line(speed.x+140,88,speed.x+145,83,2,Snow);
+    Button(finish,TEXT("Zum Ende"));
+    Button(reset,TEXT("Zurücksetzen"));
+    const FString Now=Stamp(Clock.year,Clock.month,Clock.day,Clock.hour);
+    Typeface(1188,60,Now.Right(5),47,Snow,109,true,2);
+    Typeface(1332,75,Now.Left(10),22,Soft,160,true,1);
+    Button(start,TEXT("Startzeit ändern"));
+    const int TotalDays=FMath::Max(1,FMath::RoundToInt(Test.horizon()/24.));
+    const FString Status=Test.finished()?FString(TEXT("Test beendet")):
+        FString::Printf(TEXT("Tag %d von %d"),FMath::Min(TotalDays,1+int(Test.elapsed/24.)),TotalDays);
+    Round(195,132,1036,5,2.5f,Selected);
+    if(Test.progress()>0.) Round(195,132,float(1036.*Test.progress()),5,2.5f,Gold);
+    Label(1325,125,Status,18,Soft,178,true);
+    constexpr const TCHAR* Jumps[]={TEXT("+1 Tag"),TEXT("+3 Tage"),TEXT("+5 Tage"),TEXT("+7 Tage"),TEXT("+1 Monat"),TEXT("+1 Jahr")};
+    for(int I=0;I<6;++I) Tab(jumpButton(I),Jumps[I],false);
+    Tab(solartestui::system,TEXT("Anlage"),!PlayerView.LabDevice && !PlayerView.LabStats);
+    Tab(device,TEXT("Technik"),PlayerView.LabDevice && !PlayerView.LabStats);
+    Tab(stats,TEXT("Bilanz"),PlayerView.LabStats);
+    Tab(home,PlayerView.LabStats?TEXT("Jahresvergleich"):TEXT("Zentrieren"),false);
+    if(Expanded || Pair)
+        Label(967,166,TEXT("Ab ")+Stamp(Test.year(),Test.month(),Test.day(),Test.hour()),18,Soft,242);
+    const double Top=Test.peak();
+    const bool Year=Test.days==365 && Test.intervals()==1 && Test.finished();
+    const auto& Original=Test.originalSetup();
+    const double Outlay=PlayerView.LabPrice;
+    const double Reference=solar::economics::alternative(Original,Test.setup(0),Outlay);
+    auto Kwh=[](double Value){return Num(Value,2)+TEXT(" kWh");};
+    auto ThreePlaces=[](double Value){return FString::Printf(TEXT("%.3f"),Value).Replace(TEXT("."),TEXT(","));};
+    // Label the plotted interval, even if the run is paused before its end.
+    FString AxisStart,AxisEnd;
+    if(PlayerView.LabStats && Extended && FDateTime::Validate(Test.year(),Test.month(),Test.day(),0,0,0,0))
+    {
+        const FDateTime First(Test.year(),Test.month(),Test.day());
+        if(Test.horizon()<=(FDateTime::MaxValue()-First).GetTotalHours())
+        {
+            AxisStart=First.ToString(TEXT("%d.%m.%Y"));
+            AxisEnd=(First+FTimespan::FromHours(Test.horizon())).ToString(TEXT("Ziel  %d.%m.%Y"));
+        }
+    }
+    bool Warning=false,SxtParallel=false,Storage=false;
+    for(int Col=0;Col<(Pair?2:3);++Col)
+    {
+        const auto& C=Test.columns[Col];
+        const auto& B=Test.setup(Col);
+        const auto& Live=Test.live(Col);
+        const auto X=left(Col),Mid=X+228.f;
+        const auto R=view(Col);
+        const auto Accent=Col==0?rgb(0x70d7ff):Col==1?rgb(0xffbf43):rgb(0x6ce7b9);
+        Warning|=(C.unit==4 || C.unit==16) && C.stations==1 && B.count>8;
+        SxtParallel|=B.sunEnergyXT() && B.groupedPV();
+        Storage|=C.wh>0;
+        const int Saved=FMath::RoundToInt(C.saved*100.);
+        const int Delta=Saved-FMath::RoundToInt(Test.columns[0].saved*100.);
+        if(Pair)
+        {
+            const auto Place=pairView(Col);
+            const float StartX=Place.x, Middle=Place.center();
+            const auto Tint=Col?LocalBar:rgb(0x9ecfff);
+            Round(StartX-15,196,684,563,16,Surface);
+            Typeface(StartX+3,207,Col?TEXT("Nach Ausbau"):TEXT("Vorher"),25,Tint,190,false,1);
+            Label(StartX+419,209,B.hasACStore()?FString(UTF8_TO_TCHAR(solar::acStores[B.acStore].name)):DeviceName(B),22,Snow,454,true);
+            if(!PlayerView.LabStats)
+            {
+                if(auto* Target=PlayerView.LabImages[Col].Get())
+                    DrawTexture(Target,LeftMargin+Unit*Place.x,TopMargin+Unit*Place.y,
+                                Place.w*Unit,Place.h*Unit,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+                Round(StartX+14,256,131,38,10,Background);
+                Label(StartX+79,262,Num(Live.pv,0)+TEXT(" W"),24,Tint,119,true);
+            }
+            else
+            {
+                Round(Place.x,Place.y,Place.w,Place.h,8,Background);
+                Label(StartX+20,262,TEXT("Eigenverbrauch"),22,LocalBar,175);
+                Label(StartX+205,262,TEXT("Netzbezug"),22,Grid,146);
+                const int N=Test.slices();
+                const float StepW=614.f/FMath::Max(1,N);
+                const bool ShowMonths=Test.days==365 && Test.sliceWidth()==1;
+                const auto Div=FMath::Max(.0001,Top);
+                for(int J=0;J<N;++J)
+                {
+                    const float At=StartX+20+J*StepW;
+                    const float Self=float(C.local[J]*153./Div),Net=float(C.grid[J]*153./Div);
+                    Box(At,302,StepW-4,153,Sub);
+                    if(Self>.01f) Box(At,455-Self,StepW-4,Self,LocalBar);
+                    if(Net>.01f) Box(At,455-Self-Net,StepW-4,Net,Grid);
+                    if(ShowMonths) Label(At+(StepW-4)*.5f,458,FString::FromInt(Test.sliceMonth(J)),18,Soft,StepW-4,true);
+                }
+                const int Span=Test.sliceWidth();
+                const TCHAR* Scale=Test.days==365?(Span==1?TEXT("Monat"):TEXT("Monate")):
+                    Test.hourly()?TEXT("Stunde"):(Span==1?TEXT("Tag"):TEXT("Tage"));
+                if(ShowMonths) Label(Middle,480,TEXT("Startmonat je Balken"),18,Soft,458,true);
+                else
+                {
+                    Label(Middle,464,FString::Printf(TEXT("Ein Balken   ·   %d %s"),Span,Scale),19,Soft,342,true);
+                    if(!AxisStart.IsEmpty())
+                    {
+                        Label(StartX+20,465,AxisStart,17,Soft,120);
+                        Label(StartX+571,465,AxisEnd,17,Soft,125,true);
+                    }
+                }
+                auto Metric=[&](int Id,const TCHAR* Caption,const FString& Value)
+                {
+                    const float At=StartX+20+Id*209;
+                    Label(At,508,Caption,21,Soft,198);
+                    Typeface(At,540,Value,26,Snow,198,false,1);
+                };
+                Metric(0,TEXT("Selbst verbraucht"),Kwh(C.used));
+                Metric(1,TEXT("Netzbezug"),Kwh(C.imported));
+                Metric(2,TEXT("Einspeisung"),Kwh(C.exported));
+            }
+            int Optimizers=0;
+            for(int N=0;N<B.count;++N) if(B.optimized(N)) ++Optimizers;
+            FString Details=FString::Printf(TEXT("%d %s   ·   %d Wp   ·   %d W AC"),B.count,
+                B.count==1?TEXT("Modul"):TEXT("Module"),B.count*B.watts(),C.ac);
+            if(Optimizers) Details+=FString::Printf(TEXT("   ·   %d × Tigo"),Optimizers);
+            if(C.extraPacks) Details+=FString::Printf(TEXT("   ·   +%d %s"),C.extraPacks,
+                C.extraPacks==1?TEXT("Zusatzakku"):TEXT("Zusatzakkus"));
+            if(B.hasACStore()) Details+=TEXT("   ·   AC-Rundlauf ")+Num(C.cycle.roundTrip*100.,1)+TEXT(" %");
+            Label(Middle,608,Details,20,Tint,647,true);
+            Label(StartX+3,638,TEXT("PV-Erzeugung"),20,Soft,172);
+            Label(StartX+209,638,Year?TEXT("Ersparnis/Jahr"):TEXT("Ersparnis"),20,Soft,180);
+            Label(StartX+404,638,TEXT("Ladestand"),20,Soft,138);
+            Typeface(StartX+3,663,Kwh(C.pv),27,Snow,197,false,1);
+            Typeface(StartX+209,663,Euros(Saved),29,Tint,178,false,1);
+            if(C.wh)
+            {
+                const double Ratio=FMath::Clamp(Live.stored/C.wh,0.,1.);
+                Label(StartX+608,638,Num(Ratio*100.,1)+TEXT(" %"),20,Mint,90,true);
+                Round(StartX+404,670,245,8,4,Sub);
+                if(Ratio>.001) Round(StartX+404,670,float(245.*Ratio),8,4,Mint);
+                Label(StartX+525,681,Num(Live.stored*.001,2)+TEXT(" / ")+Kwh(C.wh*.001),19,Snow,245,true);
+            }
+            else Label(StartX+404,666,TEXT("Ohne Speicher"),22,Snow,243);
+            Box(StartX+3,707,646,1,Grid);
+            if(Col)
+            {
+                Label(StartX+3,719,Year?TEXT("Mehrersparnis im Modelljahr"):TEXT("Mehrersparnis im Testzeitraum"),22,Soft,418);
+                Typeface(StartX+537,715,(Delta>0?FString(TEXT("+")):FString())+Euros(Delta),27,Delta<0?rgb(0xffc15e):LocalBar,221,true,1);
+            }
+            else
+            {
+                Label(StartX+3,719,TEXT("Zusätzliche Investition"),22,Soft,318);
+                Typeface(StartX+537,715,Euros(Test.upgradeCents()),27,Snow,221,true,1);
+            }
+            continue;
+        }
+        Frame({X,204,456,575},Surface,14);
+        if(!PlayerView.LabStats)
+        {
+            if(auto* Target=PlayerView.LabImages[Col].Get())
+                DrawTexture(Target,LeftMargin+Unit*R.x,TopMargin+Unit*R.y,R.w*Unit,R.h*Unit,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+            Round(X+10,213,36,36,9,Accent);
+            Round(X+11,214,34,34,8,Background);
+            Typeface(X+28,219,FString::Printf(TEXT("%c"),int('A')+Col),23,Accent,27,true,1);
+            Round(X+12,414,98,29,6,Background);
+            Typeface(X+61,419,Num(Live.pv,0)+TEXT(" W"),18,Accent,88,true,1);
+        }
+        else
+        {
+            Round(R.x+1,R.y+1,R.w-2,R.h-1,8,Background);
+            const int N=Test.slices();
+            const int Span=Test.sliceWidth();
+            const FString Scale=Span>1?FString::Printf(TEXT("%d %s"),Span,Test.days==365?TEXT("Monate"):TEXT("Tage")):
+                FString(Test.days==365?TEXT("Monat"):Test.hourly()?TEXT("Stunde"):TEXT("Tag"));
+            Label(X+16,219,FString::Printf(TEXT("%c   %s"),int('A')+Col,Expanded?TEXT("je "):TEXT("Eigenverbrauch / Netz je "))+Scale,18,Accent,Expanded?150:277);
+            const float Bar=408.f/N;
+            for(int J=0;J<N;++J)
+            {
+                const float At=X+24+J*Bar;
+                const float Self=float(C.local[J]*59./Top),Net=float(C.grid[J]*59./Top);
+                Box(At,251,Bar-3,59,Sub);
+                if(Self>.01f) Box(At,310-Self,Bar-3,Self,LocalBar);
+                if(Net>.01f) Box(At,310-Self-Net,Bar-3,Net,Grid);
+                if(Test.days==365 && Span==1) Label(At+(Bar-3)*.5f,312,FString::FromInt(Test.sliceMonth(J)),17,Soft,Bar-4,true);
+            }
+            if(!AxisStart.IsEmpty() && !(Test.days==365 && Span==1))
+            {
+                Label(X+25,312,AxisStart,16,Soft,138);
+                Label(X+374,312,AxisEnd,16,Soft,118,true);
+            }
+            auto Metric=[&](int Row,const TCHAR* CaptionText,const FString& Value)
+            {
+                const float Y=334.f+Row*26.f;
+                Label(X+25,Y+1,CaptionText,20,Soft,200);
+                Label(X+328,Y,Value,22,Snow,196,true);
+            };
+            const double Price=solar::economics::alternative(Original,B,Outlay);
+            if(Year && Price>0. && Reference>0.)
+            {
+                auto Money=[](double Amount){return Euros(FMath::RoundToInt(100.*Amount));};
+                auto Signed=[&](double Amount){return (Amount>.0049?FString(TEXT("+")):FString())+Money(Amount);};
+                const double Extra=Price-Reference,Annual=Delta*.01;
+                const double Years=solar::economics::payback(Col?Extra:Price,Col?Annual:C.saved);
+                Metric(0,TEXT("Anlagenpreis"),Money(Price));
+                Metric(1,Col?TEXT("Preisdifferenz zu A"):TEXT("Netzbezug"),Col?Signed(Extra):Kwh(C.imported));
+                Metric(2,Col?TEXT("Mehrersparnis zu A"):TEXT("Ersparnis im Jahr"),Col?Signed(Annual):Money(C.saved));
+                Metric(3,Col?TEXT("Mehrpreis zurück"):TEXT("Amortisation"),Years>0.?Num(Years,1)+TEXT(" Jahre"):
+                    Col && Extra<=0.?FString(TEXT("Kein Mehrpreis")):FString(TEXT("Nicht erreicht")));
+            }
+            else
+            {
+                Metric(0,TEXT("Selbst verbraucht"),Kwh(C.used));Metric(1,TEXT("Netzbezug"),Kwh(C.imported));
+                Metric(2,TEXT("Einspeisung"),Kwh(C.exported));Metric(3,TEXT("Autarkie"),Num(C.coverage(),1)+TEXT(" %"));
+            }
+        }
+        const auto LimitKey=acLimit(Col,Expanded);
+        Round(LimitKey.x,LimitKey.y,LimitKey.w,LimitKey.h,7,Accent);
+        Round(LimitKey.x+1,LimitKey.y+1,LimitKey.w-2,LimitKey.h-2,6,Background);
+        Hover(LimitKey.x,LimitKey.y,LimitKey.w,LimitKey.h,7);
+        Typeface(LimitKey.center()-9,LimitKey.y+7,FString::Printf(TEXT("%d W AC"),C.ac),19,Snow,107,true,1);
+        Line(LimitKey.x+118,227,LimitKey.x+123,232,1.8f,Accent);
+        Line(LimitKey.x+123,232,LimitKey.x+128,227,1.8f,Accent);
+        if(Expanded) Button(restore(Col),TEXT("Original"));
+        // Keep both pickers and every reading on the same baseline in A/B/C.
+        const int Station=PlayerView.LabStation[Col];
+        const auto* Model=B.labModel();
+        const bool External=Model && Model->coupling!=0;
+        const bool SelectPack=Test.canBattery(Col,Station);
+        const bool Towers=C.stations>1 && !B.dualHMS();
+        for(int Row=0;Row<2;++Row)
+        {
+            const auto Hit=control(Col,-1,Row);
+            Frame({Hit.x,Hit.y,314,Hit.h},Background);
+            if(Row && Towers) Button(station(Col),FString::Printf(TEXT("Turm %d/%d >"),Station+1,C.stations),true);
+            else Label(X+13,Hit.y+9,Row?(SelectPack?TEXT("Zusatzakku"):TEXT("Batterie")):
+                External?TEXT("System"):TEXT("Wechselrichter"),17,Soft,111);
+        }
+        for(int Dir:{-1,1})
+        {
+            const auto Hit=control(Col,Dir,0);
+            if(Test.choices()>1) Hover(Hit.x,Hit.y,Hit.w,Hit.h);
+            const auto Tint=Test.choices()>1?Snow:Grid;
+            Line(Hit.center()-Dir*3,Hit.mid()-5,Hit.center()+Dir*2,Hit.mid(),1.7f,Tint);
+            Line(Hit.center()-Dir*3,Hit.mid()+5,Hit.center()+Dir*2,Hit.mid(),1.7f,Tint);
+        }
+        const float PickerMid=X+286.f;
+        const FString ModelName=Model?FString(UTF8_TO_TCHAR(Model->name)):
+            B.map0()?FString::Printf(TEXT("MAP0 %dK  ·  %s %%  ·  %s"),B.map0KW(),
+                *Num(solar::mapSeries::model[B.map0Index()].efficiency,1),*Euros(B.map0Price())):
+            FString(Units[C.unit==21 && SelectPack?20:C.unit]);
+        Typeface(PickerMid,474,ModelName,19,Snow,245,true,1);
+        if(SelectPack)
+        {
+            const int Pack=Test.batteryPack(Col,Station),Count=Test.batteryPacks(Col,Station);
+            const int Limit=Test.batteryLimit(Col,Station);
+            if(Expanded && Test.batteryFamilies(Col,Station)>1)
+                for(int Id:{1,2}) Tab(packType(Col,Id),Id==1?TEXT("BP2700"):TEXT("BP5000"),Pack==Id);
+            else
+            {
+                const TCHAR* Name=B.map0()?TEXT("LUNA2000-7-E1"):
+                    B.stringInverter()?(B.huawei()?TEXT("LUNA2000-14-S1"):TEXT("HIT 10 kWh")):
+                    Pack==7?TEXT("AB3000L"):Pack==6?TEXT("B500"):Pack==5?TEXT("STREAM 5000"):Pack==4?TEXT("HB-4020-S"):Pack==3?TEXT("AB2000L"):
+                    Pack==2?TEXT("BP5000"):TEXT("BP2700");
+                Typeface(PickerMid,518,FString::Printf(TEXT("%d × %s"),Count,Name),19,Snow,242,true,1);
+            }
+            for(int Dir:{-1,1})
+            {
+                const auto Hit=control(Col,Dir,1);
+                const bool Enabled=Dir<0?Count>0:Count<Limit;
+                if(Enabled) Hover(Hit.x,Hit.y,Hit.w,Hit.h);
+                Label(Hit.center(),Hit.y+5,Dir<0?TEXT("−"):TEXT("+"),24,Enabled?Snow:Border,34,true);
+            }
+            if(Expanded)
+            {
+                Label(X+15,563,FString::Printf(TEXT("Zusatzakkus  %d/%d"),Count,Limit),18,Snow,151);
+                for(int N=0;N<=Limit;++N) Button(packCount(Col,N,Limit),FString::FromInt(N),Count==N,Count==N);
+            }
+        }
+        else if(B.hasACStore())
+            Typeface(X+142,518,UTF8_TO_TCHAR(solar::acStores[B.acStore].name),19,Snow,289,false,1);
+        else if(Model && Model->wh)
+        {
+            const auto Kind=Model->coupling==1?TEXT("AC mit Mikro-WR"):Model->coupling==2?TEXT("DC mit Mikro-WR"):TEXT("Integriert");
+            Typeface(X+142,518,FString(Kind)+TEXT("   ·   ")+ThreePlaces(Model->wh*.001)+TEXT(" kWh"),19,Snow,289,false,1);
+        }
+        else Typeface(X+142,518,C.wh?TEXT("Integriert"):TEXT("Ohne Speicher"),19,Snow,289,false,1);
+
+        const double Soc=C.wh?FMath::Clamp(Live.stored/C.wh,0.,1.):0.;
+        const FString Charge=Towers?FString::Printf(TEXT("Gesamt  +%d"),C.extraPacks):FString(TEXT("Ladestand"));
+        const FString LevelText=C.wh?Num(Soc*100.,1)+TEXT(" %"):FString(TEXT("–"));
+        const FString CapacityText=C.wh?Num(Live.stored*.001,2)+TEXT(" / ")+Kwh(C.wh*.001):FString(TEXT("Ohne Speicher"));
+        const FString Power=Num(Live.pv,0)+TEXT(" W");
+        const auto SavingLabel=Year?TEXT("Ersparnis/Jahr"):TEXT("Ersparnis");
+        const FString Compared=Col?(Delta>0?FString(TEXT("+")):FString())+Euros(Delta):Duration;
+        if(Expanded)
+        {
+            if(Model && Model->coupling==1)
+                Label(Mid,561,FString::Printf(TEXT("Mikro-WR %d W   ·   Speicher max. %d W AC"),C.ac,Model->ac),18,Accent,424,true);
+            else if(Model && Model->coupling==2)
+                Label(Mid,561,FString::Printf(TEXT("%d PV-Eingänge   ·   %d Wp   ·   zum WR max. %d W DC"),Model->inputs,Model->pv,Model->ac),18,Accent,424,true);
+            else if(Model)
+                Label(Mid,561,FString::Printf(TEXT("%d MPPT   ·   %d Wp   ·   max. %d W AC"),Model->inputs,Model->pv,Model->ac),18,Accent,424,true);
+            if(C.wh)
+            {
+                Button(mode(Col),C.policy==solar::Policy::Reserve?FString::Printf(TEXT("Reserve %d %%    >"),Live.reservePercent):
+                    C.policy==solar::Policy::Direct?TEXT("Direktbetrieb    >"):TEXT("Eigenverbrauch   ·   Reserve 10 %    >"),true);
+                Label(Mid,638,CycleText(C.cycle,Test.practice()),18,C.cycle.source==solar::TestBench::StorageCycle::Standard?Soft:Accent,422,true);
+            }
+            else if(Model)
+            {
+                Label(Mid,588,(Model->sunny>0.?FString(TEXT("Computer Bild")):FString(TEXT("Hersteller")))+
+                    TEXT("   ·   EU-Wirkungsgrad ")+Num(Model->euroEfficiency,1)+TEXT(" %"),18,Soft,423,true);
+                if(Model->sunny>0.)
+                {
+                    Label(Mid,613,TEXT("Testtage   ·   Spitze ")+Num(Model->sunny,2)+TEXT(" / wechselhaft ")+Kwh(Model->variable),18,Snow,422,true);
+                    constexpr double Yield=solar::energy::yieldFactor;
+                    Label(Mid,636,TEXT("Spielwert × ")+ThreePlaces(Yield)+TEXT("   ·   ")+ThreePlaces(Model->sunny*Yield)+
+                        TEXT(" / ")+ThreePlaces(Model->variable*Yield)+TEXT(" kWh"),17,Mint,422,true);
+                }
+            }
+            else Label(Mid,605,TEXT("Direktverbrauch und Einspeisung"),19,Soft,409,true);
+            Label(X+15,664,TEXT("Leistung   ")+Power,19,Soft,206);
+            Typeface(X+331,662,Kwh(C.pv),22,Snow,213,true,1);
+            Label(X+15,688,Charge+TEXT("   ")+LevelText,18,Mint,194);
+            Label(X+331,688,CapacityText,18,Snow,212,true);
+        }
+        else
+        {
+            Box(X+1,558,454,1,Border);
+            Label(X+15,569,TEXT("Leistung"),18,Soft,183);
+            Label(X+220,569,TEXT("Erzeugt"),18,Soft,217);
+            Typeface(X+15,590,Power,29,Snow,191,false,1);
+            Typeface(X+220,590,Kwh(C.pv),29,Snow,220,false,1);
+            Label(X+15,630,Charge,18,Soft,169);
+            Label(X+390,629,LevelText,20,Snow,101,true);
+            if(C.wh)
+            {
+                Round(X+15,655,425,5,2.5f,Selected);
+                if(Soc>.001) Round(X+15,655,float(425.*Soc),5,2.5f,Accent);
+            }
+            Label(X+15,666,CapacityText,18,Soft,425);
+        }
+        const float Divider=Expanded?710.f:698.f;
+        Box(X+1,Divider,454,1,Border);
+        Label(X+15,Divider+(Expanded?11:17),SavingLabel,19,Soft,157);
+        Typeface(X+337,Divider+5,Euros(Saved),Expanded?32:37,Accent,207,true,1);
+        Label(X+15,751,Col?TEXT("Gegenüber A"):TEXT("Referenz A"),18,Soft,170);
+        Typeface(X+360,750,Compared,19,Snow,164,true,1);
+    }
+    if(SxtParallel)
+        Label(720,785,TEXT("Nur Simulation   ·   SunEnergyXT 500 begrenzt auf 4 × 625 W. Parallelanschluss kann die Stromgrenze überschreiten."),19,rgb(0xffc15e),1390,true);
+    else if(Warning)
+        Label(720,785,TEXT("Nur Simulation   ·   3 Module je Eingang können die Stromgrenze überschreiten. Nicht nachbauen!"),20,rgb(0xffc15e),1390,true);
+    else if(Pair)
+        Label(720,785,TEXT("Beide Anlagen im selben Zeitraum   ·   Ziehen zum Drehen   ·   Mausrad zum Zoomen"),18,Soft,1390,true);
+    else if(PlayerView.LabStats && Year)
+        Label(720,785,TEXT("Schätzung gegenüber A   ·   Gleiche Montagekosten und konstanter Strompreis"),18,Soft,1390,true);
+    else if(PlayerView.LabStats)
+        Label(720,785,TEXT("Grün   Eigenverbrauch   ·   Blau   Netzbezug   ·   Nur Simulation"),18,LocalBar,1390,true);
+    else if(Expanded)
+        Label(720,785,Test.practice()?TEXT("Praxiswerte   ·   Nur der Speicherwirkungsgrad wird angepasst   ·   Direkte PV-Erzeugung unverändert"):
+            TEXT("AC-Limit am Hausnetz   ·   1–4   Zeitraum   ·   Tab   Tempo   ·   Umschalt + 1–6   Sprung"),18,Soft,1390,true);
+    else Label(720,785,Storage?
+        TEXT("Simulation   ·   Leistung und Erzeugung enthalten auch Solarstrom zum Laden der Batterie. Ersparnis ohne Anschaffungskosten."):
+        TEXT("Simulation   ·   Ersparnis ohne Anschaffungskosten   ·   Ziehen zum Drehen   ·   Mausrad zum Zoomen"),17,Soft,1390,true);
+}
+
+#include "SolarACLimit.inl"

@@ -1,0 +1,15 @@
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+*.sln
+*.VC.db
+*.suo
+Tests/solar-check
+Tests/workshop-check
+Tests/SolarWorkshopTests.exe
+Tests/WorkshopTests.obj
+Tests/SolarModelTests.exe
+Tests/ModelTests.obj
+Tests/_CL_*

@@ -1,0 +1,102 @@
+#include "../Source/Solarwerk/SolarModel.h"
+#include <cstdio>
+
+namespace
+{
+using namespace solar;
+int passed=0,total=0;
+void report(bool ok,const char* name,int model,int unit,int where,int offset)
+{
+    std::printf("%s %s model=%d micro=%d site=%d offset=%d\n",ok?"PASS":"FAIL",name,model,unit,where,offset);
+    passed+=ok;
+    ++total;
+}
+bool intact(const Build& a,const Build& b)
+{
+    if(a.unit!=b.unit || a.count!=b.count || (a.unitPos()-b.unitPos()).size()>.0001) return false;
+    for(int i=0;i<a.count;++i)
+    {
+        const auto before=a.route(i),after=b.route(i);
+        if(!before.valid || !after.valid || before.size!=after.size || !after.size) return false;
+        for(int p=0;p<before.size;++p)
+            if((before.points[p]-after.points[p]).size()>.0001) return false;
+    }
+    return true;
+}
+void stock(int model,int unit,Site site)
+{
+    Game g;
+    g.cfg={site,1,unit,unit>=18?4:2};
+    g.plan(true);
+    bool ok=g.cfg.unit==unit && g.reviewOrder() && g.approveOrder();
+    g.stage=Stage::Work; g.step=Step::Finish;
+    g.links=g.routeCount();
+    g.linkedMask=(1ULL<<g.cfg.count)-1;
+    Life home;
+    home.begin(g.cfg,g.settledPolicy,2027,6,5,9.);
+    ok=ok && g.beginUpgrade();
+    const auto index=g.upgradeCount()-acStoreCount+model;
+    const auto quote=g.upgradeOffer(index);
+    Build after;
+    ok=ok && quote.valid() && quote.acStore==model && g.acStoreFits(index,&home) &&
+       g.previewUpgrade(quote,after) && after.layoutOK() && after.acStorePositionOK() &&
+       after.acStoreOffset==quote.acStoreOffset && intact(g.cfg,after);
+    report(ok,"stock",model,unit,int(site),quote.acStoreOffset);
+}
+
+void reject(const Build& b,int model,int blocked,const char* name)
+{
+    auto candidate=b;
+    candidate.acStore=model;
+    candidate.acStoreOffset=blocked;
+    const bool clear=b.layoutOK() && b.wireLength()>0.;
+    const bool denied=!candidate.acStorePositionOK() && !candidate.layoutOK();
+    const auto alternative=retrofit::acLocation(b);
+    candidate.acStoreOffset=alternative;
+    const bool works=alternative && alternative!=blocked && candidate.acStorePositionOK() &&
+        candidate.layoutOK() && intact(b,candidate);
+    if(!clear || !denied || !works)
+        std::printf("  fixtureValid=%d conflictDenied=%d alternateSafe=%d blocked=%d\n",int(clear),int(denied),int(works),blocked);
+    report(clear && denied && works,name,model,b.unit,int(b.site),alternative);
+}
+
+void displaced(int id)
+{
+    Build twin{Site::Garden,1,18,4};
+    twin.mount={Face::Ground,565.,-390.};
+    reject(twin,id,103,"second-HMS");
+
+    Build wall{Site::Garden,1,1,2};
+    wall.mount={Face::Facade,160.,-151.};
+    reject(wall,id,103,"window");
+
+    wall.widthStep=4;
+    wall.mount={Face::Facade,80.,-151.};
+    reject(wall,id,-309,"exterior-outlet");
+
+    Build room{Site::Garden,1,1,2};
+    room.mount={Face::EG,room.house().front+80.,-190.};
+    room.design.acFloor=Face::EG;
+    room.design.acX=80.;
+    room.design.acY=-87.;
+    reject(room,id,103,"floor-outlet");
+
+    Build pinned{Site::Garden,1,1,2};
+    pinned.mount={Face::Ground,550.,-384.};
+    pinned.lines[0].bends=1;
+    pinned.lines[0].via[0]={Face::Ground,550.,-265.};
+    reject(pinned,id,103,"pinned-PV");
+}
+}
+int main()
+{
+    static_assert(solar::acStoreCount==3);
+    for(int id=0;id<3;++id)
+    {
+        for(int unit:{0,1,17,18,19}) stock(id,unit,solar::Site::Garden);
+        for(auto site:{solar::Site::Fence,solar::Site::Balcony,solar::Site::Wall,solar::Site::Flat,solar::Site::Tile}) stock(id,0,site);
+        displaced(id);
+    }
+    std::printf("layout total=%d/%d\n",passed,total);
+    return int(passed!=45 || total!=45);
+}

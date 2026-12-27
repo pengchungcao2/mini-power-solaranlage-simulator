@@ -1,0 +1,26 @@
+#ui .mp-home-links,#ui .mp-supplier{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#ui .mp-home-links{max-width:min(88vw,620px);margin-top:8px}
+#ui .mp-supplier :is(a,button),#ui .mp-materials :is(a,button){
+ display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:5px 10px;gap:6px;
+ color:#e3f3ff;background:#061b30c7;border:1px solid #80bdd244;border-radius:6px;
+ font:700 clamp(12px,1.58dvh,16px)/1.35 Manrope,system-ui,sans-serif;
+ text-decoration:none;text-align:center;cursor:pointer;pointer-events:auto;touch-action:manipulation
+}
+#ui .mp-materials{display:grid;gap:8px;min-width:0;margin-top:8px;padding:14px 0 2px;border-top:1px solid #80bdd244}
+#ui .cartRows .mp-materials{margin-top:0;padding-top:0;border-top:0}
+#ui .mp-materials div{display:grid;grid-template-columns:1.15fr 1fr;gap:7px}
+#ui .mp-materials :is(a,button){padding:7px 4px;min-height:40px;font-size:13px}
+#ui .mp-materials button{background:#15405a;font-size:14px}
+#ui .mp-materials small{line-height:1.5;font-size:12px;overflow-wrap:anywhere}
+#ui :is(.mp-materials,.mp-supplier) :is(a,button):is(:hover,:focus-visible){color:white;border-color:#66d6ff;background:#12506e}
+
+#ui .mp-sales{min-width:0;width:100%;margin-block:5px}
+#ui .mp-sales :is(a,button){min-width:0;flex:1 1 124px;padding:8px 6px;overflow-wrap:anywhere}
+#ui .mp-supplier a[href*="/angebotsanfrage"],#ui .mp-materials a[href*="/angebotsanfrage"]{
+ background:#0b4952;color:#96ffea;border-color:#45d5c380;font-weight:800
+}
+#ui .mp-supplier a[href*="/angebotsanfrage"]:is(:hover,:focus-visible),
+#ui .mp-materials a[href*="/angebotsanfrage"]:is(:hover,:focus-visible){color:#052631;background:#94f9ec}
+
+#ui .mp-products a{flex:1 1 152px;min-width:0;gap:6px;color:#a6e3ff;overflow-wrap:anywhere}
+#ui .mp-products a span{min-width:0}

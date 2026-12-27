@@ -1,0 +1,2007 @@
+[
+ {
+  "id": "sb3pro",
+  "metric": "dc",
+  "watts": null,
+  "value": 83.5,
+  "source": "EnergieMagazin",
+  "type": "Fachtest",
+  "url": "https://www.energiemagazin.com/anker-solix-solarbank-3-pro-e2700-balkonkraftwerk-speicher-test/",
+  "details": "PV → Akku → Haus. 2,86 kWh hinein, 2,39 kWh zurück. 750 W beim Laden."
+ },
+ {
+  "id": "sb3pro",
+  "metric": "ac",
+  "watts": 800,
+  "value": 82.1,
+  "source": "EnergieMagazin",
+  "type": "Fachtest",
+  "url": "https://www.energiemagazin.com/anker-solix-solarbank-3-pro-e2700-balkonkraftwerk-speicher-test/",
+  "details": "5–100 %. 2,91 kWh hinein, 2,39 kWh zurück."
+ },
+ {
+  "id": "sb3pro",
+  "metric": "ac",
+  "watts": 800,
+  "value": 79.7,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.de/testbericht-anker-solix-solarbank-3-e2700-pro-balkonkraftwerk-stromspeicher/",
+  "details": "10–100 % bei 800 W in beiden Richtungen."
+ },
+ {
+  "id": "sb3pro",
+  "metric": "ac",
+  "watts": null,
+  "value": 82.08,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/anker-solarbank-3-pro-im-test/",
+  "details": "2701 Wh geladen, 2217 Wh entnommen. Dynamische Last ab 200 W, 10 % Rest."
+ },
+ {
+  "id": "sf4000mixpro",
+  "metric": "ac",
+  "watts": 200,
+  "value": 75.58,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/zendure-solarflow-4000-mix-pro-test/",
+  "details": "5 % Reserve. Gemessene Energiebilanz am Netzanschluss."
+ },
+ {
+  "id": "sf4000mixpro",
+  "metric": "ac",
+  "watts": 400,
+  "value": 81.98,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/zendure-solarflow-4000-mix-pro-test/",
+  "details": "5 % Reserve. Gemessene Energiebilanz am Netzanschluss."
+ },
+ {
+  "id": "sf4000mixpro",
+  "metric": "ac",
+  "watts": 800,
+  "value": 84.89,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/zendure-solarflow-4000-mix-pro-test/",
+  "details": "5 % Reserve. Gemessene Energiebilanz am Netzanschluss."
+ },
+ {
+  "id": "sf4000mixpro",
+  "metric": "ac",
+  "watts": 2500,
+  "value": 86.37,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/zendure-solarflow-4000-mix-pro-test/",
+  "details": "5 % Reserve. Gemessene Energiebilanz am Netzanschluss."
+ },
+ {
+  "id": "sf4000mixpro",
+  "metric": "ac",
+  "watts": 800,
+  "value": 86.1,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/08/29/zendure-solarflow-4000-mix-pro-review",
+  "details": "Mittel aus zwei Durchläufen."
+ },
+ {
+  "id": "sf4000mixpro",
+  "metric": "ac",
+  "watts": 3000,
+  "value": 85.7,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/08/29/zendure-solarflow-4000-mix-pro-review",
+  "details": "Zyklus mit hoher Leistung."
+ },
+ {
+  "id": "sf4000mixacplus",
+  "metric": "ac",
+  "watts": 800,
+  "value": 87,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/09/16/zendure-solarflow-mix-vergelijking",
+  "details": "Vergleichstabelle der Mix-Serie, gerundet."
+ },
+ {
+  "id": "sf3000mixacplus",
+  "metric": "ac",
+  "watts": 800,
+  "value": 85,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/09/16/zendure-solarflow-mix-vergelijking",
+  "details": "Vergleichstabelle der Mix-Serie, gerundet."
+ },
+ {
+  "id": "streamac5000",
+  "metric": "ac",
+  "watts": 800,
+  "value": 80,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/07/27/ecoflow-stream-ac-5000-review",
+  "details": "Drei Zyklen im Mittel."
+ },
+ {
+  "id": "streamac5000",
+  "metric": "ac",
+  "watts": 250,
+  "value": 60,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/07/27/ecoflow-stream-ac-5000-review",
+  "details": "Durchschnitt bei niedriger Last im Testbetrieb."
+ },
+ {
+  "id": "sf2400acplus",
+  "metric": "ac",
+  "watts": 800,
+  "value": 88.15,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/02/10/zendure-solarflow-2400-ac-review-de-ultieme-ac-stekkerbatterij-voor-salderingsvrij-zelfverbruik",
+  "details": "Mittel aus vier Zyklen. Werte von 87,3 bis 88,7 %."
+ },
+ {
+  "id": "sbmaxac",
+  "metric": "ac",
+  "watts": 800,
+  "value": 83.5,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/05/16/anker-solix-solarbank-max-ac-review",
+  "details": "Vier Durchläufe bei 800 W."
+ },
+ {
+  "id": "venusa",
+  "metric": "ac",
+  "watts": 1200,
+  "value": 84,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2025/11/27/marstek-venus-a-stekkerbatterij-review",
+  "details": "Ersttest bei 1.200 W, Schwankung von 83 bis 85 %."
+ },
+ {
+  "id": "sf2400ac",
+  "metric": "ac",
+  "watts": 800,
+  "value": 84,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/07/27/ecoflow-stream-ac-5000-review",
+  "details": "Benchmark der Redaktion, auf ganze Prozent gerundet."
+ },
+ {
+  "id": "sf800pro",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2025/05/08/zendure-solarflow-800-pro-de-next-generation-pv-en-stekkerbatterij-energienerds-nl",
+  "details": "83–85 % ohne belegten Lastpunkt. Nicht im Vergleichsmittel."
+ },
+ {
+  "id": "sf1600acplus",
+  "metric": "ac",
+  "watts": 800,
+  "value": 85.5,
+  "source": "Techtest.org",
+  "type": "Fachtest",
+  "url": "https://techtest.org/ac-batteriespeicher-effizienz-8-modelle-im-round-trip-test/",
+  "details": "AC-Rundlauf mit 800 W Ausgangsleistung."
+ },
+ {
+  "id": "venuse3",
+  "metric": "ac",
+  "watts": 800,
+  "value": 84.8,
+  "source": "Techtest.org",
+  "type": "Fachtest",
+  "url": "https://techtest.org/ac-batteriespeicher-effizienz-8-modelle-im-round-trip-test/",
+  "details": "AC-Rundlauf mit 800 W Ausgangsleistung."
+ },
+ {
+  "id": "sf2400acplus",
+  "metric": "ac",
+  "watts": 800,
+  "value": 84.5,
+  "source": "Techtest.org",
+  "type": "Fachtest",
+  "url": "https://techtest.org/ac-batteriespeicher-effizienz-8-modelle-im-round-trip-test/",
+  "details": "AC-Rundlauf mit 800 W Ausgangsleistung."
+ },
+ {
+  "id": "sf2400pro",
+  "metric": "ac",
+  "watts": 800,
+  "value": 87.9,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.de/zendure-solarflow-2400-pro-test/",
+  "details": "Vier Zyklen, 10–100 %."
+ },
+ {
+  "id": "sf2400pro",
+  "metric": "ac",
+  "watts": null,
+  "value": 86.73,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/zendure-solarflow-2400-pro-im-test-das-laeuft-und-laeuft-und-laeuft/",
+  "details": "2600 Wh geladen, 2255 Wh entnommen. Wechselnde Last, 5 % Rest."
+ },
+ {
+  "id": "sb4pro",
+  "metric": "ac",
+  "watts": null,
+  "value": 80.52,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/anker-solarbank-4-pro-test/",
+  "details": "5725 Wh geladen, 4610 Wh entnommen. Ohne einheitlichen Lastpunkt."
+ },
+ {
+  "id": "sb4pro",
+  "metric": "capacity",
+  "watts": 1800,
+  "value": 4.74,
+  "source": "COMPUTER BILD",
+  "type": "Fachtest",
+  "url": "https://www.computerbild.de/artikel/Tests-Energie-Anker-Solarbank-4-Pro-Test-40996219.html",
+  "details": "Eine Entladung von 100 auf 1 %, ca. 1.800 W. Kein Rundlauf."
+ },
+ {
+  "id": "hb4020x",
+  "metric": "ac",
+  "watts": null,
+  "value": 81.97,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/hoymiles-hibattery-4020x-im-test/",
+  "details": "4331 Wh geladen, 3550 Wh entnommen. Ohne einheitlichen Lastpunkt."
+ },
+ {
+  "id": "hb4020x",
+  "metric": "capacity",
+  "watts": null,
+  "value": 3.5,
+  "source": "COMPUTER BILD",
+  "type": "Fachtest",
+  "url": "https://www.computerbild.de/artikel/Tests-Energie-Hoymiles-HiBattery-4020-X-Dieser-Balkonkraftwerk-Speicher-ueberrascht-im-Test-f0d91a2-41140997.html",
+  "details": "Einzelentladung 100–10 %. Kein Rundlauf."
+ },
+ {
+  "id": "sf800plus",
+  "metric": "ac",
+  "watts": null,
+  "value": 84.21,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/zendure-solarflow-800-plus-test/",
+  "details": "1900 Wh geladen, 1600 Wh entnommen. Ohne einheitlichen Lastpunkt."
+ },
+ {
+  "id": "venuse3",
+  "metric": "ac",
+  "watts": null,
+  "value": 82.88,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/marstek-venus-e-3-0-im-test-speicher-fuer-balkonkraftwerke-und-mehr/",
+  "details": "5409 Wh geladen, 4483 Wh entnommen. Ohne einheitlichen Lastpunkt."
+ },
+ {
+  "id": "sb2ac",
+  "metric": "ac",
+  "watts": null,
+  "value": 78.39,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/anker-solarbank-2-ac-im-test-das-neue-speichersystem-mit-direkter-netzkoppelung/",
+  "details": "1712 Wh geladen, 1342 Wh entnommen. Ohne einheitlichen Lastpunkt."
+ },
+ {
+  "id": "sb2ac",
+  "metric": "inv",
+  "watts": 200,
+  "value": 85,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/anker-solarbank-2-ac-im-test-das-neue-speichersystem-mit-direkter-netzkoppelung/",
+  "details": "Direkteinspeisung laut Test, ungeeichte Messung."
+ },
+ {
+  "id": "sb2ac",
+  "metric": "inv",
+  "watts": 400,
+  "value": 88,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/anker-solarbank-2-ac-im-test-das-neue-speichersystem-mit-direkter-netzkoppelung/",
+  "details": "Direkteinspeisung laut Test, ungeeichte Messung."
+ },
+ {
+  "id": "sb2ac",
+  "metric": "inv",
+  "watts": 800,
+  "value": 91,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/anker-solarbank-2-ac-im-test-das-neue-speichersystem-mit-direkter-netzkoppelung/",
+  "details": "Direkteinspeisung laut Test, ungeeichte Messung."
+ },
+ {
+  "id": "hb1920ac",
+  "metric": "ac",
+  "watts": null,
+  "value": 84.15,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/hoymiles-hibattery-1920-ac-im-test-kleiner-speicher-ganz-gross/",
+  "details": "1880 Wh geladen, 1582 Wh entnommen. Ohne einheitlichen Lastpunkt."
+ },
+ {
+  "id": "hb1920ac",
+  "metric": "ac",
+  "watts": 800,
+  "value": 85.8,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/01/16/hoymiles-hibattery-1920-ac-de-ultieme-alleskunner",
+  "details": "AC-Rundlauf im Testbetrieb."
+ },
+ {
+  "id": "streamultrax",
+  "metric": "ac",
+  "watts": null,
+  "value": 80.09,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/ecoflow-stream-ultra-x-im-test-xxl-speicher-fuer-balkonkraftwerke/",
+  "details": "4520 Wh geladen, 3620 Wh entnommen. Ohne einheitlichen Lastpunkt."
+ },
+ {
+  "id": "streamultrax",
+  "metric": "ac",
+  "watts": null,
+  "value": 80,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2025/11/21/review-ecoflow-stream-ultra-x-hybride-stekkerbatterij-voor-slimme-zelfconsumptie",
+  "details": "1.200 W beim Laden, Abgabe zwischen 500 und 800 W."
+ },
+ {
+  "id": "stream5000",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/ecoflow-stream-5000-test/",
+  "details": "Nicht verrechnet. Die Redaktion nennt 79,2 %. Aus 4.357 und 5.420 Wh ergeben sich 80,4 %. Bei Kälte und geringer Last kamen ca. 3,65 kWh an."
+ },
+ {
+  "id": "msa2",
+  "metric": "ac",
+  "watts": 250,
+  "value": 88.91,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/hoymiles-ms-a2-speicher-test/",
+  "details": "2299 Wh geladen, 2044 Wh entnommen. Abgabe bei 250 W."
+ },
+ {
+  "id": "hallhyper2000",
+  "metric": "ac",
+  "watts": 400,
+  "value": 79.23,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/zendure-hyper-2000-speichersystem-im-test-der-name-ist-programm/",
+  "details": "2407 Wh geladen, 1907 Wh entnommen. Mit einem AB2000, Abgabe bei 400 W."
+ },
+ {
+  "id": "sbmax",
+  "metric": "ac",
+  "watts": null,
+  "value": 84.2,
+  "source": "COMPUTER BILD",
+  "type": "Fachtest",
+  "url": "https://www.computerbild.de/artikel/Tests-Energie-Balkonkraftwerk-Speicher-Anker-Solarbank-Max-Test-42518987.html",
+  "details": "Zwei Lade- und Entladevorgänge."
+ },
+ {
+  "id": "sbmaxac",
+  "metric": "ac",
+  "watts": null,
+  "value": 86.2,
+  "source": "COMPUTER BILD",
+  "type": "Fachtest",
+  "url": "https://www.computerbild.de/bestenlisten/Tests-Energie-AC-Speicher-Balkonkraftwerk-Anker-Jackery-EcoFlow-im-Vergleich-bc99610-41280707.html",
+  "details": "Vergleich am 230-V-Anschluss, kein fixer Lastpunkt zugeordnet."
+ },
+ {
+  "id": "streamac5000",
+  "metric": "ac",
+  "watts": null,
+  "value": 80,
+  "source": "COMPUTER BILD",
+  "type": "Fachtest",
+  "url": "https://www.computerbild.de/bestenlisten/Tests-Energie-AC-Speicher-Balkonkraftwerk-Anker-Jackery-EcoFlow-im-Vergleich-bc99610-41280707.html",
+  "details": "Separater 230-V-Vergleich, nicht im 800-W-Mittel."
+ },
+ {
+  "id": "hms8002t",
+  "metric": "inv",
+  "watts": null,
+  "value": 94.2,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/hoymiles-hms-800-2t-im-test-neue-version-mit-800w-fuer-das-balkonkraftwerk/",
+  "details": "Mittelwert aus 200, 400 und 800 W. Nicht auf die 2WB-Version übertragbar."
+ },
+ {
+  "id": "hf800wb",
+  "metric": "inv",
+  "watts": 200,
+  "value": 95,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/hoymiles-hf-800-wb-test/",
+  "details": "Direkteinspeisung am untersuchten Lastpunkt."
+ },
+ {
+  "id": "hf800wb",
+  "metric": "inv",
+  "watts": 400,
+  "value": 96,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/hoymiles-hf-800-wb-test/",
+  "details": "Direkteinspeisung am untersuchten Lastpunkt."
+ },
+ {
+  "id": "hf800wb",
+  "metric": "inv",
+  "watts": 800,
+  "value": 97,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/hoymiles-hf-800-wb-test/",
+  "details": "Direkteinspeisung am untersuchten Lastpunkt."
+ },
+ {
+  "id": "stream800",
+  "metric": "eu",
+  "watts": null,
+  "value": 93.2,
+  "source": "COMPUTER BILD",
+  "type": "Fachtest",
+  "url": "https://www.computerbild.de/bestenlisten/Wechselrichter-Test-36047095.html",
+  "details": "Gemessener EU-Wirkungsgrad, lastgewichtet."
+ },
+ {
+  "id": "sf2400ac",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Zendure Community",
+  "type": "Forum",
+  "url": "https://flarum-eu.zendure.tech/d/19051/31",
+  "details": "Erfahrungen mit Shelly und verschiedenen Erweiterungen. Unvollständige Zyklen sind nicht vergleichbar."
+ },
+ {
+  "id": "sf2400ac",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "De Groene Nerds",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=OEikdenbfxQ",
+  "details": "Praxistest ab 14:22. Ca. 83–85 % im Alltag, Leistung nicht normiert. Keine zweite Zählung."
+ },
+ {
+  "id": "sb4pro",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "WeLoveTech",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=uszRk-8Mryk",
+  "details": "Eindrücke aus dem Langzeittest nach mehreren Monaten."
+ },
+ {
+  "id": "hb4020x",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Tesla Burger",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=p8WTgrFOGkM",
+  "details": "Praxistest der HiBattery 4020 X."
+ },
+ {
+  "id": "streamac5000",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "MichasWelt",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=15adfFh4jas",
+  "details": "Test im Verbund mit Ultra und AC Pro. Kein Einzelgerät-Messpunkt."
+ },
+ {
+  "id": "*",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "c’t Phasenlage",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=si7dmMOXMWc",
+  "details": "Warum bei kleiner Grundlast weniger Energie zurückkommt."
+ },
+ {
+  "id": "*",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Reddit",
+  "type": "Forum",
+  "url": "https://www.reddit.com/r/Balkonkraftwerk/comments/1sewy50",
+  "details": "Wie groß muss der Speicher für die Nacht sein?"
+ },
+ {
+  "id": "*",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Photovoltaikforum",
+  "type": "Forum",
+  "url": "https://www.photovoltaikforum.com/thread/254055-zendure-solarflow-800-pro-als-ac-system-oder-solarflow-2400-ac-wirkungsgrad-bei/",
+  "details": "70–140 W nachts. Wie wirken sich kleine Lasten aus?"
+ },
+ {
+  "id": "*",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Reddit",
+  "type": "Forum",
+  "url": "https://www.reddit.com/r/Balkonkraftwerk/comments/1qcll1v",
+  "details": "Verluste im Leerlauf ohne Abgabe ins Haus."
+ },
+ {
+  "id": "*",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "EU JRC · PVGIS",
+  "type": "Methode",
+  "url": "https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/general-information/data-sources-calculation-methods_en",
+  "details": "Einstrahlung, Temperatur und Modulmodell."
+ },
+ {
+  "id": "*",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "HTW Berlin",
+  "type": "Methode",
+  "url": "https://solar.htw-berlin.de/rechner/stromspeicher-inspektor/",
+  "details": "Umwandlungswege, Teillast und Verluste nach Betriebszustand."
+ },
+ {
+  "id": "*",
+  "metric": "info",
+  "value": null,
+  "watts": null,
+  "source": "Letronic · H1Z2Z2-K",
+  "type": "Methode",
+  "url": "https://www.letronic.de/de/produkte/datenblatt/988-h1z2z2-k",
+  "details": "Leiterwiderstände für 4 und 6 mm² bei 20 °C."
+ },
+ {
+  "id": "*",
+  "metric": "info",
+  "value": null,
+  "watts": null,
+  "source": "HTW Berlin · Studie 2026",
+  "type": "Methode",
+  "url": "https://solar.htw-berlin.de/wp-content/uploads/HTW-aquu-Stromspeicher-Inspektion-2026.pdf#page=42",
+  "details": "Wirkungsgrad beim Entladen in Teillast. Keine Gleichsetzung mit dem gesamten Ladezyklus."
+ },
+ {
+  "id": "sb4pro",
+  "metric": "dc",
+  "watts": 200,
+  "value": 77,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/anker-solix-solarbank-4-pro-im-test_004767d5-281c-4986-8db8-764d3aba7ea2.html",
+  "details": "PV-Simulator → Akku → Hausnetz. Einspeisung mit 200 W."
+ },
+ {
+  "id": "sb4pro",
+  "metric": "dc",
+  "watts": 800,
+  "value": 84.3,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/anker-solix-solarbank-4-pro-im-test_004767d5-281c-4986-8db8-764d3aba7ea2.html",
+  "details": "PV-Simulator → Akku → Hausnetz. Einspeisung mit 800 W. 5.843 Wh geladen, 4.924 Wh abgegeben."
+ },
+ {
+  "id": "sb4pro",
+  "metric": "ac",
+  "watts": null,
+  "value": 73.5,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/anker-solix-solarbank-4-pro-im-test_004767d5-281c-4986-8db8-764d3aba7ea2.html",
+  "details": "Hausnetz → Akku → Hausnetz. Die Tabelle nennt für diesen Test keine Abgabeleistung."
+ },
+ {
+  "id": "sf2400pro",
+  "metric": "dc",
+  "watts": 200,
+  "value": 86.2,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/zendure-solarflow-2400-pro-im-test_4acfcba5-4a5c-453f-a7fb-32f4f27fec0c.html",
+  "details": "PV-Simulator → Akku → Hausnetz. Einspeisung mit 200 W."
+ },
+ {
+  "id": "sf2400pro",
+  "metric": "dc",
+  "watts": 800,
+  "value": 88.2,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/zendure-solarflow-2400-pro-im-test_4acfcba5-4a5c-453f-a7fb-32f4f27fec0c.html",
+  "details": "PV-Simulator → Akku → Hausnetz. Einspeisung mit 800 W."
+ },
+ {
+  "id": "sf2400pro",
+  "metric": "ac",
+  "watts": null,
+  "value": 80,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/zendure-solarflow-2400-pro-im-test_4acfcba5-4a5c-453f-a7fb-32f4f27fec0c.html",
+  "details": "Hausnetz → Akku → Hausnetz. Die Tabelle nennt für diesen Test keine Abgabeleistung."
+ },
+ {
+  "id": "streamultra",
+  "metric": "dc",
+  "watts": 200,
+  "value": 75,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/ecoflow-stream-ultra-im-test_c0401fc9-5c76-41b5-9f5e-27e785a74e20.html",
+  "details": "PV-Simulator → Akku → Hausnetz. Einspeisung mit 200 W."
+ },
+ {
+  "id": "streamultra",
+  "metric": "dc",
+  "watts": 800,
+  "value": 82.6,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/ecoflow-stream-ultra-im-test_c0401fc9-5c76-41b5-9f5e-27e785a74e20.html",
+  "details": "PV-Simulator → Akku → Hausnetz. Einspeisung mit 800 W."
+ },
+ {
+  "id": "streamultra",
+  "metric": "ac",
+  "watts": null,
+  "value": 73.9,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/ecoflow-stream-ultra-im-test_c0401fc9-5c76-41b5-9f5e-27e785a74e20.html",
+  "details": "Hausnetz → Akku → Hausnetz. Die Tabelle nennt für diesen Test keine Abgabeleistung."
+ },
+ {
+  "id": "stream5000",
+  "metric": "dc",
+  "watts": 200,
+  "value": 68.4,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/ecoflow-stream-5000-im-test_8402f043-3dd1-4391-96ef-b9d7710787ad.html",
+  "details": "PV-Simulator → Akku → Hausnetz. Einspeisung mit 200 W."
+ },
+ {
+  "id": "stream5000",
+  "metric": "dc",
+  "watts": 800,
+  "value": 79.9,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/ecoflow-stream-5000-im-test_8402f043-3dd1-4391-96ef-b9d7710787ad.html",
+  "details": "PV-Simulator → Akku → Hausnetz. Einspeisung mit 800 W."
+ },
+ {
+  "id": "stream5000",
+  "metric": "ac",
+  "watts": null,
+  "value": 65.1,
+  "source": "CHIP",
+  "type": "Fachtest",
+  "url": "https://www.chip.de/test-kaufberatung/haushalt-garten/ecoflow-stream-5000-im-test_8402f043-3dd1-4391-96ef-b9d7710787ad.html",
+  "details": "Hausnetz → Akku → Hausnetz. Die Tabelle nennt für diesen Test keine Abgabeleistung."
+ },
+ {
+  "id": "hb4020x",
+  "metric": "ac",
+  "watts": 200,
+  "value": 50.3,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 200 W."
+ },
+ {
+  "id": "hb4020x",
+  "metric": "ac",
+  "watts": 500,
+  "value": 80.7,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 500 W."
+ },
+ {
+  "id": "hb4020x",
+  "metric": "ac",
+  "watts": 800,
+  "value": 85.8,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 800 W."
+ },
+ {
+  "id": "sf3000mixacplus",
+  "metric": "ac",
+  "watts": 200,
+  "value": 66.6,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 200 W."
+ },
+ {
+  "id": "sf3000mixacplus",
+  "metric": "ac",
+  "watts": 500,
+  "value": 83.3,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 500 W."
+ },
+ {
+  "id": "sf3000mixacplus",
+  "metric": "ac",
+  "watts": 800,
+  "value": 87.2,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 800 W."
+ },
+ {
+  "id": "sf2400acplus",
+  "metric": "ac",
+  "watts": 200,
+  "value": 70.4,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 200 W."
+ },
+ {
+  "id": "sf2400acplus",
+  "metric": "ac",
+  "watts": 500,
+  "value": 85.6,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 500 W."
+ },
+ {
+  "id": "sf2400acplus",
+  "metric": "ac",
+  "watts": 800,
+  "value": 87.5,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 800 W."
+ },
+ {
+  "id": "venuse3",
+  "metric": "ac",
+  "watts": 200,
+  "value": 77.1,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 200 W."
+ },
+ {
+  "id": "venuse3",
+  "metric": "ac",
+  "watts": 500,
+  "value": 83.8,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 500 W."
+ },
+ {
+  "id": "venuse3",
+  "metric": "ac",
+  "watts": 800,
+  "value": 87.2,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 800 W."
+ },
+ {
+  "id": "streamac5000",
+  "metric": "ac",
+  "watts": 200,
+  "value": 51.5,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 200 W."
+ },
+ {
+  "id": "streamac5000",
+  "metric": "ac",
+  "watts": 500,
+  "value": 71.3,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 500 W."
+ },
+ {
+  "id": "streamac5000",
+  "metric": "ac",
+  "watts": 800,
+  "value": 77.2,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 800 W."
+ },
+ {
+  "id": "sbmaxac",
+  "metric": "ac",
+  "watts": 200,
+  "value": 60,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 200 W."
+ },
+ {
+  "id": "sbmaxac",
+  "metric": "ac",
+  "watts": 500,
+  "value": 79.3,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 500 W."
+ },
+ {
+  "id": "sbmaxac",
+  "metric": "ac",
+  "watts": 800,
+  "value": 83.9,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "AC-Rundlauf am Netzanschluss. Laden und Entladen mit je 800 W."
+ },
+ {
+  "id": "hb4020x",
+  "metric": "info",
+  "watts": 200,
+  "value": null,
+  "source": "Tweakers",
+  "type": "Fachtest",
+  "url": "https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html",
+  "details": "Im zweiten Profil mit hoher Ladeleistung und 200 W Abgabe betrug der Rundlauf 80,0 %. Dieser Wert bleibt vom Test mit 200 W in beiden Richtungen getrennt."
+ },
+ {
+  "id": "sb4pro",
+  "metric": "info",
+  "watts": 800,
+  "value": null,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.de/anker-solix-solarbank-4-e5000-pro-test/",
+  "details": "Mit Erweiterungsakku (10 kWh) bei 800 W in beiden Richtungen im Mittel 81,5 % aus zwei AC-Zyklen von 10 bis 100 %. Separater 2.500-W-Test mit 81 %."
+ },
+ {
+  "id": "sf800plus",
+  "metric": "ac",
+  "watts": 800,
+  "value": 84,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2025/12/06/review-zendure-solarflow-800-plus-compact-slim-en-handig",
+  "details": "Drei Zyklen mit 10–100 % Ladestand. 1.000 W beim Laden, 800 W bei der Abgabe. Redaktion nennt ca. 84 % bei einer Spanne von 83 bis 85 %."
+ },
+ {
+  "id": "sf800pro",
+  "metric": "ac",
+  "watts": null,
+  "value": 82.8,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/zendure-solarflow-800-pro-im-test-das-zenki-speichersystem/",
+  "details": "2.331 Wh aus dem Netz, im Mittel 1.930 Wh zurück. Abgabe mit 200 W und bei wechselnder Last, 10 % Reserve."
+ },
+ {
+  "id": "venuse3",
+  "metric": "ac",
+  "watts": 800,
+  "value": 83,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2025/11/06/review-stekkerbatterij-marstek-venus-e-3-0-ac-thuisbatterij",
+  "details": "Gerundeter AC-Messwert bei 800 W in beiden Richtungen."
+ },
+ {
+  "id": "venuse3",
+  "metric": "ac",
+  "watts": 2500,
+  "value": 83,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2025/11/06/review-stekkerbatterij-marstek-venus-e-3-0-ac-thuisbatterij",
+  "details": "Gerundeter AC-Messwert bei 2.500 W in beiden Richtungen. Erster Kalibrierlauf nicht mitgezählt."
+ },
+ {
+  "id": "sb2pro",
+  "metric": "info",
+  "watts": 800,
+  "value": null,
+  "source": "EnergieMagazin",
+  "type": "Fachtest",
+  "url": "https://www.energiemagazin.com/anker-solix-solarbank-2-pro-plus-balkonkraftwerk-speicher/",
+  "details": "Bei 800 W von 100 auf 5 % entladen. 1,41 kWh wurden abgegeben. Die 88 % beziehen sich auf die Nennkapazität, die Ladeenergie fehlt."
+ },
+ {
+  "id": "jupitercplus",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/marstek-jupiter-c-plus-im-test-budget-speicher-ohne-kompromisse/",
+  "details": "Im Mittel 2.184 Wh abgegeben, 10 % Reserve. Die Ladeenergie wurde nicht bestimmt. 85 % der Nennkapazität sind kein Rundlaufwert."
+ },
+ {
+  "id": "sb1",
+  "metric": "info",
+  "watts": 600,
+  "value": null,
+  "source": "EnergieMagazin",
+  "type": "Fachtest",
+  "url": "https://www.energiemagazin.com/anker-solix-solarbank-balkonkraftwerk-speicher/",
+  "details": "Erste Solarbank mit externem Wechselrichter, bei 600 W entladen. Genannt werden 87–90 % für das gesamte System. Vom Wechselrichter abhängig."
+ },
+ {
+  "id": "streamacpro",
+  "metric": "info",
+  "watts": 150,
+  "value": null,
+  "source": "PV&E",
+  "type": "Fachtest",
+  "url": "https://www.pvunde.de/post/ecoflow-stream-ac-pro-modular-die-800w-grenze-knacken",
+  "details": "Im Praxisaufbau mit externem STREAM-Wechselrichter am AC-Eingang und 150 W Einspeisung wurden 76 % gemeldet. Die genaue Messgrenze und beide Zählerstände fehlen."
+ },
+ {
+  "id": "sf1600acplus",
+  "metric": "ac",
+  "watts": 800,
+  "value": 87.6,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/02/13/zendure-solarflow-1600-ac-plus-review-2026",
+  "details": "AC-Ladung und Abgabe mit je 800 W. Vier vollständige Zyklen von 10 bis 100 % und zurück."
+ },
+ {
+  "id": "sf2400acplus",
+  "metric": "ac",
+  "watts": 250,
+  "value": 72,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/10/11/keuzehulp-thuisbatterij-rendement-rte",
+  "details": "AC-Messung mit 250 W in beiden Richtungen. Gerundeter Teillastwert der Redaktion."
+ },
+ {
+  "id": "sf2400pro",
+  "metric": "ac",
+  "watts": 250,
+  "value": 71,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/10/11/keuzehulp-thuisbatterij-rendement-rte",
+  "details": "AC-Messung mit 250 W in beiden Richtungen. Gerundeter Teillastwert der Redaktion."
+ },
+ {
+  "id": "sf3000mixacplus",
+  "metric": "ac",
+  "watts": 250,
+  "value": 74,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/10/11/keuzehulp-thuisbatterij-rendement-rte",
+  "details": "AC-Messung mit 250 W in beiden Richtungen. Gerundeter Teillastwert der Redaktion."
+ },
+ {
+  "id": "sbmaxac",
+  "metric": "ac",
+  "watts": 250,
+  "value": 62,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/05/16/anker-solix-solarbank-max-ac-review",
+  "details": "Rund 62 % im Teillastversuch mit 250 W in beiden Richtungen."
+ },
+ {
+  "id": "sbmaxac",
+  "metric": "ac",
+  "watts": 2500,
+  "value": 83.7,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/05/16/anker-solix-solarbank-max-ac-review",
+  "details": "Separater AC-Rundlauf am Netzanschluss mit 2.500 W."
+ },
+ {
+  "id": "sf3000mixacplus",
+  "metric": "ac",
+  "watts": 3000,
+  "value": 86.55,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/08/27/review-zendure-solarflow-3000-mix-ac",
+  "details": "Vier AC-Zyklen bei 3.000 W. Mittel aus 86,8, 86,3, 86,2 und 86,9 %. Die Redaktion rundet auf 87 %."
+ },
+ {
+  "id": "sf4000mixacplus",
+  "metric": "ac",
+  "watts": 3000,
+  "value": 86.6,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/05/08/zendure-solarflow-mix-review",
+  "details": "Vier AC-Zyklen bei 3.000 W. Mittel aus 86,7, 86,3, 86,5 und 86,9 %. Die Redaktion rundet auf 87 %."
+ },
+ {
+  "id": "streamac5000",
+  "metric": "ac",
+  "watts": 2500,
+  "value": 80,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2026/10/11/keuzehulp-thuisbatterij-rendement-rte",
+  "details": "AC-Test mit 2.500 W in beiden Richtungen. Die Redaktion nennt 80 % gerundet, vier Durchläufe lagen bei 80–80,5 %."
+ },
+ {
+  "id": "venuse3",
+  "metric": "field",
+  "watts": null,
+  "value": 80,
+  "source": "Technikblog.ch",
+  "type": "Feldtest",
+  "url": "https://technikblog.ch/2026/03/marstek-venus-e-3-0-roundtrip-effizienz-gemessen-so-effizient-ist-der-speicher-wirklich/",
+  "details": "Zwei Venus E 3.0 über knapp 75 h gemeinsam gemessen. 22,92 kWh hinein, 18,34 kWh zurück. Drei Zyklen mit Standby, zu Beginn und am Ende leer.",
+  "path": "ac"
+ },
+ {
+  "id": "sxt500",
+  "metric": "info",
+  "watts": 1830,
+  "value": null,
+  "source": "COMPUTER BILD",
+  "type": "Fachtest",
+  "url": "https://www.computerbild.de/artikel/Tests-Energie-SunEnergyXT-500-Test-40853375.html",
+  "details": "Über die Notstromsteckdose bei ca. 1.830 W von 95 auf 10 % entladen. 4,1 kWh abgegeben. Keine Messung der Ladeenergie."
+ },
+ {
+  "id": "sb2pro",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "EnergieMagazin",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=WTyNN06UWy4",
+  "details": "Nur Videobeschreibung geprüft. Ab 08:29 Effizienz, ab 09:20 Labornetzteil. Gleiche Redaktion wie beim Kapazitätstest."
+ },
+ {
+  "id": "sb2plus",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Smartzeug",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=lt9cQF0w9fY",
+  "details": "Nur Videobeschreibung geprüft. Solarbank 2 Plus mit Shelly 3EM und Smart Plug. Ab 26:41 ein Lastwechsel mit Föhn."
+ },
+ {
+  "id": "hb1920ac",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "M1Molter - Der Heimwerker",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=NT4_M4EHg1I",
+  "details": "Nur Videobeschreibung geprüft. Ladeverluste ab 13:09. Die bei 15:49 genannten 87 % lassen sich ohne Energiebilanz keinem Lastpunkt zuordnen."
+ },
+ {
+  "id": "hb1920ac",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Gary Jahman Tech & Life",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=GKbwsncLaI8",
+  "details": "Nur Videobeschreibung geprüft. Vergleich von Ladung und Entladung ab 01:37. Keine vollständigen Messwerte im Begleittext."
+ },
+ {
+  "id": "hb4020ac",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "NICOLAS TUTOS",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=wJHtnRlb9E0",
+  "details": "Nur Videobeschreibung geprüft. Vergleich der AC- und X-Version, Leistung und Effizienz ab 07:02. Kein separater AC-Messwert im Begleittext."
+ },
+ {
+  "id": "sf2400acplus",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Smarthomegids",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=ug7TnWlYtkY",
+  "details": "Nur Videobeschreibung geprüft. Vergleich von drei Speichern, Modellübersicht ab 01:37 und Ergebnisse ab 03:53. Lastpunkte fehlen im Begleittext."
+ },
+ {
+  "id": "sf2400ac",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Martijn Wester",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=bWWJY5Syk0g",
+  "details": "Nur Videobeschreibung geprüft. Rundlauf ab 07:36 mit sechs AB3000X. Die Katalogvariante nutzt nur einen Akku."
+ },
+ {
+  "id": "streamacpro",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "technik inside",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=hDPK1V30uE4",
+  "details": "Nur Videobeschreibung geprüft. Ein Monat Netzbetrieb mit Tibber, automatischer Ladung und Entladung. Wirtschaftlichkeit ab 09:43."
+ },
+ {
+  "id": "venuse2",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Vier Männer eine Straße",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=WecmAPU0vUI",
+  "details": "Nur Videobeschreibung geprüft. Venus E 2.0 im Alltag am Balkonkraftwerk. Im Begleittext fehlt eine Energie- oder Leistungsbilanz."
+ },
+ {
+  "id": "msa2",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Der Kanal",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=riKKjLnPRdA",
+  "details": "Nur Videobeschreibung geprüft. Die Angaben zur Effizienz beziehen sich auf einen Prototyp. Kein Messwert für das Seriengerät."
+ },
+ {
+  "id": "sf4000mixpro",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Tueftler & Heimwerker - DIY Projekte & Tipps",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=4h25OsAaH98",
+  "details": "Nur Videobeschreibung geprüft. Vergleich der Solareingänge mit einem Victron-Regler. Ein MPPT-Test erfasst keinen vollständigen Speicherzyklus."
+ },
+ {
+  "id": "sf800pro2",
+  "metric": "info",
+  "watts": 100,
+  "value": null,
+  "source": "kWhRechner",
+  "type": "Fachtest",
+  "url": "https://kwhrechner.de/zendure-solarflow-800-pro/",
+  "details": "Bei 100 W von 55 auf 19 % entladen, dabei 0,62 kWh gemessen. Keine passende Messung der Ladeenergie."
+ },
+ {
+  "id": "venusc",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "SolarTech",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=p3dwpFmFmMw",
+  "details": "Nur Videobeschreibung geprüft. Praxiserfahrung eines Nutzers mit AC-Ladung und Verbrauchssteuerung. Messprotokoll fehlt."
+ },
+ {
+  "id": "stream800",
+  "metric": "inv",
+  "watts": 200,
+  "value": 90,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/ecoflow-stream-800w-wechselrichter-im-test-schoene-technik/",
+  "details": "STREAM 800 W am Labornetzteil. Direkte Einspeisung ohne Akku, Messgeräte ungeeicht."
+ },
+ {
+  "id": "stream800",
+  "metric": "inv",
+  "watts": 400,
+  "value": 95,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/ecoflow-stream-800w-wechselrichter-im-test-schoene-technik/",
+  "details": "STREAM 800 W am Labornetzteil. Direkte Einspeisung ohne Akku, Messgeräte ungeeicht."
+ },
+ {
+  "id": "stream800",
+  "metric": "inv",
+  "watts": 800,
+  "value": 96,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/ecoflow-stream-800w-wechselrichter-im-test-schoene-technik/",
+  "details": "STREAM 800 W am Labornetzteil. Direkte Einspeisung ohne Akku, Messgeräte ungeeicht."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 13.8,
+  "value": 66.1,
+  "source": "Charge-Test",
+  "type": "Fachtest",
+  "url": "https://charge-test.com/envertech-evt2000se-review-affordable-2000w-solar-microinverter-with-4-mppts-and-95-6-measured-efficiency/",
+  "details": "Ein MPPT am Labornetzteil, 40 V eingestellt. 20,9 W DC → 13,8 W AC, ca. eine Minute."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 17.1,
+  "value": 71.1,
+  "source": "Charge-Test",
+  "type": "Fachtest",
+  "url": "https://charge-test.com/envertech-evt2000se-review-affordable-2000w-solar-microinverter-with-4-mppts-and-95-6-measured-efficiency/",
+  "details": "Ein MPPT am Labornetzteil, 40 V eingestellt. 24,1 W DC → 17,1 W AC, ca. eine Minute."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 31.7,
+  "value": 83.4,
+  "source": "Charge-Test",
+  "type": "Fachtest",
+  "url": "https://charge-test.com/envertech-evt2000se-review-affordable-2000w-solar-microinverter-with-4-mppts-and-95-6-measured-efficiency/",
+  "details": "Ein MPPT am Labornetzteil, 40 V eingestellt. 38,0 W DC → 31,7 W AC, ca. eine Minute."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 52,
+  "value": 88.8,
+  "source": "Charge-Test",
+  "type": "Fachtest",
+  "url": "https://charge-test.com/envertech-evt2000se-review-affordable-2000w-solar-microinverter-with-4-mppts-and-95-6-measured-efficiency/",
+  "details": "Ein MPPT am Labornetzteil, 40 V eingestellt. 58,6 W DC → 52,0 W AC, ca. eine Minute."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 72.8,
+  "value": 92,
+  "source": "Charge-Test",
+  "type": "Fachtest",
+  "url": "https://charge-test.com/envertech-evt2000se-review-affordable-2000w-solar-microinverter-with-4-mppts-and-95-6-measured-efficiency/",
+  "details": "Ein MPPT am Labornetzteil, 40 V eingestellt. 79,2 W DC → 72,8 W AC, ca. eine Minute."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 110.9,
+  "value": 94,
+  "source": "Charge-Test",
+  "type": "Fachtest",
+  "url": "https://charge-test.com/envertech-evt2000se-review-affordable-2000w-solar-microinverter-with-4-mppts-and-95-6-measured-efficiency/",
+  "details": "Ein MPPT am Labornetzteil, 40 V eingestellt. 118,0 W DC → 110,9 W AC, ca. eine Minute."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 147.9,
+  "value": 94.5,
+  "source": "Charge-Test",
+  "type": "Fachtest",
+  "url": "https://charge-test.com/envertech-evt2000se-review-affordable-2000w-solar-microinverter-with-4-mppts-and-95-6-measured-efficiency/",
+  "details": "Ein MPPT am Labornetzteil, 40 V eingestellt. 156,5 W DC → 147,9 W AC, ca. eine Minute."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 184.6,
+  "value": 95.2,
+  "source": "Charge-Test",
+  "type": "Fachtest",
+  "url": "https://charge-test.com/envertech-evt2000se-review-affordable-2000w-solar-microinverter-with-4-mppts-and-95-6-measured-efficiency/",
+  "details": "Ein MPPT am Labornetzteil, 40 V eingestellt. 193,9 W DC → 184,6 W AC, ca. eine Minute."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 220.9,
+  "value": 95.6,
+  "source": "Charge-Test",
+  "type": "Fachtest",
+  "url": "https://charge-test.com/envertech-evt2000se-review-affordable-2000w-solar-microinverter-with-4-mppts-and-95-6-measured-efficiency/",
+  "details": "Ein MPPT am Labornetzteil, 40 V eingestellt. 231,2 W DC → 220,9 W AC, ca. eine Minute."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 500,
+  "value": 93,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/envertech-evt2000se-im-test/",
+  "details": "Direkte Einspeisung am Prüfstand. Messgeräte ungeeicht."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 1000,
+  "value": 94,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/envertech-evt2000se-im-test/",
+  "details": "Direkte Einspeisung am Prüfstand. Messgeräte ungeeicht."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "inv",
+  "watts": 2000,
+  "value": 93,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/envertech-evt2000se-im-test/",
+  "details": "Direkte Einspeisung am Prüfstand. Messgeräte ungeeicht. Bei längerer Volllast sank die Leistung durch Wärme."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Charge-Test",
+  "type": "Fachtest",
+  "url": "https://charge-test.com/envertech-evt2000se-review-affordable-2000w-solar-microinverter-with-4-mppts-and-95-6-measured-efficiency/",
+  "details": "Bei 30 V und einem aktiven MPPT waren es 91,6 % bei 54,1 W AC. Die 30-V-Reihe bleibt getrennt von der 40-V-Kurve."
+ },
+ {
+  "id": "evt2000se",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Schweiss Bar",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=CbIpk8hZMv0",
+  "details": "Die Beschreibung nennt Leistungseinbußen bei Teilverschattung und Drosselung. Eine DC/AC-Messung fehlt."
+ },
+ {
+  "id": "bdm600x",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "NEP",
+  "type": "Datenblatt",
+  "url": "https://miniminipower.com/cdn/shop/files/nep-bdm-600x-eu-datenblatt-de.pdf?v=7084566396685324673#page=2",
+  "details": "EU-Ausführung mit 600 VA Dauerleistung. 97,1 % ist der Spitzenwert. Ein europäisch gewichteter Wert fehlt."
+ },
+ {
+  "id": "hms3501t",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Hoymiles",
+  "type": "Datenblatt",
+  "url": "https://www.hoymiles.com/uploadfile/1/202506/c4cf171155.pdf#page=2",
+  "details": "Das Datenblatt nennt 96,7 % als CEC-Spitzenwirkungsgrad. Ein EU-Wert fehlt."
+ },
+ {
+  "id": "hms4001t",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Hoymiles",
+  "type": "Datenblatt",
+  "url": "https://www.hoymiles.com/uploadfile/1/202506/c4cf171155.pdf#page=2",
+  "details": "Das Datenblatt nennt 96,7 % als CEC-Spitzenwirkungsgrad. Ein EU-Wert fehlt."
+ },
+ {
+  "id": "hms4501t",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Hoymiles",
+  "type": "Datenblatt",
+  "url": "https://www.hoymiles.com/uploadfile/1/202506/c4cf171155.pdf#page=2",
+  "details": "Das Datenblatt nennt 96,5 % als CEC-Spitzenwirkungsgrad. Ein EU-Wert fehlt."
+ },
+ {
+  "id": "hms8002wb",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Hoymiles",
+  "type": "Datenblatt",
+  "url": "https://www.hoymiles.com/uploadfile/1/202506/0510262d71.pdf#page=2",
+  "details": "HiFlow Pro mit zwei Trackern. 96,7 % ist der Spitzenwert. Die Tests der 2T-Reihe gelten für andere Geräte."
+ },
+ {
+  "id": "hms10002wb",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Hoymiles",
+  "type": "Datenblatt",
+  "url": "https://www.hoymiles.com/uploadfile/1/202506/0510262d71.pdf#page=2",
+  "details": "HiFlow Pro mit zwei Trackern. 96,5 % ist der Spitzenwert. Die Tests der 2T-Reihe gelten für andere Geräte."
+ },
+ {
+  "id": "hms8002wb",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "TopPV. Einfach. Sonnenstrom",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=bK4Jnrg4ey8",
+  "details": "Die Beschreibung bestätigt den HMS-800-2WB mit Bluetooth und S-Miles Home. Es fehlen Messwerte für Ein- und Ausgang."
+ },
+ {
+  "id": "hms8002wb",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Reddit · r/Balkonkraftwerk",
+  "type": "Forum",
+  "url": "https://www.reddit.com/r/Balkonkraftwerk/comments/1sy98ri/synchronisierung_hms8002wb/",
+  "details": "Ein Nutzer meldet zeitversetzte Ertragsanzeigen in App und DTU. Die Differenz belegt keinen Umwandlungsverlust."
+ },
+ {
+  "id": "hms16004wb",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Hoymiles",
+  "type": "Datenblatt",
+  "url": "https://www.hoymiles.com/uploadfile/1/202606/3b274cd8bc.pdf#page=2",
+  "details": "HiFlow Pro mit vier Trackern. 96,7 % ist der Spitzenwert. Der MPPT-Wirkungsgrad beschreibt nur die Arbeitspunktregelung."
+ },
+ {
+  "id": "hms18004wb",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Hoymiles",
+  "type": "Datenblatt",
+  "url": "https://www.hoymiles.com/uploadfile/1/202606/3b274cd8bc.pdf#page=2",
+  "details": "HiFlow Pro mit vier Trackern. 96,5 % ist der Spitzenwert. Der MPPT-Wirkungsgrad beschreibt nur die Arbeitspunktregelung."
+ },
+ {
+  "id": "hms20004wb",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Hoymiles",
+  "type": "Datenblatt",
+  "url": "https://www.hoymiles.com/uploadfile/1/202606/3b274cd8bc.pdf#page=2",
+  "details": "HiFlow Pro mit vier Trackern. 96,5 % ist der Spitzenwert. Der MPPT-Wirkungsgrad beschreibt nur die Arbeitspunktregelung."
+ },
+ {
+  "id": "hms16004wb",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Photovoltaikforum",
+  "type": "Forum",
+  "url": "https://www.photovoltaikforum.com/thread/260738-erfahrungsbericht-hoymiles-hiflow-pro-1600wb-hibattery-ms-a2/",
+  "details": "Ein Nutzer beschreibt eine gemeinsame Leistungsgrenze mit HiBattery und MS-A2. Der Anteil des Wechselrichters wurde nicht separat gemessen."
+ },
+ {
+  "id": "hms20004wb",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "EnergieMagazin",
+  "type": "Fachtest",
+  "url": "https://www.energiemagazin.com/balkonkraftwerk-testsieger/",
+  "details": "Das aktuelle Solago-Set enthält den HMS-2000-4WB. Der angegebene Tagesertrag stammt von der früheren Anlage."
+ },
+ {
+  "id": "hmt16004t",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Hoymiles",
+  "type": "Datenblatt",
+  "url": "https://miniminipower.com/cdn/shop/files/Hoymiles_HMT-1600-1800-2000-4T_Datenblatt_-_Deutsch.pdf?v=9600602391343155715#page=2",
+  "details": "Der dreiphasige HMT ist mit 96,5 % CEC-Spitzenwirkungsgrad angegeben. Ein EU-Messwert fehlt."
+ },
+ {
+  "id": "hmt18004t",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Hoymiles",
+  "type": "Datenblatt",
+  "url": "https://miniminipower.com/cdn/shop/files/hoymiles-hmt-1600-1800-2000-emea-apac-datenblatt-de-v202308.pdf?v=5737545307576021812#page=2",
+  "details": "Der dreiphasige HMT ist mit 96,5 % CEC-Spitzenwirkungsgrad angegeben. Ein EU-Messwert fehlt."
+ },
+ {
+  "id": "hione20tg3",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "home&smart",
+  "type": "Feldtest",
+  "url": "https://www.homeandsmart.de/hoymiles-hione-stromspeicher-test-444985",
+  "details": "HiOne-20T-G3 mit einem Batteriemodul. Die Energiebilanz über mehrere Wochen umfasst den Speicherbetrieb."
+ },
+ {
+  "id": "sf800inv",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/zendure-solarflow-800-im-test-ein-hyper-light-ganz-gross/",
+  "details": "SolarFlow 800 mit AB2000S. Der Bericht beschreibt die direkte Einspeisung bei vollem Akku, ohne den Wirkungsgrad zu messen."
+ },
+ {
+  "id": "sf800inv",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "PV&E",
+  "type": "Fachtest",
+  "url": "https://www.pvunde.de/post/zendure-solarflow-800",
+  "details": "Die Messung bei 150 W erfasst die Batterieentladung ohne angeschlossene PV-Module. Der direkte PV-Pfad bleibt offen."
+ },
+ {
+  "id": "venusdinv",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/marstek-venus-d-im-test/",
+  "details": "VENUS D mit 2.200-W-Wechselrichter. Der Test misst Netzladung und Entladung des Speichers. Für die direkte Einspeisung fehlt der Vergleichswert."
+ },
+ {
+  "id": "sf2400acinv",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Zendure",
+  "type": "Datenblatt",
+  "url": "https://miniminipower.com/cdn/shop/files/Zendure_Solarflow_2400_AC_Dattenblatt_-_Deutsch.pdf?v=9370935399501880799",
+  "details": "Bidirektionaler Batteriewechselrichter ohne PV-Eingang. Für die Umwandlung von Solarstrom ist ein eigener PV-Wechselrichter nötig."
+ },
+ {
+  "id": "hm1500",
+  "metric": "inv",
+  "watts": 18.75,
+  "value": 84.9,
+  "source": "KTH Stockholm · M. Seisay",
+  "type": "Fachtest",
+  "url": "https://www.diva-portal.org/smash/get/diva2%3A1938380/FULLTEXT01.pdf#page=105",
+  "details": "Tab. 4.4, Quadruple-B. Nur ein Eingang, 5 % von 375 W je Eingang. AC-Laststufe umgerechnet, Mittel über drei Minuten inkl. Anlauf. Keine Vierkanalmessung."
+ },
+ {
+  "id": "hm1500",
+  "metric": "inv",
+  "watts": 37.5,
+  "value": 90.3,
+  "source": "KTH Stockholm · M. Seisay",
+  "type": "Fachtest",
+  "url": "https://www.diva-portal.org/smash/get/diva2%3A1938380/FULLTEXT01.pdf#page=105",
+  "details": "Tab. 4.4, Quadruple-B. Nur ein Eingang, 10 % von 375 W je Eingang. AC-Laststufe umgerechnet, Mittel über drei Minuten inkl. Anlauf. Keine Vierkanalmessung."
+ },
+ {
+  "id": "hm1500",
+  "metric": "inv",
+  "watts": 75,
+  "value": 92.1,
+  "source": "KTH Stockholm · M. Seisay",
+  "type": "Fachtest",
+  "url": "https://www.diva-portal.org/smash/get/diva2%3A1938380/FULLTEXT01.pdf#page=105",
+  "details": "Tab. 4.4, Quadruple-B. Nur ein Eingang, 20 % von 375 W je Eingang. AC-Laststufe umgerechnet, Mittel über drei Minuten inkl. Anlauf. Keine Vierkanalmessung."
+ },
+ {
+  "id": "hm1500",
+  "metric": "inv",
+  "watts": 112.5,
+  "value": 91.9,
+  "source": "KTH Stockholm · M. Seisay",
+  "type": "Fachtest",
+  "url": "https://www.diva-portal.org/smash/get/diva2%3A1938380/FULLTEXT01.pdf#page=105",
+  "details": "Tab. 4.4, Quadruple-B. Nur ein Eingang, 30 % von 375 W je Eingang. AC-Laststufe umgerechnet, Mittel über drei Minuten inkl. Anlauf. Keine Vierkanalmessung."
+ },
+ {
+  "id": "hm1500",
+  "metric": "inv",
+  "watts": 187.5,
+  "value": 93.7,
+  "source": "KTH Stockholm · M. Seisay",
+  "type": "Fachtest",
+  "url": "https://www.diva-portal.org/smash/get/diva2%3A1938380/FULLTEXT01.pdf#page=105",
+  "details": "Tab. 4.4, Quadruple-B. Nur ein Eingang, 50 % von 375 W je Eingang. AC-Laststufe umgerechnet, Mittel über drei Minuten inkl. Anlauf. Keine Vierkanalmessung."
+ },
+ {
+  "id": "hm1500",
+  "metric": "inv",
+  "watts": 375,
+  "value": 94.3,
+  "source": "KTH Stockholm · M. Seisay",
+  "type": "Fachtest",
+  "url": "https://www.diva-portal.org/smash/get/diva2%3A1938380/FULLTEXT01.pdf#page=105",
+  "details": "Tab. 4.4, Quadruple-B. Nur ein Eingang, 100 % von 375 W je Eingang. AC-Laststufe umgerechnet, Mittel über drei Minuten inkl. Anlauf. Keine Vierkanalmessung."
+ },
+ {
+  "id": "hm1500",
+  "metric": "eu",
+  "watts": null,
+  "value": 93,
+  "source": "KTH Stockholm · M. Seisay",
+  "type": "Fachtest",
+  "url": "https://www.diva-portal.org/smash/get/diva2%3A1938380/FULLTEXT01.pdf#page=105",
+  "details": "Tab. 4.4. EU-Gewichtung derselben sechs Laststufen bei nur einem Eingang. Keine zweite Versuchsreihe."
+ },
+ {
+  "id": "mi80",
+  "metric": "inv",
+  "watts": null,
+  "value": 94,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/anker-solix-mi80-600-800w-wechselrichter-im-test/",
+  "details": "Mittel aus 200, 400 und 600 W am auf 600 W begrenzten MI80. Keine Einzelwerte und kein Test bei 800 W."
+ },
+ {
+  "id": "hms400w1t",
+  "metric": "inv",
+  "watts": null,
+  "value": 95,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/hoymiles-hms-400w-1t-im-test-400w-wechselrichter-mit-integriertem-wifi/",
+  "details": "Mittel aus 100, 200 und 400 W am WLAN-Modell. Keine Einzelwerte. Messgerät nicht geeicht."
+ },
+ {
+  "id": "hms800w2t",
+  "metric": "eu",
+  "watts": null,
+  "value": 94.5,
+  "source": "Universität Paderborn",
+  "type": "Fachtest",
+  "url": "https://www.mdpi.com/1996-1073/17/22/5551",
+  "details": "Krauter und Bendfeld, Tab. 1. EU-Gewichtung, nicht CEC. Tab. 2 nennt zusätzlich „600“. Die Begrenzung ist in Tab. 1 nicht ausgewiesen."
+ },
+ {
+  "id": "hms800w2t",
+  "metric": "eu",
+  "watts": null,
+  "value": 93.5,
+  "source": "COMPUTER BILD",
+  "type": "Fachtest",
+  "url": "https://www.computerbild.de/bestenlisten/Wechselrichter-Test-36047095.html",
+  "details": "EU-Messwert in der Vergleichstabelle und der Tabelle des Einzeltests. Der Fließtext im Einzeltest nennt abweichend 93,0 %. Nur einmal gezählt."
+ },
+ {
+  "id": "hm600",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "AkkuDoktor · VoltAmpereLux",
+  "type": "Fachtest",
+  "url": "https://akkudoktor.net/pub/mikrowechselrichter-liste",
+  "details": "Zeile HM-600 nennt 97 % als Messwert. Lastpunkt und Gewichtung fehlen. Daher kein Rechenwert."
+ },
+ {
+  "id": "hm600",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "VoltAmpereLux",
+  "type": "Video",
+  "url": "https://www.youtube.com/watch?v=JElxoFdSPqw",
+  "details": "Der HM-600 ist Teil des Vergleichs. Der Test ist in der AkkuDoktor-Liste verlinkt und zählt nicht als zweite Messreihe."
+ },
+ {
+  "id": "hms800w2t",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "COMPUTER BILD · Einzeltest",
+  "type": "Fachtest",
+  "url": "https://www.computerbild.de/artikel/cb-Tests-Energie-Hoymiles-HMS-800W-2T-Wifi-Test-38006711.html",
+  "details": "Tabelle mit 93,5 % EU-Wirkungsgrad wie in der Bestenliste. Der Text nennt dagegen 93,0 %. Keine zusätzliche Messung."
+ },
+ {
+  "id": "hms800w2t",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "AkkuDoktor · MPPT-Test",
+  "type": "Forum",
+  "url": "https://akkudoktor.net/t/messdaten-mppt-performance-hms-800w-2t/15952",
+  "details": "Die Messreihe prüft, wie der Tracker bei Licht- und Temperaturwechseln dem Arbeitspunkt folgt. Die Umwandlung von DC in AC wurde nicht gemessen."
+ },
+ {
+  "id": "hms8002wb",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Photovoltaikforum",
+  "type": "Forum",
+  "url": "https://www.photovoltaikforum.com/thread/265637-hms-800-2wb-hiflow-800-pro-sporadischer-ausfall-von-wlan-bluetooth-trotz-funktio/",
+  "details": "Ein Nutzer meldet Ausfälle von WLAN und Bluetooth. Ein separater Stromzähler zeigte weiterhin Einspeisung. Fehlende App-Werte sind kein Beleg für Ertragsverlust."
+ },
+ {
+  "id": "sun10lp3",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Elektroda",
+  "type": "Forum",
+  "url": "https://www.elektroda.pl/rtvforum/topic4188743.html",
+  "details": "Ein Nutzer vergleicht Netzbezug laut Zähler und Anzeige des Deye SUN-10K-SG05LP3-EU-SM2. Der Test betrifft Batteriebetrieb ohne PV-Leistung."
+ },
+ {
+  "id": "sun10map0",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Solarhandel24",
+  "type": "Fachtest",
+  "url": "https://solarhandel24.de/blogs/news/huawei-map0-luna-s1-technischer-aufbau",
+  "details": "Untersucht wurden Komponenten des SUN2000-10K-MAP0 und eines LUNA-S1-Moduls. Der Händler nennt ausdrücklich keinen eigenen Wirkungsgradvergleich."
+ },
+ {
+  "id": "hyper2000inv",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Notebookcheck",
+  "type": "Fachtest",
+  "url": "https://www.notebookcheck.com/Zendure-SolarFlow-Hyper-2000-im-Test-Starkes-Speichersystem-fuer-Balkonkraftwerke-und-PV-Anlagen.898096.0.html",
+  "details": "Die Bilanz des Hyper 2000 mit AB2000 umfasst Netzladung und Entladung. Sie misst keinen direkten Wirkungsgrad von PV zu AC."
+ },
+ {
+  "id": "bdm600x",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "AkkuDoktor",
+  "type": "Fachtest",
+  "url": "https://akkudoktor.net/pub/mikrowechselrichter-liste",
+  "details": "Die Zeile für den BDM-600 X enthält keinen gemessenen Wirkungsgrad. Ergebnisse des früheren BDM-600 gelten nicht für die X-Variante."
+ },
+ {
+  "id": "hb4020ac",
+  "metric": "field",
+  "path": "ac",
+  "watts": null,
+  "value": 74.7,
+  "source": "Photovoltaikforum",
+  "type": "Einzelhaushalt · 22 Tage",
+  "url": "https://www.photovoltaikforum.com/thread/261282-hoymiles-hibattery-4020-x-ac-erfahrungsaustausch/?pageNo=180",
+  "details": "Beitrag 1.800 vom 22.09.2026. Gerätewerte über MQTT. 101,214 kWh hinein, 74,228 kWh zurück. Der Nutzer korrigiert die Ladung von 26 auf 72 % mit 1,849 kWh. Interne Zähler, keine externe Kontrollmessung."
+ },
+ {
+  "id": "hb4020ac",
+  "metric": "field",
+  "path": "ac",
+  "watts": null,
+  "value": 85,
+  "source": "Maison et Domotique",
+  "type": "Praxisbericht · grobe Schätzung",
+  "url": "https://www.maison-et-domotique.com/175962-test-hoymiles-hibattery-4020-ac/",
+  "details": "Ungefährer AC-Rundlauf einschließlich Elektronik im Erfahrungsbericht. Kein Lastpunkt und keine getrennten Energiemengen zum Nachrechnen. Die maximale Leistungselektronik-Effizienz von 96,5 % gilt nur für eine Richtung."
+ },
+ {
+  "id": "venusd",
+  "metric": "ac",
+  "watts": 800,
+  "value": 82.97,
+  "source": "Energienerds",
+  "type": "Fachtest",
+  "url": "https://energienerds.nl/index.php/2025/09/24/marstek-venus-d-hybride-stekkerbatterij-review",
+  "details": "VENUS D mit 2,56 kWh. AC-Rundlauf bei 800 W mit abgetrennten Solarmodulen. Die Redaktion nennt keine einzelnen Energiemengen oder Ladegrenzen."
+ },
+ {
+  "id": "venusd",
+  "metric": "ac",
+  "watts": null,
+  "value": 82.91,
+  "source": "SMARTzone",
+  "type": "Fachtest",
+  "url": "https://www.smartzone.de/marstek-venus-d-im-test/",
+  "details": "VENUS D mit 2,56 kWh. 2.750 Wh aus dem Netz geladen, im Mittel 2.280 Wh ins Haus abgegeben. Wiederholte Tests mit 200 W und wechselnder Last, 10–11 % Restladung. Kein einzelner Lastpunkt."
+ },
+ {
+  "id": "sf3000mixacplus",
+  "metric": "ac",
+  "watts": 1500,
+  "value": 86.9,
+  "source": "Olaf Marzocchi",
+  "type": "Feldtest",
+  "url": "https://marzocchi.net/wp/2026/09/zendure-solarflow-3000-ac-efficiency-measurements-and-tips/",
+  "details": "Ein Zyklus mit je 1.500 W beim Laden und Entladen, 10 → 100 → 10 %. Externer Shelly-Zähler am Netzanschluss. 8,16 kWh hinein, 7,09 kWh zurück."
+ },
+ {
+  "id": "sf3000mixacplus",
+  "metric": "ac",
+  "watts": 2500,
+  "value": 83.6,
+  "source": "Olaf Marzocchi",
+  "type": "Feldtest",
+  "url": "https://marzocchi.net/wp/2026/09/zendure-solarflow-3000-ac-efficiency-measurements-and-tips/",
+  "details": "Ein Zyklus mit je 2.500 W beim Laden und Entladen, 10 → 100 → 10 %. Externer Shelly-Zähler am Netzanschluss. 8,29 kWh hinein, 6,93 kWh zurück."
+ },
+ {
+  "id": "sf4000mixacplus",
+  "metric": "field",
+  "path": "ac",
+  "watts": null,
+  "value": 83,
+  "source": "IOTDomotica.nl",
+  "type": "Feldtest",
+  "url": "https://iotdomotica.nl/thuisaccu/zendure-solarflow-4000-mix-ac-plus-review",
+  "details": "Neun Tage am einphasigen HomeWizard-Zähler einschließlich Standby. Nulleinspeisung und Betrieb mit 800, 1.500 und 4.000 W. Die Redaktion veröffentlicht nur das Gesamtergebnis."
+ },
+ {
+  "id": "streamac5000",
+  "metric": "field",
+  "path": "ac",
+  "watts": null,
+  "value": 78.3,
+  "source": "IOTDomotica.nl",
+  "type": "Feldtest",
+  "url": "https://iotdomotica.nl/thuisaccu/ecoflow-stream-ac-5000-review",
+  "details": "STREAM AC 5000. Zwölf Tage mit je einem AC-Zyklus. Insgesamt 64 kWh geladen und 50,1 kWh abgegeben. Die Lade- und Entladeleistung ist für diese Messreihe nicht angegeben."
+ },
+ {
+  "id": "solakonone",
+  "metric": "dc",
+  "watts": 800,
+  "value": 89.7,
+  "source": "EnergieMagazin",
+  "type": "Fachtest",
+  "url": "https://www.energiemagazin.com/solakon-one-balkonkraftwerk-speicher-test/",
+  "details": "DC → Akku → AC. 1,96 kWh geladen und 1,76 kWh abgegeben. Entladung von 100 auf 10 %. Angegebener Wirkungsgrad des Tests."
+ },
+ {
+  "id": "solakonone",
+  "metric": "dc",
+  "watts": 150,
+  "value": 76,
+  "source": "EnergieMagazin",
+  "type": "Fachtest",
+  "url": "https://www.energiemagazin.com/solakon-one-balkonkraftwerk-speicher-test/",
+  "details": "DC → Akku → AC. Zweiter Versuch mit 150 W Dauerlast. Abgegeben wurden 1,49 kWh."
+ },
+ {
+  "id": "solakonone",
+  "metric": "ac",
+  "watts": null,
+  "value": 81,
+  "source": "Techtest",
+  "type": "Fachtest",
+  "url": "https://techtest.org/solakon-one-im-test-balkonkraftwerk-ac-speicher-off-grid-in-einem-geraet-mit-effizienz-messungen/",
+  "details": "AC → Akku → AC. Mittelwert aus drei Durchläufen. Netzbezug 2,277 kWh und Abgabe 1,844 kWh. Keine konstante Last ausgewiesen."
+ },
+ {
+  "id": "solakonone",
+  "metric": "capacity",
+  "watts": null,
+  "value": 1.77,
+  "source": "COMPUTER BILD",
+  "type": "Fachtest",
+  "url": "https://www.computerbild.de/artikel/Tests-Energie-Balkonkraftwerk-Speicher-Solakon-One-Test-00887-41095807.html",
+  "details": "An der Notstromsteckdose von 98 bis 10 % gemessen. Die genannten 95 % beziehen sich nur auf die Entladung in diesem Fenster."
+ },
+ {
+  "id": "solakonone",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Reddit",
+  "type": "Forum",
+  "url": "https://www.reddit.com/r/Balkonkraftwerk/comments/1yi79x9/",
+  "details": "Bericht zur Ladeanzeige mit Zusatzakku. Wegen der abweichenden Konfiguration nicht als Messwert des Grundgeräts verwendet."
+ },
+ {
+  "id": "maxxicharge5v2",
+  "metric": "dc",
+  "watts": 800,
+  "value": 85.2,
+  "source": "EnergieMagazin",
+  "type": "Fachtest",
+  "url": "https://www.energiemagazin.com/maxxisun-maxxicharge-balkonkraftwerk-speicher-test/",
+  "details": "M-5.0 mit CCU V2 2300 W. Von 50 auf 100 % mit 2,83 kWh DC geladen und auf 50 % entladen. 2,41 kWh AC abgegeben. Laut Test ±5 % Messtoleranz."
+ },
+ {
+  "id": "maxxicharge5v2",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "COMPUTER BILD",
+  "type": "Fachtest",
+  "url": "https://www.computerbild.de/artikel/Tests-Energie-Maxxisun-Maxxicharge-V2-im-Praxis-Test-Ein-Strauss-voller-Moeglichkeiten-40270657.html",
+  "details": "M-5.0 mit CCU V2 2300 W und Shelly Pro 3EM. Die Regelung erreichte im Test nach knapp zwei Sekunden die neue Last."
+ },
+ {
+  "id": "solmate3",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Beyond Pixels",
+  "type": "Fachtest",
+  "url": "https://www.beyondpixels.at/eet-solmate-3-im-test-groesserer-speicher-mit-smarten-ideen/",
+  "details": "Im Test vom Winter 2025/26 funktionierte die Einspeisung erst ab 120 W zuverlässig. Keine allgemeine technische Untergrenze."
+ },
+ {
+  "id": "solmate3",
+  "metric": "info",
+  "watts": null,
+  "value": null,
+  "source": "Reddit",
+  "type": "Forum",
+  "url": "https://www.reddit.com/r/Balkonkraftwerk/comments/1ow190f/",
+  "details": "Ein Nutzer meldete Abweichungen zwischen SolBrain und externer Messung. Keine dokumentierte Messung eines Ladezyklus."
+ }
+]

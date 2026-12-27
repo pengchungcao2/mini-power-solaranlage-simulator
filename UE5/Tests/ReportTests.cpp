@@ -1,0 +1,403 @@
+#include "../Source/Solarwerk/SolarReport.h"
+#include "../Source/Solarwerk/SolarModel.h"
+#include "../Source/Solarwerk/SolarPdf.inl"
+#include <cassert>
+#include <cstdio>
+#include <fstream>
+
+using namespace solar;
+namespace
+{
+void start(Game& g,Life& l,int unit,int panels,int heading=0,Site site=Site::Tile,bool planned=false)
+{
+    g.cfg.assignJob(int(site));
+    g.cfg.count=panels;
+    g.cfg.headingDeg=heading;
+    g.cfg.unit=unit;
+    g.cfg.panel=0;
+    g.cfg.widthStep=3;
+    g.cfg.depthStep=2;
+    if(planned)
+    {
+        HouseEditor edit;
+        edit.begin(g.cfg);
+        assert(edit.add(g.cfg,Item::Chimney) && edit.add(g.cfg,Item::Skylight));
+        g.cfg.zone[g.cfg.zones++]={{Face::Roof,660.,0.},70.,80.};
+        assert(edit.valid(g.cfg));
+    }
+    g.plan(true);
+    if(planned)
+    {
+        g.cfg.addBend(0);
+        assert(g.cfg.lines[0].bends==1 && g.cfg.wireLength()>0.);
+    }
+    assert(g.reviewOrder() && g.approveOrder());
+    g.tick(freightSeconds);
+    for(int i=0;i<4;++i) { assert(g.openBox()); g.tick(boxSeconds); }
+    assert(g.beginInstallation());
+    for(int i=0;i<300 && !g.live();++i)
+    {
+        if(g.meterPending()) assert(g.meterAction(1));
+        else if(g.step==Step::Climb) g.climb(g.cfg.rungs());
+        else if(g.step==Step::Rising) g.tick(3.5);
+        else if(g.batchable()) assert(g.crew()>0);
+        else
+        {
+            if(g.wallTravel>0.) g.tick(1.);
+            if(g.step==Step::Align) g.adjust(-g.shiftU,-g.shiftV,-g.skew);
+            if(g.fastening() && !g.driver) g.tool();
+            assert(g.use(true,1.,true)==Result::Ok);
+        }
+    }
+    assert(g.reply(g.requiredReply())==Result::Ok && g.beginUpgrade());
+    g.phone=false;
+    l.begin(g.cfg,g.settledPolicy,2028,2,29,8.);
+    l.setInvestment(g.receipt.total,g.upgrade.spentCents);
+    l.autoEvents=false;
+}
+void save(const std::string& data,const char* path)
+{
+    assert(data.starts_with("%PDF-1.4") && data.ends_with("%%EOF\n"));
+    std::ofstream out(path,std::ios::binary);
+    out.write(data.data(),std::streamsize(data.size()));
+    assert(out);
+}
+void mapReport()
+{
+    Game g;
+    Life l;
+    start(g,l,29,25);
+    const auto data=report::pdf(g,l);
+    const auto installed=data.find("INSTALLIERT    /    ");
+    assert(installed!=std::string::npos);
+    const auto title=data.find("Huawei SUN2000-10K-MAP0 + LUNA2000-21-S1",installed);
+    assert(title!=std::string::npos && title<data.find("endstream",installed));
+    std::puts("MAP0: retrofit appendix identifies the installed 10K-MAP0 and LUNA2000-21-S1.");
+}
+void house()
+{
+    Game g;
+    Life l;
+    assert(report::pdf(g,l).empty());
+    start(g,l,4,4);
+    auto add=[&](bool panels)
+    {
+        int choice=-1;
+        for(int i=0;i<g.upgradeCount();++i)
+        {
+            const auto o=g.upgradeOffer(i);
+            if(panels?o.addPanel():o.pack==2) { choice=i; break; }
+        }
+        assert(choice>=0);
+        if(panels) assert(g.setPanelQuantity(2) && g.confirmPanelPlan());
+        assert(g.orderUpgrade(choice) && report::pdf(g,l).empty());
+        for(int i=0;i<50 && g.upgrade.phase!=UpgradePhase::Done;++i) assert(g.nextUpgrade(l));
+        assert(g.upgrade.phase==UpgradePhase::Done && g.nextUpgrade(l));
+    };
+    add(false); add(true);
+    assert(l.previewDevice(g.cfg,l.items(),6,livingFloor(g.cfg)) && l.placeDevice(g.cfg));
+    EVConfig ev;
+    ev.enabled=true;
+    ev.mode=EVMode::Cheap;
+    assert(l.setEV(ev));
+    l.advance(g.cfg,g.settledPolicy,121.*24.+5.75);
+    const auto oldPV=l.total.pv,oldStorage=l.stored;
+    const auto funds=g.balanceCents;
+    const auto data=report::pdf(g,l);
+    assert(g.balanceCents==funds && l.total.pv==oldPV && l.stored==oldStorage);
+    assert(data.find("29.02.2028, 08:00 Uhr")!=std::string::npos && data.find("BP5000")!=std::string::npos);
+    assert(data.find("Modulplan")!=std::string::npos && data.find("Draufsicht")!=std::string::npos);
+    assert(data.find("Erstmontage")!=std::string::npos && data.find("Ausrichtung")!=std::string::npos);
+    assert(data.find("Schornstein")!=std::string::npos && data.find("12,80")!=std::string::npos);
+    assert(data.find("Stromkosten ohne PV")!=std::string::npos && data.find("06/2029")!=std::string::npos);
+    assert(data.find("Y-Stecker 2 auf 1")!=std::string::npos && data.find("Computer")!=std::string::npos);
+    assert(data.find("Gesamtrendite")!=std::string::npos && data.find("Prozentpunkten")!=std::string::npos);
+    save(data,"Anlagenbericht.pdf");
+    std::printf("House: %d panels, %d apps, %d upgrades, %.2f EUR invested, %.2f kWh PV, %.2f EUR saved\n",
+        g.cfg.count,l.installed,g.upgrade.orders,(g.receipt.total+g.upgrade.spentCents)*.01,l.total.pv,l.total.euro());
+    const auto consumed=l.total.app[6],today=l.today.app[6],demand=l.total.load;
+    assert(l.removeDevice(6) && l.total.load==demand && l.removedCount[6]==1);
+    assert(l.removedKWh[6]==consumed && l.removedTodayKWh[6]==today && today>0.);
+    const auto record=report::pdf(g,l);
+    assert(record.find("Entfernte Ger")!=std::string::npos && record.find("Computer")!=std::string::npos);
+    save(record,"Historie.pdf");
+    const int initial=g.receipt.total+g.upgrade.spentCents;
+    l.advance(g.cfg,g.settledPolicy,365.*24.*6.);
+    assert(l.paybackDay>0 && l.paybackMinute>=0 && l.paybackInvestmentCents==initial);
+    const int first=l.paybackDay,minute=l.paybackMinute;
+    add(false);
+    assert(l.paybackDay==first && l.paybackMinute==minute && l.paybackInvestmentCents==initial);
+    const auto amortized=report::pdf(g,l);
+    assert(amortized.find("Investition zu diesem Datum")!=std::string::npos);
+    save(amortized,"Amortisation.pdf");
+    std::printf("History: %.3f kWh total, %.3f kWh today, first payback on day index %d minute %d for %d cents\n",
+        consumed,today,first,minute,initial);
+    l.historyComplete=false; l.startMinute=l.paybackDay=l.paybackMinute=-1; l.paybackInvestmentCents=0;
+    const auto legacy=report::pdf(g,l);
+    assert(legacy.find("Nicht erfasst")!=std::string::npos && legacy.find("keine genaue Startuhrzeit")!=std::string::npos);
+}
+void maximum()
+{
+    Game g;
+    Life l;
+    start(g,l,21,40);
+    for(int i=0;l.installed<roomCapacity;++i)
+    {
+        assert(l.previewDevice(g.cfg,l.items(),12+i,livingFloor(g.cfg)));
+        assert(l.placeDevice(g.cfg));
+    }
+    l.advance(g.cfg,g.settledPolicy,16.);
+    const auto data=report::pdf(g,l);
+    assert(data.find("Huawei SUN2000")!=std::string::npos && data.find("LUNA2000")!=std::string::npos);
+    assert(data.find("Modulplan / Ziegeldach")!=std::string::npos);
+    assert(data.find("String 4")!=std::string::npos && data.find("Leitungswege und Belegung")!=std::string::npos);
+    assert(data.find("Ertragsprognose")!=std::string::npos && data.find("H1Z2Z2-K")!=std::string::npos);
+    save(data,"Anlage40.pdf");
+    std::printf("Maximum: %d panels, %d apps\n",g.cfg.count,l.installed);
+    for(int i=0;i<35;++i)
+    {
+        const auto slot=l.installed-1;
+        l.setMode(slot,1);
+        l.advance(g.cfg,g.settledPolicy,.1);
+        assert(l.removeDevice(slot));
+        assert(l.previewDevice(g.cfg,l.items(),12+i,livingFloor(g.cfg)) && l.placeDevice(g.cfg));
+    }
+    const auto many=report::pdf(g,l);
+    const auto history=many.find("Verbrauch bis zur Entfernung");
+    assert(history!=std::string::npos && many.find("Verbrauch bis zur Entfernung",history+1)!=std::string::npos);
+    save(many,"Historie40.pdf");
+}
+void credits()
+{
+    Game g;
+    Life l;
+    start(g,l,1,4);
+    int swap=-1;
+    for(int i=0;i<g.upgradeCount();++i)
+    {
+        const auto choice=g.upgradeOffer(i);
+        if(choice.unit==4) swap=i;
+        if(choice.includesMeter() && choice.unit==3)
+        {
+            assert(report::materials(g,l,i).find("Zendure Smart Meter 3CT")!=std::string::npos);
+            assert(g.switchUpgradeMeter(i));
+            assert(report::materials(g,l,i).find("Shelly Pro 3EM")!=std::string::npos);
+        }
+    }
+    assert(swap>=0 && g.setUpgradePacks(swap,2,2));
+    const auto combined=g.upgradeOffer(swap);
+    assert(combined.extraCents==195800 && combined.dueCents==devicePrices[4]+195800-11450);
+    assert(g.orderUpgrade(swap));
+    for(int i=0;i<50 && g.upgrade.phase!=UpgradePhase::Done;++i) assert(g.nextUpgrade(l));
+    const auto value=report::pdf(g,l);
+    assert(value.find("Gutschrift f")!=std::string::npos && value.find("-114,50")!=std::string::npos);
+    assert(value.find("Hoymiles HMS-1600")!=std::string::npos && value.find("Anker SOLIX Smart Meter")!=std::string::npos);
+    assert(value.find("G1 / Anker SOLIX BP5000")!=std::string::npos &&
+           value.find("979,00")!=std::string::npos && value.find("1.958,00")!=std::string::npos);
+    assert(g.cfg.packs==2 && g.upgrade.spentCents==combined.dueCents);
+    save(value,"Akkupaket.pdf");
+    Game roof;
+    Life home;
+    start(roof,home,12,10);
+    assert(roof.installTigo(home,5));
+    const auto tigo=report::pdf(roof,home);
+    assert(tigo.find("Tigo TS4-A-O")!=std::string::npos && tigo.find("06*")!=std::string::npos);
+    std::puts("Trade-in and Tigo OK");
+}
+void mixedSites()
+{
+    Game g;
+    Life l;
+    start(g,l,1,2,45);
+    assert(g.setPanelSite(Site::Garden) && g.turnPanel(0,1) && g.confirmPanelPlan());
+    int expansion=0;
+    while(expansion<g.upgradeCount() && !g.upgradeOffer(expansion).addPanel()) ++expansion;
+    assert(expansion<g.upgradeCount() && g.orderUpgrade(expansion));
+    for(int i=0;i<50 && g.upgrade.phase!=UpgradePhase::Done;++i) assert(g.nextUpgrade(l));
+    assert(g.upgrade.phase==UpgradePhase::Done && g.nextUpgrade(l));
+    assert(g.cfg.panelSite(0)==Site::Tile && g.cfg.panelSite(2)==Site::Garden && g.cfg.angle(2)!=0);
+    const auto data=report::pdf(g,l);
+    assert(data.find("Garten   /   Draufsicht")!=std::string::npos && data.find("Ziegeldach   /   Draufsicht")!=std::string::npos);
+    assert(data.find("14,92 A am MPP")!=std::string::npos && data.find("HMS-1600-4WB: 14 A")!=std::string::npos);
+    save(data,"Standorte.pdf");
+    std::puts("Roof and rotated garden array OK");
+}
+void acRetrofit()
+{
+    const char* names[]={"EcoFlow STREAM AC 5000","AB3000X","SolarFlow 2400 AC+"};
+    const char* costs[]={"1.299,00","547,90","535,00"};
+    for(int id=0;id<acStoreCount;++id)
+    {
+        Game g;
+        Life l;
+        start(g,l,1,2);
+        const int index=g.upgradeCount()-acStoreCount+id;
+        if(id) assert(g.switchUpgradeMeter(index));
+        assert(g.upgradeOffer(index).acStore==id && g.orderUpgrade(index,&l));
+        for(int i=0;i<20 && g.upgrade.phase!=UpgradePhase::Done;++i) assert(g.nextUpgrade(l));
+        const auto data=report::pdf(g,l);
+        assert(data.find("Hoymiles HMS-1600")!=std::string::npos && data.find(names[id])!=std::string::npos);
+        assert(data.find("AC-Speicher")!=std::string::npos && data.find(costs[id])!=std::string::npos);
+        assert(data.find("Gutschrift f")==std::string::npos);
+        if(id)
+        {
+            const auto first=data.find("Shelly Pro 3EM");
+            assert(first!=std::string::npos && data.find("Shelly Pro 3EM",first+1)!=std::string::npos);
+        }
+        if(id==1) save(data,"AC-Speicher.pdf");
+    }
+    std::puts("AC retrofit reports: original inverter, 3 separate AC sets and prices OK");
+}
+void trialWeather()
+{
+    using Sky=energy::Irradiance;
+    for(int unit:{0,1,2,6})
+    {
+        Game g;
+        Life l;
+        const int count=unit?4:1;
+        start(g,l,unit,count);
+        const auto spec=g.cfg.spec();
+        const bool dc=unit==2;
+        assert((spec.dcChargeW>0.)==dc && g.settledPolicy==Policy::Self);
+        auto unlimited=spec;
+        unlimited.acLimitW=1.e6;
+        // Independent pre-limit reference. This year includes 29 Feb 2028.
+        double typical=0.;
+        for(int m=0;m<12;++m)
+            typical+=energy::production(unlimited,m).kWh()*Life::monthLength(2028,m+1);
+        for(auto mode:{Sky::Typical,Sky::Sunny,Sky::Cloudy,Sky::Rain,Sky::Snow})
+        {
+            l.begin(g.cfg,g.settledPolicy,2027,6,30,11.25);
+            l.autoEvents=false;
+            l.setInvestment(g.receipt.total,g.upgrade.spentCents);
+            assert(l.setWeatherTest(mode));
+            l.advance(g.cfg,g.settledPolicy,3.25);
+            const double remaining=l.weatherHours(),history=l.total.pv;
+            auto next=l;
+            next.advance(g.cfg,g.settledPolicy,366.*24.);
+            assert(next.year==2028 && next.month==6 && next.day==30 && next.hour==14.5);
+            double potential=typical;
+            // Replace the remaining 20 h 45 min of the trial, starting
+            // midway through a civil hour and expiring in the next month.
+            if(mode!=Sky::Typical) for(int m:{5,6})
+            {
+                const auto open=energy::production(unlimited,m),full=energy::production(unlimited,m,nullptr,mode);
+                for(int q=m==5?58:0;q<(m==5?96:45);++q)
+                {
+                    const int h=q/4;
+                    const double trial=full.h[h].pv*(mode==Sky::Snow?.85:1.);
+                    potential+=(trial-open.h[h].pv)*.00025;
+                }
+            }
+            auto direct=l;
+            direct.advance(g.cfg,Policy::Direct,366.*24.);
+            const double capture=next.total.pv-direct.total.pv;
+            if(dc) assert(capture>1. && capture<next.total.charge-l.total.charge);
+            else assert(std::abs(capture)<1.e-7);
+            const double loss=potential-(next.total.pv-history);
+            if(count==1) assert(std::abs(loss)<1.e-8);
+            else assert(loss>1.);
+            const auto data=report::pdf(g,l);
+            const auto label="Vor AC-Limit    "+report::paper::num(potential)+
+                " kWh    /    Abgeregelt    "+report::paper::num(std::max(0.,loss))+" kWh";
+            assert(data.find(label)!=std::string::npos);
+            assert(data.find("Max. AC-Ausgang    800 W")!=std::string::npos);
+            assert((data.find("PV inkl. DC-Ladung")!=std::string::npos)==dc);
+            assert((data.find("Das AC-Limit gilt nur f")!=std::string::npos)==dc);
+            if(dc && mode==Sky::Snow) save(data,"Direktladung.pdf");
+            assert(l.weatherHours()==remaining && l.total.pv==history);
+        }
+    }
+    std::puts("PV outlook: DC capture, AC storage, clipping, 5 weather modes, fractional month boundary and leap year OK");
+}
+}
+int main()
+{
+    mapReport(); house(); maximum(); credits(); mixedSites(); acRetrofit(); trialWeather();
+    {
+        Game studio;
+        Life home;
+        start(studio,home,4,10,30,Site::Tile,true);
+        auto& d=studio.cfg.design;
+        d.material=2; d.facade=4; d.roof=3; d.frame=2;
+        home.begin(studio.cfg,studio.settledPolicy,2028,2,29,8.);
+        const auto skin=report::pdf(studio,home);
+        assert(skin.find("Klinker / Salbei")!=std::string::npos && skin.find("Grundriss im")==std::string::npos);
+        save(skin,"Fassade.pdf");
+        assert(d.restore(studio.cfg));
+        d.floorStyle[0]=2; d.wallStyle[1]=4;
+        home.begin(studio.cfg,studio.settledPolicy,2028,2,29,8.);
+        assert(home.items()==int(d.apps.size()));
+        const auto rooms=report::pdf(studio,home);
+        assert(rooms.find("Klinker / Salbei")!=std::string::npos && rooms.find("Grundriss im Erdgeschoss")!=std::string::npos);
+        assert(rooms.find("Nussbaum")!=std::string::npos && rooms.find("Essgruppe")!=std::string::npos);
+        if(twoStoreys(studio.cfg)) assert(rooms.find("Grundriss im Obergeschoss")!=std::string::npos);
+        save(rooms,"Hausatelier.pdf");
+        assert(d.resize(studio.cfg,1160,1245));
+        home.begin(studio.cfg,studio.settledPolicy,2028,2,29,8.);
+        const auto resized=report::pdf(studio,home);
+        assert(resized.find("11,60")!=std::string::npos && resized.find("12,45 m")!=std::string::npos);
+        assert(resized.find("Sp")!=std::string::npos && resized.find("Schubladenschrank")!=std::string::npos);
+        assert(resized.find("Treppe")!=std::string::npos);
+        assert(std::abs(home.scheduledKWh()-home.backgroundKWh()-home.scheduledKWh(Face::OG)-
+                        home.scheduledKWh(Face::EG))<1.e-6);
+        save(resized,"Hausmasse.pdf");
+        assert(d.resize(studio.cfg,1800,2400));
+        home.begin(studio.cfg,studio.settledPolicy,2028,2,29,8.);
+        for(int i=home.installed;i<roomCapacity;++i)
+            assert(home.previewDevice(studio.cfg,home.items(),4,Face::EG) && home.placeDevice(studio.cfg));
+        while(home.furnishings<furnitureCapacity)
+            assert(home.previewDevice(studio.cfg,home.items(),nightstandKind,Face::EG) && home.placeDevice(studio.cfg));
+        assert(home.items()==roomObjects);
+        const auto packed=report::pdf(studio,home);
+        assert(packed.find("Nachttisch")!=std::string::npos && packed.find("24,00 m")!=std::string::npos);
+        save(packed,"Haus72.pdf");
+    }
+    for(auto id:{meterchoice::Id::TrackerIR,meterchoice::Id::ShellyPro})
+    {
+        Game selected;
+        Life logged;
+        selected.cfg.chooseMeter(id);
+        start(selected,logged,4,4);
+        const auto data=report::pdf(selected,logged);
+        const auto first=data.find(selected.cfg.meterName());
+        assert(selected.cfg.meterId==id && first!=std::string::npos &&
+               data.find(selected.cfg.meterName(),first+1)!=std::string::npos);
+    }
+    Game g;
+    Life l;
+    start(g,l,4,10,30,Site::Tile,true);
+    const auto plan=report::pdf(g,l);
+    assert(plan.find("Dachfenster")!=std::string::npos && plan.find("Schornstein")!=std::string::npos);
+    assert(plan.find("Sperrfl")!=std::string::npos && plan.find("Y-Paar 3 auf 1")!=std::string::npos);
+    assert(plan.find("So nicht anschlie")!=std::string::npos && plan.find("28.02.2029, 08:00 Uhr")!=std::string::npos);
+    save(plan,"Hindernisse.pdf");
+    assert(l.dispatchMode(Policy::Reserve,40));
+    g.settledPolicy=g.meter.policy=Policy::Reserve;
+    assert(report::pdf(g,l).find("Reserve 40 %")!=std::string::npos);
+    assert(l.dispatchMode(Policy::Self,80));
+    g.settledPolicy=g.meter.policy=Policy::Self;
+    // A user may mark the same region twice and leave the rear plane
+    // clear of panels. Every rectangle must survive pagination.
+    for(int i=1;i<maxZones;++i)
+        g.cfg.zone[g.cfg.zones++]={{i==maxZones-1?Face::Rear:Face::Roof,i==maxZones-1?1540.:660.,
+            i<3?0.:(i-7)*80.},68.,68.};
+    assert(g.cfg.zonesOK() && g.cfg.layoutOK());
+    const auto crowded=report::pdf(g,l);
+    assert(crowded.find("Weitere Objekte")!=std::string::npos && crowded.find("H13")!=std::string::npos);
+    save(crowded,"Sperren.pdf");
+    Game flat;
+    Life terrace;
+    start(flat,terrace,1,3,15,Site::Flat);
+    const auto roof=report::pdf(flat,terrace);
+    assert(roof.find("Dachfenster")!=std::string::npos && roof.find("Ballastplatten")!=std::string::npos);
+    save(roof,"Flachdach.pdf");
+    Game apt;
+    Life home;
+    start(apt,home,0,2,0,Site::Balcony);
+    const auto balcony=report::pdf(apt,home);
+    assert(balcony.find("Balkontiefe")!=std::string::npos && balcony.find("Hauswand")!=std::string::npos);
+    save(balcony,"Balkon.pdf");
+    std::puts("Chimney, skylight, reserved area, warning, leap date, flat roof and balcony OK");
+}

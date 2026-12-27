@@ -1,0 +1,72 @@
+[
+ [
+  "spart im Modell {0} € mehr pro Jahr als A.",
+  "saves €{0} more per year than A in the model.",
+  "sparer ifølge modellen {0} € mere om året end A.",
+  "ahorra {0} € más al año que A en la simulación.",
+  "permet d’économiser {0} € de plus par an que A dans la simulation.",
+  "a modell szerint évente {0} €-val többet takarít meg, mint A.",
+  "nella simulazione fa risparmiare {0} € in più all’anno rispetto ad A.",
+  "bespaart in het model jaarlijks € {0} meer dan A.",
+  "w symulacji pozwala oszczędzić rocznie o {0} € więcej niż A.",
+  "permite poupar mais {0} € por ano do que A na simulação.",
+  "economisește în simulare cu {0} € mai mult pe an decât A.",
+  "за моделлю дає на {0} € більше заощаджень на рік, ніж A."
+ ],
+ [
+  "Netzbezug gegenüber A {0} kWh niedriger.",
+  "Grid consumption is {0} kWh lower than A.",
+  "Forbruget fra elnettet er {0} kWh lavere end i A.",
+  "Se consumen {0} kWh menos de la red que con A.",
+  "Le prélèvement sur le réseau est inférieur de {0} kWh à celui de A.",
+  "A hálózati vételezés {0} kWh-val alacsonyabb, mint az A esetén.",
+  "Il prelievo dalla rete è inferiore di {0} kWh rispetto ad A.",
+  "De netafname is {0} kWh lager dan bij A.",
+  "Pobór z sieci jest o {0} kWh niższy niż w A.",
+  "O consumo da rede é inferior em {0} kWh ao de A.",
+  "Consumul din rețea este cu {0} kWh mai mic decât la A.",
+  "Споживання з мережі на {0} kWh менше, ніж у A."
+ ],
+ [
+  "Netzbezug gegenüber A {0} kWh höher.",
+  "Grid consumption is {0} kWh higher than A.",
+  "Forbruget fra elnettet er {0} kWh højere end i A.",
+  "Se consumen {0} kWh más de la red que con A.",
+  "Le prélèvement sur le réseau est supérieur de {0} kWh à celui de A.",
+  "A hálózati vételezés {0} kWh-val magasabb, mint az A esetén.",
+  "Il prelievo dalla rete è superiore di {0} kWh rispetto ad A.",
+  "De netafname is {0} kWh hoger dan bij A.",
+  "Pobór z sieci jest o {0} kWh wyższy niż w A.",
+  "O consumo da rede é superior em {0} kWh ao de A.",
+  "Consumul din rețea este cu {0} kWh mai mare decât la A.",
+  "Споживання з мережі на {0} kWh більше, ніж у A."
+ ],
+ [
+  "{0} und {1} liegen weniger als 1 % auseinander. Ein anderes Wetterjahr kann die Reihenfolge ändern.",
+  "{0} and {1} differ by less than 1%. A different weather year could change the ranking.",
+  "Der er under 1 % forskel mellem {0} og {1}. Vejret i et andet år kan ændre rækkefølgen.",
+  "La diferencia entre {0} y {1} es inferior al 1 %. El clima de otro año podría cambiar el orden.",
+  "L’écart entre {0} et {1} est inférieur à 1 %. Les conditions météo d’une autre année pourraient modifier le classement.",
+  "A különbség {0} és {1} között 1 % alatti. Egy másik év időjárása megváltoztathatja a sorrendet.",
+  "La differenza tra {0} e {1} è inferiore all’1 %. Il meteo di un altro anno potrebbe cambiare la classifica.",
+  "Het verschil tussen {0} en {1} is minder dan 1%. Ander weer in een volgend jaar kan de volgorde veranderen.",
+  "Różnica między {0} a {1} wynosi mniej niż 1%. Pogoda w innym roku może zmienić kolejność.",
+  "A diferença entre {0} e {1} é inferior a 1 %. O tempo noutro ano pode alterar a ordem.",
+  "Diferența dintre {0} și {1} este sub 1 %. Vremea din alt an poate schimba clasamentul.",
+  "Різниця між {0} та {1} становить менше ніж 1 %. Погода в інший рік може змінити порядок."
+ ],
+ [
+  "Anschaffung und Wartung sind nicht abgezogen.",
+  "Purchase and maintenance costs have not been deducted.",
+  "Køb og vedligeholdelse er ikke trukket fra.",
+  "No se han descontado los costes de compra y mantenimiento.",
+  "Les coûts d’achat et d’entretien ne sont pas déduits.",
+  "A beszerzés és a karbantartás költsége nincs levonva.",
+  "I costi di acquisto e manutenzione non sono stati detratti.",
+  "Aanschaf en onderhoud zijn niet afgetrokken.",
+  "Nie odliczono kosztów zakupu i konserwacji.",
+  "Os custos de aquisição e manutenção não foram deduzidos.",
+  "Costurile de achiziție și întreținere nu au fost deduse.",
+  "Витрати на придбання й обслуговування не віднято."
+ ]
+]

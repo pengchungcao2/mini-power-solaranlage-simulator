@@ -1,0 +1,101 @@
+{
+  "attribution": "Deutscher Wetterdienst, Climate Data Center, CC BY 4.0",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "transformation": "Hourly UTC ending times projected onto 365 x 24 Europe/Berlin local time. No leap day. Spring gap marked missing, first fall fold retained. No inferred WRTR. Wet surfaces and retention are illustrations only.",
+  "source": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/hourly/precipitation/historical/",
+  "sites": {
+    "munich": {
+      "file": "stundenwerte_RR_05404_20081124_20251231_hist.zip",
+      "station": "05404",
+      "sha256": "4bc8eaf84b102bfe380f58d18dcd05b94101eb0f1c2f58e06c939794f9e31862",
+      "hours": {
+        "dwd2019": {
+          "dry": 7862,
+          "unknown": 296,
+          "liquid": 490,
+          "mixed": 51,
+          "solid": 60,
+          "missing": 1
+        },
+        "dwd2022": {
+          "dry": 7890,
+          "liquid": 620,
+          "unknown": 148,
+          "mixed": 33,
+          "solid": 68,
+          "missing": 1
+        },
+        "dwd2024": {
+          "dry": 7724,
+          "liquid": 956,
+          "mixed": 17,
+          "solid": 32,
+          "unknown": 30,
+          "missing": 1
+        }
+      }
+    },
+    "berlin": {
+      "file": "stundenwerte_RR_03987_19950901_20251231_hist.zip",
+      "station": "03987",
+      "sha256": "38f4426427de6e63188eb42ed427ae11a63735d4ad3f27d3b652b744870e5828",
+      "hours": {
+        "dwd2019": {
+          "dry": 7992,
+          "liquid": 456,
+          "unknown": 252,
+          "solid": 18,
+          "mixed": 19,
+          "missing": 23
+        },
+        "dwd2022": {
+          "unknown": 112,
+          "liquid": 473,
+          "dry": 8134,
+          "mixed": 14,
+          "solid": 25,
+          "missing": 2
+        },
+        "dwd2024": {
+          "dry": 7998,
+          "liquid": 710,
+          "solid": 7,
+          "mixed": 31,
+          "unknown": 12,
+          "missing": 2
+        }
+      }
+    },
+    "hamburg": {
+      "file": "stundenwerte_RR_01975_19950905_20251231_hist.zip",
+      "station": "01975",
+      "sha256": "f26cc502695d11c79e5425be179ac5e38b4e5be00cf9d8664e7441ebf7b2fab0",
+      "hours": {
+        "dwd2019": {
+          "dry": 7735,
+          "liquid": 644,
+          "unknown": 334,
+          "mixed": 20,
+          "solid": 12,
+          "missing": 15
+        },
+        "dwd2022": {
+          "unknown": 179,
+          "liquid": 703,
+          "dry": 7817,
+          "mixed": 48,
+          "solid": 12,
+          "missing": 1
+        },
+        "dwd2024": {
+          "dry": 7557,
+          "liquid": 1127,
+          "solid": 23,
+          "mixed": 42,
+          "unknown": 6,
+          "missing": 5
+        }
+      }
+    }
+  }
+}

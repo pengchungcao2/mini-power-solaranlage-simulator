@@ -1,0 +1,328 @@
+.swphone {
+  --sp-ink: #122f42;
+  --sp-dim: #526977;
+  --sp-green: #006d65;
+  --sp-blue: #146081;
+  --sp-lines: #dce8ea;
+  --sp-mist: #f0f7f7;
+  --sp-pad: 17px;
+  position: relative;
+  isolation: isolate;
+  width: min(370px, 100%);
+  height: min(760px, 94dvh);
+  max-height: 100%;
+  border-radius: 48px;
+  padding: 8px;
+  background: linear-gradient(125deg,#d9e3eb 0%,#515e68 13%,#98a7af 28%,#273947 64%,#81949e 84%,#243643);
+  box-shadow: inset 0 0 0 1px #18242f, inset 0 0 0 3px #ffffff42, 0 17px 60px #0317264a, 0 3px 9px #0e273955;
+  font: 550 14px/1.4 'Manrope Variable', Manrope, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.015em;
+  text-align: left;
+  text-transform: none;
+  color: var(--sp-ink);
+  color-scheme: light;
+  user-select: none;
+  pointer-events: auto;
+  outline: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.swphone, .swphone *, .swphone *::before, .swphone *::after { box-sizing: border-box }
+.swphone :is(button, input, select) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  text-transform: none;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  box-shadow: none;
+  min-width: 0;
+}
+.swphone button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: normal;
+  touch-action: manipulation;
+  transition: background-color .15s, color .15s, opacity .12s;
+}
+.swphone button:active { opacity: .63 }
+.swphone :is(button, input, select):focus-visible,
+.swphone :is(.sp-chart,.sp-select):focus-within { outline: 2px solid #087c99; outline-offset: -2px }
+.swphone svg { flex: none; display: block; position: static; pointer-events: none }
+.swphone :is(h2, p, section, nav) { margin: 0; padding: 0; background: none; border: 0; color: inherit }
+.swphone h2 { font: inherit; font-size: 16px; line-height: 1.25; font-weight: 800; letter-spacing: -.035em }
+.swphone b, .swphone strong { font-weight: 800 }
+.swphone small { font-size: 12px }
+.swphone .sp-screen {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  border-radius: 41px;
+  width: 100%;
+  height: 100%;
+  background: #fff;
+  box-shadow: 0 0 0 5px #0a1116;
+}
+.swphone .sp-system {
+  height: 32px;
+  padding: 4px 25px 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  font-size: 13px;
+  color: #0c2029;
+}
+.swphone .sp-system span {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 86px;
+  height: 21px;
+  border-radius: 30px;
+  background: radial-gradient(circle at 87% 50%, #30455f 0 1px, #151e2f 2px 3px, #050b10 4px);
+}
+.swphone .sp-header {
+  min-height: 56px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 2px 8px 2px var(--sp-pad);
+  gap: 8px;
+  border-bottom: 1px solid var(--sp-lines);
+}
+.swphone .sp-wordmark { line-height: 1.08; margin-right: auto }
+.swphone .sp-wordmark strong { font-size: 19px; letter-spacing: -.052em }
+.swphone .sp-wordmark span { display:block; font-size: 11px; color: var(--sp-dim); font-weight: 750; margin-top: 2px; letter-spacing: .03em }
+.swphone .sp-sim {
+  display: flex; gap: 5px; align-items: center; color: var(--sp-green);
+  font-size: 11.5px; font-weight: 750;
+}
+.swphone .sp-sim::before { content:''; width: 6px; height: 6px; background: #099b85; border-radius: 50% }
+.swphone .sp-close, .swphone .sp-arrow { width: 44px; height: 44px; border-radius: 50%; flex: none }
+.swphone .sp-close { background: radial-gradient(circle, #edf4f5 0 49%, transparent 51%) }
+.swphone .sp-view {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #b6cecf transparent;
+  outline: none;
+  padding: 2px var(--sp-pad) 16px;
+  scroll-padding: 7px;
+}
+.swphone .sp-row, .swphone .sp-pick, .swphone .sp-clock, .swphone .sp-key, .swphone .sp-key span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.swphone .sp-pick { min-height: 51px; margin: 0 -7px; font-weight: 750 }
+.swphone .sp-pick .sp-arrow:first-child { margin-left: -5px }
+.swphone .sp-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  position: relative;
+  height: 44px;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.swphone .sp-select select {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  opacity: 0;
+  font-size: 16px;
+  color: var(--sp-ink);
+}
+.swphone .sp-month { font-size: 15px; flex: 1 1 auto }
+.swphone .sp-weather { font-size: 13px; margin-left: auto; padding: 0 9px; color: var(--sp-blue) }
+.swphone .sp-weather::before { content: ''; position: absolute; inset: 5px 0; border-radius: 18px; background: #edf6fa; z-index: -1 }
+.swphone .sp-weather { isolation: isolate }
+.swphone .sp-clock { margin: 0 -10px 0 0; color: var(--sp-green); letter-spacing: -.02em }
+.swphone .sp-clock b { text-align: center; min-width: 42px; font-size: 15px }
+.swphone .sp-nav {
+  flex: none;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--sp-lines);
+  padding: 6px 6px 17px;
+  background: #fff;
+  gap: 2px;
+}
+.swphone .sp-nav::after { content: ''; height: 4px; background: #10232a; position: absolute; left: 33%; right: 33%; bottom: 6px; border-radius: 12px }
+.swphone .sp-nav button {
+  position: relative; flex-direction: column; min-height: 46px; gap: 4px;
+  border-radius: 12px; color: var(--sp-dim); font-size: 11.5px; font-weight: 700;
+}
+.swphone .sp-nav button[aria-current] { color: var(--mp-selected); font-weight: 800 }
+.swphone .sp-nav button[aria-current]::before {
+  content: ''; position: absolute; height: 3px; border-radius: 3px; background: var(--mp-nav);
+  top: -7px; left: 27%; right: 27%;
+}
+.swphone .sp-map, .swphone .sp-flow { position: relative }
+.swphone .sp-flow { max-width: 384px; margin: 0 auto }
+.swphone .sp-land { width: 100%; height: auto }
+.swphone .sp-current { animation: swp-electricity 1.2s linear infinite }
+.swphone .sp-reverse { animation-direction: reverse }
+@keyframes swp-electricity { to { stroke-dashoffset: -33 } }
+.swphone .sp-node { position: absolute; line-height: 1.2 }
+.swphone .sp-node span {
+  color: var(--sp-dim); font-size: 12px; font-weight: 700; display: flex;
+  align-items: center; gap: 4px; margin-bottom: 3px;
+}
+.swphone .sp-node b { font-size: 20px; letter-spacing: -.04em }
+.swphone .sp-solar, .swphone .sp-net { top: 2% }
+.swphone .sp-house, .swphone .sp-store { bottom: 2% }
+.swphone .sp-solar, .swphone .sp-house { left: 2% }
+.swphone .sp-net, .swphone .sp-store { right: 2%; text-align: right }
+.swphone .sp-net span, .swphone .sp-store span { justify-content: flex-end }
+.swphone .sp-node svg { color: var(--sp-blue) }
+.swphone .sp-solar svg { color: #be7000; stroke-width: 2.2 }
+.swphone .sp-store svg { color: #007768 }
+.swphone .sp-day { margin-top: 9px; padding: 2px 0 12px; border-top: 1px solid var(--sp-lines); border-bottom: 1px solid var(--sp-lines) }
+.swphone .sp-chart { position: relative; border-radius: 5px }
+.swphone .sp-chart input {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0;
+  touch-action: pan-y; cursor: ew-resize;
+}
+.swphone .sp-chart svg { width: 100%; height: auto }
+.swphone .sp-chart svg text { fill: var(--sp-dim); font-size: 12px; font-weight: 650 }
+.swphone .sp-chart svg text.sp-enabled { fill: var(--sp-green); font-weight: 800 }
+.swphone .sp-chart .sp-loadline { stroke: var(--sp-blue) }
+.swphone .sp-chart .sp-pvline { stroke: #d98702 }
+.swphone .sp-key { gap: 14px; justify-content: flex-start; font-size: 12px; font-weight: 650; color: var(--sp-dim); margin-top: 4px }
+.swphone .sp-key span { gap: 5px }
+.swphone .sp-key span:first-child::before, .swphone .sp-key span:nth-child(2)::before { content: ''; display: block; width: 15px; border-top: 3px solid #d98702; border-radius: 2px }
+.swphone .sp-key span:nth-child(2)::before { border-top: 2px dashed var(--sp-blue) }
+.swphone .sp-key span:last-child { margin-left: auto }
+.swphone .sp-devices { margin-top: 12px }
+.swphone .sp-devices .sp-row b { color: var(--sp-green); font-size: 13px }
+.swphone .sp-device-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 9px }
+.swphone .sp-device-list button {
+  display: grid; grid-template-columns: auto auto; justify-content: center;
+  column-gap: 5px; row-gap: 1px; border: 1px solid #cfdee3; border-radius: 14px;
+  padding: 7px 3px; font-weight: 750; font-size: 13px;
+}
+.swphone .sp-device-list small { grid-column: span 2; text-align: center; color: var(--sp-dim); font-weight: 600 }
+.swphone .sp-device-list button[aria-pressed=true] { border-color: var(--sp-green); background: var(--sp-green); color: #fff }
+.swphone .sp-device-list button[aria-pressed=true] small { color: white }
+.swphone .sp-note { color: var(--sp-dim); font-size: 12px; line-height: 1.55; margin: 10px 0 0 }
+.swphone .sp-devices .sp-note { margin-top: 4px }
+
+.swphone .sp-stat { margin-top: 2px; padding: 3px 13px 10px; background: #f0f9f8; border-radius: 20px; color: var(--sp-green) }
+.swphone .sp-stat .sp-select { font-size: 15px; font-weight: 800 }
+.swphone .sp-stat .sp-row { margin-top: -1px; align-items: flex-end; gap: 8px; flex-wrap: wrap }
+.swphone .sp-stat strong { line-height: 1.1; font-size: 26px; letter-spacing: -.05em; color: var(--sp-ink) }
+.swphone .sp-stat .sp-row span { font-size: 12px; text-align: right; line-height: 1.4; color: var(--sp-dim) }
+.swphone .sp-stat .sp-row span b { color: var(--sp-ink) }
+.swphone .sp-month-chart { margin-top: 13px }
+.swphone .sp-table { margin: 11px -6px 6px }
+.swphone .sp-record {
+  width: 100%; display: grid; align-items: center;
+  grid-template-columns: 39% 29% 32%; padding: 5px 6px; border-bottom: 1px solid var(--sp-lines);
+  font-size: 12px; font-weight: 650; color: var(--sp-ink); overflow-wrap: anywhere;
+}
+.swphone .sp-record > :not(:first-child) { text-align: right }
+.swphone .sp-record:first-child { color: var(--sp-dim); font-size: 11.5px; font-weight: 700; min-height: 32px }
+.swphone .sp-record[aria-pressed=true] { color: var(--sp-green); background: #e7f6f3; font-weight: 800; border-radius: 9px; border-color: transparent }
+.swphone .sp-storage, .swphone .sp-ready, .swphone .sp-alert {
+  background: linear-gradient(112deg, #eff9f9, #e0f6f1); border-radius: 21px;
+  padding: 14px; display: flex; align-items: center; justify-content: center;
+  gap: 15px; color: var(--sp-green);
+}
+.swphone .sp-storage strong { font-size: 32px; letter-spacing: -.05em; color: var(--sp-ink); line-height: 1.36 }
+.swphone .sp-storage p { font-size: 13px; font-weight: 700 }
+.swphone .sp-store-time { margin: 5px 0 15px; padding-bottom: 6px; border-bottom: 1px solid var(--sp-lines) }
+.swphone .sp-list { display: grid; gap: 7px; margin: 12px 0 }
+.swphone .sp-entry {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) 18px; justify-items: start;
+  gap: 10px; padding: 13px; min-height: 61px; border-radius: 15px; border: 1px solid #d5e4e6;
+}
+.swphone .sp-entry[aria-pressed=true] { border-color: #3a9d8c; color: var(--sp-green); background: #effaf8 }
+.swphone .sp-entry svg:first-child { color: var(--sp-green) }
+.swphone .sp-entry small { display: block; color: var(--sp-dim); margin-top: 2px }
+.swphone .sp-entry i { width: 15px; height: 15px; border: 1px solid #aebfc2; border-radius: 50% }
+.swphone .sp-reserve { display: block; margin-top: 17px }
+.swphone .sp-reserve strong { color: var(--sp-green) }
+.swphone .sp-reserve input { width: 100%; height: 44px; margin: 0; accent-color: var(--sp-green) }
+.swphone .sp-ready, .swphone .sp-alert { margin: 16px 0 22px; justify-content: flex-start }
+.swphone .sp-ready span {
+  flex: none; display: grid; place-items: center; width: 46px; height: 46px;
+  border-radius: 50%; background: var(--sp-green); color: #fff;
+}
+.swphone .sp-ready p, .swphone .sp-alert p { margin: 4px 0 0; color: var(--sp-dim); overflow-wrap: anywhere; font-size: 12px }
+.swphone .sp-alert { background: #fff3db; color: #804800; margin: 13px 0; gap: 10px }
+.swphone .sp-alert p { margin: 0 0 4px; color: #84521e }
+.swphone .sp-compare { border-radius: 12px; background: var(--sp-mist); text-align: center; padding: 12px; margin-top: 15px; font-weight: 800 }
+.swphone .sp-detail { font-size: 14px; line-height: 1.5; margin: 14px 0 }
+.swphone .sp-main, .swphone .sp-secondary, .swphone .sp-offline { width: 100%; border-radius: 14px; font-weight: 800; min-height: 49px; gap: 9px }
+.swphone .sp-main { background: var(--mp-blue); color: var(--mp-ink) }
+.swphone .sp-secondary { color: var(--mp-selected); margin-top: 6px }
+.swphone .sp-offline { color: #804800; background: #fff3db; margin-top: 15px }
+.swphone .sp-empty { display: grid; justify-items: center; text-align: center; gap: 18px; padding: 55px 11px 8px }
+.swphone .sp-empty > svg { color: var(--sp-green) }
+.swphone .sp-empty p { line-height: 1.55; color: var(--sp-dim) }
+@media (hover: hover) {
+  .swphone .sp-arrow:hover, .swphone .sp-record[aria-pressed=false]:hover, .swphone .sp-nav button:hover,
+  .swphone .sp-device-list button[aria-pressed=false]:hover, .swphone .sp-entry:hover { background-color: #eff7f7 }
+  .swphone .sp-main:hover { background: #005952 }
+}
+@media (max-width: 600px) {
+  .swphone {
+    width: 100vw; height: 100dvh; max-height: 100dvh; padding: 0; background: #fff;
+    --sp-pad: clamp(14px, 5vw, 25px);
+    border-radius: 0; box-shadow: none;
+  }
+  .swphone .sp-screen { border-radius: 0; box-shadow: none; padding-top: env(safe-area-inset-top) }
+  .swphone .sp-system, .swphone .sp-nav::after { display: none }
+  .swphone .sp-header { min-height: 62px }
+  .swphone .sp-nav { padding-bottom: max(9px, env(safe-area-inset-bottom)) }
+  .swphone .sp-view { padding-bottom: 22px }
+  .swphone .sp-dayplot, .swphone .sp-monthplot { max-width: 390px; margin: auto }
+  .swphone .sp-chart { max-width: 390px; margin-inline: auto }
+}
+@media (max-width: 350px) {
+  .swphone { --sp-pad: 12px }
+  .swphone .sp-node b { font-size: 18px }
+  .swphone .sp-month, .swphone .sp-weather { font-size: 12px; gap: 3px }
+  .swphone .sp-stat strong { font-size: 23px }
+  .swphone .sp-record { font-size: 11.5px }
+  .swphone .sp-nav button { font-size: 11px }
+}
+@media (min-width: 601px) and (max-height: 795px) {
+  .swphone .sp-header { min-height: 50px }
+  .swphone .sp-pick { min-height: 44px }
+  .swphone .sp-map .sp-land { max-width: 278px; margin-inline: auto }
+  .swphone .sp-node b { font-size: 18px }
+  .swphone .sp-day { margin-top: 6px; padding: 0 0 7px }
+  .swphone .sp-day .sp-chart { max-width: 272px; margin-inline: auto }
+  .swphone .sp-key { margin-top: 0 }
+  .swphone .sp-devices { margin-top: 10px }
+  .swphone .sp-device-list { margin-top: 6px }
+  .swphone .sp-devices .sp-note { margin-top: 19px }
+}
+@media (max-height: 495px) {
+  .swphone .sp-system, .swphone .sp-nav::after { display: none }
+  .swphone .sp-header { min-height: 49px }
+  .swphone .sp-nav { padding: 3px 9px max(5px, env(safe-area-inset-bottom)) }
+  .swphone .sp-nav button[aria-current]::before { top: -4px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swphone .sp-current { animation: none }
+  .swphone button { transition: none }
+}

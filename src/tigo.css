@@ -1,0 +1,17 @@
+.dock.run.tigo{font-size:13px;font-variant-numeric:tabular-nums}
+.run.tigo .tg-scroll{overflow:auto;display:grid;gap:4px;max-height:36dvh;min-height:84px;overscroll-behavior:contain}
+.run.tigo .tg-module.bt{position:relative;display:block;width:100%;padding:8px 8px 8px 28px;border:1px solid var(--line);border-radius:8px}
+.run.tigo .tg-module.bt:disabled{opacity:1;color:#c1d5de;cursor:default}
+.run.tigo .tg-module.bt.selected{border-color:var(--aqua);background:#144749}
+.run.tigo .tg-module.bt.installed,.tg-done{color:var(--aqua)}
+.run.tigo .tg-module svg{position:absolute;width:15px;left:8px;top:50%;transform:translateY(-50%)}
+.run.tigo .tg-module:not(:disabled):not(.selected):before{content:"";position:absolute;left:8px;top:50%;transform:translateY(-50%);border:1px solid #819ea9;width:13px;height:13px;border-radius:4px}
+.tg-module>span,.tg-head{display:grid;align-items:center;text-align:left;gap:4px;grid-template-columns:34px minmax(0,1fr) 64px 60px}
+.tg-head{padding:0 9px;color:#bed3dc;font-size:12px}
+.tg-head>span:first-child{grid-column:span 2}
+.tg-module>span>:nth-last-child(-n+2),.tg-head>span:nth-last-child(-n+2){text-align:right}
+.tg-module>span>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tg-shaded{color:var(--gold)}
+.tg-total{display:grid;gap:5px;border-top:1px solid var(--line);padding-top:8px}
+.tg-targets{overflow-wrap:anywhere}
+@media(max-width:689px) and (orientation:portrait){.dock.run.tigo{max-height:72dvh}.run.tigo .tg-scroll{max-height:29dvh}}

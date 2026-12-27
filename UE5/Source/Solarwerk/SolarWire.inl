@@ -1,0 +1,1005 @@
+#pragma once
+
+namespace solar
+{
+// Unfold the continuous exterior of the house to (s, y). The folds include
+// the balcony edge, fascia, soffit and ridge. Straight lines in this plane
+// become polylines lying on the actual 3D surfaces when folded back.
+namespace routing
+{
+struct Pin
+{
+    double s=0., y=0.;
+    double distance(Pin b) const { return std::hypot(s-b.s,y-b.y); }
+};
+struct Rect
+{
+    double lo, hi, left, right;
+    bool cuts(Pin a,Pin b) const
+    {
+        constexpr double margin=1.e-5;
+        double entry=0.,exit=1.;
+        auto clip=[&](double p,double d,double first,double last)
+        {
+            if(std::abs(d)<1.e-8) return p>first+margin && p<last-margin;
+            double nearT=(first+margin-p)/d, farT=(last-margin-p)/d;
+            if(nearT>farT) std::swap(nearT,farT);
+            entry=std::max(entry,nearT);
+            exit=std::min(exit,farT);
+            return entry<exit;
+        };
+        return clip(a.s,b.s-a.s,lo,hi) && clip(a.y,b.y-a.y,left,right);
+    }
+};
+struct Strip
+{
+    static constexpr int maxRects=capacity+16;
+    static constexpr int maxPins=4*maxRects+2;
+    struct Fold { V p{}; double s=0.; };
+    Fold knots[16]{};
+    int edges=0;
+    int first[int(Face::Auto)]{};
+    double span=700.;
+    Rect blocks[maxRects]{};
+    int count=0;
+
+    void extend(Face face,double x,double z)
+    {
+        if(face!=Face::Auto) first[int(face)]=edges;
+        const V p{x,0.,z};
+        const auto start=knots[edges];
+        knots[++edges]={p,start.s+(p-start.p).size()};
+    }
+    Pin pin(Anchor a) const
+    {
+        const int i=first[int(a.face)];
+        const auto& start=knots[i];
+        const auto& end=knots[i+1];
+        const auto diff=end.p-start.p;
+        const bool vertical=a.face==Face::Facade;
+        const double t=vertical?(a.u-start.p.z)/diff.z:(a.u-start.p.x)/diff.x;
+        return {start.s+t*(end.s-start.s),a.v};
+    }
+    V point(Pin p) const
+    {
+        int i=0;
+        while(i+1<edges && p.s>knots[i+1].s) ++i;
+        const auto& a=knots[i];
+        const auto& b=knots[i+1];
+        return a.p+(b.p-a.p)*((p.s-a.s)/(b.s-a.s))+V{0.,p.y,0.};
+    }
+    void block(Anchor p,double depth,double width)
+    {
+        const double a=pin({p.face,p.u-depth,p.v}).s;
+        const double b=pin({p.face,p.u+depth,p.v}).s;
+        const int i=first[int(p.face)];
+        blocks[count++]={std::max(a,knots[i].s),std::min(b,knots[i+1].s),p.v-width,p.v+width};
+    }
+    // One unfolded plane for a short visible run in equipment-local cm.
+    // The full house graph below remains the basis for measuring cables.
+    Strip()
+    {
+        extend(Face::Auto,1.,0.);
+    }
+    explicit Strip(const Build& b)
+    {
+        const auto h=b.house();
+        const auto yard=b.limits(Face::Ground);
+        span=std::max({span,yard.side,h.halfWidth});
+        knots[0]={{std::min(-760.,yard.lo-20.),0.,3.},0.};
+        const auto mount=b.unitAnchor();
+        if(b.park())
+        {
+            extend(Face::Ground,std::max(746.,yard.hi+44.),3.);
+            if(mount.face==Face::Ground) block(mount,25.,45.);
+            return;
+        }
+        extend(Face::Ground,b.balcony()?-4.:h.front-3.,3.);
+        if(b.balcony())
+        {
+            extend(Face::Auto,-4.,b.platform()+3.);
+            extend(Face::Terrace,h.front-3.,b.platform()+3.);
+        }
+        extend(Face::Facade,h.front-3.,h.edgeZ-29.);
+        extend(Face::Auto,h.left-16.,h.edgeZ-29.);
+        const double gap=3./std::cos(h.slope*rad);
+        extend(Face::Auto,h.left-16.,h.edgeZ+gap);
+        extend(Face::Auto,h.left,h.edgeZ+gap);
+        if(h.slope>0.)
+        {
+            // A raised ridge cap is wider than the mathematical peak.
+            extend(Face::Roof,h.ridge()-12.,h.roofZ(h.ridge()-12.)+gap);
+            extend(Face::Auto,h.ridge()-6.,h.roofZ(h.ridge())+9.);
+            extend(Face::Auto,h.ridge()+6.,h.roofZ(h.ridge())+9.);
+            extend(Face::Auto,h.ridge()+12.,h.roofZ(h.ridge()+12.)+gap);
+            extend(Face::Rear,h.right,h.edgeZ+gap);
+        }
+        else extend(Face::Roof,h.right,h.edgeZ+gap);
+
+        // A wide lawn may meet a narrower building or balcony.
+        auto restrictWidth=[&](int from,int to,double y)
+        {
+            blocks[count++]={knots[from].s,knots[to].s,-span-500.,-y};
+            blocks[count++]={knots[from].s,knots[to].s,y,span+500.};
+        };
+        if(b.balcony()) restrictWidth(1,first[int(Face::Facade)],b.limits(Face::Terrace).side);
+        restrictWidth(first[int(Face::Facade)],edges,h.halfWidth-8.);
+        Opening panes[8];
+        const int windows=b.openings(panes);
+        for(int i=0;i<windows;++i)
+        {
+            const auto o=panes[i];
+            block({Face::Facade,(o.top()+o.base())*.5,o.y},(o.top()-o.base())*.5+2.,o.halfWidth()+2.);
+        }
+        if(mount.face==Face::Facade) block(mount,35.5,42.);
+        else if(!Build::indoor(mount.face) && b.has(mount.face))
+            block(mount,25.*std::cos(b.inclination(mount.face)*rad),45.);
+        // A ground lead runs 3 cm above the lawn. The 48 cm walls are
+        // solid even when a straight line would pass between the plants.
+        if(b.hasPlanters())
+            for(double y:planter::rows) if(b.showPlanter(y))
+                block({Face::Ground,planter::x,y},planter::halfX+3.,planter::halfY+3.);
+        for(int k=0;k<b.items;++k)
+        {
+            const auto& d=b.decor[k];
+            if(d.rooftop()) block(d.at,b.depthOf(d)+3.,d.width()+3.);
+        }
+        if(!b.emptyLot && !b.large())
+        {
+            if(b.tile()) block({Face::Roof,494.,524.},54.,55.);
+            if(b.site==Site::Flat)
+            {
+                block({Face::Roof,926.,237.},50.,56.);
+                block({Face::Roof,860.,-284.},111.,82.);
+            }
+        }
+    }
+
+    bool visible(Pin a,Pin b) const
+    {
+        for(int i=0;i<count;++i) if(blocks[i].cuts(a,b)) return false;
+        return true;
+    }
+    void trace(Wire& w,Pin a,Pin b) const
+    {
+        const int step=b.s>=a.s?1:-1;
+        for(int i=step>0?1:edges-1;i>0 && i<edges;i+=step)
+        {
+            const auto s=knots[i].s;
+            if(s<=std::min(a.s,b.s) || s>=std::max(a.s,b.s)) continue;
+            w.add(point({s,a.y+(b.y-a.y)*(s-a.s)/(b.s-a.s)}));
+        }
+        w.add(point(b));
+    }
+    // One mount trial considers the same obstacle corners for every port.
+    // Reuse visibility between corners and the settled search from each
+    // cable clip. All caches are local to the trial and die when it moves.
+    struct Visibility
+    {
+        unsigned char edges[maxPins][maxPins]{};
+    };
+    struct Search
+    {
+        Pin nodes[maxPins]{};
+        int parent[maxPins]{};
+        bool settled[maxPins]{};
+        double dist[maxPins]{};
+        int n=0;
+    };
+    bool connect(Wire& w,Pin a,Pin b,Search* reuse=nullptr,Visibility* visibility=nullptr) const
+    {
+        if(visible(a,b)) { trace(w,a,b); return true; }
+        constexpr double inf=1.e9;
+        Search local;
+        auto& search=reuse?*reuse:local;
+        auto& nodes=search.nodes;
+        auto& dist=search.dist;
+        auto& settled=search.settled;
+        auto& parent=search.parent;
+        int& n=search.n;
+        if(!n || nodes[0].distance(a)>.00001)
+        {
+            n=1;
+            nodes[0]=a;
+            for(int i=0;i<count;++i)
+            {
+                const auto r=blocks[i];
+                for(double s:{r.lo,r.hi})
+                    for(double y:{r.left,r.right})
+                        if(std::abs(y)<=span) nodes[n++]={s,y};
+            }
+            for(int k=0;k<n;++k) { dist[k]=k?inf:0.; settled[k]=false; }
+        }
+        auto edge=[&](int i,int j)
+        {
+            if(!visibility || !i || !j) return visible(nodes[i],nodes[j]);
+            auto& flag=visibility->edges[std::min(i,j)][std::max(i,j)];
+            if(!flag) flag=visible(nodes[i],nodes[j])?2:1;
+            return flag==2;
+        };
+        double best=inf;
+        int last=-1;
+        auto finish=[&](int k)
+        {
+            const double trial=dist[k]+nodes[k].distance(b);
+            if(trial+1.e-7<best && visible(nodes[k],b)) { best=trial; last=k; }
+        };
+        for(int k=0;k<n;++k) if(settled[k]) finish(k);
+        for(;;)
+        {
+            int k=-1;
+            for(int j=0;j<n;++j) if(!settled[j] && (k<0 || dist[j]<dist[k])) k=j;
+            if(k<0 || dist[k]>=best) break;
+            settled[k]=true;
+            finish(k);
+            for(int j=1;j<n;++j)
+            {
+                if(settled[j]) continue;
+                const double trial=dist[k]+nodes[k].distance(nodes[j]);
+                if(trial+1.e-7>=dist[j] || !edge(k,j)) continue;
+                dist[j]=trial;
+                parent[j]=k;
+            }
+        }
+        if(last<0) return false;
+        int order[maxPins]{},len=0;
+        for(int j=last;j!=0;j=parent[j]) order[len++]=j;
+        for(int i=len-1;i>=0;--i)
+        {
+            const int j=order[i];
+            trace(w,nodes[parent[j]],nodes[j]);
+        }
+        trace(w,nodes[last],b);
+        return true;
+    }
+};
+
+// Game abstraction: a slot is a position in a balanced string, not an
+// additional physical inverter input or a real-world electrical design.
+inline int channel(const Build& b,int slot)
+{
+    return b.groupedPV()?slot%4:b.stringInverter()?slot*b.strings()/b.count:slot;
+}
+inline int downlead(const Build& b,int panel)
+{
+    if(panel<0 || panel>=b.count || !b.groupedPV())return panel;
+    const int first=b.branchLead(channel(b,b.lines[panel].port));
+    return first>=0?first:panel;
+}
+inline bool tail(const Build& b,int slot)
+{
+    if(b.groupedPV()) return slot<4;
+    return !b.stringInverter() || channel(b,slot)!=channel(b,slot+1);
+}
+inline int successor(const Build& b,int slot)
+{
+    // Parallel collection never passes a lead to another module.
+    if(b.groupedPV() || tail(b,slot)) return -1;
+    for(int k=0;k<b.count;++k) if(b.lines[k].port==slot+1) return k;
+    return -2;
+}
+// One PV input on an HMS is a pair of opposed inline couplers on short
+// tails, not a connection on top of the inverter. Measurements are cm
+// in the equipment frame. The compact wire bends are a game drawing.
+struct HMSTail
+{
+    int model, pin;
+    double offset;
+    bool twin() const { return model==0 || model==bdm600x; }
+    double sign() const { return pin<(twin()?1:2)?-1.:1.; }
+    double edge() const { return model==bdm600x?11.35:model==0?13.05:16.55; }
+    double level() const
+    {
+        return model==bdm600x?39.68:model==0?40.6:(model==6?48.2:37.95)+(pin%2)*5.25;
+    }
+    double face(int pole=0) const { return offset+sign()*(edge()+9.18+pole*.89); }
+    double z(int pole=0) const { return level()+pole*1.25; }
+    V at(const Build& b,int pole=0,double gap=0.,double lift=0.) const
+    {
+        return b.unitAt(-3.,face(pole)+sign()*gap,z(pole)+lift);
+    }
+    V tie(const Build& b,double lift=0.) const
+    {
+        // The extra service loop turns below the mating faces.
+        const double lane=twin()?0.:(pin%2?1.05:-1.05);
+        return b.unitAt(5.6,offset+sign()*(edge()+15.4+lane),level()-12.1+lift);
+    }
+};
+inline HMSTail hmsTail(const Build& b,int slot)
+{
+    const int s=b.stationForSlot(slot);
+    return {b.stationUnit(s),b.localInput(slot),b.stationOffset(s)};
+}
+inline double socketY(const Build& b,int slot)
+{
+    if(b.microPV())return hmsTail(b,slot).face();
+    if(b.separateRacks())
+    {
+        const int s=b.stationForSlot(slot);
+        return b.stationOffset(s)+(b.localInput(slot)-.5*(b.stationInputs(s)-1))*9.;
+    }
+    return (channel(b,slot)-.5*(b.strings()-1))*9.;
+}
+// The paid route ends at the original service point. Its final flexible
+// section, the fingers and the click targets all meet at the enclosure.
+// The offset of a peer is different from the height of the first stand.
+struct SolixPort
+{
+    int model, pin, station, ways;
+    double offset;
+    static constexpr double separation=1.51;
+    static constexpr double travel=3.65,face=-24.61;
+    static constexpr double height(int unit){
+        return Sun500::supports(unit)?Sun500::height:unit==Flow2400::id?Flow2400::height:unit==4?33.85:26.25;
+    }
+    static constexpr double axis(int unit){ return unit==Flow2400::id?Flow2400::pvX:unit==4?9.72:6.92; }
+    static constexpr double row(int unit,int input){
+        if(Sun500::supports(unit))return Sun500::pvZ;
+        if(unit==Flow2400::id)return Flow2400::pvZ(input);
+        return height(unit)*(unit==4?.725-input*.147:.804-input*.192);
+    }
+    bool horizontal() const { return Sun500::supports(model); }
+    bool onRight() const { return model==Flow2400::id; }
+    bool routedToClip() const { return horizontal() || onRight(); }
+    double x() const { return horizontal()?Sun500::pvX(pin):axis(model); }
+    double z() const { return (station?13.:horizontal()?Sun500::base:model==4?15.65:19.65)+row(model,pin); }
+    // Each occupied cabinet row receives just one positive/negative pair.
+    static constexpr double channelY=-30.85;
+    V seat(const Build& b,int pole=0,double gap=0.,double lift=0.) const {
+        if(horizontal())return b.unitAt(x(),offset+Sun500::pvSide-gap,z()+pole*separation+lift);
+        if(onRight())return b.unitAt(x()+pole*separation,offset+Flow2400::pvSide+gap,z()+lift);
+        return b.unitAt(x()+pole*separation,offset+face-gap,z()+lift);
+    }
+    V inlet(const Build& b,int pole=0,double gap=0.,double lift=0.) const {
+        return seat(b,pole,gap,lift);
+    }
+    V sleeve(const Build& b,double lift) const { return seat(b,0,9.7,lift); }
+    V foot(const Build& b) const {
+        // Keep the drop outside the folded 56 cm tray, also on a short
+        // peer stand. Each row has its own lane down to the floor clip.
+        if(onRight())return b.unitAt(12.1-pin*1.62,offset+29.65,4.35);
+        return b.unitAt(horizontal()?x():14.86-pin*1.62,offset-29.65,4.35);
+    }
+};
+// Shared side plug animation, independent of smart meter brand.
+inline bool solix(const Build& b){ return b.unit==2 || b.unit==4 || Sun500::supports(b.unit) || b.unit==Flow2400::id; }
+inline SolixPort solixPort(const Build& b,int i)
+{
+    const int station=b.stationFor(i);
+    return {b.stationUnit(station),b.inputFor(i),station,b.groupedPV()?1:0,b.stationOffset(station)};
+}
+struct SolixView { V eye,aim; };
+inline SolixView solixView(const Build& b,int i,bool overview,bool inlet,double lift=0.)
+{
+    const auto port=solixPort(b,i);
+    const auto mount=b.unitAnchor();
+    const double sign=port.onRight()?-1.:1.;
+    const bool branches=overview || (inlet && port.ways>1);
+    auto aim=branches?port.inlet(b,0,1.3,lift):port.seat(b,0,3.8,lift);
+    if(overview){
+        const double midZ=.5*(SolixPort::row(port.model,0)+SolixPort::row(port.model,3));
+        aim=b.unitAt(port.horizontal()?0.:port.x()-12.7,port.offset+sign*SolixPort::channelY,
+            port.z()-SolixPort::row(port.model,port.pin)+midZ+lift);
+    }
+    // On a side balcony stay inside the guard. On an indoor cutaway the
+    // cabinet and its service floor are drawn without nearby furniture.
+    const auto move=[&](double x,double y,double z){ return b.unitAt(x,y,z)-b.unitPos(); };
+    const double limit=mount.face==Face::Terrace?std::min(0.,-b.limits(mount.face).side+6.-sign*aim.y):-200.;
+    // Keep a stable view of the four rows while engaging the cabinet plugs.
+    // A close side guard leaves room only for the individual-row shot.
+    if(!inlet && !overview && limit<=-47.){
+        const double midZ=.5*(SolixPort::row(port.model,0)+SolixPort::row(port.model,3));
+        const auto center=aim+move(port.horizontal()?-port.x():-6.9,0.,midZ-SolixPort::row(port.model,port.pin)-.62);
+        const double depth=b.inclination(mount.face)==0.?58.3:70.;
+        const auto camera=center+move(-34.,sign*std::max(limit,-depth),4.2);
+        if(mount.face!=Face::Terrace || camera.x>=14.)return {camera,center};
+    }
+    const double dy=std::max(limit,branches?-20.:-43.);
+    V eye;
+    if(branches)eye=aim+move(overview?-80.:-45.,sign*dy,overview?20.:11.);
+    else eye=aim+move(dy>-29.?-8.:-19.,sign*dy,dy>-29.?15.:10.);
+    if(mount.face==Face::Terrace && eye.x<14.)
+        eye=aim+move(-std::max(3.,aim.x-14.),sign*dy,overview?72.:36.);
+    return {eye,aim};
+}
+// In the facade view a post extends nearly to the top of a stack.
+// The drawing follows the two free edges on the wall. Keep the paid
+// strip, entry bends and terminal identifiers on the original circuit.
+inline void clearSidePosts(const Build& b,Wire& wire,int i,double rise)
+{
+    const bool rail=b.unit==3;
+    if((!rail && !b.sunEnergyXT() && b.unit!=Flow2400::id) ||
+       b.unitAnchor().face!=Face::Facade || wire.size<4) return;
+    const auto base=b.unitPos();
+    const auto port=solixPort(b,i);
+    const double high=rise+(rail?64.:port.horizontal()?Sun500::base+Sun500::height-6.:
+        Flow2400::base+Flow2400::height-6.);
+    Strip posts;
+    for(double side:{-16.,16.})
+        posts.blocks[posts.count++]={-1.6,high+3.6,side-5.8,side+5.8};
+    auto pin=[&](V v){ return Pin{v.z-base.z,v.y-base.y}; };
+    auto nearWall=[&](V v){ return std::abs(v.x-base.x-21.5)<.51; };
+    const double side=(port.onRight()?1.:-1.)*(30.3+port.pin*1.12);
+    Wire safe;
+    for(int k=0;k<wire.size;++k)
+    {
+        auto point=wire.points[k];
+        if(nearWall(point))
+        {
+            if(wire.valid && !rail && k>=wire.size-3) point.y=base.y+side;
+            if(wire.valid && rail && k==wire.size-3)
+                point.z=base.z+73.+rise;
+            // A bend hidden directly behind the post leaves through its
+            // nearest edge. Never change the handle stored in b.lines.
+            if(!posts.visible(pin(point),pin(point))){
+                const double y=point.y-base.y;
+                point.y=base.y+std::copysign(std::abs(y)>16.?22.3:9.7,y);
+            }
+            if(safe.size && nearWall(safe.points[safe.size-1]))
+            {
+                const auto a=pin(safe.points[safe.size-1]),z=pin(point);
+                if(!posts.visible(a,z)){
+                    Wire around;
+                    if(posts.connect(around,a,z))
+                        for(int j=0;j+1<around.size;++j)
+                            safe.add(b.unitAt(21.5,around.points[j].y,around.points[j].x));
+                }
+            }
+        }
+        safe.add(point);
+        if(k==wire.rail) safe.rail=safe.size-1;
+        if(k==wire.indoorFrom) safe.indoorFrom=safe.size-1;
+    }
+    if(safe.valid){
+        // A partly traced red preview still has to clear the bracket.
+        // Detouring a visible section cannot certify an invalid route.
+        safe.valid=wire.valid;
+        wire=safe;
+    }
+}
+
+// The two Y bodies sit side by side at the measured collection point.
+// The camera, click targets and moulded sleeves share the same local axes.
+struct BranchPair
+{
+    V center,axis,side,normal;
+    int ways;
+    static constexpr double spacing=5., travel=3.65;
+    static constexpr double armReach=10.12;
+    static constexpr double fan(int n) { return n==2?2.36:3.25; }
+    V outlet(int pole) const { return center+side*(spacing*pole); }
+    V inlet(int slot,int pole=0,double gap=0.) const {
+        const double leg=fan(ways)*(2.*(slot/4)/(ways-1)-1.);
+        return outlet(pole)+side*leg+axis*(armReach+gap);
+    }
+    // Keep leads in separate planes as they fan across the two Y bodies.
+    // These are display clearances only. Never change the paid route.
+    V jacket(int slot,int pole) const {
+        return normal*(.64*pole+.13*(slot/4));
+    }
+    struct Approach {
+        V start,lift,turn,knee,bend,guide,tail;
+        // The native clearance test and the renderer walk the same jacket.
+        template<class Emit> void trace(Emit emit) const {
+            emit(start);
+            auto corner=[&](V a,V b,V c){
+                const V left=a-b,right=c-b;
+                const double radius=std::min({2.8,left.size()*.36,right.size()*.36});
+                const V p=b+left*(radius/std::max(.01,left.size()));
+                const V q=b+right*(radius/std::max(.01,right.size()));
+                for(int k=0;k<=3;++k){
+                    const double t=k/3.,s=1.-t;
+                    emit(p*(s*s)+b*(2.*s*t)+q*(t*t));
+                }
+                return q;
+            };
+            corner(start,lift,turn);
+            corner(lift,turn,knee);
+            const V a=corner(turn,knee,bend);
+            for(int k=1;k<=8;++k){
+                const double t=k/8.,s=1.-t;
+                emit(a*(s*s*s)+bend*(3.*s*s*t)+guide*(3.*s*t*t)+tail*(t*t*t));
+            }
+        }
+    };
+    Approach approach(V from,int slot,int pole,double gap,double gland) const {
+        const V start=from+jacket(slot,pole);
+        const V tail=inlet(slot,pole,gap)+axis*gland;
+        const int lane=slot/4+(pole>0?ways:0);
+        const double level=1.55+1.01*lane;
+        const V bend=inlet(slot,pole)+axis*10.+normal*level;
+        const V knee=bend+axis*(10.5-1.05*lane);
+        // Bring each plane past the plugs before turning back into its gland.
+        // In particular a lead arriving from a second row must not cut
+        // across the nearer plug as the latter slides into its socket.
+        const V turn=center+axis*34.+side*std::clamp((start-center).dot(side),-18.,18.)+normal*level;
+        const V delta=turn-start;
+        const V plane=delta-normal*delta.dot(normal);
+        const V lift=turn-plane*(1.-std::min(.36,6./std::max(.01,plane.size())));
+        return {start,lift,turn,knee,bend,tail+axis*2.35,tail};
+    }
+    SolixView view() const {
+        const V down{-normal.z,0.,normal.x};
+        const auto aim=center+axis*(axis.dot(down)>0.?4.9:.45);
+        return {aim+normal*108.+down*46.5-side*1.6,aim};
+    }
+    // Clip only the sheets in front of this detail shot. Keep the rack
+    // visible so the player can still locate both fittings on the array.
+    bool cuts(const Build& b,int i) const {
+        if(ways<2)return false;
+        const auto d=view().aim-b.center(i);
+        return std::abs(d.dot(b.normal(i)))<115. &&
+               std::abs(d.dot(b.upAxis(i)))<b.panelHeight(i)*.5+54. &&
+               std::abs(d.dot(b.sideAxis(i)))<b.panelWidth(i)*.5+49.;
+    }
+};
+inline BranchPair branchPair(const Build& b,int port)
+{
+    const int lead=b.branchLead(port);
+    if(lead<0 || b.branchCount(port)<2)return {};
+    const auto n=b.out(b.panelFace(lead));
+    const V down{-n.z,0.,n.x};
+    // Turn the single gland towards the first run. A trunk leaving for
+    // the front wall must not cross the short plugs leading uphill.
+    const auto path=b.trunk(port);
+    const auto origin=path.size?path.points[0]:b.branchPoint(port);
+    const bool descends=path.size>1 && (path.points[1]-origin).dot(down)>0.;
+    // Two manually crossed groups can sit one short lead apart. Offset
+    // adjacent housings in depth so an unplugged collar clears its neighbour.
+    // Keep both the mounting plane coordinates and the paid route intact.
+    double lift=0.;
+    for(int other=0;other<port;++other){
+        if(b.branchCount(other)<2)continue;
+        const auto d=b.branchPoint(other)-origin;
+        if(std::abs(d.y)<19. && std::abs(d.dot(down))<37. && std::abs(d.dot(n))<1.){
+            lift=2.6;
+            break;
+        }
+    }
+    return {origin+n*lift,descends?down*(-1.):down,{0.,1.,0.},n,b.branchCount(port)};
+}
+inline V branchPoint(const Build& b,int slot,double gap=0.)
+{
+    const auto pair=branchPair(b,channel(b,slot));
+    return pair.ways>1?pair.inlet(slot,0,gap):V{};
+}
+inline V terminal(const Build& b,int slot,double lift=0.)
+{
+    if(b.microPV())return hmsTail(b,slot).at(b,0,0.,lift);
+    if(Sun500::supports(b.unit))return b.unitAt(Sun500::pvX(b.localInput(slot)),Sun500::pvSide,Sun500::base+Sun500::pvZ+lift);
+    if(b.unit==Flow2400::id)return b.unitAt(Flow2400::pvX,Flow2400::pvSide,Flow2400::base+Flow2400::pvZ(b.localInput(slot))+lift);
+    const double y=socketY(b,slot);
+    if(b.groupedPV() && !tail(b,slot)) return b.unitAt(5.,y,72.+lift);
+    return b.unitAt(-3.,y,68.+lift);
+}
+
+// Find the closest unobstructed facade entry on the requested storey.
+// The interior slab is never included in the outdoor visibility graph.
+inline Anchor inlet(const Build& b,Anchor unit)
+{
+    const auto facade=b.limits(Face::Facade);
+    const double z=std::clamp(b.surface(unit).z+3.,facade.lo,facade.hi);
+    const double side=std::min(facade.side,b.limits(unit.face).side);
+    Opening panes[8];
+    const int n=b.openings(panes);
+    Anchor best;
+    auto consider=[&](double v)
+    {
+        if(std::abs(v)>side || (best.face!=Face::Auto && std::abs(v-unit.v)>=std::abs(best.v-unit.v))) return;
+        for(int i=0;i<n;++i)
+        {
+            const auto o=panes[i];
+            if(z>=o.base()-2. && z<=o.top()+2. && std::abs(v-o.y)<o.halfWidth()+3.) return;
+        }
+        best={Face::Facade,z,v};
+    };
+    // A wide plan (including a detached custom floor) can extend past the
+    // facade. Route to its nearest reachable point, then turn indoors.
+    consider(std::clamp(unit.v,-side,side));
+    if(best.face==Face::Auto)
+        for(int i=0;i<n;++i)
+            for(double sign:{-1.,1.}) consider(panes[i].y+sign*(panes[i].halfWidth()+3.));
+    return best;
+}
+
+#include "SolarBranches.inl"
+
+inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
+                 Strip::Search* search=nullptr,Strip::Visibility* visibility=nullptr,bool trunk=false)
+{
+    Wire w;
+    const auto unit=b.unitAnchor();
+    if(!b.has(unit.face) || lead.bends<0 || lead.bends>3 ||
+       lead.port<0 || lead.port>=(b.grouped()?b.count:b.inputs())) { w.valid=false; return w; }
+    const int target=successor(b,lead.port);
+    if(target==-2 || target==i) { w.valid=false; return w; }
+    const int c=channel(b,lead.port);
+    if(b.branchCount(c)>1 && !trunk) return shortBranch(b,sheet,i,lead,search,visibility);
+    if(!trunk) w.add(b.wireStart(i));
+    if(!trunk && b.panelSite(i)!=Site::Wall && b.panelSite(i)!=Site::Fence)
+    {
+        const int sign=lead.reverse?-1:1;
+        w.add(b.cableSeat(i,-sign));
+        w.add(b.cableSeat(i,sign));
+        w.rail=w.size-1; // already a part of the installed harness
+    }
+    Pin current;
+    if(trunk) current=junction(b,sheet,c);
+    else
+    {
+        const auto start=w.points[w.size-1];
+        const Anchor begin{b.panelFace(i),b.panelSite(i)==Site::Wall?start.z:b.panelSite(i)==Site::Balcony?5.:start.x,start.y};
+        current=sheet.pin(begin);
+    }
+    w.add(sheet.point(current));
+    const double offset=socketY(b,lead.port);
+    const bool wall=unit.face==Face::Facade;
+    const bool room=target<0 && Build::indoor(unit.face);
+    const auto socket=terminal(b,lead.port);
+    // Keep leads clear of the indicator and covers on the front. A floor
+    // stand has three possible approaches, a bracket takes leads from above.
+    const double x=lead.feed?-3.:room?-28.:28.;
+    const double station=lead.feed && b.separateRacks()?b.stationOffset(b.stationForSlot(lead.port)):0.;
+    // The two HMS stands are 74 cm apart. The inner side feed of the
+    // second one would land 18 cm inside the first stand's exclusion.
+    const bool between=b.dualHMS() && !room && !wall && station*lead.feed<0.;
+    const double y=lead.feed?lead.feed*(between?26.:47.)+station:offset;
+    const auto entry=b.unitAt(x,y,73.);
+    const auto foot=b.unitAt(x,y,0.);
+    const double height=std::min(unit.u+38.,b.limits(unit.face).hi);
+    Anchor last{unit.face,wall?height:foot.x,unit.v+(wall?offset:y)};
+    if(target>=0)
+    {
+        const auto p=b.wireStart(target);
+        last={b.panelFace(target),b.panelSite(target)==Site::Wall?p.z:b.panelSite(target)==Site::Balcony?5.:p.x,p.y};
+    }
+    bool inside=false;
+    for(int k=0;k<=lead.bends;++k)
+    {
+        const auto to=k<lead.bends?lead.via[k]:last;
+        if(!b.has(to.face) || !b.limits(to.face).inside(to))
+        {
+            w.valid=false;
+            return w;
+        }
+        if(Build::indoor(to.face))
+        {
+            if(!room || to.face!=unit.face) { w.valid=false; return w; }
+            if(!inside)
+            {
+                if(!enterHouse(b,sheet,w,current,unit,to,search,visibility))
+                { w.valid=false; return w; }
+                inside=true;
+            }
+            // A side approach skirts the stand before turning in.
+            if(k==lead.bends && lead.feed)
+                w.add({unit.u-28.,to.v,b.surface(unit).z+3.});
+            w.add(b.surface(to)+V{0.,0.,3.});
+            continue;
+        }
+        if(inside) { w.valid=false; return w; }
+        const Pin next=sheet.pin(to);
+        if(!sheet.connect(w,current,next,search,visibility)) { w.valid=false; return w; }
+        current=next;
+    }
+    if(target>=0) { w.add(b.wireStart(target)); return w; }
+    if(Sun500::supports(b.unit) || b.unit==Flow2400::id)
+    {
+        // The final three points price the flexible lead. SolixTail draws
+        // that section in the installed scene and follows any added stores.
+        const SolixPort port{b.unit,b.localInput(lead.port),0,0,0.};
+        const double sign=port.onRight()?-1.:1.;
+        if(wall) w.add(b.unitAt(21.3,sign*(-20.4-port.pin*1.53),4.35));
+        w.add(port.foot(b));
+        w.add(port.foot(b)+b.unitAt(0.,0.,port.z()-6.8-4.35)-b.unitPos());
+        w.add(port.sleeve(b,0.));
+        w.add(socket);
+        return w;
+    }
+    if(b.microPV())
+    {
+        const auto jack=hmsTail(b,lead.port);
+        const auto guide=jack.tie(b);
+        if(!wall) w.add(b.unitAt(5.6,guide.y-b.unitAnchor().v,3.8));
+        w.add(guide);
+        w.add(socket);
+        return w;
+    }
+    if(!wall) w.add(entry);
+    if(b.groupedPV() && !tail(b,lead.port)) w.add(b.unitAt(5.,offset,75.));
+    else w.add(b.unitAt(-3.,offset,73.));
+    w.add(socket);
+    return w;
+}
+}
+
+inline V Build::wireFinish(int i) const
+{
+    if(i<0 || i>=count) return {};
+    const int slot=lines[i].port;
+    if(branchCount(slot%4)>1) return branchPoint(slot%4);
+    const int next=routing::successor(*this,slot);
+    return next>=0?wireStart(next):routing::terminal(*this,slot);
+}
+
+inline V Build::bendPoint(int i,int index) const
+{
+    const auto a=lines[i].via[index];
+    if(!has(a.face)) return {};
+    if(a.face==Face::Facade) return surface(a)+V{-3.,0.,0.};
+    return surface(a)+V{0.,0.,3./std::cos(inclination(a.face)*rad)};
+}
+
+inline bool Build::endsIndoors(int i) const
+{
+    return i>=0 && i<count && indoor(unitAnchor().face) && routing::tail(*this,lines[i].port);
+}
+inline int Build::insertBend(int i,Anchor point)
+{
+    if(i<0 || i>=count || lines[i].bends>=3) return -1;
+    auto& line=lines[i];
+    // Outside waypoints precede the facade crossing, even if a player
+    // adds them after drawing the indoor section.
+    int index=line.bends++;
+    while(!indoor(point.face) && index && indoor(line.via[index-1].face))
+    {
+        line.via[index]=line.via[index-1];
+        --index;
+    }
+    line.via[index]=point;
+    return index;
+}
+inline int Build::addBend(int i,Face floor)
+{
+    if(i<0 || i>=count || lines[i].bends>=3) return -1;
+    auto& line=lines[i];
+    if(indoor(floor) && endsIndoors(i) && floor==unitAnchor().face)
+    {
+        const auto station=unitAnchor();
+        const auto previous=line.bends?line.via[line.bends-1]:Anchor{};
+        const auto wire=branchCount(line.port)>1?trunk(line.port):route(i);
+        const auto entry=wire.valid && wire.indoorFrom>=0?wire.points[wire.indoorFrom]:
+            V{limits(floor).lo,routing::inlet(*this,station).v,0.};
+        const double x=previous.face==floor?previous.u:entry.x;
+        const double y=previous.face==floor?previous.v:entry.y;
+        const int index=insertBend(i,{floor,(x+station.u-28.)*.5,(y+station.v)*.5});
+        moveBend(i,index,0.,0.);
+        return index;
+    }
+    const bool shared=branchCount(line.port)>1;
+    const auto start=shared?branchPoint(line.port):wireStart(i);
+    const auto end=shared?routing::terminal(*this,line.port):wireFinish(i);
+    const double fraction=.38+.2*line.bends;
+    const auto p=start+(end-start)*fraction;
+    const auto face=panelFace(i);
+    const int index=insertBend(i,{face,face==Face::Facade?p.z:p.x,p.y});
+    moveBend(i,index,0.,0.);
+    return index;
+}
+inline void Build::moveBend(int i,int k,double du,double dv)
+{
+    if(i<0 || i>=count || k<0 || k>=lines[i].bends) return;
+    auto& a=lines[i].via[k];
+    const auto b=limits(a.face);
+    a.u=std::clamp(a.u+du*std::cos(inclination(a.face)*rad),b.lo+4.,b.hi-4.);
+    a.v=std::clamp(a.v+dv,-b.side+9.,b.side-9.);
+}
+inline void Build::eraseBend(int i,int k)
+{
+    if(i<0 || i>=count || k<0 || k>=lines[i].bends) return;
+    auto& line=lines[i];
+    for(int j=k+1;j<line.bends;++j) line.via[j-1]=line.via[j];
+    --line.bends;
+}
+inline void Build::groupNearby()
+{
+    if(!groupedPV()) return;
+    bool used[12]{};
+    for(int c=0;c<4;++c)
+    {
+        const int ways=1+(count-1-c)/4;
+        V sum{};
+        Face surfaceType=Face::Auto;
+        for(int pos=0;pos<ways;++pos)
+        {
+            int chosen=-1;
+            double best=1.e30;
+            for(int j=0;j<count;++j) if(!used[j])
+            {
+                if(!pos) { chosen=j; break; }
+                const auto d=wireStart(j)*double(pos)-sum;
+                const double cost=d.dot(d)+(surfaceType==panelFace(j)?0.:1.e9);
+                if(cost<best) { best=cost; chosen=j; }
+            }
+            if(chosen<0) return;
+            if(!pos) surfaceType=panelFace(chosen);
+            sum=sum+wireStart(chosen);
+            used[chosen]=true;
+            lines[chosen]={};
+            lines[chosen].port=c+4*pos;
+        }
+    }
+    routing::pairNewSlots(*this,0);
+}
+
+inline V Build::branchPoint(int channel) const
+{
+    if(branchCount(channel)<2 || branchLead(channel)<0) return {};
+    const routing::Strip sheet(*this);
+    return sheet.point(routing::junction(*this,sheet,channel));
+}
+inline Wire Build::trunk(int channel) const
+{
+    const int first=branchLead(channel);
+    if(first<0 || branchCount(channel)<2) { Wire missing; missing.valid=false; return missing; }
+    return routing::path(*this,routing::Strip(*this),first,lines[first],nullptr,nullptr,true);
+}
+
+inline Wire Build::route(int i) const
+{
+    if(i<0 || i>=count || count>energy::maxPanels) { Wire invalid; invalid.valid=false; return invalid; }
+    return routing::path(*this,routing::Strip(*this),i,lines[i]);
+}
+inline double Build::wireLength() const
+{
+    if(count<1 || count>energy::maxPanels || count>inputs()) return -1.;
+    const routing::Strip sheet(*this);
+    double total=0.;
+    for(int k=0;k<count;++k)
+    {
+        const auto w=routing::path(*this,sheet,k,lines[k]);
+        if(!w.valid) return -1.;
+        total+=w.cm;
+        if(groupedPV() && lines[k].port<4 && branchCount(lines[k].port)>1)
+        {
+            const auto common=routing::path(*this,sheet,k,lines[k],nullptr,nullptr,true);
+            if(!common.valid) return -1.;
+            total+=common.cm;
+        }
+    }
+    return total;
+}
+inline double Build::purchasedWireLength() const
+{
+    double total=wireLength();
+    if(total<0. || !groupedPV()) return total;
+    for(int i=0;i<count;++i)
+        if(branchCount(lines[i].port%4)>1) total-=std::min(suppliedBranchCm,route(i).cm);
+    return total;
+}
+
+inline bool Build::bestChannels()
+{
+    if(count<1 || count>energy::maxPanels || count>inputs()) return false;
+    const routing::Strip sheet(*this);
+    constexpr double inf=1.e10;
+    routing::Strip::Visibility visibility;
+    if(count>4 || dualHMS())
+    {
+        // Grow each string from the inverter backwards through nearby
+        // modules. This keeps placement search quadratic in panel count.
+        Build trial=*this;
+        bool used[energy::maxPanels]{};
+        V from{};
+        if(groupedPV()) trial.groupNearby();
+        else for(int slot=count-1;slot>=0;--slot)
+        {
+            if(routing::tail(*this,slot)) from=routing::terminal(*this,slot);
+            int chosen=-1;
+            double best=inf;
+            for(int j=0;j<count;++j) if(!used[j])
+            {
+                const auto d=wireStart(j)-from;
+                if(d.dot(d)<best) { best=d.dot(d); chosen=j; }
+            }
+            if(chosen<0) return false;
+            used[chosen]=true;
+            trial.lines[chosen]=Circuit{};
+            trial.lines[chosen].port=slot;
+            from=wireStart(chosen);
+        }
+        for(int i=0;i<count;++i)
+        {
+            Circuit lead=trial.lines[i];
+            const bool branch=trial.branchCount(lead.port%4)>1;
+            if(branch && !routing::tail(trial,lead.port)) continue;
+            const int feeds=routing::tail(trial,lead.port) && unitAnchor().face!=Face::Facade?1:0;
+            double best=inf;
+            for(int r=0;r<(branch || fence() || wall()?1:2);++r)
+            {
+                routing::Strip::Search search;
+                for(int f=-feeds;f<=feeds;++f)
+                {
+                    lead.reverse=r==1;
+                    lead.feed=f;
+                    const auto w=routing::path(trial,sheet,i,lead,&search,&visibility,branch);
+                    if(w.valid && w.cm<best) { best=w.cm; trial.lines[i]=lead; }
+                }
+            }
+            if(best>=inf) return false;
+        }
+        for(int i=0;i<count;++i) lines[i]=trial.lines[i];
+        return true;
+    }
+    if(inputs()>4) return false;
+    double cost[4][4]{};
+    Circuit candidates[4][4]{};
+    for(int i=0;i<count;++i)
+    {
+        routing::Strip::Search fromClip[2];
+        for(int port=0;port<inputs();++port)
+        {
+            cost[i][port]=inf;
+            const int feeds=unitAnchor().face==Face::Facade?0:1;
+            for(int feed=-feeds;feed<=feeds;++feed)
+                for(int r=0;r<(fence() || wall()?1:2);++r)
+                {
+                    Circuit trial{};
+                    trial.port=port;
+                    trial.reverse=r==1;
+                    trial.feed=feed;
+                    const auto w=routing::path(*this,sheet,i,trial,&fromClip[r],&visibility);
+                    if(w.valid && w.cm<cost[i][port])
+                    {
+                        cost[i][port]=w.cm;
+                        candidates[i][port]=trial;
+                    }
+                }
+        }
+    }
+    // At most four inputs. Enumerate all assignments, including unused ports.
+    int order[]={0,1,2,3};
+    double best=inf;
+    do
+    {
+        double total=0.;
+        for(int i=0;i<count;++i) total+=cost[i][order[i]];
+        if(total<best)
+        {
+            best=total;
+            for(int i=0;i<count;++i) lines[i]=candidates[i][order[i]];
+        }
+    }
+    while(std::next_permutation(order,order+inputs()));
+    return best<inf;
+}
+inline double Build::optimize(bool moveUnit)
+{
+    const double before=layoutOK()?wireLength():-1.;
+    double best=before;
+    Build winner=*this;
+    auto attempt=[&](Anchor at)
+    {
+        if(!has(at.face)) return;
+        auto candidate=*this;
+        candidate.mount=moveUnit?clearPlanters(at):at;
+        if(!candidate.layoutOK() || !candidate.bestChannels()) return;
+        const double cm=candidate.wireLength();
+        if(cm>=0. && (best<0. || cm+.001<best))
+        {
+            best=cm;
+            winner=candidate;
+        }
+    };
+    attempt(unitAnchor());
+    if(moveUnit)
+    {
+        // Keep the user's choice of support. Sample across it first, then
+        // refine near the shortest valid placement, down to a centimetre.
+        const auto f=unitAnchor().face;
+        const auto area=limits(f);
+        for(int i=1;i<=5;++i)
+            for(int j=-4;j<=4;++j)
+                attempt({f,area.lo+(area.hi-area.lo)*i/6.,j*area.side*.219});
+        for(double step:{52.,22.,9.,4.,2.,1.})
+        {
+            const auto centerPoint=winner.unitAnchor();
+            for(int x=-1;x<=1;++x)
+                for(int y=-1;y<=1;++y)
+                    if(x||y) attempt({f,centerPoint.u+step*x,centerPoint.v+step*y});
+        }
+    }
+    *this=winner;
+    return best<0. || before<0.?0.:std::max(0.,before-best);
+}
+}

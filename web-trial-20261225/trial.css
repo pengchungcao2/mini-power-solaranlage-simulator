@@ -1,0 +1,85 @@
+body{background:#0b1c2b}
+body:not([data-renderer="canvas2d"]) #ui [data-do="try3D"]{display:none}
+#ui header .toolbar .round[data-do="try3D"]{color:var(--mp-ink);background:var(--mp-blue);font-weight:800}
+@media(max-width:440px){
+ body[data-renderer="canvas2d"] #ui header .back>div{max-width:calc(100vw - 268px);overflow:hidden}
+}
+#loading[hidden],#recovery[hidden],#tryPlan[hidden]{display:none}
+#loading{z-index:110;background:#071e2ee8;text-align:center;padding:32px;backdrop-filter:blur(4px)}
+#loading>div{max-width:560px}
+#loading p{font:650 16px/1.5 Manrope,sans-serif;color:#f8fbff}
+#loading strong{font:800 21px Manrope,sans-serif;text-transform:uppercase}
+#recovery button{border:0;background:var(--mp-blue);color:var(--mp-ink);cursor:pointer;margin:8px;font:800 15px Manrope,sans-serif;border-radius:10px;padding:13px 20px}
+[data-screen="home"] #world,[data-screen="home"] #hotspots{visibility:hidden}
+/* Offline title. All actions keep their game command and keyboard order. */
+body[data-screen="home"] #ui{--x:max(6vw,env(safe-area-inset-left));--pad:max(5.4dvh,env(safe-area-inset-top));background:#0b1722;color:#f5f7f4;isolation:isolate;overflow:auto;pointer-events:auto}
+body[data-screen="home"] #ui:before{content:"";position:absolute;inset:0 0 0 41%;background:linear-gradient(180deg,#07141c40,transparent 36%,transparent 66%,#08141fc9),url(data:image/jpeg;base64,/*cover*/) 52% 41%/cover no-repeat;z-index:-2}
+body[data-screen="home"] #ui:after{content:"";position:absolute;inset:0;background:linear-gradient(103deg,var(--mp-navy) 0%,#0a1c30 34%,#0c1826e6 44%,#0c18263d 57%,transparent 68%),linear-gradient(90deg,#0b1722 41%,transparent 56%);z-index:-1}
+body[data-screen="home"] #ui .mp-onair{display:flex;align-items:center;gap:6px;top:var(--pad);right:max(4vw,env(safe-area-inset-right))}
+#ui #trial-graphics,#ui .mp-onair .mp-dial{height:42px;width:auto;max-width:48vw;padding:0 10px;border:1px solid #ecf4ff4a;border-radius:6px;color:#fff;background:#091724e8;color-scheme:dark;font:750 14px Manrope,sans-serif;cursor:pointer;pointer-events:auto}
+#ui .mp-onair .mp-dial{width:42px;padding:0}
+#ui #trial-graphics:focus-visible{outline:2px solid var(--mp-light);outline-offset:3px}
+#ui .trial.landing{position:relative;left:var(--x);right:auto;top:0;bottom:auto;transform:none;width:max-content;min-height:100dvh;padding:var(--pad) 0 max(5dvh,env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:flex-start}
+#ui .trial .brand{gap:.15em;font-size:clamp(15px,min(1.43vw,2.65dvh),29px);letter-spacing:.045em;font-weight:800;margin-bottom:auto}
+#ui .trial .brand i{gap:.12em;margin-right:.45em}
+#ui .trial .brand b{width:.32em;height:1.28em}
+#ui .trial .brand b:first-child{height:.78em}
+#ui .trial .brand b:nth-child(2){height:1.04em}
+#ui .trial h1.gameTitle{padding-right:.08em;font-size:min(7.85vw,13.3dvh);margin:5dvh 0 5.2dvh -.015em;line-height:.89;letter-spacing:-.02em;text-shadow:0 .032em .25em #0713206e;filter:none}
+#ui .trial h1 em{color:var(--mp-blue)}
+#ui .trial h1 em span{vertical-align:.08em;font-size:.67em;padding:0 .16em .01em .11em;background:var(--mp-blue);color:var(--mp-ink);text-shadow:none;display:inline-block;transform:skew(-10deg);font-style:italic;letter-spacing:.005em;line-height:1.04}
+#ui .trial .gameMenu{--space:clamp(7px,1.3dvh,18px);width:min(37vw,65dvh,690px);display:grid;grid-template-columns:1.15fr 1fr;gap:var(--space);margin-bottom:auto;align-items:stretch}
+#ui .trial .gameMenu>:not([data-do="career"],[data-do="labor"]){grid-column:1/-1}
+#ui .trial .gameMenu .start{font-size:clamp(14px,min(1.32vw,2.5dvh),26px);font-weight:750;flex-direction:row;gap:.8em;padding:.6em 1em;min-height:clamp(43px,7dvh,85px);border:1px solid transparent;border-radius:6px;box-shadow:none;transition:background .16s,border-color .16s,color .16s;text-align:left;justify-content:flex-start}
+#ui .trial .gameMenu .start svg{width:1.23em;height:1.23em;stroke-width:1.9}
+#ui .trial .gameMenu .start b{font-weight:800}
+#ui .trial .gameMenu .start>span{display:flex;align-items:center;justify-content:space-between;gap:.35em;flex:1}
+#ui .trial .gameMenu .start.alt{background:var(--mp-deep);color:white;border-color:#accce136}
+#ui .trial .gameMenu .start.alt>svg{color:#abccdc}
+#ui .trial .gameMenu .start.alt:hover{background:var(--mp-selected);border-color:var(--mp-rule)}
+#ui .trial .gameMenu .start[data-do="free"]{background:var(--mp-blue);color:var(--mp-ink);font-size:clamp(18px,min(1.86vw,3.54dvh),40px);padding:.53em .8em;min-height:clamp(54px,9dvh,103px);letter-spacing:-.035em;position:relative;overflow:hidden}
+#ui .trial .gameMenu .start[data-do="free"]:before{content:"";position:absolute;inset:0 17% 0 auto;width:22%;transform:skewX(-21deg);background:repeating-linear-gradient(90deg,transparent 0 7%,#eaf7fc42 7% 26%);mask-image:linear-gradient(90deg,transparent,black)}
+#ui .trial .gameMenu .start[data-do="free"]:hover{background:var(--mp-hover)}
+#ui .trial .gameMenu :is([data-do="career"],[data-do="labor"]){align-items:flex-start;flex-direction:column;justify-content:space-between;padding-block:.84em;min-height:clamp(72px,12.6dvh,155px);gap:.5em;position:relative}
+#ui .trial .gameMenu :is([data-do="career"],[data-do="labor"])>span{flex:0}
+#ui .trial .gameMenu .start.alt:is([data-do="career"],[data-do="labor"])>svg{width:1.42em;height:1.42em;color:var(--gold)}
+#ui .trial .gameMenu .start.alt[data-do="labor"]>svg{color:var(--mp-light)}
+#ui .trial .gameMenu :is([data-do="career"],[data-do="labor"]):after{content:"";position:absolute;right:1.06em;top:1.12em;width:.47em;height:.47em;transform:rotate(45deg);border:solid #d2e8ef9c;border-width:2px 2px 0 0}
+#ui .trial .gameMenu .start.alt.shopEntry{background:none;border-color:transparent;color:#c1d1da;font-size:clamp(14px,min(1.2vw,2.15dvh),24px);min-height:42px}
+#ui .trial .gameMenu .cash{display:flex;color:var(--gold);font-size:1.02em;gap:.5em}
+#ui .trial #quickSlot{color:var(--mp-light);background:var(--mp-deep);border:1px solid var(--mp-rule);font-size:clamp(14px,min(1.32vw,2.5dvh),26px);border-radius:6px;box-shadow:none;padding-inline:.7em}
+#ui .trial #quickSlot:hover{background:var(--mp-selected)}
+#ui .trial .saveMenu .bt>svg{display:block}
+#ui .trial .saveMenu .bt>span{width:auto}
+#ui .dock,#ui .bt,#ui .sheet,#overlay .sheet,#ui .lens,#ui .walkbox{backdrop-filter:none}
+@media(min-aspect-ratio:1/1) and (max-width:980px){
+ #ui .trial .gameMenu{width:max(315px,41vw)}
+}
+@media(max-aspect-ratio:1/1){
+ body[data-screen="home"] #ui{--pad:max(2.7dvh,env(safe-area-inset-top))}
+ body[data-screen="home"] #ui:before{inset:0 0 42%;background-position:50% 40%}
+ body[data-screen="home"] #ui:after{background:linear-gradient(180deg,#091822ab,transparent 20%,#09182238 26%,#0a1c30e8 43%,#0b1722 57%)}
+ #ui .trial.landing{padding-bottom:max(3dvh,env(safe-area-inset-bottom));width:min(88vw,550px);left:max(var(--x),50vw - 275px)}
+ #ui .trial .brand{font-size:clamp(13px,3.55vw,19px);min-height:42px}
+ #ui .trial h1.gameTitle{font-size:min(15.75vw,9.5dvh,100px);margin:8dvh 0 3.2dvh;text-shadow:0 2px 17px #091827a8}
+ #ui .trial .gameMenu{width:100%;margin-bottom:0}
+ #ui .trial .gameMenu .start{font-size:clamp(14px,min(3.9vw,2.3dvh),22px);min-height:clamp(44px,6.65dvh,70px)}
+ #ui .trial .gameMenu .start[data-do="free"]{font-size:clamp(17px,5vw,25px);min-height:clamp(48px,7.9dvh,86px)}
+ #ui .trial .gameMenu :is([data-do="career"],[data-do="labor"]){min-height:clamp(68px,11dvh,114px);padding:.78em}
+ #ui .trial #quickSlot{font-size:15px}
+}
+@media(max-width:365px){#ui #trial-graphics{font-size:12px;padding:0 5px}#ui .trial .gameMenu .start{padding-inline:.65em;gap:.48em}#ui .trial .saveMenu .bt>svg{display:none}}
+@media(max-height:520px) and (orientation:landscape){
+ body[data-screen="home"] #ui{--x:4vw;--pad:4dvh}
+ #ui .trial .brand{font-size:13px}
+ #ui .trial h1.gameTitle{margin:2.4dvh 0 3dvh;font-size:min(7.45vw,12dvh)}
+ #ui .trial .gameMenu{width:clamp(288px,42vw,380px);gap:1.33dvh}
+ #ui .trial .gameMenu .start,#ui .trial .gameMenu .start[data-do="free"]{min-height:10.4dvh;font-size:14px;padding:.4em .78em}
+ #ui .trial .gameMenu :is([data-do="career"],[data-do="labor"]){min-height:15.5dvh;padding:.43em .72em;gap:3px}
+ #ui .trial .gameMenu :is([data-do="career"],[data-do="labor"])>svg{width:16px;height:16px}
+}
+
+@media(min-aspect-ratio:1/1) and (max-height:345px){
+ #ui .trial .gameMenu .start.alt.shopEntry{min-height:32px}
+ #ui .trial .gameMenu .start[data-do="free"]{min-height:37px}
+}

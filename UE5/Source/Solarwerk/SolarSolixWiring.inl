@@ -1,0 +1,144 @@
+// The same mating surfaces are used on a roof, in the apartment cutaway
+// and when servicing a stack. None of the following edits a paid circuit.
+using FSolixPort=solar::routing::SolixPort;
+
+// A facade bracket has two uprights all the way up to the head. Enter
+// the gap in front of the uprights before crossing their Y coordinates.
+// The raised STREAM rail also needs a horizontal approach over the lid.
+static void ClearStorageWall(const solar::Build& B,int I,solar::Wire& Line)
+{
+    const bool Anker=B.unit==2 || B.unit==4;
+    if((!Anker && !(B.unit==16 && B.packs)) || B.paired() ||
+       B.unitAnchor().face!=solar::Face::Facade || Line.size<4 || Line.size>=191) return;
+    const auto Base=B.unitPos(),Outer=Line.points[Line.size-4]-Base;
+    const auto Entry=Line.points[Line.size-3]-Base;
+    const auto Elbow=Line.points[Line.size-2],End=Line.points[Line.size-1];
+    if(std::abs(Entry.x-21.5)>.01 || std::abs(Entry.z-73.)>.01) return;
+    const double Lane=Anker?-33.8-1.65*B.inputFor(I):Entry.y;
+    Line.size-=3;
+    Line.add(B.unitAt(19.25,Outer.y,Outer.z));
+    Line.add(B.unitAt(19.25,Lane,Anker?Entry.z:Elbow.z-Base.z));
+    Line.add(Anker?B.unitAt(19.25,Lane,4.35):Elbow);
+    Line.add(End);
+}
+
+// Keep paid routes, hand-placed bends and socket positions unchanged.
+// Only the drawn floor segments need clearance from the two 43 cm runners
+// and their rear posts. Solve on the plane of the stand, including a
+// neighbour in dual-HMS sets. The margin covers the rounded jacket bends.
+static void ClearRackFeet(const solar::Build& B,solar::Wire& Line)
+{
+    if((!B.microPV() && !solar::routing::solix(B) &&
+        B.unit!=3 && B.unit!=7 && B.unit!=16) ||
+       B.unitAnchor().face==solar::Face::Facade || B.paired() || Line.size<2) return;
+    const auto Base=B.unitPos(),Axis=B.unitAt(1.,0.,0.)-Base,Up=B.unitAt(0.,0.,1.)-Base;
+    solar::routing::Strip Feet;
+    for(int S=0;S<B.stationCount();++S){
+        const double Offset=B.stationOffset(S);
+        // The 4020 AC carries its battery on a 56 cm tray at floor level.
+        if(B.unit==6) Feet.blocks[Feet.count++]={-24.65,24.65,-30.,30.};
+        else for(double Side:{-16.,16.})
+            Feet.blocks[Feet.count++]={-24.65,24.65,Offset+Side-5.8,Offset+Side+5.8};
+    }
+    auto Pin=[&](solar::V V){return solar::routing::Pin{(V-Base).dot(Axis),V.y-Base.y};};
+    solar::Wire Safe;
+    for(int K=0;K<Line.size;++K){
+        const auto Point=Line.points[K];
+        if(K>0 && K>Line.rail){
+            const auto Prev=Line.points[K-1];
+            const double A=(Prev-Base).dot(Up),Z=(Point-Base).dot(Up);
+            if(A>=0. && A<7. && Z>=0. && Z<7. && !Feet.visible(Pin(Prev),Pin(Point))){
+                solar::Wire Detour;
+                if(Feet.connect(Detour,Pin(Prev),Pin(Point)))
+                    for(int J=0;J+1<Detour.size;++J){
+                        const auto Corner=Detour.points[J];
+                        Safe.add(B.unitAt(Corner.x,Corner.y,3.8));
+                    }
+            }
+        }
+        Safe.add(Point);
+        if(K==Line.rail) Safe.rail=Safe.size-1;
+        if(K==Line.indoorFrom) Safe.indoorFrom=Safe.size-1;
+    }
+    if(Safe.valid) Line=Safe;
+}
+
+void SolixCurve(FVector Start,FVector A,FVector B,FVector End,double D,int Tone,int Count)
+{
+    auto Last=Start;
+    for(int K=1;K<=Count;++K){
+        const double U=double(K)/Count,V=1.-U;
+        const auto Next=Start*(V*V*V)+A*(3.*V*V*U)+B*(3.*V*U*U)+End*(U*U*U);
+        const auto Extra=(Next-Last).GetSafeNormal()*(D*.082);
+        Beam(Last-Extra,Next+Extra,D,Tone,true);
+        Last=Next;
+    }
+}
+
+// The canopy Y pairs are upstream. Only the single shared pair reaches
+// the two cabinet sockets, with the usual keyed MC4 connector motion.
+void SolixPlugs(const solar::Build& B,const FSolixPort& Port,double Gap,int Status)
+{
+    using namespace solarpaint;
+    const double Lift=UpgradeStack(B,Port.station);
+    const auto Side=Port.onRight()?-FVector::RightVector:FVector::RightVector;
+    const auto Q=Tilt(B.inclination(B.unitAnchor().face));
+    const auto Along=Q.RotateVector(FVector::ForwardVector),Up=Q.RotateVector(FVector::UpVector);
+    const auto Spread=Port.horizontal()?Up:Along,Key=Port.horizontal()?-Along:Up,Axis=Side;
+    const auto Join=P(Port.sleeve(B,Lift));
+    for(int Pole:{-1,1}){
+        const auto Face=P(Port.seat(B,Pole,Gap,Lift));
+        HMSConnector(Face,Axis,Key,Pole<0,Pole>0,Status);
+        const auto Tail=Face-Axis*HMSLength(Pole<0);
+        // The socket lip and the moving strain relief use the same cue.
+        // Leave the polarity bands and centre of the receptacle exposed.
+        if(Status==Gold){
+            const auto PortRim=P(Port.seat(B,Pole,0.,Lift));
+            Beam(PortRim+Side*.31,PortRim+Side*.06,2.38,Gold,true);
+            Beam(Tail+Axis*.55,Tail+Axis*1.17,1.68,Gold,true);
+        }
+        const auto End=Join+Spread*(.265*Pole);
+        const double Len=std::min(2.72,.4*(Tail-End).Size());
+        SolixCurve(Tail,Tail-Axis*Len,End+Axis*Len,End,.59,Pole>0?0x982e23:Rubber,5);
+    }
+}
+
+// Above the low saddle, each incoming cord bends out of the way of the
+// next row. Cable entry and all manually drawn bends stay where the
+// player put them. The right cheek remains clear for the AC coupling.
+void SolixTail(const solar::Build& B,const FSolixPort& Port,double Gap,int Status,bool Loose)
+{
+    using namespace solarpaint;
+    const auto Q=Tilt(B.inclination(B.unitAnchor().face));
+    const auto Up=Q.RotateVector(FVector::UpVector),Side=Port.onRight()?-FVector::RightVector:FVector::RightVector;
+    const double Lift=UpgradeStack(B,Port.station);
+    const auto Join=P(Port.sleeve(B,Lift));
+    const auto Foot=P(Port.foot(B));
+    const auto Drop=Foot+Up*(Port.z()+Lift-4.35-6.8);
+    const int Jacket=Status==Gold?0x438472:0x22262b;
+    const auto Bend=Drop+Up*4.4-Side*5.6;
+    SolixCurve(Join,Join-Side*3.25,Bend-Side*3.9+Up*1.9,Bend,1.18,Jacket,6);
+    SolixCurve(Bend,Bend+Side*3.1-Up*1.7,Drop+Up*2.7,Drop,1.18,Jacket,4);
+    const double Shelf=Port.station?13.:Port.horizontal()?solar::Sun500::shelf:Port.model==4?14.:18.;
+    const auto Clip=Foot+Up*(Shelf-4.35-.57);
+    Beam(Clip-Up*.58,Clip+Up*.58,1.49,Iron,true);
+    Part(Clip+Side*1.11,{1.14,1.68,.78},Iron,Q);
+    Beam(Drop,Foot,1.18,Jacket,true);
+    Beam(Join+Side*.31,Join-Side*.81,1.41,Graphite,true);
+    Beam(Foot-Up*.75,Foot+Up*.75,1.43,Iron,true);
+    if(!Loose)SolixPlugs(B,Port,Gap,Status);
+}
+
+// In the exterior service shot, the indoor cabinet stands on a cutaway.
+// Terminate the visible drops at its floor without redrawing the house run.
+void SolixCutaway(const solar::Build& B,int Count,int Active=-1,double Gap=0.)
+{
+    using namespace solarpaint;
+    for(int I=0;I<Count;++I){
+        if(B.groupedPV() && !solar::routing::tail(B,B.lines[I].port))continue;
+        const auto Port=solar::routing::solixPort(B,I);
+        SolixTail(B,Port,I==Active?Gap:0.,I==Active && Gap>.008?Gold:0,false);
+        const auto Foot=P(Port.foot(B));
+        Beam(Foot,Foot-FVector::UpVector*4.35,1.18,Rubber,true);
+    }
+}

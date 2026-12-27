@@ -1,0 +1,384 @@
+/* Keep the three projections on the same row, even on a narrow phone. */
+#solar-lab.lab-live{
+ --s-line:#2b485b;--s-dim:#b6cbd7;--s-base:#091d2d;--s-panel:#10293e;--s-text:#f7fbff;
+ --lv-action:#00a9ed;--lv-selected:#005d82;--lv-light:#81ddff;
+ --lv-gap:clamp(10px,1.3vw,24px);--lv-side:max(calc((100vw - 1560px)/2),3.2vw);
+ background:var(--s-base);color:var(--s-text)
+}
+#solar-lab:where(.lab-live) :is(button,input,select){border-radius:8px;background:#163246;border-color:#3c5869}
+#solar-lab:where(.lab-live) :is(input,select){background:#081c2c}
+#solar-lab.lab-live button:hover{border-color:var(--lv-action)}
+#solar-lab.lab-live :focus-visible{outline-color:var(--lv-light)}
+#solar-lab.lab-live .l-primary{background:var(--lv-action);color:#082137;border-color:transparent;clip-path:none;border-radius:8px}
+#solar-lab.lab-live .l-primary:hover{background:var(--lv-light)}
+#solar-lab.lab-live header{gap:15px;padding:12px var(--lv-side);background:#0d2639;border-bottom:1px solid var(--s-line)}
+#solar-lab.lab-live .l-title{flex:1}
+#solar-lab.lab-live .l-title b{font:800 clamp(18px,1.6vw,24px) Manrope,sans-serif;line-height:inherit;text-transform:none;letter-spacing:-.7px}
+#solar-lab.lab-live :is(header,.lv-tools) svg{width:18px;height:18px;flex-shrink:0;color:inherit}
+#solar-lab.lab-live .l-exit{padding:0;border-radius:50%;background:#163246;border-color:#3c5869}
+#solar-lab.lab-live main{padding:clamp(12px,2.1vh,28px) var(--lv-side) max(13px,env(safe-area-inset-bottom))}
+#solar-lab .lv-run{display:flex;flex-direction:column;gap:clamp(8px,1.4vh,18px);font-variant-numeric:tabular-nums}
+#solar-lab .lv-tools{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px}
+#solar-lab :is(.lv-jumps,.lv-playback,.lv-clock,.lv-camera,.lv-timeline,.lv-timer){display:flex;align-items:center}
+#solar-lab .lv-jumps{gap:3px;padding:3px;justify-self:start;border-radius:10px;background:#051623;border:1px solid var(--s-line)}
+#solar-lab :is(.lv-jumps,.lv-camera) button{padding:6px clamp(8px,.86vw,15px);font-size:13px;border-color:transparent;min-height:36px;background:none;color:#b8cdd9;white-space:nowrap}
+#solar-lab .lv-camera button[aria-pressed=true],#solar-lab .lv-jumps button:active{color:#fff;border-color:var(--lv-action);background:var(--lv-selected)}
+#solar-lab :is(.lv-jumps,.lv-camera) button:hover{border-color:var(--lv-action)}
+#solar-lab .lv-playback{gap:7px}
+#solar-lab .lv-playback :is(button,select){min-height:42px;width:auto;white-space:nowrap;padding:8px 12px;font-size:13px}
+#solar-lab .lv-playback .l-primary{min-width:106px}
+#solar-lab .lv-clock{justify-content:flex-end;gap:12px;line-height:1.15}
+#solar-lab .lv-clock b{font:italic 700 34px/1 Barlow,sans-serif}
+#solar-lab .lv-clock small{font-size:14px;color:var(--s-dim)}
+#solar-lab .lv-timeline{gap:12px;line-height:1.25;color:var(--s-dim);font-size:12px}
+#solar-lab .lv-timeline span{white-space:nowrap}
+#solar-lab .lv-timer{gap:6px;font-size:12px}
+#solar-lab .lv-timer select{width:auto;min-height:32px;padding:3px 6px;font-size:12px}
+#solar-lab .lv-weather select{color:var(--lv-light);border-color:var(--lv-selected)}
+@media(max-width:630px){
+ #solar-lab .lv-timer>span{display:none}
+ #solar-lab .lv-weather select{width:93px;padding-inline:3px}
+}
+@media(max-width:370px){
+ #solar-lab .lv-timeline progress{display:none}
+ #solar-lab .lv-timeline .lv-weather select{width:83px}
+}
+#solar-lab .lv-timeline button{min-height:32px;padding:3px 8px;font-size:12px;background:none;color:#d9ecf6;white-space:nowrap}
+#solar-lab #lv-start:not([hidden]){display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:9px;background:#10293e;border-radius:10px}
+#solar-lab #lv-start label{display:flex;gap:10px;align-items:center;min-width:0}
+#solar-lab #lv-start input{width:auto;min-width:0;font:inherit;padding:5px 8px}
+#solar-lab #lv-start button{font-size:13px;padding:6px 11px}
+#solar-lab .lv-timeline progress{display:block;flex:1;min-width:0;appearance:none;border:0;border-radius:8px;height:5px;overflow:hidden;background:#26465b;accent-color:var(--lv-action)}
+#solar-lab .lv-timeline progress::-webkit-progress-bar{background:#26465b}
+#solar-lab .lv-timeline progress::-webkit-progress-value{background:var(--lv-action)}
+#solar-lab .lv-timeline progress::-moz-progress-bar{background:var(--lv-action)}
+#solar-lab .lv-camera{gap:4px;justify-content:center}
+#solar-lab .lv-presets{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#solar-lab .lv-presets .lv-camera:first-child{background:#051623;border-radius:10px}
+@media(max-width:940px){
+ #solar-lab .lv-presets .lv-camera{flex:1 0 100%}
+}
+@media(max-width:445px){
+ #solar-lab .lv-presets .lv-camera:first-child button{white-space:normal;line-height:1.2}
+}
+#solar-lab.lab-live .v-grid{position:relative;display:grid;isolation:isolate;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 var(--lv-gap)}
+#solar-lab.lab-live .v-cell{--pad:clamp(10px,1vw,15px);min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--s-panel);border-radius:15px;border:1px solid #335269}
+#solar-lab.lab-live .v-field{position:relative;grid-area:auto;background:transparent;flex:none;min-height:0;height:clamp(156px,min(32vw,100dvh - 622px),500px);touch-action:none;user-select:none;cursor:grab}
+#solar-lab.lab-live .v-field:active{cursor:grabbing}
+#solar-lab.lab-live .v-field:focus-visible{outline:none}
+#solar-lab.lab-live .v-field:focus-visible .v-pins{box-shadow:inset 0 0 0 2px var(--lv-light)}
+#solar-lab.lab-live .v-image{pointer-events:none;position:absolute;inset:0;width:100%;height:100%;z-index:1}
+#solar-lab .lv-letter{position:absolute;z-index:3;top:10px;left:10px;background:#071b2cf0;color:var(--v);display:grid;place-items:center;min-width:34px;height:34px;border-radius:9px;font-size:18px;border:1px solid var(--v);pointer-events:none}
+#solar-lab .lv-spec{display:grid;gap:7px;padding:var(--pad);border-block:1px solid var(--s-line)}
+#solar-lab .lv-spec label{display:grid;grid-template-columns:min(38%,118px) minmax(0,1fr);align-items:center;gap:5px;min-width:0;color:var(--s-dim);font-size:12px}
+#solar-lab .lv-spec select{font-size:13px;color:white;min-height:38px;padding:6px 9px}
+#solar-lab .lv-spec option:disabled{color:#8a9ba8}
+#solar-lab .lv-picker{position:relative;min-width:0}
+#solar-lab .lv-selected{display:none}
+#solar-lab .lv-error{background:#4b3324;color:#ffddad;padding:9px var(--pad);overflow-wrap:anywhere;font-size:12px}
+#solar-lab .lv-energy{display:grid;grid-template-columns:1fr 1.1fr;gap:5px;padding:var(--pad) var(--pad) 8px}
+#solar-lab :is(.lv-energy,.lv-battery,.lv-money){color:var(--s-dim);line-height:1.3;font-size:13px}
+#solar-lab .lv-energy b{display:block;color:#fff;font-size:clamp(15px,1.45vw,23px);line-height:1.35;letter-spacing:-.4px;margin-top:3px}
+#solar-lab .lv-battery{padding:5px var(--pad) var(--pad)}
+#solar-lab .lv-battery div,#solar-lab .lv-money{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+#solar-lab .lv-battery strong{font-size:16px;color:white}
+#solar-lab .lv-battery meter{width:100%;height:7px;margin:6px 0;border-radius:6px;background:#375267;overflow:hidden;border:0}
+#solar-lab .lv-battery meter:not([hidden]){display:block}
+#solar-lab .lv-battery meter::-webkit-meter-bar{height:7px;background:#375267;border:none}
+#solar-lab .lv-battery meter::-webkit-meter-optimum-value{background:var(--v)}
+#solar-lab .lv-battery meter::-moz-meter-bar{background:var(--v)}
+#solar-lab .lv-battery small{display:block;font-size:12px}
+#solar-lab .lv-money{margin-top:auto;border-top:1px solid var(--s-line);padding:10px var(--pad)}
+#solar-lab .lv-money strong{font-size:clamp(20px,1.85vw,30px);letter-spacing:-.6px;color:var(--v)}
+#solar-lab .lv-difference{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 5px;color:var(--s-dim);padding:0 var(--pad) 10px;font-size:13px}
+#solar-lab .lv-difference b{color:var(--s-text);font-variant-numeric:tabular-nums}
+#solar-lab .lv-note{color:var(--s-dim);font-size:12px;text-align:center}
+@media(max-width:1220px){
+ #solar-lab .lv-tools{grid-template-columns:1fr auto auto;gap:12px}
+ #solar-lab .lv-clock{flex-direction:column;gap:2px}
+ #solar-lab .lv-clock b{font-size:27px}
+ #solar-lab .lv-clock small{font-size:11px}
+ #solar-lab .lv-jumps button{padding-inline:6px;font-size:12px}
+ #solar-lab .lv-playback button:not(.l-primary) span{display:none}
+ #solar-lab .lv-spec label{display:flex;flex-direction:column;align-items:stretch;gap:3px}
+ #solar-lab.lab-live .v-field{height:clamp(150px,min(32vw,100dvh - 629px),420px)}
+}
+@media(min-width:826px) and (max-width:926px){
+ #solar-lab .lv-tools{gap:8px}
+ #solar-lab .lv-jumps{gap:3px}
+ #solar-lab .lv-jumps button{padding-inline:4px}
+ #solar-lab .lv-playback{gap:5px}
+ #solar-lab .lv-playback :is(button,select){padding-inline:7px}
+ #solar-lab .lv-playback .l-primary{min-width:88px}
+}
+@media(min-width:826px) and (max-height:820px){
+ #solar-lab.lab-live header{padding-block:7px}
+ #solar-lab.lab-live main{padding-block:9px}
+ #solar-lab .lv-run{gap:7px}
+ #solar-lab.lab-live .v-cell{--pad:10px}
+ #solar-lab.lab-live .v-field{height:clamp(135px,min(32vw,100dvh - 547px),310px)}
+ #solar-lab .lv-energy{padding-block:6px}
+ #solar-lab .lv-energy b{font-size:17px}
+ #solar-lab .lv-battery{padding-block:2px 6px}
+ #solar-lab .lv-money{padding-block:6px}
+ #solar-lab .lv-money strong{font-size:26px}
+ #solar-lab .lv-spec{gap:5px;padding-block:7px}
+}
+@media(max-width:825px){
+ #solar-lab.lab-live{--lv-side:12px;--lv-gap:7px}
+ #solar-lab.lab-live header{gap:9px;padding-block:9px}
+ #solar-lab.lab-live .l-title{display:block;line-height:1.25}
+ #solar-lab.lab-live .l-title span{max-width:none;font-size:11px}
+ #solar-lab .lv-tools{grid-template-columns:1fr auto;gap:6px}
+ #solar-lab .lv-jumps{grid-column:span 2;width:100%}
+ #solar-lab .lv-jumps button{flex:auto}
+ #solar-lab .lv-playback{justify-content:center;min-width:0}
+ #solar-lab .lv-clock{padding:0 6px}
+ #solar-lab .lv-camera button{min-height:37px}
+ #solar-lab .lv-picker{display:flex;align-items:center;color:white;min-height:42px;padding:4px 18px 4px 6px;background:#081c2c;border:1px solid #3c5869;border-radius:7px}
+ #solar-lab .lv-picker:focus-within{outline:2px solid var(--lv-light);outline-offset:1px}
+ #solar-lab .lv-picker:after{content:'';position:absolute;right:6px;top:calc(50% - 5px);width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none}
+ #solar-lab .lv-selected{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px;line-height:1.26;overflow-wrap:anywhere}
+ #solar-lab .lv-spec select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;padding:0}
+ #solar-lab .lv-energy{display:flex;flex-direction:column;gap:9px}
+ #solar-lab .lv-energy div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px}
+ #solar-lab .lv-energy b{margin:0}
+ #solar-lab.lab-live .v-field{height:clamp(135px,28vw,208px)}
+ #solar-lab .v-grid:has(>.v-image[data-view="battery"]) .lv-letter{top:auto;bottom:5px}
+}
+@media(min-width:631px) and (max-width:825px){
+ #solar-lab .lv-playback button:not(.l-primary) span{display:inline}
+}
+@media(max-width:630px){
+ #solar-lab .lv-timeline{gap:7px}
+ #solar-lab .lv-timeline button span,#solar-lab .lv-timeline [data-live-end]{display:none}
+ #solar-lab .lv-timer{gap:4px}
+}
+@media(max-width:600px){
+ #solar-lab.lab-live{--lv-side:7px;--lv-gap:5px}
+ #solar-lab.lab-live header{padding-inline:10px}
+ #solar-lab.lab-live header button[data-act=advanced]{font-size:12px;gap:4px;padding:7px}
+ #solar-lab.lab-live .v-cell{--pad:7px}
+ #solar-lab .lv-run{gap:8px}
+ #solar-lab .lv-playback button:not(.l-primary) span{display:none}
+ #solar-lab .lv-playback{gap:5px;justify-content:space-between}
+ #solar-lab .lv-playback :is(button,select){padding-inline:7px;font-size:12px}
+ #solar-lab .lv-playback .l-primary{flex:1;min-width:90px;gap:4px;padding-inline:4px}
+ #solar-lab .lv-camera{gap:1px}
+ #solar-lab .lv-jumps{gap:3px}
+ #solar-lab .lv-camera button{flex:1}
+ #solar-lab :is(.lv-jumps,.lv-camera) button{font-size:12px;padding:6px 3px}
+ #solar-lab .lv-letter{min-width:26px;height:25px;font-size:15px;top:5px;left:5px;border-radius:6px}
+ #solar-lab .lv-spec label{font-size:11px}
+ #solar-lab .lv-selected{font-size:11px}
+ #solar-lab .lv-spec select{font-size:12px;padding-inline:3px;min-height:39px}
+ #solar-lab :is(.lv-energy,.lv-battery,.lv-money){font-size:11px}
+ #solar-lab .lv-energy div,#solar-lab .lv-battery div,#solar-lab .lv-money{display:block}
+ #solar-lab .lv-energy b,#solar-lab .lv-battery strong{display:block;font-size:clamp(12px,3.55vw,16px);overflow-wrap:anywhere}
+ #solar-lab .lv-money strong{display:block;font-size:clamp(15px,4.35vw,22px);overflow-wrap:anywhere}
+ #solar-lab .lv-difference{display:grid;font-size:11px;padding-bottom:7px;overflow-wrap:anywhere}
+ #solar-lab .lv-battery small,#solar-lab .lv-note{font-size:10px}
+ #solar-lab .lv-battery small{min-height:26px}
+}
+@media(max-width:370px){
+ #solar-lab.lab-live{--lv-side:4px;--lv-gap:3px}
+ #solar-lab.lab-live .v-cell{--pad:4px}
+ #solar-lab .lv-jumps button{font-size:11px}
+ #solar-lab .lv-playback{gap:3px}
+ #solar-lab .lv-playback :is(button,select){padding-inline:4px;font-size:11px}
+ #solar-lab .lv-playback .l-primary{min-width:68px}
+ #solar-lab .lv-timeline{gap:4px;font-size:11px}
+ #solar-lab .lv-timeline button,#solar-lab .lv-timer select{padding-inline:4px;font-size:11px}
+ #solar-lab .lv-camera button{font-size:11px}
+ #solar-lab .lv-clock{padding-inline:2px}
+ #solar-lab .lv-spec label{font-size:10px}
+}
+@media(min-width:826px) and (max-height:640px){
+ #solar-lab .lv-spec{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #solar-lab .lv-spec label{display:flex;flex-direction:column;align-items:stretch;gap:3px}
+ #solar-lab .lv-spec select{min-height:32px;padding:4px 5px}
+ #solar-lab.lab-live .v-field{height:clamp(112px,23dvh,142px)}
+ #solar-lab .lv-tools :is(button,select){min-height:36px;padding-block:5px}
+ #solar-lab .lv-camera button{min-height:32px;padding-block:4px}
+}
+/* The third picker always has room for both the module and stack capacity. */
+#solar-lab .lv-spec label:last-child{grid-column:1/-1}
+#solar-lab .lv-spec label:last-child select:enabled{border-color:var(--v)}
+#solar-lab .lv-spec label:last-child .lv-selected{white-space:pre-line}
+@media(min-width:826px) and (max-width:1220px),(min-width:826px) and (max-height:640px){
+ #solar-lab .lv-spec label:last-child{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px}
+ #solar-lab .lv-spec label:last-child select{padding-inline:4px;font-size:12px}
+}
+@media(min-width:826px) and (max-height:640px),(min-width:826px) and (max-width:1220px){
+ /* Narrow select fields otherwise show only the brand or cut off the kWh.
+    The native list and tooltip keep the complete name, as on mobile. */
+ #solar-lab .lv-spec .lv-picker{display:flex;align-items:center;color:white;min-height:36px;padding:2px 14px 2px 5px;background:#081c2c;border:1px solid #3c5869;border-radius:7px}
+ #solar-lab .lv-spec .lv-picker:focus-within{outline:2px solid var(--lv-light);outline-offset:1px}
+ #solar-lab .lv-spec .lv-picker:after{content:'';position:absolute;right:5px;top:calc(50% - 5px);width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none}
+ #solar-lab .lv-spec .lv-selected{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px;line-height:1.2;overflow-wrap:anywhere}
+ #solar-lab .lv-spec .lv-picker select{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0}
+ #solar-lab .lv-spec label:last-child .lv-selected{white-space:normal}
+}
+@media(max-width:1220px),(max-height:640px){
+ #solar-lab .lv-picker:has(select:disabled){color:var(--s-dim)}
+ #solar-lab .lv-picker:has(select:disabled):after{display:none}
+ #solar-lab .lv-picker:has([data-live-rig=pack]:enabled){border-color:var(--v)}
+ #solar-lab .lv-spec label:last-child .lv-selected{font-size:clamp(10px,2.7vw,12px);line-height:1.35}
+}
+@media(max-width:600px){
+ #solar-lab .lv-spec{gap:4px}
+ #solar-lab .lv-spec label:last-child .lv-picker{padding-inline:4px 12px}
+ #solar-lab .lv-spec label:last-child .lv-picker:after{right:4px}
+}
+@media(max-width:370px){
+ #solar-lab .lv-spec label:last-child .lv-selected{letter-spacing:-.25px}
+ #solar-lab .lv-spec label:last-child .lv-picker{padding-inline:3px 10px}
+}
+#solar-lab .lv-spec label[hidden],#solar-lab details.lv-towers[hidden]{display:none}
+#solar-lab details.lv-towers{padding:0;margin:0 var(--pad) 4px;min-width:0;background:#081c2c;border:1px solid var(--v);border-radius:8px;font-size:13px}
+#solar-lab .lv-towers summary{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 6px;min-height:40px;padding:5px 8px;cursor:pointer;color:var(--v)}
+#solar-lab .lv-towers summary span:before{content:'▸ ';font-size:11px}
+#solar-lab .lv-towers[open] summary span:before{content:'▾ '}
+#solar-lab .lv-towers summary b{color:white;white-space:nowrap}
+#solar-lab .lv-tower-tabs{display:flex;gap:3px;padding:3px}
+#solar-lab .lv-tower-tabs button{flex:1;padding:2px 0;min-height:35px;font-size:13px}
+#solar-lab .lv-tower-tabs [aria-pressed=true]{background:var(--v);color:#082137}
+#solar-lab .lv-towers :is(label,.lv-head){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px;padding:4px 8px}
+#solar-lab .lv-towers .lv-head{color:var(--v)}
+#solar-lab .lv-towers select{min-height:37px;width:62px;padding:3px 6px;background:#163246}
+#solar-lab .lv-towers [data-tower-reset]{display:block;margin:4px auto;min-height:35px;padding:3px 6px;font-size:12px}
+@media(max-width:825px){
+ #solar-lab details.lv-towers{font-size:clamp(10px,2.85vw,12px)}
+ #solar-lab .lv-towers :is(label,summary,.lv-head){padding-inline:3px}
+ #solar-lab .lv-towers summary{line-height:1.28}
+ #solar-lab .lv-towers select{min-height:36px;width:40px;padding:1px;font-size:13px}
+ #solar-lab .lv-towers .lv-head span{white-space:nowrap}
+ #solar-lab .lv-towers [data-tower-reset]{font-size:11px}
+}
+@media(max-width:370px){
+ #solar-lab .lv-towers summary span{letter-spacing:-.25px;word-spacing:-1px;white-space:nowrap}
+ #solar-lab .lv-towers summary span:before{font-size:9px}
+}
+
+/* The two commissioned installations share the same camera and clock. */
+#solar-lab.lab-live .lv-upgrade .v-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#solar-lab.lab-live .lv-upgrade .lv-letter{height:auto;min-height:26px;padding:4px 10px;font-size:13px;border-radius:7px}
+#solar-lab .lv-installed{display:flex;align-items:baseline;gap:6px;justify-content:space-between;flex-wrap:wrap;color:var(--s-dim);border-block:1px solid var(--s-line);padding:10px var(--pad);font-size:13px}
+#solar-lab .lv-installed strong{color:var(--v);overflow-wrap:anywhere}
+#solar-lab .lv-returns{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-radius:11px;background:#102e3f;padding:12px 0}
+#solar-lab .lv-returns>div{display:grid;align-content:space-between;gap:5px;border-right:1px solid #416071;padding:0 clamp(10px,1.3vw,22px)}
+#solar-lab .lv-returns>div:last-child{border:0}
+#solar-lab .lv-returns span{color:#c3d6e0;font-size:clamp(11px,.93vw,14px)}
+#solar-lab .lv-returns strong{font-size:clamp(15px,1.6vw,23px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#solar-lab .lv-returns .plus strong{color:#70edc6}
+#solar-lab .lv-returns .minus strong{color:#ffbd75}
+#solar-lab .lv-method{margin:0;border:0;font-size:12px;color:#bad3df;line-height:1.55;padding:5px 0 0}
+#solar-lab .lv-method summary{cursor:pointer;width:fit-content}
+#solar-lab .lv-method p{margin:6px 0;max-width:100ch}
+#solar-lab .lv-upgrade .v-field{height:clamp(118px,100dvh - 596px,404px)}
+#solar-lab .lv-no-3d .v-field{height:40px}
+@media(max-width:820px){
+ #solar-lab .lv-returns{grid-template-columns:repeat(6,1fr);padding-block:8px;row-gap:8px}
+ #solar-lab .lv-returns>div{grid-column:span 2;gap:3px;padding-inline:8px}
+ #solar-lab .lv-returns>div:nth-child(-n+2){grid-column:span 3}
+ #solar-lab .lv-returns>div:nth-child(2){border:0}
+ #solar-lab .lv-returns span{font-size:10px}
+ #solar-lab .lv-returns strong{font-size:14px}
+ #solar-lab .lv-installed{font-size:11px;gap:3px;padding-block:6px}
+ #solar-lab.lab-live .lv-upgrade .lv-letter{font-size:11px;padding:3px 6px;min-height:20px}
+ #solar-lab .lv-upgrade .v-field{height:clamp(106px,100dvh - 694px,180px)}
+}
+@media(max-width:480px){
+ #solar-lab .lv-returns>div{padding-inline:6px}
+ #solar-lab .lv-method{font-size:11px}
+ #solar-lab .lv-upgrade .lv-returns strong{font-size:13px}
+ #solar-lab .lv-upgrade .lv-installed{min-height:58px;align-content:center}
+ #solar-lab .lv-upgrade .lv-money strong{font-size:clamp(14px,4.2vw,18px)}
+ #solar-lab.lab-live:has(.lv-upgrade) header .l-title b{font-size:15px;white-space:normal}
+ #solar-lab.lab-live:has(.lv-upgrade) header .l-primary{font-size:11px;padding-inline:8px}
+}
+
+/* Keep comparative readings on one line across both towers, even when
+   only one order needs a second row to list the supplied expansion packs. */
+#solar-lab.lab-live .lv-upgrade .v-field{order:-2}
+#solar-lab .lv-upgrade .lv-money{margin:0;order:-1;padding-block:6px}
+#solar-lab .lv-upgrade .lv-installed{padding-block:7px;align-content:center}
+#solar-lab .lv-upgrade .lv-installed span{overflow-wrap:anywhere}
+#solar-lab .lv-upgrade .lv-method{border:none;margin:0;padding:4px 0}
+#solar-lab .lv-upgrade .lv-returns strong{letter-spacing:-.25px}
+@supports(grid-template-rows:subgrid){
+ #solar-lab.lab-live .lv-upgrade .v-grid:not(:has(.lv-error:not([hidden]))) .v-cell{display:grid;grid-template-rows:subgrid;grid-row:span 6;row-gap:0;grid-template-columns:minmax(0,1fr)}
+}
+@media(min-width:826px) and (max-height:730px){
+ #solar-lab .lv-upgrade .lv-returns{padding-block:6px}
+ #solar-lab .lv-upgrade .lv-installed{font-size:12px}
+ #solar-lab .lv-upgrade .lv-energy{padding-block:3px}
+ #solar-lab .lv-upgrade .lv-energy>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+}
+@media(max-width:825px){
+ #solar-lab .lv-run.lv-upgrade{gap:5px}
+ #solar-lab .lv-upgrade .lv-energy{gap:4px}
+ #solar-lab .lv-upgrade .lv-energy>div,#solar-lab .lv-upgrade .lv-difference,#solar-lab .lv-upgrade .lv-battery>div,#solar-lab .lv-upgrade .lv-money{display:flex;align-items:baseline;justify-content:space-between;gap:3px;flex-wrap:wrap}
+ #solar-lab .lv-upgrade .lv-battery small{min-height:0}
+ #solar-lab .lv-upgrade .lv-installed{padding-block:4px;line-height:1.32}
+ #solar-lab .lv-upgrade .lv-money{padding-block:4px}
+}
+/* Align each measurement, including when a neighbouring tower is expanded. */
+@supports(grid-template-rows:subgrid){
+ #solar-lab.lab-live .lv-run:not(.lv-upgrade) .v-cell{display:grid;grid-template-rows:subgrid;grid-row:span 8;row-gap:0;grid-template-columns:minmax(0,1fr)}
+ #solar-lab .lv-run:not(.lv-upgrade) .v-field{grid-row:1}
+ #solar-lab .lv-spec{grid-row:2;align-content:start}
+ #solar-lab .lv-towers{grid-row:3;align-self:start}
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-error{grid-row:4}
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-energy{grid-row:5}
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-battery{grid-row:6}
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-money{grid-row:7;margin-top:0}
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-difference{grid-row:8}
+}
+#solar-lab .lv-spec option{background:var(--s-base);color:var(--s-text)}
+#solar-lab .lv-spec select:disabled{color:var(--s-dim)}
+#solar-lab .lv-note{line-height:1.35}
+/* Keep the short device name in the field and the complete part name in the menu. */
+@media(min-width:1221px) and (min-height:641px){
+ #solar-lab .lv-spec .lv-picker{display:flex;align-items:center;height:38px;gap:8px;justify-content:space-between;color:white;padding:6px 9px;background:#081c2c;border:1px solid #3c5869;border-radius:8px}
+ #solar-lab .lv-spec .lv-picker:before{content:attr(data-label);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #solar-lab .lv-spec .lv-picker:after{content:'';flex:none;width:6px;height:6px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0;margin-right:2px}
+ #solar-lab .lv-spec .lv-picker:has(select:disabled){color:var(--s-dim)}
+ #solar-lab .lv-spec .lv-picker:has(select:disabled):after{display:none}
+ #solar-lab .lv-spec .lv-picker:has(select:focus-visible){outline:2px solid var(--lv-light)}
+ #solar-lab .lv-spec select{position:absolute;inset:0;height:100%;opacity:0}
+}
+@media(min-width:826px) and (max-width:1220px) and (min-height:641px){
+ #solar-lab .lv-spec label{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;font-size:11px}
+}
+@media(max-width:825px){
+ #solar-lab.lab-live .l-title span{white-space:normal;overflow-wrap:anywhere;line-height:1.22}
+ #solar-lab .lv-jumps{gap:1px}
+ #solar-lab .lv-camera button{padding-inline:6px}
+ #solar-lab .lv-spec label{line-height:1.28}
+ #solar-lab .lv-spec .lv-picker{min-height:36px}
+ #solar-lab .lv-spec select{min-height:0;font-size:16px}
+ #solar-lab .lv-selected{font-size:clamp(11px,3vw,13px)}
+ #solar-lab .lv-money{padding-block:5px}
+ #solar-lab .lv-battery small{min-height:0}
+}
+@media(max-width:600px){
+ #solar-lab.lab-live main{padding-block:8px max(8px,env(safe-area-inset-bottom))}
+ #solar-lab .lv-run{gap:5px}
+ #solar-lab .lv-camera button{padding-inline:2px}
+ #solar-lab .lv-playback button:not(.l-primary){min-width:40px}
+ #solar-lab .lv-playback select{flex:auto;min-width:0;width:95px}
+ #solar-lab .lv-money strong{padding-top:2px}
+ #solar-lab .lv-difference{display:grid}
+ #solar-lab .lv-energy{gap:5px}
+ #solar-lab .lv-energy b,#solar-lab .lv-battery strong{font-size:clamp(13px,3.8vw,16px)}
+}
+@media(max-width:370px){
+ #solar-lab.lab-live header{gap:6px;padding:6px}
+ #solar-lab.lab-live .l-title b{font-size:19px}
+ #solar-lab .lv-playback button:not(.l-primary){min-width:34px}
+ #solar-lab .lv-playback .l-primary{gap:3px;min-width:76px}
+ #solar-lab .lv-playback select{width:87px;appearance:none;padding-inline:3px 13px;background:linear-gradient(45deg,transparent 50%,var(--s-dim) 50%) right 8px center/4px 4px no-repeat,linear-gradient(135deg,var(--s-dim) 50%,transparent 50%) right 4px center/4px 4px no-repeat var(--s-base)}
+ #solar-lab .lv-spec label{min-height:45px;padding-block:2px}
+ #solar-lab .lv-selected{font-size:10.5px}
+}

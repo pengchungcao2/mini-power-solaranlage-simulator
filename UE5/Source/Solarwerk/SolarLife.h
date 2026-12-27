@@ -1,0 +1,1074 @@
+#pragma once
+
+#include "SolarLayout.h"
+#include "SolarEV.h"
+#include <chrono>
+#include <string_view>
+
+namespace solar
+{
+// A stalled render frame must not queue unbounded work on the game thread.
+// Each completed interval goes through the normal household integrator.
+// The measured rate includes any simulated time lost to the frame budget.
+struct PlaybackBudget
+{
+    static constexpr double maxFrameHours=300.;
+    double measured=0., target=0., activeSeconds=0., simulatedHours=0.;
+    template<class Step>
+    void play(double dt,double speed,Step step)
+    {
+        if(!std::isfinite(dt) || dt<=0. || speed<=0.) return;
+        if(speed!=target) { *this={}; target=speed; }
+        using Clock=std::chrono::steady_clock;
+        const auto start=Clock::now();
+        const double budget=std::clamp(.24*dt,.002,.006);
+        const double hours=std::min(maxFrameHours,dt*speed/3600.);
+        double done=0.;
+        while(done<hours)
+        {
+            const double n=std::min(48.,hours-done);
+            const double advanced=step(n);
+            if(!(advanced>0.)) break;
+            done+=advanced;
+            if(advanced+1.e-9<n || done+1.e-9>=hours ||
+               std::chrono::duration<double>(Clock::now()-start).count()>=budget) break;
+        }
+        activeSeconds+=dt;
+        simulatedHours+=done;
+        measured=std::min(speed,simulatedHours*3600./activeSeconds);
+        if(activeSeconds>=.5)
+        {
+            activeSeconds*=.25;
+            simulatedHours*=.25;
+        }
+    }
+};
+// Forward-only household simulation. The calendar uses civil months 1..12.
+// Present flows are W, the battery is Wh and the two energy ledgers are kWh.
+struct Life
+{
+    static constexpr int applianceCount=roomDefaults;
+    // Archive versions store the array index. Only append new rates.
+    static constexpr double speeds[]={1.,60.,600.,3600.,10800.,36000.,108000.,360000.,10800000.};
+    static constexpr int speedCount=int(sizeof(speeds)/sizeof(speeds[0]));
+    static constexpr double tariff=.3797, carbon=.344, efficiency=.95;
+    struct Totals
+    {
+        double pv=0., load=0., used=0., gridIn=0., gridOut=0., charge=0., discharge=0., unmet=0.;
+        double module[energy::maxPanels]{}, app[roomCapacity]{};
+        double evRateCorrection=0., evGridCorrection=0.;
+        double euro() const { return used*tariff+evRateCorrection; }
+        double gridCost() const { return gridIn*tariff+evGridCorrection; }
+        double co2() const { return used*carbon; }
+    };
+    // A compact snapshot at each calendar rollover, without per-slot arrays.
+    // Day zero may be partial. Older saved games simply lack earlier readings.
+    struct Reading
+    {
+        double pv=0., load=0., used=0., gridIn=0., gridOut=0.;
+        double charge=0., discharge=0., unmet=0., savings=0.;
+        static Reading from(const Totals& t)
+        {
+            return {t.pv,t.load,t.used,t.gridIn,t.gridOut,t.charge,t.discharge,t.unmet,t.euro()};
+        }
+    };
+    struct RecentDays
+    {
+        static constexpr int capacity=29;
+        Reading closed[capacity]{};
+        int count=0, next=0;
+        // The archive stores newest first, independent of the write cursor.
+        const Reading& ago(int i) const { return closed[(next+capacity-i)%capacity]; }
+        Reading& ago(int i) { return closed[(next+capacity-i)%capacity]; }
+        void closeDay(const Totals& t)
+        {
+            closed[next]=Reading::from(t);
+            next=(next+1)%capacity;
+            if(count<capacity) ++count;
+        }
+    } recent;
+    Reading reading(int i) const
+    {
+        return i==0?Reading::from(today):(i>0 && i<=recent.count?recent.ago(i):Reading{});
+    }
+    using Appliance=RoomDevice;
+    Appliance apps[roomObjects]={{0},{1},{2},{3},{4},{5}};
+    // Electrical slots stay contiguous for the meter, schedule and hotkeys.
+    // Free-standing furniture follows them and has a separate capacity.
+    int installed=applianceCount, furnishings=0;
+    int items() const { return installed+furnishings; }
+    bool canAdd(bool furniture) const { return furniture?furnishings<furnitureCapacity:installed<roomCapacity; }
+    bool layoutDirty=false;
+    // The preview never changes a live device or its draw before placement.
+    struct Interior
+    {
+        int selected=0, page=0, slot=-1, group=0, draftWatts=0;
+        int furniturePage=0;
+        bool browsing=false, furnitureTab=false, zoom=false, editWatts=false, replaceWatts=false;
+        Appliance preview{};
+        float pointerX=-1.f,pointerY=-1.f;
+        bool placing() const { return slot>=0; }
+        void close() { slot=-1; browsing=zoom=editWatts=false; }
+    } room;
+    bool active=false, running=true;
+    int year=2026, month=1, day=1, days=0, rate=1;
+    double hour=0.;
+    double pv=0., load=0., gridIn=0., gridOut=0., charge=0., discharge=0., stored=0., unmet=0.;
+    double module[energy::maxPanels]{};
+    Totals today{}, total{};
+    // Keep metered use after a room slot is freed. The household totals
+    // already contain these kWh, so this is a breakdown, never another load.
+    int removedCount[roomKinds]{};
+    double removedKWh[roomKinds]{},removedTodayKWh[roomKinds]{};
+    bool historyComplete=false;
+    int startMinute=-1, paybackDay=-1, paybackMinute=-1, paybackInvestmentCents=0;
+    void setInvestment(int initialCents,int upgradesCents)
+    {
+        // Same net expenditure and rounding as economics::Cache::report.
+        // Rebuild this threshold from the actual invoices when loading.
+        invested=initialCents*.01+upgradesCents*.01;
+        investedCents=initialCents+upgradesCents;
+    }
+    ElectricVehicle ev{};
+    bool isolated=false; // open PV and storage circuits during an upgrade
+    // The live household's reserve target. An outage still uses the separate
+    // backup circuit down to the physical 10% floor, regardless of this target.
+    int reservePercent=80;
+    bool faulted=false, called=false, backup=false, snow=false, hail=false;
+    enum class Connection { Wifi, App, Api };
+    bool autoEvents=true, diagnosed=false;
+    Connection connection=Connection::Wifi;
+    Fault fault=Fault::Offline;
+    // This game event is a light dusting, not a model of heavy snow.
+    static constexpr double thinSnowLoss=.15;
+    double snowWh=0.;
+    int lastSnowDay=-1, lastHailDay=-1;
+    int affected=0, repaired=0, incidents=0;
+    double repairMinutes=0., meltHours=0., hailMinutes=0.;
+
+    static int monthLength(int y,int m)
+    {
+        const bool leap=y%4==0 && (y%100!=0 || y%400==0);
+        return weather::days[m-1]+int(m==2 && leap);
+    }
+    static int minuteOfDay(double h)
+    {
+        // Integer minutes expressed as fractional hours can land just below
+        // their exact boundary. Do not show 12:16 for a 12:17 start.
+        return std::clamp(int(h*60.+1.e-7),0,1439);
+    }
+    static bool validStart(int y,int m,int d,double h)
+    {
+        return y>=1 && y<=9998 && m>=1 && m<=12 && d>=1 && d<=monthLength(y,m) && h>=0. && h<24.;
+    }
+    energy::Sun sun() const { return energy::Sky(spec.city,month-1).at(hour); }
+    // Reuse the commissioned geometry for every row of the live module list.
+    double coveredBySun(int i,energy::Sun light) const { return spec.shadows.beamCover(i,light); }
+    // Annual demand left after carving out the original six schedules. Use
+    // this as the baseline when exporting a live household for evaluation.
+    double backgroundKWh() const { return energy::annualDemandKWh*baseShare; }
+    // A standard year of the residential schedules. The vehicle has its own
+    // trip model, which replaces an ordinary wallbox schedule when enabled.
+    double scheduledKWh(Face level=Face::Auto) const
+    {
+        double result=level==Face::Auto?backgroundKWh():0.;
+        for(int i=0;i<installed;++i)
+            if((level==Face::Auto || apps[i].floor==level) && !(ev.cfg.enabled && wallbox(i)))
+                result+=dailyWh(apps[i])*.365;
+        return result;
+    }
+    static bool sameLoad(const Appliance& a,const Appliance& b)
+    {
+        return a.kind==b.kind && a.watts==b.watts && a.mode==b.mode &&
+               a.start==b.start && a.startMinute==b.startMinute &&
+               a.end==b.end && a.endMinute==b.endMinute;
+    }
+    // Build stores its editable equipment in a vector. Its allocation and
+    // length do not change when an appliance's schedule is edited in place.
+    static bool samePlanLoads(const Build& a,const Build& b)
+    {
+        const auto& x=a.design;
+        const auto& y=b.design;
+        if(!x.custom || !y.custom) return x.custom==y.custom;
+        if(x.installed!=y.installed || x.installed<roomDefaults || x.installed>roomCapacity ||
+           x.installed>int(x.apps.size()) || y.installed>int(y.apps.size())) return false;
+        for(int i=0;i<x.installed;++i) if(!sameLoad(x.apps[i],y.apps[i])) return false;
+        return true;
+    }
+    bool matchesPlanLoads(const Build& b) const
+    {
+        const auto& d=b.design;
+        if(!d.custom && installed!=roomDefaults) return false;
+        if(d.custom && (d.installed!=installed || d.installed>int(d.apps.size()))) return false;
+        for(int i=0;i<installed;++i)
+            if(!sameLoad(apps[i],d.custom?d.apps[i]:Appliance(i))) return false;
+        return true;
+    }
+    bool wallbox(int i) const
+    {
+        return i>=0 && i<installed && std::string_view(roomIds[apps[i].kind])=="wallbox";
+    }
+    bool on(int i) const
+    {
+        return i>=0 && i<installed && !(ev.cfg.enabled && wallbox(i)) && apps[i].on(hour);
+    }
+    bool setEV(const EVConfig& next)
+    {
+        if(!active || !ev.configure(next)) return false;
+        sample();
+        return true;
+    }
+    bool powered(int i) const { return active && on(i) && unmet<=1.e-7; }
+    bool setWatts(int i,int watts)
+    {
+        if(i<0 || i>=installed || watts<1 || watts>maxDeviceWatts) return false;
+        apps[i].watts=watts;
+        if(active) sample();
+        return true;
+    }
+    void setMode(int i,int mode)
+    {
+        if(i<0 || i>=installed) return;
+        apps[i].mode=std::clamp(mode,-1,1);
+        if(active) sample();
+    }
+    void cycle(int i)
+    {
+        if(i<0 || i>=installed) return;
+        const int mode=apps[i].mode;
+        setMode(i,mode==1?-1:mode+1);
+    }
+    void shiftMinutes(int i,bool first,int minutes)
+    {
+        if(i<0 || i>=installed) return;
+        apps[i].adjust(first,minutes);
+        if(active) sample();
+    }
+    void shift(int i,bool first,int delta) { shiftMinutes(i,first,(delta%24)*60); }
+
+    bool fits(const Build& b) const { return roomFits(b,apps,items(),room.slot,room.preview); }
+    bool previewDevice(const Build& b,int slot,int kind,Face floor)
+    {
+        if(!active || !roomAvailable(b,floor) || slot<0 || slot>items() || slot>=roomObjects ||
+           kind<0 || kind>=roomKinds || (slot==items() && !canAdd(catalogue[kind].watts==0))) return false;
+        room.close();
+        room.slot=slot;
+        auto& next=room.preview;
+        next=slot<items()?apps[slot]:Appliance(kind,floor);
+        next.floor=floor;
+        if(slot==items() || !fits(b))
+        {
+            // Search once on selection. A free spot is optional, because the
+            // player can still turn an appliance or switch to another floor.
+            double nearest=1.e9;
+            auto best=next;
+            // Search the full cutaway. Try the other footprint only if the
+            // current one cannot fit, keeping intentional rotations intact.
+            for(int pass=0;pass<2 && nearest==1.e9;++pass)
+            {
+                if(pass) next.turn=(next.turn+1)%4;
+                for(int x=50;x<b.design.rear();x+=10) for(int y=10-int(b.design.half());y<b.design.half();y+=10)
+                {
+                    const double targetX=b.design.custom && (b.design.roomDepth!=1040 || b.design.roomWidth!=1140)?
+                        b.design.centre():445.;
+                    const double distance=(x-targetX)*(x-targetX)+y*y;
+                    if(distance>=nearest) continue;
+                    next.x=x;
+                    next.y=y;
+                    if(fits(b)) { best=next; nearest=distance; }
+                }
+            }
+            next=best;
+            if(nearest==1.e9) { next.x=445.; next.y=0.; }
+        }
+        return true;
+    }
+    // A quarter turn near a wall can need a few centimetres of clearance.
+    // Slide only the uncommitted preview, and never search across the room.
+    bool rotatePreview(const Build& b)
+    {
+        if(!active || !room.placing()) return false;
+        const bool valid=fits(b);
+        auto& next=room.preview;
+        next.turn=(next.turn+1)%4;
+        if(!valid || fits(b)) return false;
+        const auto pivot=next;
+        auto best=pivot;
+        int distance=901;
+        for(int dx=-30;dx<=30;dx+=5) for(int dy=-30;dy<=30;dy+=5)
+        {
+            const int d=dx*dx+dy*dy;
+            if(d>=distance) continue;
+            next.x=pivot.x+dx;
+            next.y=pivot.y+dy;
+            if(fits(b)){best=next;distance=d;}
+        }
+        next=best;
+        return distance<=900;
+    }
+    bool placeDevice(const Build& b)
+    {
+        if(!active || !fits(b)) return false;
+        int slot=room.slot;
+        if(slot==items())
+        {
+            if(!canAdd(room.preview.furniture())) return false;
+            if(room.preview.furniture()) ++furnishings;
+            else
+            {
+                for(int i=items();i>installed;--i) apps[i]=apps[i-1];
+                slot=installed++;
+            }
+        }
+        else if(apps[slot].kind!=room.preview.kind) return false;
+        apps[slot]=room.preview;
+        room.selected=slot;
+        room.page=slot<installed?slot/applianceCount:0;
+        room.close();
+        layoutDirty=true;
+        sample();
+        return true;
+    }
+    bool removeDevice(int slot)
+    {
+        if(!active || slot<applianceCount || slot>=items()) return false;
+        if(slot<installed && total.app[slot]>0.)
+        {
+            const int kind=apps[slot].kind;
+            ++removedCount[kind];
+            removedKWh[kind]+=total.app[slot];
+            removedTodayKWh[kind]+=today.app[slot];
+        }
+        for(int i=slot;i+1<items();++i) apps[i]=apps[i+1];
+        if(slot>=installed) --furnishings;
+        else
+        {
+            for(int i=slot;i+1<installed;++i)
+            {
+                today.app[i]=today.app[i+1];
+                total.app[i]=total.app[i+1];
+            }
+            // Past demand remains in the household ledger. A replacement
+            // starts at zero kWh even if it reuses a previous display number.
+            --installed;
+            today.app[installed]=total.app[installed]=0.;
+        }
+        apps[items()]=Appliance{};
+        room.selected=std::min(slot,items()-1);
+        room.page=room.selected<installed?room.selected/applianceCount:0;
+        room.close();
+        layoutDirty=true;
+        sample();
+        return true;
+    }
+
+    bool outage() const { return faulted && fault==Fault::Trip; }
+    bool currentBuild(const Build& b) const { return active && spec==b.spec(); }
+    bool canCaptureDC() const
+    {
+        return spec.dcChargeW>0. && policy!=Policy::Direct && !isolated && !outage() &&
+               stored<spec.storageWh-epsilon;
+    }
+    void applyEnvironment(const Build& b)
+    {
+        if(!active) return;
+        const auto next=b.spec();
+        if(!(spec==next) || profileMonth!=month)
+        {
+            if(next.batteryLeg!=efficiency || spec.batteryLeg!=efficiency) batteryLeg=next.batteryLeg;
+            spec=next;
+            prepare();
+            std::fill(module+spec.count,module+energy::maxPanels,0.);
+        }
+        sample();
+    }
+    double previewEnvironment(const Build& b) const
+    {
+        auto copy=*this;
+        copy.applyEnvironment(b);
+        return copy.pv;
+    }
+    void isolateUpgrade()
+    {
+        isolated=true;
+        sample();
+    }
+    void commissionUpgrade(const Build& b)
+    {
+        // Change only the physical ceiling. No energy comes in with an
+        // extension, and the calendar, household, car and ledgers persist.
+        isolated=false;
+        advance(b,policy,0.);
+    }
+    bool incident() const { return faulted || snow || hail; }
+    bool communication() const { return faulted && fault==Fault::Offline; }
+    bool pendingConnection() const { return communication() || heldConnection; }
+    bool needsService() const { return faulted && !called && !communication(); }
+    void toggleEvents()
+    {
+        autoEvents=!autoEvents;
+        // Never replay a backlog or a winter forecast in summer. A case
+        // already in progress stays available until the player resolves it.
+        if(autoEvents && calendarFree() && clock()+epsilon>=nextFault)
+        {
+            if(communication()) { schedule(); return; }
+            due=Due::Service;
+            nextFault=clock()+43.*24.;
+        }
+    }
+    double snowCover() const
+    {
+        if(!snow) return 0.;
+        // Accumulate overnight and shed the snow in hourly stages after 08:00.
+        const double left=std::ceil(meltHours-1.e-7);
+        return left>15.?(18.-left)/3.:std::clamp(left/7.,0.,1.);
+    }
+    // A snow trial models a single thin full layer. An overlapping scheduled
+    // snowfall cannot cover the glass twice.
+    double snowLoss() const { return thinSnowLoss*(trialSky==energy::Irradiance::Snow?1.:snowCover()); }
+    // A one-day experiment is local to this session. Its metered energy is
+    // ordinary history; loading or restarting returns to monthly weather.
+    energy::Irradiance weatherTest() const { return trialSky; }
+    double weatherHours() const { return trialHours; }
+    bool setWeatherTest(energy::Irradiance next)
+    {
+        if(!active || !spec.count || isolated ||
+           next<energy::Irradiance::Typical || next>energy::Irradiance::Snow) return false;
+        if(next==trialSky) return true;
+        trialSky=next;
+        trialHours=next==energy::Irradiance::Typical?0.:24.;
+        prepare();
+        sample();
+        return true;
+    }
+    // A separate, optional emergency circuit in the game. No PV, battery
+    // charging or utility exchange while the grid is down. It trips as a
+    // whole under overload, and can restart once demand is reduced.
+    double backupW() const { return isolated?0.:std::min(spec.acLimitW,spec.batteryLimitW>0.?spec.batteryLimitW:spec.storageWh*.5); }
+    bool overloaded() const { return backupW()>0. && load>backupW(); }
+    double minutesLeft() const
+    {
+        if(load<=0. || overloaded() || backupW()<=0.) return 0.;
+        return std::max(0.,stored-.1*spec.storageWh)*batteryLeg*60./load;
+    }
+    bool trigger(Fault issue, Connection link=Connection::Wifi)
+    {
+        if(!active || (incident() && !(issue==Fault::Trip && communication()))) return false;
+        if(communication()) holdConnection();
+        else
+        {
+            connection=issue==Fault::Offline?link:Connection::Wifi;
+            diagnosed=false;
+        }
+        fault=issue;
+        faulted=true;
+        ++incidents;
+        affected=spec.count>0?repaired%spec.count:0;
+        if(communication()) schedule();
+        sample();
+        return true;
+    }
+    bool callRepair()
+    {
+        if(!outage() || called) return false;
+        called=true;
+        repairMinutes=repairMinutes>0.?std::min(repairMinutes,90.):90.;
+        return true;
+    }
+    bool repair(Fault choice)
+    {
+        if(!faulted || fault!=choice) return false;
+        if(outage()) return callRepair();
+        resolve();
+        sample();
+        return true;
+    }
+    // A control change resamples only the current flow. It cannot rewind
+    // ledgers, fill the battery, complete an incident or advance the clock.
+    bool dispatchMode(Policy mode,int reserve)
+    {
+        if(!active || isolated || pendingConnection() || outage() || spec.storageWh<=0. ||
+           mode<Policy::Self || mode>Policy::Direct || reserve<10 || reserve>90) return false;
+        reservePercent=reserve;
+        policy=mode;
+        sample();
+        return true;
+    }
+    bool toggleBackup()
+    {
+        if(!active || isolated || !outage() || spec.storageWh<=0.) return false;
+        backup=!backup;
+        sample();
+        return true;
+    }
+
+    // Use a separate Life for the cutaway. No PV curves, simulated time or
+    // meter readings are needed to preview the furnished house.
+    bool previewHouse(const Build& b,double h=12.)
+    {
+        *this=Life{};
+        active=true;
+        running=false;
+        hour=h>=0. && h<24.?h:12.;
+        const bool ok=initialHouse(b);
+        gridIn=load=homeLoad();
+        return ok;
+    }
+    void begin(const Build& b,Policy mode,int y,int m,int d,double h)
+    {
+        *this=Life{};
+        active=true;
+        year=std::max(1,y);
+        month=std::clamp(m,1,12);
+        day=std::clamp(d,1,monthLength(year,month));
+        hour=h>=0. && h<24.?h:0.;
+        startMinute=minuteOfDay(hour);
+        historyComplete=true;
+        nextFault=hour+43.*24.;
+        initialHouse(b);
+        advance(b,mode,0.);
+    }
+    // Time resets and alternative systems retain the live household, even
+    // after additions, moves or deletions that differ from the start plan.
+    void copyHousehold(const Life& source)
+    {
+        installed=source.installed;
+        furnishings=source.furnishings;
+        std::copy_n(source.apps,source.items(),apps);
+        baseShare=source.baseShare;
+        layoutDirty=true;
+    }
+    // Reset only the elapsed simulation. The Game owns the commissioned
+    // installation, purchases, surroundings and career, independently of Life.
+    bool restart(const Build& b,Policy mode,int y,int m,int d,double h)
+    {
+        if(!active || isolated || !validStart(y,m,d,h)) return false;
+        Life fresh;
+        fresh.begin(b,mode,y,m,d,h);
+        fresh.copyHousehold(*this);
+        fresh.backup=backup;
+        fresh.reservePercent=reservePercent;
+        fresh.autoEvents=autoEvents;
+        fresh.invested=invested;
+        fresh.investedCents=investedCents;
+        fresh.rate=rate;
+        fresh.running=running;
+        if(!fresh.ev.configure(ev.cfg)) return false;
+        fresh.sample();
+        *this=std::move(fresh);
+        return true;
+    }
+    void tick(const Build& b,Policy mode,double dt)
+    {
+        rate=std::clamp(rate,0,speedCount-1);
+        if(!running || !(dt>0.) || !std::isfinite(dt) || speeds[rate]<360000.)
+        {
+            playback={};
+            advance(b,mode,running && std::isfinite(dt)?dt*speeds[rate]/3600.:0.);
+            return;
+        }
+        if(!active) return;
+        playback.play(dt,speeds[rate],[&](double hours)
+        {
+            if(!running) return 0.;
+            const double before=clock();
+            run(b,mode,hours,false,true);
+            return running?hours:clock()-before;
+        });
+    }
+    double effectiveSpeed() const
+    {
+        if(!running || !active) return 0.;
+        const double selected=speeds[std::clamp(rate,0,speedCount-1)];
+        return playback.target==selected?playback.measured:selected;
+    }
+    void skipDay(const Build& b,Policy mode) { advance(b,mode,24.); }
+    bool skipMonth(const Build& b,Policy mode)
+    {
+        const int nextLength=monthLength(year+int(month==12),month%12+1);
+        // Simulate each day up to the matching calendar date, clamped to
+        // the next month's last day. A pending incident can still stop the jump.
+        return skipPeriod(b,mode,monthLength(year,month)-day+std::min(day,nextLength));
+    }
+    bool skipPeriod(const Build& b,Policy mode,int n)
+    {
+        if(!active || n<=0) return false;
+        if(needsService()) return true;
+        const int before=incidents;
+        run(b,mode,n*24.,true);
+        return incidents!=before;
+    }
+    void advance(const Build& b,Policy mode,double hours)
+    {
+        run(b,mode,hours,false);
+    }
+
+private:
+    friend struct ArchiveAccess;
+    friend struct TestBench;
+    // TestBench alone may substitute an AC storage-cycle assumption on its
+    // private copies. The installed home and archive always use the default.
+    double batteryLeg=efficiency;
+    static double dailyWh(const Appliance& a)
+    {
+        if(a.mode<0) return 0.;
+        const double hours=a.until()-a.from();
+        return a.watts*(a.mode>0?24.:hours>0.?hours:hours+24.);
+    }
+    bool initialHouse(const Build& b)
+    {
+        // Deduct only the original six catalogue schedules. Additional
+        // devices and custom wattages must change the total household load.
+        double defaults=0.;
+        for(int i=0;i<roomDefaults;++i)
+        {
+            apps[i].floor=livingFloor(b);
+            defaults+=dailyWh(apps[i]);
+        }
+        baseShare=std::clamp(1.-defaults*365./(energy::annualDemandKWh*1000.),0.,1.);
+        const auto& d=b.design;
+        if(!d.custom) return true;
+        if(!d.valid(b)) return false;
+        installed=d.installed;
+        furnishings=int(d.apps.size())-installed;
+        std::copy(d.apps.begin(),d.apps.end(),apps);
+        layoutDirty=true;
+        return true;
+    }
+    double homeLoad() const
+    {
+        double power=baseShare*energy::homeW(int(hour));
+        for(int i=0;i<installed;++i) if(on(i)) power+=apps[i].watts;
+        return power;
+    }
+    double invested=0.;
+    int investedCents=0;
+    PlaybackBudget playback{}; // display-only, rebuilt after loading
+    void run(const Build& b,Policy mode,double hours,bool stopAtIncident,bool stopAtService=false)
+    {
+        if(!active) return;
+        policy=mode;
+        const auto next=b.spec();
+        // Keep optional practice-mode settings for other systems. Restore the
+        // physical AC unit's losses even when loading a cached, equal spec.
+        if(next.batteryLeg!=efficiency || spec.batteryLeg!=efficiency) batteryLeg=next.batteryLeg;
+        if(!(spec==next))
+        {
+            spec=next;
+            profileMonth=0;
+            stored=std::clamp(stored,0.,spec.storageWh);
+            std::fill(module+spec.count,module+energy::maxPanels,0.);
+        }
+        if(!std::isfinite(hours) || hours<0.) hours=0.;
+        // Simulate every affected interval even for a fast-forward. Split at
+        // each load, solar, calendar and service boundary before changing state.
+        for(;;)
+        {
+            if(profileMonth!=month) prepare();
+            if((snow && meltHours<=epsilon) || (hail && hailMinutes<=1.e-7))
+            {
+                snow=hail=false;
+                meltHours=hailMinutes=0.;
+                resumeConnection();
+                schedule();
+            }
+            if(autoEvents && calendarFree() && clock()+epsilon>=nextFault)
+            {
+                occur();
+                // A missing telemetry channel never trips a power circuit
+                // or interrupts time-lapse playback and calendar jumps.
+                if(stopAtIncident && !communication()) hours=0.;
+                if(stopAtService && needsService()) { running=false; hours=0.; }
+            }
+            sample();
+            if(hours<=0.) return;
+            double boundary=std::floor(hour)+1.;
+            // Schedule changes between whole hours must also split a jump.
+            for(int i=0;i<installed;++i)
+            {
+                const auto& a=apps[i];
+                if(a.mode || !(a.startMinute || a.endMinute)) continue;
+                if(a.from()>hour) boundary=std::min(boundary,a.from());
+                if(a.until()>hour) boundary=std::min(boundary,a.until());
+            }
+            if(hour<dawn) boundary=std::min(boundary,dawn);
+            if(hour<dusk) boundary=std::min(boundary,dusk);
+            if(!diffuse.empty())
+                for(double edge:beamEdges) if(hour<edge) boundary=std::min(boundary,edge);
+            if(ev.cfg.enabled)
+                boundary=std::min(boundary,ev.boundary());
+            // Stop DC capture the instant the pack is full. Only genuine AC
+            // surplus is available to an EV or to the grid after this point.
+            if(charge>0. && (ev.cfg.enabled || spec.dcChargeW>0.))
+                boundary=std::min(boundary,hour+std::max(epsilon,
+                    (spec.storageWh-stored)/(charge*batteryLeg)));
+            if(autoEvents && calendarFree()) boundary=std::min(boundary,nextFault-days*24.);
+            const bool timedOutage=outage() && (called || repairMinutes>0.);
+            if(timedOutage) boundary=std::min(boundary,hour+repairMinutes/60.);
+            if(snow) boundary=std::min(boundary,hour+meltHours);
+            if(hail) boundary=std::min(boundary,hour+hailMinutes/60.);
+            if(trialHours>0.) boundary=std::min(boundary,hour+trialHours);
+            const double span=boundary-hour;
+            const double elapsed=std::min(span,hours);
+            integrate(elapsed);
+            if(timedOutage) repairMinutes=std::max(0.,repairMinutes-60.*elapsed);
+            if(snow) meltHours=std::max(0.,meltHours-elapsed);
+            if(hail) hailMinutes=std::max(0.,hailMinutes-60.*elapsed);
+            if(trialHours>0.)
+            {
+                trialHours-=elapsed;
+                if(trialHours<=epsilon)
+                {
+                    trialHours=0.;
+                    trialSky=energy::Irradiance::Typical;
+                    profileMonth=0;
+                }
+            }
+            hour=hours+epsilon>=span?boundary:hour+elapsed;
+            hours-=elapsed;
+            if(hour>=24.)
+            {
+                hour=0.;
+                ++days;
+                recent.closeDay(today);
+                today=Totals{};
+                std::fill_n(removedTodayKWh,roomKinds,0.);
+                ev.midnight();
+                if(++day>monthLength(year,month))
+                {
+                    day=1;
+                    if(++month>12) { month=1; ++year; }
+                }
+            }
+            if(timedOutage && repairMinutes<=1.e-7) resolve();
+        }
+    }
+
+    static constexpr double epsilon=1.e-10;
+    Policy policy=Policy::Self;
+    energy::ArraySpec spec{};
+    energy::Day profile{};
+    int profileMonth=0;
+    energy::Irradiance trialSky=energy::Irradiance::Typical;
+    double trialHours=0.;
+    double dawn=0., dusk=24., baseShare=1., nextFault=0.;
+    double beamEdges[2]{};
+    std::vector<energy::Hour> diffuse;
+    int lastWinter=0, lastHail=0;
+    enum class Due { Service, Snow, Hail };
+    Due due=Due::Service;
+    double clock() const { return days*24.+hour; }
+    // Telemetry can stay unavailable indefinitely. One temporary physical
+    // event takes priority without destroying that channel or its diagnosis.
+    bool heldConnection=false;
+    int skippedService=0;
+    bool calendarFree() const { return !incident() || communication(); }
+    int serviceSlot() const { return (repaired+int(communication())+skippedService)%4; }
+    void holdConnection()
+    {
+        if(!communication()) return;
+        heldConnection=true;
+        faulted=false;
+    }
+    void resumeConnection()
+    {
+        if(!heldConnection) return;
+        heldConnection=false;
+        faulted=true;
+        fault=Fault::Offline;
+    }
+    void schedule()
+    {
+        // A reproducible cadence in simulation days for both live play and
+        // recording. Skipped service windows do not count as real incidents.
+        constexpr int interval[]={47,65,41,79,53,83,56,39};
+        const int gap=interval[(incidents-1+skippedService)%8];
+        int y=year,m=month,d=day+gap;
+        while(d>monthLength(y,m))
+        {
+            d-=monthLength(y,m);
+            if(++m>12) { m=1; ++y; }
+        }
+        due=Due::Service;
+        if((m==12 || m<=2) && lastWinter!=y+(m==12)) due=Due::Snow;
+        if(m>=5 && m<=8 && lastHail!=y) due=Due::Hail;
+        const double at=due==Due::Snow?22.:due==Due::Hail?14.:serviceSlot()==1?18.:11.;
+        nextFault=(days+double(gap))*24.+at;
+    }
+    void occur()
+    {
+        if(due!=Due::Service) holdConnection();
+        if(due==Due::Snow)
+        {
+            ++incidents;
+            lastWinter=year+(month==12);
+            lastSnowDay=days;
+            snowWh=0.;
+            snow=true;
+            meltHours=17.;
+        }
+        else if(due==Due::Hail)
+        {
+            // This individual simulated shower leaves the array undamaged.
+            ++incidents;
+            lastHail=year;
+            lastHailDay=days;
+            hail=true;
+            hailMinutes=30.;
+        }
+        else
+        {
+            constexpr Fault order[]={Fault::Offline,Fault::Trip,Fault::Shade,Fault::Heat};
+            const auto issue=order[serviceSlot()];
+            if(communication() && issue!=Fault::Trip)
+            {
+                // Do not stack a second manual task on an open service case.
+                // Keep the original seasonal intervals and outage cadence.
+                skippedService=(skippedService+1)%8;
+                schedule();
+                return;
+            }
+            trigger(issue,Connection((repaired/4)%3));
+            // Scenario assumption only. A hand-started outage stays open
+            // until the player calls service. Scheduled ones end after 6 h.
+            if(outage()) repairMinutes=360.;
+        }
+    }
+    void resolve()
+    {
+        faulted=called=false;
+        if(heldConnection) resumeConnection();
+        else
+        {
+            connection=Connection::Wifi;
+            diagnosed=false;
+            skippedService=0;
+        }
+        repairMinutes=0.;
+        ++repaired;
+        schedule();
+    }
+    void fitDaylight(energy::Day& curve) const
+    {
+        // A nominal hour can straddle the horizon. Keep its Wh within the
+        // lit fraction. Move any AC-limit overflow inward, panel by panel.
+        auto fit=[&](int h,int step,bool dc)
+        {
+            auto& row=curve.h[h];
+            auto& adjacent=curve.h[h+step];
+            auto& watts=dc?row.captureW:row.pv;
+            auto& next=dc?adjacent.captureW:adjacent.pv;
+            auto& modules=dc?row.capturePart:row.module;
+            auto& target=dc?adjacent.capturePart:adjacent.module;
+            const double ceiling=dc?spec.excess(spec.dcInputW):spec.acLimitW;
+            const double lit=std::max(0.,std::min(h+1.,dusk)-std::max(double(h),dawn));
+            // The profile is already scaled. Preserve the same split of
+            // clipped Wh between neighbouring hours at sunrise and sunset.
+            const double keep=watts>0.?std::min(1.,ceiling*lit*energy::yieldFactor/watts):1.;
+            next+=watts*(1.-keep);
+            for(int i=0;i<spec.count;++i)
+            {
+                target[i]+=modules[i]*(1.-keep);
+                modules[i]=lit>0.?modules[i]*keep/lit:0.;
+            }
+            watts=lit>0.?watts*keep/lit:0.;
+        };
+        for(int pass=0;pass<=(spec.dcChargeW>0.?1:0);++pass)
+        {
+            for(int h=0;h<12;++h) fit(h,1,pass!=0);
+            for(int h=23;h>12;--h) fit(h,-1,pass!=0);
+        }
+    }
+    void prepare()
+    {
+        profileMonth=month;
+        profile=energy::production(spec,month-1,nullptr,trialSky);
+        const energy::Sky sky(spec.city,month-1);
+        const double half=std::acos(-std::tan(sky.lat)*std::tan(sky.decl))/(15.*energy::degree);
+        dawn=12.+sky.offset-half;
+        dusk=12.+sky.offset+half;
+        fitDaylight(profile);
+        diffuse.clear();
+        if(!spec.shadows.active()) return;
+
+        // A clock bin can mix direct and diffuse-only solar hours. Preserve
+        // its per-panel Wh without applying beam loss before or after the
+        // direct window. Only two partial hours need a second reading.
+        auto open=spec;
+        open.shadows={};
+        auto clear=energy::production(open,month-1,nullptr,trialSky);
+        fitDaylight(clear);
+        const double direct=sky.directHalfDay();
+        beamEdges[0]=12.+sky.offset-direct;
+        beamEdges[1]=12.+sky.offset+direct;
+        diffuse.resize(2);
+        for(int pass=0;pass<=(spec.dcChargeW>0.?1:0);++pass)
+        for(int side=0;side<2;++side)
+        {
+            const double ceiling=pass?spec.excess(spec.dcInputW):spec.acLimitW;
+            const double edge=beamEdges[side];
+            const int cut=int(edge),step=side?-1:1;
+            diffuse[side]=clear.h[cut];
+            double extra[energy::maxPanels]{};
+            for(int h=side?int(dusk):int(dawn);h!=12;h+=step)
+            {
+                auto& row=profile.h[h];
+                auto& modules=pass?row.capturePart:row.module;
+                auto& pvHere=pass?row.captureW:row.pv;
+                const auto& untouched=pass?clear.h[h].capturePart:clear.h[h].module;
+                const double lit=std::min(h+1.,dusk)-std::max(double(h),dawn);
+                const double beam=std::max(0.,std::min(h+1.,beamEdges[1])-std::max(double(h),beamEdges[0]));
+                if(beam<lit)
+                    for(int i=0;i<spec.count;++i)
+                        extra[i]+=(untouched[i]-modules[i])*(lit-beam);
+                if(beam<=0.)
+                {
+                    pvHere=pass?clear.h[h].captureW:clear.h[h].pv;
+                    std::copy_n(untouched,spec.count,modules);
+                    continue;
+                }
+                // Settle the difference on the sunlit part, carrying any
+                // overflow inward. An AC cap can shift shares between panels.
+                double refund=0.;
+                pvHere=0.;
+                for(int i=0;i<spec.count;++i)
+                {
+                    const double removed=std::clamp(extra[i],0.,modules[i]*beam);
+                    extra[i]-=removed;
+                    modules[i]=std::max(0.,modules[i]-removed/beam);
+                    pvHere+=modules[i];
+                    refund-=std::min(0.,extra[i]);
+                }
+                if(refund>0.)
+                {
+                    const double share=std::clamp((ceiling*energy::yieldFactor-pvHere)*beam/refund,0.,1.);
+                    for(int i=0;i<spec.count;++i) if(extra[i]<0.)
+                    {
+                        const double added=-extra[i]*share;
+                        extra[i]+=added;
+                        modules[i]+=added/beam;
+                        pvHere+=added/beam;
+                    }
+                }
+                if(std::all_of(extra,extra+spec.count,[](double x){return std::abs(x)<1.e-10;})) break;
+            }
+        }
+    }
+    double reserveWh() const
+    {
+        return spec.storageWh*(!outage() && policy==Policy::Reserve?reservePercent*.01:.1);
+    }
+    void sample()
+    {
+        const int h=int(hour);
+        load=homeLoad();
+        const bool dark=hour<dawn || hour>=dusk || outage() || isolated;
+        const double scale=dark?0.:(faulted && fault==Fault::Heat?.7:1.)*(1.-snowLoss());
+        const auto& row=!diffuse.empty() && hour<beamEdges[0] && h==int(beamEdges[0])?diffuse[0]:
+                        !diffuse.empty() && hour>=beamEdges[1] && h==int(beamEdges[1])?diffuse[1]:profile.h[h];
+        pv=0.;
+        double extra=0.;
+        const bool coupled=spec.dcChargeW>0. && policy!=Policy::Direct && !dark;
+        for(int i=0;i<spec.count;++i)
+        {
+            const bool shade=faulted && fault==Fault::Shade && i==affected;
+            const double factor=scale*(shade?.55:1.);
+            module[i]=row.module[i]*factor;
+            pv+=module[i];
+            if(coupled) extra+=row.capturePart[i]*factor;
+        }
+        charge=discharge=gridIn=gridOut=unmet=0.;
+        if(outage())
+        {
+            ev.sample(year,month,day,days,hour,0.,true);
+            if(backup && !overloaded() && stored>reserveWh()+epsilon) discharge=load;
+            unmet=load-discharge;
+            return;
+        }
+        if(policy!=Policy::Direct)
+        {
+            if(stored<spec.storageWh-epsilon)
+                charge=std::min(std::max(0.,pv-load)+extra,coupled?spec.dcChargeW:backupW());
+            if(charge>0. && extra>0.)
+            {
+                const double taken=std::min(charge,extra);
+                pv+=taken;
+                const double fraction=scale*taken/extra;
+                for(int i=0;i<spec.count;++i)
+                    module[i]+=row.capturePart[i]*fraction*(faulted && fault==Fault::Shade && i==affected?.55:1.);
+            }
+            if(extra<=0. && pv<load && stored>reserveWh()+epsilon)
+                discharge=std::max(0.,std::min({load-pv,backupW(),spec.acLimitW-pv}));
+        }
+        const double ac=pv-charge+discharge;
+        gridIn=std::max(0.,load-ac);
+        gridOut=std::max(0.,ac-load);
+        // The EV is downstream of residential dispatch. Neither the home
+        // battery nor the emergency circuit supplies traction energy.
+        ev.sample(year,month,day,days,hour,gridOut,false);
+        load+=ev.watts;
+        gridIn+=ev.gridW;
+        gridOut-=ev.solarW;
+    }
+    void integrate(double dt)
+    {
+        // Clip the energy of the last fractional interval when a full pack
+        // stops charging or the reserve is reached. The balance goes to the
+        // grid, or to unmet demand during an outage. Start with an empty pack.
+        const double before=total.euro();
+        const double input=std::min(charge*dt,std::max(0.,spec.storageWh-stored)/batteryLeg);
+        const double output=std::min(discharge*dt,std::max(0.,stored-reserveWh())*batteryLeg);
+        stored=std::clamp(stored+input*batteryLeg-output/batteryLeg,0.,spec.storageWh);
+        const double demand=load*dt, generated=pv*dt;
+        ev.book(dt,tariff);
+        if(snow) snowWh+=generated*snowLoss()/(1.-snowLoss());
+        // Charging the home battery and importing for the car can happen
+        // together. The PV assigned to storage cannot also serve the car.
+        const double served=std::min(demand,std::max(0.,generated-input)+output);
+        auto book=[&](Totals& ledger)
+        {
+            ledger.load+=demand*.001;
+            ledger.pv+=generated*.001;
+            ledger.charge+=input*.001;
+            ledger.discharge+=output*.001;
+            ledger.used+=served*.001;
+            ledger.evRateCorrection+=ev.solarW*dt*.001*(ev.rate(tariff)-tariff);
+            ledger.evGridCorrection+=ev.gridW*dt*.001*(ev.rate(tariff)-tariff);
+            if(outage()) ledger.unmet+=(demand-served)*.001;
+            else
+            {
+                ledger.gridIn+=(demand-served)*.001;
+                ledger.gridOut+=std::max(0.,generated-served-input)*.001;
+            }
+            for(int i=0;i<spec.count;++i) ledger.module[i]+=module[i]*dt*.001;
+            // A battery reaching its reserve mid-interval supplies the entire
+            // emergency circuit for only that fraction of the interval.
+            const double poweredHours=outage()?(load>0.?served/load:0.):dt;
+            for(int i=0;i<installed;++i) if(on(i)) ledger.app[i]+=apps[i].watts*poweredHours*.001;
+        };
+        book(today);
+        book(total);
+        if(paybackDay<0 && invested>0. && before<invested && total.euro()>=invested)
+        {
+            // Locate the first crossing inside this interval, including a
+            // battery hitting reserve before the next hour and the EV rate.
+            // Do not change the dispatch or split a ledger entry.
+            const double correction=ev.solarW*.001*(ev.rate(tariff)-tariff);
+            double lo=0.,hi=dt;
+            for(int i=0;i<36;++i)
+            {
+                const double t=.5*(lo+hi);
+                const double available=std::max(0.,pv*t-std::min(input,charge*t))+
+                    std::min(output,discharge*t);
+                const double saved=std::min(load*t,available)*.001*tariff+t*correction;
+                if(before+saved<invested) lo=t;
+                else hi=t;
+            }
+            const int minute=int((hour+hi)*60.+1.e-7);
+            paybackDay=days+minute/1440;
+            paybackMinute=minute%1440;
+            paybackInvestmentCents=investedCents;
+        }
+    }
+};
+}

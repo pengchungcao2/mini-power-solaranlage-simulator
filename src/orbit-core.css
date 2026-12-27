@@ -1,0 +1,140 @@
+/* Shared shell. Keep transparent areas open for rotation of the scene. */
+:root{--ink:#0c1926;--gold:#ffcf52;--aqua:#69edc6;--muted:#b9cddd;--line:#c3e1ef2b;--panel:#0c1926f7;--mist:#eef7ff0e;--key:#243d52}
+/* Mini Power navigation and actions. Gold and mint remain separate for
+   coins, energy readings, wiring and completed work. */
+:root{
+ --mp-blue:#00a9ed;--mp-nav:#008edc;--mp-selected:#005d82;--mp-light:#81ddff;
+ --mp-navy:#122d4c;--mp-deep:#12364d;--mp-ice:#eaf7fc;--mp-ink:#071824;
+ --mp-hover:#4dc8fa;--mp-rule:#81ddff66;
+}
+:is(#ui,#overlay) :is(.bt.main,.bt.start:not(.alt),.bt.available){
+ background:var(--mp-blue);color:var(--mp-ink)
+}
+:is(#ui,#overlay) :is(.bt.main,.bt.start:not(.alt),.bt.available):hover:enabled{
+ background:var(--mp-hover);border-color:transparent
+}
+#ui :is(.bt.start:not(.alt),.bt.available) small{color:var(--mp-ink)}
+#ui .brand b,#ui .gameSub i{background:var(--mp-blue)}
+#ui h1 em,#ui .brand span{color:var(--mp-blue)}
+#ui .dock.studio .row .bt.sel,#overlay .sheet .bt.sel{
+ background:var(--mp-selected);color:white;border-color:var(--mp-light)
+}
+#ui .studio .budget input{accent-color:var(--mp-blue)}
+#ui .studio .budget input:focus-visible,#ui #quickSlot:focus-visible,#overlay .slotName:focus-visible{outline-color:var(--mp-light)}
+#ui,#overlay{font-variant-numeric:tabular-nums}
+#ui header .toolbar :is(.round,.mp-dial),#ui header .back>.round{
+ padding:0;border:1px solid #d5e7ee54;border-radius:6px;background:#0c1926ed;color:#f3f5ef;cursor:pointer;align-items:center;justify-content:center;box-shadow:0 2px 6px #05131e20
+}
+#ui header .toolbar .mp-dial{display:flex;width:44px;height:44px;min-height:0}
+#ui header .toolbar .mp-dial.tuned{background:var(--aqua);color:var(--ink)}
+#ui header .back{min-width:0}
+#ui header .back .micro{letter-spacing:.11em}
+#ui header :is(.back,.toolbar) button:hover{border-color:var(--mp-light);background:var(--mp-deep);color:var(--mp-light)}
+#ui header .back>.round svg{width:21px;height:21px}
+#ui header .toolbar{gap:5px}
+#ui header .back>div{line-height:1.16}
+#ui header .back strong{letter-spacing:-.04em}
+#ui .dock.chooser,#overlay .sheet:is(.saves,.pause,.shop,.help,.medals,.loadSlot,.replace){
+ background:linear-gradient(127deg,var(--mp-navy) 0%,var(--panel) 54%);color:white;
+ border-radius:5px 16px 5px 5px;border:1px solid #d5ecfa4a;box-shadow:0 10px 24px #05111c42;scrollbar-color:#476072 transparent
+}
+#ui .dock.chooser :is(.bt,select),#overlay .sheet :is(.bt,select,.slotName){border-radius:5px}
+#ui .dock.chooser .micro{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:800;letter-spacing:.15em;color:var(--mp-light)}
+#ui .dock.chooser .micro:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--mp-nav),transparent)}
+#ui .dock.studio .housePaths .bt:last-child{background:var(--mp-deep);color:var(--mp-light);border-color:var(--mp-rule)}
+#ui .studio .houseMenu button{border:1px solid #a9d8f225;color:#d9e7f2;background:#203549;justify-content:flex-start;min-height:43px;padding:6px 9px}
+#ui .studio .houseMenu button>span{display:flex;gap:8px;align-items:center;font-weight:700}
+#ui .studio .houseMenu button svg{width:22px;height:22px;color:#b1ccdf}
+#ui .dock.studio .houseMenu button.sel{background:var(--mp-selected);border-color:var(--mp-rule);color:white}
+#ui .studio .houseMenu .sel svg{color:inherit}
+#ui .dock.studio .houseMenu button:hover:enabled{border-color:var(--mp-light)}
+#ui .studio .form select{min-height:40px;border:1px solid #c5d6e644;background-color:#0b1927;font-weight:700}
+#ui .studio .form label{color:var(--muted)}
+#ui .studio .houseEditor{background:#122637;border-color:#c3e1ef36;border-radius:6px}
+#ui .studio .houseEditor summary{color:#eef5fb}
+#ui .studio .houseActions{border-top:1px solid var(--line);padding-top:8px}
+#ui .studio .houseActions .bt:first-child{background:var(--key);color:white;border:1px solid var(--line)}
+#ui .studio .houseActions .bt:last-child{background:var(--mp-blue);color:var(--mp-ink);border-color:transparent;flex-direction:row-reverse}
+#ui .studio .houseActions .bt:hover{filter:brightness(1.13)}
+#ui .studio .budget output{color:var(--gold)}
+#ui .dock.chooser .resume{color:var(--mp-light);background:var(--mp-deep);border-color:var(--mp-rule)}
+#ui .dock.chooser .resume small{color:#c6dfdc}
+#ui .jobs{gap:4px}
+#ui .jobs .bt{border-width:0 0 1px;border-radius:0;border-color:var(--line)}
+#ui .jobs :is(.available,.won){border-radius:5px}
+#ui .jobs .bt:disabled{opacity:1;background:none;color:#b1c2cf}
+#ui .jobs .bt:disabled small{color:#a5bac9}
+#ui .jobs .bt .ord{font-size:23px}
+#ui .jobs .bt .ord:after{content:"";display:inline-block;width:1px;height:.93em;margin-left:.6em;vertical-align:-.08em;background:currentColor;opacity:.34}
+#overlay .shade{background:#030e1e94}
+#overlay .sheet.saves>.trow{background:#132738;padding:14px 0 10px}
+#overlay .sheet.saves .saveRow{padding-inline:6px}
+#overlay .saves .saveRow:has(>[data-do^="importSlot:"]):not(:has(input)){flex-wrap:nowrap;padding-block:9px}
+#overlay .saves .saveRow:has(>[data-do^="importSlot:"]):not(:has(input))>div{flex:1}
+#overlay .saves .saveRow>[data-do^="importSlot:"]{flex:0 0 auto;min-height:44px;background:var(--mist);border:1px solid var(--line);padding-inline:14px;color:#c2dcec}
+#overlay .saves .saveRow>[data-do^="importSlot:"]:hover{background:var(--key);border-color:#9fc2d6}
+#overlay .saves .saveRow>[data-do^="importSlot:"] svg{display:block;width:17px}
+#overlay .saves .saveRow>[data-do^="loadSlot:"]{background:var(--mp-deep);color:var(--mp-light);border-color:var(--mp-rule)}
+#overlay .sheet.saves .row .sel{background:var(--mp-selected);color:white;border-color:var(--mp-light)}
+#overlay .sheet.saves .saveRow:hover{background:#75c8ef0c}
+#overlay .sheet .slotTitle b{font-size:16px}
+#overlay .sheet.pause>.bt{justify-content:flex-start;min-height:47px}
+#overlay .sheet.pause>.bt.main{flex-direction:row;min-height:54px}
+#overlay .sheet.pause>.bt[data-do="home"]{background:transparent;color:#c5d5e2}
+#overlay .sheet:is(.pause,.shop,.saves,.help,.medals)>.trow{border-bottom:1px solid #c3e1ef36;padding-bottom:12px}
+#ui .gameMenu .bt:focus-visible,#ui header button:focus-visible,#overlay .sheet .bt:focus-visible{outline:2px solid #fcf9e9;outline-offset:2px}
+@media(min-width:1000px){
+ #ui .studio .houseMenu button>span{font-size:13px}
+ #ui .dock.studio .houseMenu{gap:6px}
+}
+@media(max-width:900px),(max-height:620px){
+ #ui header .toolbar .mp-dial{width:36px;height:36px}
+ #ui .studio .houseMenu button{padding:5px;min-height:40px}
+ #ui .studio .houseMenu button>span{gap:5px}
+ #ui .studio .houseMenu button svg{width:18px;height:18px}
+}
+@media(max-width:600px){
+ #ui header .toolbar{gap:3px}
+ #ui header .back>.micro{min-width:0;overflow-wrap:anywhere}
+ #ui header .toolbar :is(.mp-dial,.round){width:34px;height:35px;min-height:35px}
+ #ui header .toolbar svg{width:17px;height:17px}
+ #ui header .back{gap:7px}
+ #ui .dock.studio .houseActions{padding-top:5px}
+}
+@media(max-width:449px){
+ body[data-screen="career"] #ui header .back>.micro{text-transform:none;letter-spacing:-.02em;font-size:10px}
+}
+@media(max-width:365px){
+ #ui header .toolbar{gap:2px}
+ #ui header .toolbar :is(.mp-dial,.round){width:29px;height:32px;min-height:32px}
+ #ui .studio .houseMenu button>span{font-size:11px;gap:4px}
+ #ui .studio .houseMenu button svg{width:16px;height:16px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #ui header .toolbar :is(.mp-dial,.round){width:33px;height:33px;min-height:33px}
+ #ui .studio .houseMenu button{min-height:35px}
+ body:is([data-screen="plan"],[data-screen="play"]) #message{max-width:min(38vw,320px);left:auto;right:12px;top:56px;transform:none;padding:7px 10px;font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #ui .gameMenu .start[data-do="free"] span svg{transition:transform .18s ease-out}
+ #ui .gameMenu .start[data-do="free"]:is(:hover,:focus-visible) span svg{transform:translateX(4px)}
+ #overlay .sheet:is(.pause,.saves,.medals,.help,.shop){animation:mp-enter .16s ease-out}
+ @keyframes mp-enter{from{opacity:.6;translate:0 6px}to{opacity:1;translate:0 0}}
+}
+
+/* Leave the full toolbar usable on narrow displays, even with the 3D toggle.
+   Keep the save warning visible when the optional site heading folds away. */
+@media(max-width:600px){
+ #ui>header .back>div{min-width:0;max-width:none;margin-right:6px;overflow-wrap:anywhere}
+ #ui>header .back>div strong{font-size:14px}
+ #ui>header .back>div>.micro:not(.saveAlert){display:none}
+ #ui>header .back>div:has(.saveAlert){display:flex;position:absolute;top:calc(100% + 3px);left:0;max-width:100%}
+ #ui>header .back>div .saveAlert{max-width:none}
+ #ui>header .saveAlert+strong{display:none}
+}
+@media(max-width:449px){
+ #ui>header .back>div:not(:has(.saveAlert)){display:none}
+}
+@media(max-width:600px) and (orientation:portrait){
+ body[data-phase="order"] #message.yes{top:calc(var(--edge) + 40px);padding:4px 10px;font-size:12px;line-height:1.25}
+}

@@ -1,0 +1,267 @@
+#include "../Source/Solarwerk/SolarTestBench.h"
+#include "../Source/Solarwerk/SolarEconomics.h"
+#include <cassert>
+#include <cstdio>
+
+namespace
+{
+using namespace solar;
+using Jump=TestBench::Jump;
+
+struct Trial
+{
+    Game g;
+    Life home;
+    TestBench bench;
+    economics::Delta expected;
+
+    Trial(int unit,int panels,Site site=Site::Garden)
+    {
+        g.cfg={site,0,unit,panels};
+        if(g.cfg.roof()) g.cfg.widthStep=g.cfg.depthStep=1;
+        g.cfg.resetPose();
+        g.plan(true);
+        assert(g.reviewOrder() && g.approveOrder());
+        g.stage=Stage::Work;
+        g.step=Step::Finish;
+        assert(g.beginUpgrade());
+        home.begin(g.cfg,g.settledPolicy,2027,3,1,7.25);
+        home.setInvestment(g.receipt.total,0);
+        EVConfig ev;
+        ev.enabled=true;
+        ev.mode=EVMode::Cheap;
+        assert(home.setEV(ev) && home.setWatts(0,231));
+        if(g.cfg.storage())
+        {
+            g.settledPolicy=Policy::Reserve;
+            home.stored=g.cfg.storage()*.62;
+            assert(home.dispatchMode(g.settledPolicy,40));
+        }
+        home.advance(g.cfg,g.settledPolicy,5.);
+    }
+    int find(int unit,int pack=-1,int dock=-1) const
+    {
+        for(int i=0;i<g.upgradeCount();++i)
+        {
+            const auto o=g.upgradeOffer(i);
+            if(!o.addPanel() && o.unit==unit && o.pack==pack && o.dock==dock) return i;
+        }
+        return -1;
+    }
+    void annual() const
+    {
+        assert(bench.finished() && bench.paused && bench.days==365 && bench.intervals()==1);
+        const auto& a=bench.columns[0];
+        const auto& b=bench.columns[1];
+        assert(bench.columns[2].saved==a.saved);
+        assert(std::abs(a.saved-expected.before)<1.e-7 && std::abs(b.saved-expected.after)<1.e-7);
+        assert(std::llround(100.*(b.saved-a.saved))==std::llround(100.*expected.annual));
+        assert(std::abs(a.pv-expected.prior.pv)<1.e-7 && std::abs(b.pv-expected.planned.pv)<1.e-7);
+        for(int col=0;col<2;++col)
+        {
+            const auto& v=bench.columns[col];
+            assert(std::abs(v.pv+v.discharge-v.used-v.exported-v.charge)<1.e-7);
+            assert(std::abs(v.demand-v.used-v.imported-v.unmet)<1.e-7);
+            assert(v.startWh==home.stored && !bench.live(col).incident() && !bench.live(col).autoEvents);
+        }
+    }
+    void compare(int index,int tigo=-1)
+    {
+        const auto prior=g.cfg.spec();
+        const auto history=g.upgrade.history;
+        const int funds=g.balanceCents;
+        const auto saved=home.total.euro(),charge=home.stored,car=home.ev.stored,hour=home.hour;
+        const auto q=g.upgradeOffer(index);
+        economics::Cache cache;
+        expected=tigo>=0?cache.tigo(g,g.settledPolicy,home,g.tigoQuote(home,tigo)):
+                         cache.upgrade(g,g.settledPolicy,home,q);
+        assert(expected.valid && bench.openUpgrade(g,home,6,index,tigo));
+        assert(bench.upgradeView() && !bench.demo && bench.previousView==6);
+        assert(bench.upgradeCents()==std::llround(100.*expected.cost));
+        assert(bench.setup(0).spec()==prior && bench.setup(2).spec()==prior);
+        assert(bench.renderSource(0)==0 && bench.renderSource(1)==1 && bench.renderSource(2)==0);
+        assert(!bench.cycle(1,1) && !bench.policy(0) && !bench.restore(1) && !bench.setBattery(1,1,1));
+        assert(!bench.requestAC(0,400) && !bench.requestAC(1,900) && !bench.pendingAC() && !bench.signAC(1,900));
+        bench.togglePractice();
+        assert(!bench.practice() && bench.horizon()==366.*24.);
+        annual();
+        assert(!bench.openUpgrade(g,home,0,-1) && !bench.openUpgrade(g,home,0,-1,g.cfg.count));
+        annual();
+        assert(g.balanceCents==funds && !g.upgrade.orders && g.upgrade.history==history && g.cfg.spec()==prior);
+        assert(g.upgrade.phase==UpgradePhase::Idle && g.upgradeOffer(index)==q);
+        assert(home.stored==charge && home.ev.stored==car && home.total.euro()==saved && home.hour==hour);
+        std::printf("Trial: %d cents, %.2f -> %.2f EUR/y, %.2f -> %.2f kWh/y\n",
+            bench.upgradeCents(),expected.before,expected.after,expected.prior.pv,expected.planned.pv);
+    }
+};
+
+void movedStorage()
+{
+    Trial t(0,2);
+    auto& g=t.g;
+    const int choice=t.find(2);
+    assert(g.setUpgradePacks(choice,2,3) && g.beginReplacement(choice,&t.home));
+    assert(g.replacementFloor(Face::OG,&t.home) && g.confirmReplacement(&t.home));
+    const auto q=g.upgradeOffer(choice);
+    assert(q.relocated && q.acHalfMetres>0 && q.extraPacks==3);
+    assert(t.home.trigger(Fault::Heat));
+    t.compare(choice);
+    auto& b=t.bench;
+    assert(t.home.faulted && g.replacement.confirmed && b.setup(1).packs==3);
+    const auto at=b.setup(1).unitAnchor();
+    assert(at.face==Face::OG && at.u==q.targetU && at.v==q.targetV);
+    assert(std::abs(b.setup(1).wireLength()-q.cableCm)<1.e-7);
+    assert(b.toggle() && b.elapsed==0.);
+    b.tick(.25);
+    assert(std::abs(b.elapsed-.25)<1.e-8);
+    for(auto jump:{Jump::Day,Jump::ThreeDays,Jump::FiveDays,Jump::Week,Jump::Month,Jump::Year})
+        assert(b.jump(jump) && b.upgradeCents()==q.dueCents && b.setup(1).unitAnchor().u==q.targetU);
+    t.annual();
+    assert(!b.jump(Jump::Year));
+    b.reset();
+    assert(b.jump(Jump::Year));
+    t.annual();
+    assert(b.period(1) && b.restart(2028,1,31,23.75) && b.jump(Jump::Month));
+    assert(!b.finished() && b.live().day==29 && b.live().month==2 && b.live(1).day==29);
+    assert(b.setup(1).packs==3 && b.upgradeCents()==q.dueCents && b.renderSource(1)==1);
+    assert(b.period(365) && b.restart(t.home.year,t.home.month,t.home.day,t.home.hour));
+    b.finish();
+    t.annual();
+    assert(g.upgradeOffer(choice)==q && !g.cfg.storage() && !g.upgrade.orders);
+    b.open(g.cfg,g.settledPolicy,t.home,false,0);
+    assert(!b.upgradeView() && !b.upgradeCents() && b.renderSource(1)==0 && b.cycle(1,1));
+}
+void panels()
+{
+    Trial t(10,20,Site::Tile);
+    const int i=t.g.upgradeCount()-1;
+    assert(t.g.setPanelQuantity(8) && t.g.confirmPanelPlan());
+    const auto q=t.g.upgradeOffer(i);
+    t.compare(i);
+    const auto& proposal=t.bench.setup(1);
+    assert(t.g.panelPlanConfirmed() && t.g.cfg.count==20 && proposal.count==28);
+    assert(t.bench.columns[1].pv>t.bench.columns[0].pv);
+    for(int j=0;j<8;++j)
+    {
+        const int k=20+j;
+        assert(proposal.lines[k].port==q.panelLinePort(j) && proposal.route(k).valid);
+        assert(proposal.pose[k].up==q.panelSlots[j].up && proposal.pose[k].across==q.panelSlots[j].across);
+    }
+}
+void tigo()
+{
+    Trial t(8,10,Site::Flat);
+    const auto p=t.g.cfg.center(0);
+    t.g.cfg.items=1;
+    t.g.cfg.decor[0]={Item::Maple,{Face::Ground,p.x-280.,p.y},0};
+    t.g.cfg.decor[0].heightCm=1350.;
+    t.home.applyEnvironment(t.g.cfg);
+    assert(t.home.setWeatherTest(energy::Irradiance::Cloudy));
+    t.compare(-1,0);
+    assert(!t.g.cfg.tigoMask && t.bench.setup(1).tigoMask==1 && t.bench.upgradeCents()==tigoUnitCents);
+    assert(t.home.weatherHours()==24. && t.bench.columns[1].pv>t.bench.columns[0].pv);
+}
+void dcCapture()
+{
+    using Sky=energy::Irradiance;
+    Trial t(2,4);
+    auto& b=t.g.cfg;
+    auto& l=t.home;
+    b.customEnvironment=true;
+    t.g.settledPolicy=Policy::Self;
+    l.begin(b,Policy::Self,2027,6,1,13.);
+    l.autoEvents=false;
+    assert(l.setWeatherTest(Sky::Sunny));
+    const auto near=[](double a,double c){ assert(std::abs(a-c)<1.e-7); };
+    auto raw=b.spec();
+    assert(raw.dcInputW==3600. && raw.dcChargeW==1800. && raw.storageWh==2688.);
+    raw.acLimitW=3600.;
+    const auto reference=energy::production(raw,5,nullptr,Sky::Sunny);
+    const double ac=800.*energy::yieldFactor,available=reference.h[13].pv;
+    assert(available>1400. && available<1800. && l.load<ac);
+    near(l.pv,available);
+    near(l.charge,l.pv-l.load);
+    near(l.gridIn+l.gridOut,0.);
+    for(int i=0;i<b.count;++i) near(l.module[i],reference.h[13].module[i]);
+    // The preview follows storage acceptance even with a stationary clock.
+    assert(t.g.beginEnvironment(l));
+    near(t.g.environmentPreview(l),available);
+    assert(l.dispatchMode(Policy::Direct,80));
+    near(t.g.environmentPreview(l),ac);
+    assert(!l.charge && !l.discharge);
+    assert(l.dispatchMode(Policy::Self,80));
+    near(t.g.environmentPreview(l),available);
+    t.g.cancelEnvironment();
+    const int choice=t.find(2,1);
+    assert(choice>=0 && t.bench.openUpgrade(t.g,l,6,choice));
+    assert(t.bench.setup(1).spec().dcChargeW==1800.);
+    t.bench.reset();
+    t.bench.advance(1.);
+    const auto oneHour=l.charge;
+    for(int j=0;j<2;++j)
+    {
+        near(t.bench.columns[j].pv,available*.001);
+        near(t.bench.columns[j].charge,oneHour*.001);
+        near(t.bench.live(j).stored,oneHour*.95);
+        near(t.bench.columns[j].exported,0.);
+    }
+
+    // Stop capturing DC after exactly 15 minutes. No spill to AC.
+    auto almost=l;
+    almost.stored=b.storage()-.95*oneHour*.25;
+    almost.advance(b,Policy::Self,1.);
+    near(almost.total.pv,(available*.25+ac*.75)*.001);
+    near(almost.total.charge,oneHour*.00025);
+    near(almost.total.gridOut,(ac-l.load)*.00075);
+    near(almost.stored,b.storage());
+    near(almost.pv,ac);
+    double sum=0.;
+    for(int i=0;i<b.count;++i) sum+=almost.total.module[i];
+    near(sum,almost.total.pv);
+    auto demand=l;
+    assert(demand.setWatts(0,3200));
+    demand.setMode(0,1);
+    const double need=demand.load-ac;
+    assert(need>0.);
+    near(demand.gridIn,need);
+    near(demand.charge,available-ac);
+    demand.advance(b,Policy::Self,1.);
+    near(demand.total.gridIn,need*.001);
+    near(demand.total.gridCost(),need*.001*Life::tariff);
+    near(demand.total.used,ac*.001);
+    assert(demand.trigger(Fault::Trip));
+    assert(!demand.charge && !demand.pv && !demand.gridOut && !demand.gridIn);
+    auto acOnly=b;
+    acOnly.unit=6;
+    l.commissionUpgrade(acOnly);
+    near(l.pv,ac);
+    near(l.charge,ac-l.load);
+    assert(!acOnly.spec().dcChargeW);
+    std::printf("DC: 2 kWp / 800 W, %.2f W PV, %.2f W charging, full pack and %.2f W import OK\n",
+                available,oneHour,need);
+}
+
+void packs()
+{
+    Trial t(4,4);
+    int i=t.find(4,1);
+    assert(t.g.setUpgradePacks(i,1,5));
+    t.compare(i);
+    assert(t.bench.setup(1).packs==5 && !t.g.cfg.packs);
+    i=t.find(2,-1,0);
+    assert(t.g.setUpgradePacks(i,2,4));
+    t.compare(i);
+    assert(t.bench.setup(1).peerPacks==4 && t.bench.setup(1).peer==2 && t.bench.setup(1).dock==0);
+    assert(!t.g.cfg.paired() && t.bench.setup(1).stationCount()==2);
+}
+}
+
+int main()
+{
+    dcCapture();
+    movedStorage();
+    panels();
+    tigo();
+    packs();
+    std::puts("Upgrade trial: all prices, annual savings, geometry, controls and original ledgers agree.");
+}

@@ -1,0 +1,260 @@
+#pragma once
+#include "CoreMinimal.h"
+namespace solar { struct Build; }
+
+// Both hit testing and rendering use the same letterboxed 1440 × 810 coordinates.
+namespace solarfront
+{
+struct Rect
+{
+    float x,y,w,h;
+    bool hit(float X,float Y) const { return X>=x && X<x+w && Y>=y && Y<y+h; }
+    float center() const { return x+w*.5f; }
+    float mid() const { return y+h*.5f; }
+};
+constexpr int menuOrder(int I) { return I<2?I:5-I; }
+constexpr Rect entry(int I) { return {76,434.f+75.f*menuOrder(I),378,62}; }
+constexpr Rect loadFromHome{76,735,378,48};
+constexpr Rect parkLaunch{474,735,315,48};
+constexpr Rect quitHome{1220,735,182,48};
+constexpr Rect archiveQuick{474,660,315,60};
+constexpr Rect archiveBack{200,744,225,46},archiveExit{1015,744,225,46};
+constexpr Rect archiveTitle{200,157,602,51},archiveAccept{816,157,229,51},archiveCancel{1058,157,182,51};
+constexpr Rect archiveRow(int I){return {197,282.f+45.f*I,1046,42};}
+constexpr Rect archiveWrite(int I){return {778,285.f+45.f*I,160,36};}
+constexpr Rect archiveRead(int I){return {951,285.f+45.f*I,160,36};}
+constexpr Rect archiveName(int I){return {1124,285.f+45.f*I,113,36};}
+constexpr Rect back{53,37,48,48};
+constexpr Rect resume{514,360,412,53},leave{514,424,412,50};
+constexpr Rect carton(int I) { return {38.f+I*204.f,703,195,57}; }
+constexpr Rect unpackNext{1068,703,332,57},unpackReset{1145,38,254,48};
+constexpr Rect cableAction{744,604,502,64};
+constexpr Rect linkAction{776,697,370,60};
+constexpr Rect cableDie(int I){ return {744.f+172.f*I,485,158,51}; }
+constexpr Rect contents(int I) { return {48,208.f+I*41.f,349,38}; }
+constexpr Rect sheet{52,106,436,614};
+constexpr Rect go{76,640,388,55};
+constexpr Rect quickHouse{76,640,172,55},customHouse{258,640,206,55};
+constexpr Rect house(int I) { return {76.f+198*(I%2),207.f+49*(I/2),190,42}; }
+constexpr Rect job(int I) { return {76.f+198*(I%2),194.f+37*(I/2),190,32}; }
+constexpr Rect place{76,335,190,43}, city{274,335,190,43};
+constexpr Rect height{76,411,190,43}, heading{274,411,190,43};
+constexpr Rect funds{76,497,388,28}, block{76,553,388,48};
+constexpr Rect panel{76,228,388,48}, count{76,314,190,44}, angle{274,314,190,44}, device{76,400,388,48};
+constexpr Rect stationChoice(int I,int Panels=4)
+{
+    if(I==6 || I==7) return {1138.f+117.f*(I-6),495,111,32};
+    return {1021.f+(Panels>8?173.f:117.f)*(I%3),531.f+43*(I/3),Panels>8?168.f:111.f,38};
+}
+// Keep the full arrow selector and its compact shortcuts on the same
+// quantity rules. The two HIT variants track the array's nameplate power.
+struct DeviceMenu
+{
+    int options[14]{}, size=0;
+    static constexpr int shortcutCount=8;
+    int shortcut[shortcutCount]{-1,-1,-1,-1,-1,-1,-1,-1};
+    DeviceMenu(int Count,int Hit,int FlexUnit=-1)
+    {
+        auto Add=[&](int Unit){ options[size++]=Unit; };
+        if(Count<=4)
+        {
+            if(Count<=2) Add(0);
+            for(int Unit=1;Unit<=7;++Unit) Add(Unit);
+            Add(16); Add(17);
+            if(Count==4) { Add(18); Add(19); }
+            Add(23);
+            if(Count<4) { shortcut[0]=3; shortcut[1]=23; }
+            if(Count==2 && FlexUnit>=0) { Add(FlexUnit); shortcut[2]=FlexUnit; }
+        }
+        else
+        {
+            if(Count<=8) Add(18);
+            if(Count<=6) Add(19);
+            if(Count<=8) Add(2);
+            if(Count<=12) { Add(4); Add(16); }
+            Add(Hit); Add(Hit+4);
+            if(Count>=12)
+            {
+                for(int Unit=26;Unit<=29;++Unit) Add(Unit);
+                Add(20); Add(21);
+            }
+        }
+        if(Count>=4 && Count<=8)
+        {
+            Add(22); Add(24);
+            shortcut[6]=22; shortcut[7]=24;
+        }
+        if(Count>=4 && Count<=12)
+        {
+            shortcut[0]=4; shortcut[1]=16;
+            if(Count<=8)
+            {
+                shortcut[2]=2; shortcut[3]=18;
+                if(Count<=6) shortcut[4]=19;
+                if(Count==4) shortcut[5]=17;
+            }
+        }
+        if(Count>=12)
+        {
+            shortcut[0]=26; shortcut[1]=27;
+            shortcut[3]=28; shortcut[4]=29;
+        }
+    }
+    int slot(int Unit) const
+    {
+        for(int I=0;I<size;++I) if(options[I]==Unit) return I;
+        return -1;
+    }
+    int next(int Unit,int By) const
+    {
+        return options[(FMath::Max(0,slot(Unit))+By%size+size)%size];
+    }
+    int fit(int Unit,int Count,int Hit,bool WithBattery) const
+    {
+        if(slot(Unit)>=0) return Unit;
+        if(Count>=12) return WithBattery?28:26;
+        if(Count<=4) return Unit==18 || Unit==19?17:WithBattery?2:1;
+        if(Count<=12 && (Unit<8 || Unit>=16))
+            return Count>8?4:WithBattery?2:18;
+        return Hit+(WithBattery?4:0);
+    }
+};
+constexpr Rect shellWidth{1012,664,174,42},shellDepth{1198,664,174,42},shellReset{1255,576,117,36};
+constexpr Rect homeWidth{76,209,190,40},homeDepth{274,209,190,40};
+constexpr Rect homeHeight{76,277,190,40},homeHeading{274,277,190,40},homeFace{76,344,388,40};
+constexpr Rect homeChimney{76,397,190,42},homeWindow{274,397,190,42},homeZone{76,449,388,42};
+constexpr Rect homePick{76,501,190,42},homeRemove{274,501,190,42};
+constexpr Rect unlock{76,582,388,42};
+constexpr Rect product(int I)
+{
+    if(I>=4) return {589,210.f+59*(I-4),494,51};
+    return {76,210.f+59*I+(I>=3?37:0),450,51};
+}
+constexpr Rect buy{76,591,450,54};
+constexpr Rect designBox{36,166,382,595};
+constexpr Rect unitLocations{36,88,382,72};
+constexpr Rect unitLocation(int I) { return {45.f+123*I,115,118,38}; }
+constexpr Rect tool(int I) { return {56.f+173*(I%2),236.f+45*(I/2),168,40}; }
+constexpr Rect minus{56,354,44,43},plus{353,354,44,43};
+constexpr Rect adjust(int I) { return {56.f+173*I,427,168,41}; }
+constexpr Rect meter{56,484,341,56}, total{56,554,341,43}, order{56,615,341,51}, revise{56,680,341,46};
+constexpr Rect toggleScene{1185,37,206,43},rotateView{970,37,204,43};
+constexpr Rect help{36,37,154,43},restore{201,37,137,43};
+constexpr Rect shortcut{449,167,526,335};
+constexpr Rect detail(int I) { return {73,148.f+73*I,428,66}; }
+constexpr Rect meterOrder{73,449,428,56},purchase{73,623,428,54},cancel{73,683,428,47};
+constexpr Rect cheaper{270,517,32,29},extra{306,517,32,29};
+constexpr Rect orderPDF{335,88,166,45},upgradePDF{46,712,174,49};
+#if PLATFORM_WINDOWS && UE_BUILD_DEVELOPMENT && !UE_BUILD_SHIPPING
+// These share their hit rectangles with the HUD. Leave the planner's canvas
+// clear and keep the live buttons above the draggable yard (y > 180).
+struct SiteLinks { Rect website, quote; };
+inline constexpr SiteLinks homeLinks{{809,660,175,60},{996,660,240,60}};
+inline constexpr SiteLinks planLinks{{},{350,37,235,43}};
+inline constexpr SiteLinks orderLinks{{970,37,174,45},{1155,37,236,45}};
+inline constexpr SiteLinks scoreLinks{{522,713,174,48},{707,713,236,48}};
+inline constexpr SiteLinks liveLinks{{520,148,154,32},{685,148,239,32}};
+inline constexpr SiteLinks upgradeLinks{{1081,30,124,44},{1213,30,197,44}};
+#endif
+// The results, generation inspector and simulated app have mutually
+// exclusive hit regions. A click on a chart never buys or resets anything.
+constexpr Rect simulate{78,485,398,53},day{78,548,398,46},phone{78,604,195,44},annual{281,604,195,44};
+constexpr Rect newPlan{78,659,398,49},homeMenu{316,713,160,41},saveLab{78,713,229,41};
+constexpr Rect closeChart{955,54,407,46},done{74,55,46,46};
+constexpr Rect compare{306,55,171,45},playClock{74,121,52,52},speed{340,126,137,42};
+constexpr Rect plot{74,315,403,95},month{74,431,196,44},nextPage{283,431,194,44};
+constexpr Rect period(int I) { return {74.f+136.f*I,668,130,43}; }
+constexpr Rect appBack{95,93,42,42},policy{95,406,411,49},dismiss{95,697,412,45};
+constexpr Rect appClock{95,500,411,89};
+constexpr Rect answer(int I,bool Park=false) { return {95,(Park?477.f:523.f)+55*I,412,47}; }
+constexpr Rect compareBack{92,688,230,51},compareClock{335,688,160,51},compareMonth{508,688,190,51};
+constexpr Rect graphics{574,33,260,43};
+constexpr Rect station{1094,33,207,43},quieter{1311,33,42,43},louder{1362,33,42,43};
+// The inspection row is distinct from the shopping and payment controls.
+constexpr Rect shopReset{1041,711,218,49},shopLeft{975,711,57,49},shopRight{1268,711,57,49};
+constexpr Rect inspectTower(int I,int N) { return {720.f-(N+1)*75.f+150.f*I,713,142,50}; }
+constexpr Rect upgradeLive{520,99,215,42};
+constexpr Rect investmentLive{746,35,206,48};
+constexpr Rect reportLive(bool saved) { return {520,35,saved?119.f:215.f,48}; }
+constexpr Rect reportOpen{644,35,91,48};
+constexpr Rect garageLive{746,99,178,42};
+constexpr Rect yardView(int I) { return {530.f+I*138.f,650,132,42}; }
+constexpr Rect yardZoom(int D) { return {D<0?952.f:1004.f,650,46,42}; }
+constexpr Rect yardReset{1056,650,139,42};
+constexpr Rect weatherLive{1154,99,250,42},lensLive{935,99,208,42};
+constexpr Rect weatherTrial{1154,145,250,35};
+constexpr Rect dashboard{35,35,403,652},today{59,454,353,39};
+constexpr Rect eventsAuto{1239,35,165,48},serviceAuto{1180,195,165,40};
+constexpr Rect servicePhone{885,195,275,40};
+constexpr Rect signalCheck{885,411,460,44},serviceAction{885,595,460,60};
+constexpr Rect trialFault(int i) { return {885.f+i*117.f,622,109,48}; }
+constexpr Rect startLive{47,47,379,106};
+constexpr Rect startField(int i)
+{
+    return {i==0?350.f:i==1?475.f:i==2?600.f:i==3?847.f:977.f,351,i==2?152.f:110.f,67};
+}
+constexpr Rect startAdjust(int i,int delta)
+{
+    const auto r=startField(i);
+    return {r.x,delta>0?303.f:428.f,r.w,38};
+}
+constexpr Rect startCancel{350,587,190,54},startReview{790,587,297,54};
+constexpr Rect startEdit{790,587,297,54},startApply{790,460,297,56};
+constexpr Rect liveTab(int Index) { return {35.f+150.f*Index,726,141,51}; }
+constexpr Rect moduleLive=liveTab(4),moduleBack{1161,196,192,42};
+constexpr Rect envViewport{20,94,988,602};
+constexpr Rect envAdd(int I) { return {1039.f+119*I,122,113,47}; }
+constexpr Rect envPick(int Dir) { return {Dir<0?1039.f:1344.f,207,46,46}; }
+constexpr Rect envSize(int Dir) { return {Dir<0?1039.f:1344.f,304,46,45}; }
+constexpr Rect envHeight(int Dir) { return {Dir<0?1039.f:1344.f,390,46,45}; }
+constexpr Rect envFocus{1039,535,179,44},envRemove{1226,535,164,44};
+constexpr Rect envCancel{1039,708,154,53},envApply{1201,708,189,53};
+constexpr Rect envTop{46,719,148,46},envReset{202,719,164,46};
+constexpr Rect envZoom(int Dir) { return {Dir<0?374.f:428.f,719,46,46}; }
+constexpr Rect tigoRow(int I,bool Wide=false) { return {49.f+444*(I/10),264.f+40*(I%10),Wide?877.f:433.f,37}; }
+constexpr Rect tigoPage(int Dir) { return {Dir<0?706.f:878.f,185,48,41}; }
+constexpr Rect tigoBuy{985,615,396,53},tigoPay{766,504,264,55},tigoBack{412,504,238,55};
+constexpr Rect pauseLive{790,726,110,51},slowerLive{909,726,37,51},rateLive{951,726,142,51};
+constexpr Rect leaveLive{1248,726,156,51},labLive{1112,726,126,51};
+constexpr Rect advance(int Index) { return {350.f+187.f*Index,726,176,45}; }
+constexpr Rect moduleInfo{65,185,1310,510};
+constexpr float northX=1298,northY=134,compassR=87;
+constexpr int homes[]={0,4,2,1};
+inline int home(int Id){return Id==4?1:Id==2?2:Id==1?3:0;}
+constexpr int equipmentRows[]={5,7,8,6};
+constexpr int locationRows[]={1,2,11,3,4,9,10,12,13};
+constexpr int challengeRows[]={2,11,3,4,9,10};
+template<int32 N> inline int move(const int (&Rows)[N],int Row,int By)
+{
+    for(int I=0;I<N;++I) if(Rows[I]==Row) return Rows[(I+N+By)%N];
+    return Rows[0];
+}
+}
+
+namespace solarui
+{
+extern const TCHAR* const Sites[];
+extern const TCHAR* const Modules[];
+extern const TCHAR* const Mounts[];
+extern const TCHAR* const Units[];
+FString DeviceName(const solar::Build& B,bool WithPack=true);
+FString Euros(int Cents);
+FString Num(double Value,int Places);
+inline FLinearColor rgb(int Hex,float Alpha=1.f)
+{
+    auto Value=FLinearColor::FromSRGBColor(FColor((Hex>>16)&255,(Hex>>8)&255,Hex&255));
+    Value.A=Alpha;
+    return Value;
+}
+inline const auto Ink=rgb(0x071824,.967f);
+inline const auto Panel=rgb(0x102d43,.98f);
+inline const auto Sub=rgb(0x173d56,.98f);
+inline const auto Edge=rgb(0x86bed5,.34f);
+inline const auto Teal=rgb(0x005d82,.985f);
+inline const auto Snow=rgb(0xf4fbff);
+inline const auto Soft=rgb(0xbad6e6);
+inline const auto CoinGold=rgb(0xffc653);
+inline const auto Gold=rgb(0x00a9ed);
+inline const auto Mint=rgb(0x81ddff);
+inline const auto Dim=rgb(0x07111c,.68f);
+}

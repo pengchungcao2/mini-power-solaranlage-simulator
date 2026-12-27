@@ -1,0 +1,222 @@
+#include "HAL/FileManager.h"
+#include "Misc/Paths.h"
+
+bool ASolarPawn::LoadPreferences()
+{
+    using solarsettings::Preferences;
+    if(PreferencesFile.IsEmpty())
+        PreferencesFile=FPaths::ProjectSavedDir()/(Tour.IsValid()?
+            FString(TEXT("Tours/Settings-"))+FGuid::NewGuid().ToString()+TEXT(".ini"):
+            FString(TEXT("Config/SolarwerkPreferences.ini")));
+    FString Data;
+    Preferences Read;
+    int32 Version=0;
+    const bool Found=FFileHelper::LoadFileToString(Data,*PreferencesFile) &&
+        FParse::Value(*Data,TEXT("Version="),Version) && Version==1 &&
+        FParse::Value(*Data,TEXT("MainVolume="),Read.mainVolume) &&
+        FParse::Value(*Data,TEXT("EffectVolume="),Read.effectVolume) &&
+        FParse::Value(*Data,TEXT("RadioVolume="),Read.radioVolume) &&
+        FParse::Value(*Data,TEXT("Quality="),Read.quality) &&
+        FParse::Value(*Data,TEXT("RenderScale="),Read.scale) &&
+        Read.mainVolume>=0 && Read.mainVolume<=100 && Read.effectVolume>=0 && Read.effectVolume<=100 &&
+        Read.radioVolume>=0 && Read.radioVolume<=100 && Read.quality>=0 && Read.quality<5 && Read.scale>=0 && Read.scale<6;
+    FString Code;
+    if(Found && FParse::Value(*Data,TEXT("Language="),Code))
+        Read.language=solartext::index(TCHAR_TO_UTF8(*Code));
+    Settings=Found?Read:Preferences{};
+    SavedPreferences=Settings;
+    ApplyAudioSettings();
+    ApplyRendering(TEXT("preferences"));
+    return Found;
+}
+
+bool ASolarPawn::SavePreferences()
+{
+    if(PreferencesFile.IsEmpty() || CaptureIndex>=0) return false;
+    auto Written=Settings;
+    // The Sparsam launcher is a one-session override until the player
+    // explicitly chooses a new profile. Audio edits must not persist it.
+    if(SettingsEcoOverride)
+    {
+        Written.quality=SavedPreferences.quality;
+        Written.scale=SavedPreferences.scale;
+    }
+    if(Written==SavedPreferences && !SettingsWriteFailed) return true;
+    const FString Data=FString::Printf(TEXT("[Solarwerk]\nVersion=1\nMainVolume=%d\nEffectVolume=%d\nRadioVolume=%d\nQuality=%d\nRenderScale=%d\nLanguage=%s\n"),
+        Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale,
+        UTF8_TO_TCHAR(solartext::codes[Written.language]));
+    auto& Files=IFileManager::Get();
+    const FString Temporary=PreferencesFile+TEXT(".tmp");
+    const FString Directory=FPaths::GetPath(PreferencesFile);
+    SettingsWriteFailed=!((Files.DirectoryExists(*Directory) || Files.MakeDirectory(*Directory,true)) &&
+        FFileHelper::SaveStringToFile(Data,*Temporary,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) &&
+        Files.Move(*PreferencesFile,*Temporary,true));
+    if(SettingsWriteFailed)
+    {
+        UE_LOG(LogTemp,Warning,TEXT("SolarSettings write failed"));
+        return false;
+    }
+    SavedPreferences=Written;
+    UE_LOG(LogTemp,Display,TEXT("SolarSettings saved qa=%d main=%d effects=%d radio=%d quality=%d scale=%d"),
+        int32(Tour.IsValid()),Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale);
+    return true;
+}
+
+bool ASolarPawn::SettingsInput(APlayerController* PC)
+{
+    using namespace solarsettings;
+    if(GraphicsProfile) GraphicsProfile->Sample(!SettingsOpen && !Paused && (Session.step!=solar::Step::Select || AppView==8));
+    if(GraphicsProfile && GraphicsProfile->CheckFrames>0 && --GraphicsProfile->CheckFrames==0)
+        FSolarGraphics::Report(EcoGraphics()?TEXT("Sparsam"):Names[Settings.quality],TEXT("settled"));
+    auto Press=[&](FKey K){return PC->WasInputKeyJustPressed(K);};
+    const bool Key=Press(EKeys::F10) && !PC->IsInputKeyDown(EKeys::LeftAlt) && !PC->IsInputKeyDown(EKeys::RightAlt);
+    const bool Shift=PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+    const bool Mouse=Press(EKeys::LeftMouseButton),Held=PC->IsInputKeyDown(EKeys::LeftMouseButton);
+    if(SettingsGuard)
+    {
+        SettingsGuard=Held || PC->IsInputKeyDown(EKeys::Enter) || PC->IsInputKeyDown(EKeys::SpaceBar);
+        if(SettingsGuard && !Key) return true;
+    }
+    float X=0.f,Y=0.f;
+    const bool Cursor=(Mouse || SettingsDrag>=0) && solarrun::Pointer(PC,X,Y);
+    auto Hit=[&](const solarfront::Rect& R){ return Mouse && Cursor && R.hit(X,Y); };
+    if(!SettingsOpen)
+    {
+        const auto& G=Session;
+        const bool Top=!StartTime.open && AppView!=8 && AppView!=9;
+        const bool Home=Top && G.step==solar::Step::Select && Front==Page::Home && !G.houseEdit.active;
+        const bool Bare=Top && !Paused && !RadioList && !G.editing && !G.phone && !G.houseEdit.active &&
+            !G.acView() && !G.cablePending() && !G.meterPending() && !G.linkView() && !G.detail &&
+            !G.delivering() && !PlanHelp && ArrayReveal<=0. && !ParkDashboard() && AppView==0 &&
+            (Life.active || (G.stage==solar::Stage::Work && !G.finished()));
+        const bool ShowInfo=Home && !RadioList && (Hit(homeInfo) || Press(EKeys::F2));
+        const bool ShowLanguages=Home && !RadioList && Hit(homeLanguage);
+        if(!Key && !ShowInfo && !ShowLanguages && !((Home || (Top && Paused)) && Hit(solarfront::graphics)) &&
+           !(Press(EKeys::Escape) && (Bare || (Home && !RadioList)))) return false;
+        if(Key && Shift)
+        {
+            Settings.quality=EcoGraphics()?3:0;
+            Settings.scale=0; SettingsEcoOverride=false;
+            ApplyRendering(TEXT("Shift+F10"));
+            SavePreferences();
+            return true;
+        }
+        InfoOpen=InfoDirect=ShowInfo;
+        LanguageOpen=LanguageDirect=ShowLanguages;
+        LanguageFocus=Settings.language;
+        SettingsOpen=true; SettingsRow=0; SettingsDrag=-1; RadioList=false;
+        SettingsCursor=PC->bShowMouseCursor;
+        if(!SettingsCursor)
+        {
+            PC->bShowMouseCursor=true;
+            FInputModeGameAndUI Mode;
+            Mode.SetHideCursorDuringCapture(false);
+            PC->SetInputMode(Mode);
+        }
+        return true;
+    }
+    const bool Accept=Press(EKeys::Enter) || Press(EKeys::SpaceBar);
+    if(LanguageOpen)
+    {
+        const int Move=int(Press(EKeys::Right))-int(Press(EKeys::Left))+
+            3*(int(Press(EKeys::Down))-int(Press(EKeys::Up)))+(Press(EKeys::Tab)?(Shift?-1:1):0);
+        LanguageFocus=(LanguageFocus+Move+solartext::count)%solartext::count;
+        int Pick=Accept?LanguageFocus:-1;
+        for(int I=0;I<solartext::count;++I) if(Hit(languageTile(I))) Pick=I;
+        if(Pick>=0)
+        {
+            Settings.language=Pick;
+            SavePreferences();
+        }
+        else if(!Key && !Press(EKeys::Escape) && !Hit(solarsettings::close) && !Hit(done)) return true;
+        LanguageOpen=false;
+        if(!LanguageDirect && !Key) return true;
+    }
+    else if(!InfoOpen && (Hit(languageButton) || (Accept && SettingsRow==7)))
+    {
+        LanguageOpen=true;
+        LanguageFocus=Settings.language;
+        SettingsRow=7; SettingsDrag=-1;
+        return true;
+    }
+    const bool ExitInfo=Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || Press(EKeys::F2) || Accept;
+    if(InfoOpen)
+    {
+        if(!ExitInfo) return true;
+        InfoOpen=false;
+        if(!InfoDirect) return true;
+    }
+    else if(Hit(info) || Press(EKeys::F2))
+    {
+        InfoOpen=true; InfoDirect=false; SettingsDrag=-1;
+        return true;
+    }
+    const bool Reset=Hit(reset) || (Accept && SettingsRow==6);
+    if(LanguageDirect || InfoDirect || Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || (Accept && SettingsRow==8))
+    {
+        const bool Stored=SavePreferences();
+        if(!Stored){ Notice=TEXT("Einstellungen nur für diese Sitzung aktiv."); NoticeTime=3.5f; }
+        LanguageDirect=InfoDirect=false; SettingsOpen=false; SettingsDrag=-1; SettingsGuard=Mouse || Accept || Held;
+        if(!SettingsCursor)
+        {
+            PC->bShowMouseCursor=false;
+            PC->SetInputMode(FInputModeGameOnly());
+        }
+        return true;
+    }
+    const auto Before=Settings;
+    const int Vertical=int(Press(EKeys::Down))-int(Press(EKeys::Up))+(Press(EKeys::Tab)?(Shift?-1:1):0);
+    if(Vertical) SettingsRow=(SettingsRow+Vertical+9)%9;
+    const int Side=int(Press(EKeys::Right))-int(Press(EKeys::Left));
+    if(Reset)
+    {
+        Settings=Preferences{};
+        Settings.language=Before.language;
+        SettingsEcoOverride=false;
+        SettingsDrag=-1;
+    }
+    else
+    {
+        int32* Volumes[]={&Settings.mainVolume,&Settings.effectVolume,&Settings.radioVolume};
+        for(int I=0;I<3;++I)
+        {
+            if(Hit(slider(I))) SettingsDrag=SettingsRow=I;
+            const int Step=int(Hit(adjust(I,1)))-int(Hit(adjust(I,-1)));
+            if(Step) SettingsRow=I;
+            if(SettingsRow!=I) continue;
+            auto& V=*Volumes[I];
+            if(SettingsDrag==I && Cursor && (Held || Mouse))
+                V=FMath::Clamp(FMath::RoundToInt((X-slider(I).x)*100.f/slider(I).w),0,100);
+            else if(Press(EKeys::Home)) V=0;
+            else if(Press(EKeys::End)) V=100;
+            else V=FMath::Clamp(V+5*Step+Side*(Shift?1:5),0,100);
+        }
+        if(!Held) SettingsDrag=-1;
+        if(Hit(radioSwitch) || Press(EKeys::F6) || (SettingsRow==3 && (Accept || Side)))
+        {
+            SettingsRow=3;
+            ToggleSettingsRadio();
+        }
+        for(int I=0;I<5;++I)
+        {
+            if(Hit(quality(I))){SettingsRow=4; Settings.quality=I; SettingsEcoOverride=false;}
+            if(SettingsRow==4 && Side && QualityOrder[I]==Settings.quality)
+            {
+                Settings.quality=QualityOrder[(I+Side+5)%5];
+                SettingsEcoOverride=false;
+                break;
+            }
+        }
+        for(int I=0;I<6;++I)
+            if(Hit(scale(I))){SettingsRow=5; Settings.scale=I; SettingsEcoOverride=false;}
+        if(SettingsRow==5 && Side){Settings.scale=(Settings.scale+Side+6)%6; SettingsEcoOverride=false;}
+        if(SettingsRow>=6 && Side) SettingsRow=6+(SettingsRow-6+Side+3)%3;
+    }
+    if(Settings.mainVolume!=Before.mainVolume || Settings.effectVolume!=Before.effectVolume || Settings.radioVolume!=Before.radioVolume)
+        ApplyAudioSettings();
+    if(Settings.quality!=Before.quality || Settings.scale!=Before.scale)
+        ApplyRendering(TEXT("settings"));
+    // Drag continuously without a disk write per pixel.
+    if(SettingsDrag<0 && (!(Before==Settings) || PC->WasInputKeyJustReleased(EKeys::LeftMouseButton))) SavePreferences();
+    return true;
+}

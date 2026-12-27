@@ -1,0 +1,31 @@
+.mp-tuner,#solar-lab .mp-tuner{position:fixed;inset:calc(68px + env(safe-area-inset-top)) 12px auto auto;box-sizing:border-box;margin:0;padding:16px 18px;width:min(310px,calc(100vw - 24px));height:auto;background:#0b2236;color:#edf6ff;border:1px solid #375469;border-radius:16px;box-shadow:0 12px 40px #020e1b5c;text-align:left;font-size:15px;z-index:2000}
+.mp-tuner:not(:popover-open){display:none}
+.mp-tuner>div,.mp-tuner label,#solar-lab .mp-tuner label{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.mp-tuner label,#solar-lab .mp-tuner label{font-size:13px;font-weight:500;line-height:24px;margin-top:12px;color:#c7dce9}
+.mp-tuner input,#solar-lab .mp-tuner input{min-width:40px;width:100%;height:28px;padding:0;accent-color:#74ebcf;cursor:pointer}
+.mp-tuner output,#solar-lab .mp-tuner output{position:static;inset:auto;transform:none;padding:0;border:0;background:transparent;box-shadow:none;white-space:nowrap;min-width:42px;width:auto;text-align:right;font-size:13px;color:#fff}
+.mp-tuner button,#solar-lab .mp-tuner button,#solar-lab .mp-tuner button[data-radio="play"]:is(:hover,:focus,[aria-pressed]),#solar-lab .mp-tuner button[data-radio="play"]{height:36px;min-height:36px;width:98px;border:none;border-radius:10px;font:inherit;font-weight:700;color:#072133;background:#80e7d2;cursor:pointer}
+#solar-lab .mp-dial,.toolbar .mp-dial{padding:0;flex:none;display:grid;place-items:center}
+#solar-lab .mp-dial{min-height:36px;width:36px;height:36px;border-radius:50%}
+#solar-lab .mp-dial.tuned,.toolbar .mp-dial.tuned,#solar-lab header button.mp-dial.tuned:is(:hover,:focus,[data-radio]){background:#83efd5;color:#061a2c}
+#solar-lab .ev-live{font-size:12px;line-height:1.45;color:#8ee9d2;min-height:22px;padding:1px 14px 5px}
+@media(max-width:760px){
+ #solar-lab .v-bar .v-cams:has([data-cam="garage"]){flex-basis:100%}
+ #solar-lab .ev-live{grid-area:5/1/6/3;padding:3px 8px;font-size:11px;text-align:center;background:#102e40}
+ #solar-lab .v-grid .v-cell.b-view:has(.ev-live){grid-template-rows:auto auto 1fr auto auto}
+}
+@media(max-width:520px){
+ #solar-lab header .l-est{display:none}
+ .toolbar{gap:4px}
+ .toolbar button.round{width:32px;height:32px;min-height:32px}
+ .toolbar .round svg{height:18px;width:18px}
+}
+#ui .mp-onair{position:fixed;top:max(env(safe-area-inset-top),18px);right:max(env(safe-area-inset-right),22px);z-index:16;pointer-events:auto}
+#ui .mp-onair .mp-dial{width:42px;height:42px;border-radius:50%;background:#0b2236d9;border:1px solid #618393;color:#fff;cursor:pointer;display:grid;place-items:center}
+#ui .mp-onair .mp-dial.tuned{background:#86f1d8;color:#091c28}
+@media(max-width:385px){.toolbar{gap:2px}.toolbar button.round{width:29px;height:30px;min-height:30px}.back>div{max-width:83px}}
+
+.mp-tuner select[data-song],#solar-lab .mp-tuner select[data-song]{display:block;width:100%;margin:12px 0 0;padding:0 12px;box-sizing:border-box;height:42px;border:1px solid #45627a;border-radius:10px;font:inherit;font-weight:600;background:#18364e;color:#eef8ff;color-scheme:dark;cursor:pointer}
+.mp-tuner select[data-song]:focus-visible{outline:2px solid #80e7d2;outline-offset:2px}
+.mp-tuner>div strong{font-size:14px;line-height:1.2}
+.mp-tuner,#solar-lab .mp-tuner{max-height:calc(100dvh - 78px - env(safe-area-inset-top));overflow:auto}

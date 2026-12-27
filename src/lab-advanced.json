@@ -1,0 +1,350 @@
+{
+  "batteries": [
+    {
+      "id": "hp2000ultra",
+      "brand": "Jackery",
+      "name": "Jackery HomePower 2000 Ultra",
+      "url": "https://de.jackery.com/pages/support-homepower-2000-ultra",
+      "manual": "https://de.jackery.com/pages/support-homepower-2000-ultra",
+      "nominal": 2.048,
+      "usable": null,
+      "acOut": 800,
+      "acIn": null,
+      "pvMax": 2000,
+      "mppt": 2,
+      "kind": "integrated",
+      "price": null,
+      "notes": "2.000 W direkt an PV. Weitere 800 W über einen separaten Wechselrichter zählen nicht zur DC-Leistung. Kein vergleichbarer Tagesertrag im Test.",
+      "dcCharge": null,
+      "dcDischarge": null,
+      "dcSource": null
+    },
+    {
+      "id": "avocadoorbitm",
+      "brand": "priwatt",
+      "name": "priwatt Avocado Orbit M · Fox ESS",
+      "url": "https://priwatt.de/blog/avocado-orbit-m/",
+      "manual": "https://api.priwatt.de/media/b4/ab/2c/1756284970/AvocadoOrbit_Bedienungsanleitung_DE_V1.0.0_20250819%20de.pdf",
+      "nominal": 2.11,
+      "usable": null,
+      "acOut": 800,
+      "acIn": null,
+      "pvMax": 2600,
+      "mppt": 4,
+      "kind": "integrated",
+      "price": null,
+      "notes": "Vier MPPT mit 10–60 V. Die Nennkapazität ist kein gemessener Tagesertrag.",
+      "dcCharge": null,
+      "dcDischarge": null,
+      "dcSource": null
+    },
+    {
+      "id": "conowcbe2000pro",
+      "brand": "CONOW",
+      "name": "CONOW CBE2000 Pro",
+      "url": "https://www.conow.com/de/products/cbe-2000-pro-solar-storage",
+      "manual": "https://doc.entratek.de/Conow_CBE2000Pro_Benutzerhandbuch.pdf#page=12",
+      "nominal": 2.048,
+      "usable": null,
+      "acOut": 800,
+      "acIn": null,
+      "pvMax": 2600,
+      "mppt": 4,
+      "kind": "integrated",
+      "price": null,
+      "notes": "Ausführung CME03-2BS204-08 mit 800 W Netzleistung und vier PV-Eingängen zu je 650 W. Ein Hauptgerät ohne Erweiterungsakku.",
+      "dcCharge": null,
+      "dcDischarge": null,
+      "dcSource": null
+    },
+    {
+      "id": "conowlyra2500pro",
+      "brand": "CONOW",
+      "name": "CONOW Lyra 2500 Pro",
+      "url": "https://www.conow.com/de/pages/balcony-solar-plants",
+      "manual": "https://images.tuyaeu.com/conow/conow_lyra_2500_pro_datasheet_de.pdf",
+      "nominal": 2.56,
+      "usable": null,
+      "acOut": 800,
+      "acIn": null,
+      "pvMax": 2400,
+      "mppt": 4,
+      "kind": "integrated",
+      "price": null,
+      "notes": "Das deutsche Produktprofil nennt 2.400 W Solar-Eingang und 800 W Netzeinspeisung. Das Datenblatt gibt je Eingang 650 W an. Das Spiel begrenzt die Summe auf 2.400 W. Der separate Notstromausgang liefert bis zu 1.500 W.",
+      "dcCharge": null,
+      "dcDischarge": null,
+      "dcSource": null
+    },
+    {
+      "id": "indevolt3000pro",
+      "brand": "Indevolt",
+      "name": "Indevolt SolidFlex 3000 Hybrid Pro",
+      "url": "https://www.indevolt.com/products/indevolt-solidflex-3000-hybrid-pro-solar-power-system-with-semi-solid-lifepo-batteries",
+      "manual": "https://de.indevolt.com/pages/product-comparison",
+      "nominal": 2.01,
+      "usable": null,
+      "acOut": 1000,
+      "acIn": 1000,
+      "pvMax": 3000,
+      "mppt": 4,
+      "kind": "integrated",
+      "price": null,
+      "notes": "Basisgerät mit vier PV-Eingängen zu je 750 W. 1.000 W AC als Einzelgerät. 3.000 W AC erst ab 6 kWh Gesamtkapazität. COMPUTER BILD ermittelte bei einem größeren Aufbau gut 82 % Speicherrücklauf. Das ist kein Tagesertrag.",
+      "dcCharge": null,
+      "dcDischarge": null,
+      "dcSource": null,
+      "testSource": "https://www.computerbild.de/artikel/Tests-Energie-Balkonkraftwerk-Speicher-Indevolt-Solidflex-3000-Hybrid-Pro-Test-e8c8898-42353279.html"
+    },
+    {
+      "id": "solakonone",
+      "brand": "Solakon",
+      "name": "Solakon ONE",
+      "url": "https://www.solakon.de/cdn/shop/files/Solakon_ONE_Datenblatt.pdf?v=3375072460110966365#page=2",
+      "manual": "https://www.solakon.de/cdn/shop/files/Solakon_ONE_Bedienungsanleitung_050925_71695673-363d-46f8-b56d-f8f9db6c9256.pdf?v=8488876551935588973",
+      "nominal": 2.11,
+      "usable": null,
+      "acOut": 800,
+      "acIn": 1200,
+      "pvMax": 2600,
+      "mppt": 4,
+      "kind": "integrated",
+      "price": null,
+      "notes": "WF2000M ohne Erweiterungsakku. Vier PV-Eingänge zu je 650 W. Am Netz sind 800 W möglich, der Netzeingang und die separate Notstromsteckdose sind mit je 1.200 VA angegeben.",
+      "dcCharge": null,
+      "dcDischarge": null,
+      "dcSource": null,
+      "testSource": "https://www.computerbild.de/artikel/Tests-Energie-Balkonkraftwerk-Speicher-Solakon-One-Test-00887-41095807.html",
+      "dimensionsMm": [
+        420,
+        255,
+        285
+      ],
+      "input": {
+        "rangeType": "mppt",
+        "rangeV": [
+          10,
+          60
+        ],
+        "maxV": 60,
+        "source": "https://www.solakon.de/cdn/shop/files/Solakon_ONE_Datenblatt.pdf?v=3375072460110966365#page=2"
+      }
+    },
+    {
+      "id": "maxxicharge5v2",
+      "brand": "Maxxisun",
+      "name": "Maxxisun Maxxicharge 5.0 V2 + CCU V2 2300 W",
+      "url": "https://maxxisun.de/wp-content/uploads/BA_MaxxiCharge_V2.0_DE.pdf#page=38",
+      "manual": "https://maxxisun.de/wp-content/uploads/BA_MaxxiCharge_V2.0_DE.pdf",
+      "nominal": 5.2224,
+      "usable": null,
+      "acOut": 2300,
+      "acIn": 2300,
+      "pvMax": 3000,
+      "mppt": null,
+      "kind": "integrated",
+      "price": null,
+      "notes": "M-5.0, Modell 2025, mit separater CCU V2. Drei PV-Stränge mit gleicher Modulzahl. Der Hersteller dokumentiert keine Zahl unabhängiger MPP-Tracker. Der einzelne Akku liefert bis 2.000 W DC, die CCU ist für 2.300 W AC ausgelegt.",
+      "dcCharge": 3000,
+      "dcDischarge": 2000,
+      "dcSource": "https://maxxisun.de/wp-content/uploads/BA_MaxxiCharge_V2.0_DE.pdf#page=38",
+      "testSource": "https://www.computerbild.de/artikel/Tests-Energie-Maxxisun-Maxxicharge-V2-im-Praxis-Test-Ein-Strauss-voller-Moeglichkeiten-40270657.html",
+      "dimensionsMm": [
+        362,
+        380,
+        404
+      ],
+      "controllerDimensionsMm": [
+        350,
+        350,
+        113
+      ],
+      "pvStrings": 3,
+      "input": {
+        "rangeType": "string",
+        "minOperatingV": 58.5,
+        "maxOpenCircuitV": 120,
+        "source": "https://maxxisun.de/wp-content/uploads/BA_MaxxiCharge_V2.0_DE.pdf#page=30"
+      }
+    },
+    {
+      "id": "solmate3",
+      "brand": "EET",
+      "name": "EET SolMate 3",
+      "url": "https://www.eet.energy/app/uploads/2026/03/SM3-User-Manual-DE-V1.pdf#page=5",
+      "manual": "https://www.eet.energy/app/uploads/2026/03/SM3-User-Manual-DE-V1.pdf#page=5",
+      "nominal": 2.56,
+      "usable": null,
+      "acOut": 800,
+      "acIn": 2500,
+      "pvMax": null,
+      "mppt": null,
+      "kind": "ac",
+      "price": null,
+      "notes": "AC-Speicher mit externem PV-Wechselrichter bis 800 VA. Netzabgabe bis 800 VA, Netzbezug und Notstrom je bis 2.500 VA. 90 % Entladetiefe laut Handbuch. Keine Messung des Speicherwirkungsgrads verfügbar.",
+      "dcCharge": null,
+      "dcDischarge": null,
+      "dcSource": null,
+      "testSource": "https://www.beyondpixels.at/eet-solmate-3-im-test-groesserer-speicher-mit-smarten-ideen/",
+      "dimensionsMm": [
+        450,
+        582,
+        200
+      ],
+      "acPvInVA": 800,
+      "coupling": "ac"
+    },
+    {
+      "id": "hallhyper2000",
+      "brand": "Zendure",
+      "name": "Zendure Hyper 2000 + AB2000",
+      "manual": "https://miniminipower.com/cdn/shop/files/Hyper_2000_Benutzerhandbuch_DE.pdf?v=5272121919949824428#page=35",
+      "nominal": 1.92,
+      "usable": null,
+      "acOut": 1200,
+      "acIn": 1200,
+      "pvMax": 1800,
+      "mppt": 2,
+      "kind": "integrated",
+      "price": null,
+      "notes": "Ein AB2000 mit 1,92 kWh. Vier PV-Anschlüsse teilen sich zwei Tracker. Messwerte beziehen sich nur auf den AB2000.",
+      "dcCharge": 1200,
+      "dcDischarge": 1200,
+      "dcSource": "https://miniminipower.com/cdn/shop/files/Hyper_2000_Benutzerhandbuch_DE.pdf?v=5272121919949824428#page=35",
+      "url": "https://miniminipower.com/cdn/shop/files/Hyper_2000_Benutzerhandbuch_DE.pdf?v=5272121919949824428#page=35",
+      "hall": true
+    }
+  ],
+  "inverters": [
+    {
+      "id": "ez1m",
+      "brand": "APsystems",
+      "name": "APsystems EZ1-M",
+      "url": "https://global.apsystems.com/wp-content/uploads/2025/04/4306626202_APsystems-Microinverter-EZ1-M-EZ1-H-For-EMEA-Datasheet_-Rev1.1_2024-12-09-BC01.pdf",
+      "manual": "https://global.apsystems.com/wp-content/uploads/2025/04/4306626202_APsystems-Microinverter-EZ1-M-EZ1-H-For-EMEA-Datasheet_-Rev1.1_2024-12-09-BC01.pdf",
+      "acOut": 799,
+      "pvMax": null,
+      "mppt": 2,
+      "kind": "micro",
+      "price": null,
+      "notes": "EMEA-Ausführung mit 799 VA. Empfohlen sind zwei Module mit je 300–730 Wp oder mehr.",
+      "euroEfficiency": null,
+      "euroSource": null,
+      "peakEfficiency": 96.7,
+      "peakSource": "https://global.apsystems.com/wp-content/uploads/2025/04/4306626202_APsystems-Microinverter-EZ1-M-EZ1-H-For-EMEA-Datasheet_-Rev1.1_2024-12-09-BC01.pdf",
+      "mpptEfficiency": 99.5,
+      "mpptSource": "https://global.apsystems.com/wp-content/uploads/2025/04/4306626202_APsystems-Microinverter-EZ1-M-EZ1-H-For-EMEA-Datasheet_-Rev1.1_2024-12-09-BC01.pdf",
+      "input": {
+        "rangeType": "mppt",
+        "rangeV": [
+          28,
+          45
+        ],
+        "maxV": 60,
+        "source": "https://global.apsystems.com/wp-content/uploads/2025/04/4306626202_APsystems-Microinverter-EZ1-M-EZ1-H-For-EMEA-Datasheet_-Rev1.1_2024-12-09-BC01.pdf"
+      },
+      "realTest": {
+        "maxDay": 8.14,
+        "variableDay": 7.58,
+        "euroEfficiency": 92.3,
+        "source": "https://www.computerbild.de/bestenlisten/Wechselrichter-Test-36047095.html"
+      }
+    },
+    {
+      "id": "sunm80g4",
+      "brand": "Deye",
+      "name": "Deye SUN-M80G4-EU-Q0",
+      "url": "https://www.deyeinverter.com/product/microinverter-1/sunm60-80-100g4euq0-487.html",
+      "manual": "https://www.deyeinverter.com/product/microinverter-1/sunm60-80-100g4euq0-487.html",
+      "acOut": 800,
+      "pvMax": 1120,
+      "mppt": 2,
+      "kind": "micro",
+      "price": null,
+      "notes": "Zwei Eingänge mit je 560 W. Kein passender Tagesmesswert für diese Variante.",
+      "euroEfficiency": 96,
+      "euroSource": "https://www.deyeinverter.com/product/microinverter-1/sunm60-80-100g4euq0-487.html",
+      "peakEfficiency": 96.5,
+      "peakSource": "https://www.deyeinverter.com/product/microinverter-1/sunm60-80-100g4euq0-487.html",
+      "mpptEfficiency": null,
+      "mpptSource": null,
+      "input": {
+        "rangeType": "mppt",
+        "rangeV": [
+          25,
+          55
+        ],
+        "maxV": 60,
+        "source": "https://www.deyeinverter.com/product/microinverter-1/sunm60-80-100g4euq0-487.html"
+      }
+    },
+    {
+      "id": "neo800mx",
+      "brand": "Growatt",
+      "name": "Growatt NEO 800M-X",
+      "url": "https://de.growatt.com/upload/file/NEO_800M-X_Benutzeranleitung_DE_202308.pdf",
+      "manual": "https://de.growatt.com/upload/file/NEO_800M-X_Benutzeranleitung_DE_202308.pdf",
+      "acOut": 800,
+      "pvMax": null,
+      "mppt": 2,
+      "kind": "micro",
+      "price": null,
+      "notes": "Ein Modul pro Tracker. 96,7 % CEC sind kein europäischer Wirkungsgrad.",
+      "euroEfficiency": null,
+      "euroSource": null,
+      "peakEfficiency": 97.3,
+      "peakSource": "https://de.growatt.com/upload/file/NEO_800M-X_Benutzeranleitung_DE_202308.pdf",
+      "mpptEfficiency": 99.5,
+      "mpptSource": "https://de.growatt.com/upload/file/NEO_800M-X_Benutzeranleitung_DE_202308.pdf",
+      "input": {
+        "rangeType": "mppt",
+        "rangeV": [
+          28,
+          60
+        ],
+        "maxV": 60,
+        "source": "https://de.growatt.com/upload/file/NEO_800M-X_Benutzeranleitung_DE_202308.pdf"
+      },
+      "realTest": {
+        "maxDay": 8.2,
+        "variableDay": 6.04,
+        "euroEfficiency": 92.4,
+        "source": "https://www.computerbild.de/bestenlisten/Wechselrichter-Test-36047095.html"
+      }
+    },
+    {
+      "id": "evt800b",
+      "brand": "Envertech",
+      "name": "Envertech EVT800-B",
+      "url": "https://www.envertec.com/products/microinverter/66.html",
+      "manual": "https://cdn.envertec.com/attached/file/datasheet/en/EVT800/EVT800-B-EN.pdf",
+      "acOut": 800,
+      "pvMax": null,
+      "mppt": 2,
+      "kind": "micro",
+      "price": null,
+      "notes": "Empfohlen sind zwei Module mit je 180–550 Wp oder mehr.",
+      "euroEfficiency": null,
+      "euroSource": null,
+      "peakEfficiency": 96.8,
+      "peakSource": "https://cdn.envertec.com/attached/file/datasheet/en/EVT800/EVT800-B-EN.pdf",
+      "mpptEfficiency": 99.9,
+      "mpptSource": "https://cdn.envertec.com/attached/file/datasheet/en/EVT800/EVT800-B-EN.pdf",
+      "input": {
+        "rangeType": "mppt",
+        "rangeV": [
+          22,
+          50
+        ],
+        "maxV": 60,
+        "source": "https://cdn.envertec.com/attached/file/datasheet/en/EVT800/EVT800-B-EN.pdf"
+      },
+      "realTest": {
+        "maxDay": 7.64,
+        "variableDay": 5.74,
+        "euroEfficiency": 91.4,
+        "source": "https://www.computerbild.de/bestenlisten/Wechselrichter-Test-36047095.html"
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+<div id="loading" role="status"><div><strong>Mini Power</strong><p id="loadText">Spiel wird geladen …</p><div id="recovery" hidden><button type="button" id="tryPlan">Mit 2D-Ansicht starten</button><button type="button" id="again">Neu laden</button></div></div></div>
+<noscript>Bitte JavaScript aktivieren.</noscript>
+<script>
+(function(){
+ const get=id=>document.getElementById(id),plan=get('tryPlan')
+ function retry(fast){location.hash=fast?'plan':'';location.reload()}
+ plan.onclick=()=>retry(true)
+ get('again').onclick=()=>retry(false)
+ window.trialFailure=message=>{
+  window.trialHalted=true
+  get('loading').hidden=get('recovery').hidden=false
+  get('loadText').textContent=message
+  plan.hidden=location.hash==='#plan'
+ }
+ addEventListener('error',e=>{if(e.message)trialFailure('Das Spiel wurde angehalten. '+e.message)})
+ addEventListener('unhandledrejection',()=>trialFailure('Das Spiel konnte nicht fortgesetzt werden.'))
+ // The presentation canvas changes on each switch. Context loss does
+ // not bubble, so listen on the capture path for the current world only.
+ document.addEventListener('webglcontextlost',e=>{
+  if(e.target!==get('world'))return
+  e.preventDefault()
+  try{if(window.trialRecover?.())return}catch(error){console.warn(error)}
+  trialFailure('Die 3D-Ansicht wurde unterbrochen. Versuche die 2D-Ansicht. Du kannst einen gespeicherten Stand im jeweiligen Modus fortsetzen.')
+ },true)
+})()
+</script>

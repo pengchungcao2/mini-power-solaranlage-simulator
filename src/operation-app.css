@@ -1,0 +1,265 @@
+/* Continuous-mode phone. Keep its controls separate from the planning sandbox. */
+#ui .oa-links{display:grid;grid-template-columns:2fr 3fr;gap:7px;flex-shrink:0}
+#ui .oa-links .bt{min-width:0;min-height:42px;padding:7px 5px;font-size:12px;line-height:1.24;white-space:normal}
+#ui .run .oa-open{color:#87f1d8;border:1px solid #53daba86;background:#154245}
+#ui .run .oa-open:hover{background:#1e5455}
+#runSolar{
+ --a-blue:#8cc9ff;--a-green:#6ff2cd;--a-text:#eefaFF;--a-muted:#abc4d8;--a-line:#a7d6ef29;
+ --a-edge:20px;--a-tile:#173044;
+ padding:0;width:min(428px,100vw);height:min(830px,96dvh);max-height:100dvh;max-width:100vw;
+ pointer-events:auto;position:fixed;inset:0;margin:auto;overflow:hidden;border:1px solid #7e9ba780;border-radius:33px;
+ color:var(--a-text);background:linear-gradient(160deg,#173e54 0%,#102535 42%,#0b1c2a 100%);
+ font:650 14px/1.35 Manrope,Arial,sans-serif;font-variant-numeric:tabular-nums;box-shadow:0 24px 95px #02121acc
+}
+#runSolar::backdrop{background:#031321a8}
+#runSolar button{
+ font:inherit;appearance:none;color:inherit;cursor:pointer;background:none;padding:0;border:0;
+ min-height:44px;touch-action:manipulation;transition:background .16s,opacity .16s,transform .15s
+}
+#runSolar button:active{transform:scale(.978);opacity:.83}
+#runSolar :focus-visible{outline:2px solid #ffdc84;outline-offset:-2px;border-radius:10px}
+#runSolar .oa-frame{height:100%;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+#runSolar b,#runSolar strong{font-weight:800;letter-spacing:-.02em}
+#ui #runSolar small,#ui #runSolar p{font-size:12px;font-weight:600;line-height:1.48;color:var(--a-muted)}
+#runSolar :is(.oa-head,.oa-state,.oa-row,.oa-label,.oa-model,.oa-banner,.oa-action,.oa-ok){
+ display:flex;align-items:center;justify-content:space-between;gap:10px
+}
+#runSolar .oa-head{padding:18px var(--a-edge) 8px;gap:9px}
+#runSolar .oa-head>div{flex:1}
+#runSolar .oa-head strong{font-size:24px;line-height:1.12;letter-spacing:-.045em}
+#runSolar .oa-head button{display:grid;place-items:center;width:44px;border-radius:50%;background:#c9efff14;border:1px solid #cdfcff29}
+#runSolar .oa-state{padding:3px var(--a-edge) 12px;color:#c1d9e8;font-size:12px;border-bottom:1px solid var(--a-line)}
+#runSolar .oa-state span+span{color:var(--a-green)}
+#runSolar .oa-state span+span:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+#runSolar .oa-state .oa-warning{color:#ffcd7a}
+#runSolar .oa-scroll{overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#5686a7 transparent;min-height:0;padding:16px var(--a-edge) 18px;display:flex;flex-direction:column;gap:14px}
+#runSolar .oa-scroll>*{flex-shrink:0}
+#runSolar nav{display:grid;grid-template-columns:repeat(4,1fr);background:#102638fa;border-top:1px solid var(--a-line);padding:4px 5px max(6px,env(safe-area-inset-bottom))}
+#runSolar nav button{min-width:0;display:grid;position:relative;place-items:center;align-content:center;gap:5px;height:60px;color:var(--a-muted);font-size:11.5px}
+#ui #runSolar nav svg{height:21px;width:21px}
+#runSolar nav [aria-pressed=true]{color:var(--mp-light)}
+#runSolar nav [aria-pressed=true]:before{position:absolute;background:currentColor;top:-5px;height:3px;border-radius:0 0 3px 3px;width:34px;content:''}
+#runSolar nav b{position:absolute;top:3px;right:17%;border-radius:8px;min-width:15px;line-height:15px;color:#402000;background:#ffc165;font-size:10px}
+#runSolar .oa-summary{display:grid;grid-template-columns:1fr .93fr auto;gap:10px;align-items:center;text-align:left;background:#18384b;
+ padding:17px 15px;border-radius:17px;border:1px solid #b6ecfc1c;color:#c1daeb;font-size:12px}
+#runSolar .oa-summary b{display:block;color:white;font-size:clamp(18px,5.5vw,25px);letter-spacing:-.05em;margin-top:3px;white-space:nowrap}
+#runSolar .oa-summary span+span b{color:var(--a-green)}
+#runSolar .oa-label{color:var(--a-muted);font-size:12px;padding-top:1px}
+#runSolar .oa-label strong{font-size:16px;color:#ebf9ff}
+#runSolar .oa-label b[data-solar-value=dayPV]{color:var(--a-green);font-size:22px}
+#runSolar .oa-flow{position:relative;width:100%;height:clamp(224px,31dvh,268px);background:radial-gradient(closest-side,#25536866,transparent)}
+#ui #runSolar .oa-wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;stroke-width:2.5;stroke-linecap:round}
+#runSolar .oa-wires path{stroke:#496578}
+#runSolar .oa-wires .oa-stream{stroke-dasharray:3 10;stroke:var(--a-green);animation:oa-current 1.1s linear infinite}
+#runSolar .oa-wires .oa-arrow{stroke:var(--a-green);stroke-linejoin:round}
+#runSolar [data-solar-line=pv] :is(.oa-stream,.oa-arrow){stroke:#ffcf74}
+#runSolar [data-solar-line=grid] :is(.oa-stream,.oa-arrow){stroke:var(--a-blue)}
+#runSolar .oa-wires [data-dir=back] .oa-stream{animation-direction:reverse}
+#runSolar .oa-wires [data-dir=back] .oa-arrow{transform:rotate(180deg)}
+#runSolar .oa-wires [data-dir=idle] :is(.oa-stream,.oa-arrow){display:none}
+@keyframes oa-current{to{stroke-dashoffset:-26}}
+#runSolar .oa-hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:46px;height:46px;display:grid;place-items:center;background:linear-gradient(145deg,#347889,#15545c);box-shadow:0 0 0 5px #6ddecd0f,0 6px 16px #061828ab;border-radius:14px;border:1px solid #a9f6ec9c;color:var(--a-green)}
+#runSolar .oa-node{position:absolute;width:43%;height:35.5%;display:flex;flex-direction:column;gap:1px;align-items:center;justify-content:center;line-height:1.12;font-size:12px;color:#c9ddeb;border-radius:16px}
+#ui #runSolar .oa-node svg{width:53px;height:41px;margin-bottom:3px}
+#runSolar .oa-node b{font-size:19px;color:var(--a-text)}
+#runSolar .oa-pv b{color:#ffd27c}
+#runSolar .oa-bat b{color:var(--a-green)}
+#runSolar .oa-pv,#runSolar .oa-home{left:1.2%}
+#runSolar .oa-direct .oa-pv{left:28.5%}
+#runSolar .oa-bat,#runSolar .oa-grid{right:1.2%}
+#runSolar .oa-home,#runSolar .oa-grid{bottom:0}
+#runSolar .oa-storage{background:#153348;border-radius:16px;padding:12px 15px;text-align:left}
+#runSolar .oa-storage .oa-row:first-child{color:var(--a-green)}
+#runSolar .oa-storage .oa-row span{flex:1;color:#e5f5ff}
+#runSolar .oa-storage .oa-row:last-child{font-size:12px;color:#c0d8e6;flex-wrap:wrap;gap:5px}
+#runSolar .oa-track{display:block;overflow:hidden;height:7px;border-radius:5px;margin:9px 0;background:#335368}
+#runSolar .oa-track span{height:100%;display:block;background:linear-gradient(90deg,#41c5b2,var(--a-green));border-radius:5px;transition:width .25s}
+#runSolar .oa-model{padding:6px 9px;text-align:left;border-radius:12px}
+#runSolar .oa-model span{flex:1}
+#runSolar .oa-ledger{display:grid;gap:0;min-width:0;padding:6px 14px;background:#1a364a;border-radius:16px}
+#runSolar .oa-ledger strong{padding:8px 0}
+#runSolar .oa-ledger .oa-row{padding:11px 0;color:var(--a-muted);font-size:13px;border-top:1px solid var(--a-line)}
+#runSolar .oa-ledger .oa-row:first-child{border-top:none}
+#runSolar .oa-ledger b{color:var(--a-text);text-align:right}
+#runSolar .oa-ledger b[data-solar-value=saved]{color:var(--a-green)}
+#runSolar .oa-period{display:grid;grid-template-columns:repeat(4,1fr);padding:3px;background:#0f2535;border-radius:15px}
+#runSolar .oa-period button{border-radius:12px;font-size:12px}
+#runSolar .oa-period [aria-pressed=true],#runSolar .oa-modes [aria-pressed=true]{background:var(--mp-selected);color:white}
+#runSolar[data-solar-tab=day] .oa-scroll{gap:9px}
+#runSolar[data-solar-tab=day] .oa-ledger .oa-row{padding:9px 0}
+#runSolar .oa-chart{padding:7px 12px 10px;background:#173347;border-radius:16px}
+#runSolar .oa-picker,#runSolar .oa-slider{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:7px;align-items:center}
+#runSolar :is(.oa-picker,.oa-slider) button{display:grid;place-items:center;background:#28495f;border-radius:13px;font-size:21px}
+#runSolar button:disabled{opacity:.42;cursor:default}
+#runSolar .oa-picker>div{text-align:center;display:grid;gap:1px;font-size:12px;color:#c5ddec}
+#runSolar .oa-picker [data-solar-value=slotPV]{font-size:16px;color:#ffcc78}
+#runSolar .oa-bars{position:relative;display:grid;grid-template-columns:repeat(var(--bins),minmax(0,1fr));gap:3px;height:clamp(99px,14dvh,132px);margin:8px 0;background:repeating-linear-gradient(#badbf015 0 1px,transparent 1px 33.2%);border-bottom:1px solid #52758a;touch-action:pan-y;cursor:crosshair}
+#runSolar .oa-bars i{display:flex;align-items:end;position:relative;pointer-events:none}
+#runSolar .oa-bars i:after{content:'';display:block;width:100%;height:var(--pv);border-radius:3px 3px 0 0;background:#53dbc0}
+#runSolar .oa-bars .oa-now{background:#ffcb6b20;box-shadow:0 -2px #ffcb6b}
+#runSolar .oa-bars .oa-now:after{background:#ffcb6b}
+#runSolar .oa-bars .oa-blank{background:repeating-linear-gradient(-45deg,#bfd2e414 0 1px,transparent 1px 5px)}
+#runSolar .oa-bars input{position:absolute;inset:0;opacity:.001;width:100%;height:100%;margin:0;pointer-events:none}
+#runSolar .oa-bars:focus-within{outline:2px solid #a4d5ef}
+#runSolar .oa-axis{display:flex;justify-content:space-between;font-size:11px;color:var(--a-muted)}
+#runSolar .oa-delta:not([hidden]),#runSolar .oa-period-label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#runSolar .oa-delta{font-size:12px;color:#c1dae9;margin-top:8px;padding-top:8px;border-top:1px solid var(--a-line)}
+#runSolar .oa-delta b{font-size:14px;color:var(--a-text);white-space:nowrap}
+#runSolar .oa-period-label button{font-size:13px;padding:0 10px;color:var(--a-green);background:#28536275;border-radius:11px}
+#runSolar .oa-modes{display:grid;gap:7px}
+#runSolar .oa-modes button{display:flex;align-items:center;justify-content:space-between;text-align:left;border-radius:14px;padding:10px 14px;background:var(--a-tile);border:1px solid var(--a-line);font-weight:800;gap:5px}
+#runSolar .oa-modes [aria-pressed=true]{border-color:var(--mp-rule)}
+#runSolar .oa-modes span{flex:1}
+#runSolar .oa-reserve{padding:3px 5px}
+#runSolar .oa-reserve output{color:var(--a-green);font-weight:800}
+#runSolar .oa-slider{margin:5px 0}
+#runSolar .oa-reserve input{width:100%;height:44px;min-width:0;margin:0;accent-color:var(--a-green);touch-action:none}
+#runSolar[data-solar-tab=device] .oa-scroll{gap:9px}
+#runSolar[data-solar-tab=device] .oa-ledger .oa-row{padding:6px 0}
+#runSolar[data-solar-tab=device] .oa-ledger:has(.oa-charge) strong{padding:5px 0}
+#runSolar[data-solar-tab=device] .oa-ledger:has(.oa-charge) .oa-row{padding:4px 0;gap:4px;flex-wrap:wrap}
+#runSolar .oa-charge span+span{text-align:right;margin-left:auto}
+#runSolar .oa-charge [data-solar-value=soc]{color:var(--a-green)}
+#runSolar .oa-annual{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#153b43;border-radius:14px;padding:11px 13px;font-size:13px}
+#runSolar .oa-annual b{font-size:19px;color:var(--a-green);white-space:nowrap;letter-spacing:-.04em}
+#runSolar .oa-annual small{margin-top:3px}
+#runSolar .oa-banner,#runSolar .oa-warning,#runSolar .oa-incident strong{color:#ffcd86}
+#runSolar .oa-banner{background:#6e482d80;padding:9px 12px;border-radius:11px}
+#runSolar :is(.oa-gap,.oa-ok,.oa-incident){display:grid;gap:10px;padding:16px;border-radius:15px;background:#1d384b}
+#runSolar .oa-gap{padding:32px 16px;justify-items:center;text-align:center}
+#runSolar .oa-ok{display:flex;justify-content:flex-start;color:var(--a-green)}
+#runSolar .oa-gap strong{font-size:19px}
+#runSolar .oa-exercise summary{padding:12px 4px;cursor:pointer;color:var(--a-blue)}
+#runSolar .oa-exercise div{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#runSolar .oa-exercise button{background:#27516b;border-radius:10px}
+#runSolar .oa-action{justify-content:center;padding:8px 12px;color:#062e32;background:var(--a-green);border-radius:10px;font-weight:800}
+@media (hover:hover){
+ #runSolar button:not([aria-pressed=true]):hover{background:#7dd6ef1c}
+ #runSolar .oa-action:hover{background:#b8ffe6!important}
+}
+@media(min-width:501px){
+ #runSolar[data-solar-tab=day] .oa-scroll{padding-block:10px}
+ #runSolar[data-solar-tab=day] .oa-ledger .oa-row{padding:8px 0}
+ #runSolar .oa-bars{max-height:118px}
+}
+@media(max-width:500px){
+ #runSolar{width:100vw;height:100dvh;border:0;border-radius:0;--a-edge:17px}
+ #runSolar .oa-head{padding-top:max(12px,env(safe-area-inset-top))}
+ #runSolar .oa-summary b{font-size:clamp(18px,5.65vw,24px)}
+}
+@media(max-width:365px),(max-height:750px){
+ #runSolar{--a-edge:12px}
+ #runSolar .oa-scroll{gap:10px;padding-block:10px}
+ #runSolar .oa-head{padding-block:7px}
+ #runSolar .oa-head strong{font-size:20px}
+ #runSolar .oa-state{padding-block:3px 8px}
+ #runSolar .oa-summary{padding:10px}
+ #runSolar .oa-flow{height:205px}
+ #ui #runSolar .oa-node svg{width:44px;height:33px}
+ #runSolar .oa-node b{font-size:17px}
+ #runSolar .oa-storage{padding:10px}
+ #runSolar .oa-chart{padding-inline:9px}
+ #runSolar .oa-bars{gap:2px}
+ #runSolar .oa-modes button{padding:7px 10px}
+ #runSolar .oa-reserve{padding-inline:0}
+ #runSolar nav button{height:49px;font-size:10.5px;gap:3px}
+}
+@media(max-width:365px){
+ #runSolar[data-solar-tab=device] .oa-scroll{gap:6px;padding-block:6px}
+ #runSolar .oa-modes{gap:5px}
+ #runSolar .oa-modes button{padding:4px 9px}
+ #runSolar .oa-slider{margin:2px 0}
+}
+/* Let the comparison use the full line, also while the amount is loading. */
+@media(max-width:365px),(min-width:540px) and (max-width:690px) and (max-height:500px) and (pointer:coarse){
+ #runSolar .oa-annual{display:grid;grid-template-columns:1fr auto;gap:2px 6px;padding:8px 10px;font-size:12px}
+ #runSolar .oa-annual>div{display:contents}
+ #runSolar .oa-annual small{grid-area:2/1/3/3}
+ #runSolar .oa-annual b{grid-area:1/2;font-size:17px}
+}
+/* Short desktop windows and landscape phones have room beside the diagram. */
+@media(min-width:780px) and (max-height:680px) and (pointer:fine) and (hover:hover),
+ (min-width:540px) and (max-height:500px) and (orientation:landscape) and (pointer:coarse){
+ #runSolar{width:min(768px,100vw - 24px);--a-edge:18px}
+ #runSolar .oa-scroll:has(.oa-summary,.oa-modes,.oa-chart){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 18px;
+  align-content:safe center;padding-block:8px
+ }
+ #runSolar .oa-banner{grid-area:alert}
+ #runSolar .oa-scroll:has(.oa-summary){grid-template-areas:"alert alert" "summary title" "summary flow" "storage flow" "model flow"}
+ #runSolar .oa-scroll:has(.oa-summary) .oa-label{grid-area:title}
+ #runSolar .oa-summary{grid-area:summary;padding:14px}
+ #runSolar .oa-flow{grid-area:flow;height:clamp(216px,46dvh,268px)}
+ #runSolar .oa-storage{grid-area:storage;padding:14px}
+ #runSolar .oa-model{grid-area:model;background:var(--a-tile);padding:10px 14px}
+ #runSolar .oa-scroll:has(.oa-modes){grid-template-areas:"alert alert" "plant title" "details modes" "estimate reserve"}
+ #runSolar .oa-scroll:has(.oa-modes) .oa-label{grid-area:plant}
+ #runSolar .oa-scroll:has(.oa-modes) .oa-ledger+.oa-label{grid-area:title}
+ #runSolar .oa-scroll:has(.oa-modes) .oa-ledger{grid-area:details}
+ #runSolar .oa-modes{grid-area:modes}
+ #runSolar .oa-reserve{grid-area:reserve}
+ #runSolar .oa-annual{grid-area:estimate}
+ #runSolar .oa-scroll:has(.oa-chart){grid-template-areas:"alert alert" "period period" "title interval" "chart details"}
+ #runSolar .oa-period{grid-area:period}
+ #runSolar .oa-scroll:has(.oa-chart) .oa-label{grid-area:title}
+ #runSolar .oa-chart{grid-area:chart}
+ #runSolar .oa-scroll:has(.oa-chart) .oa-period-label{grid-area:interval}
+ #runSolar .oa-scroll:has(.oa-chart) .oa-ledger{grid-area:details}
+}
+/* On a phone in landscape, use a single header row. The slider, chart
+   picker and tab bar retain 44px touch targets. */
+@media(min-width:540px) and (max-height:500px) and (orientation:landscape) and (pointer:coarse){
+ #runSolar{width:100vw;height:100dvh;border:0;border-radius:0;--a-edge:12px;
+  padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
+ #runSolar .oa-frame{grid-template-rows:auto minmax(0,1fr) auto}
+ #runSolar .oa-state,#runSolar .oa-head{grid-area:1/1}
+ #runSolar .oa-state{justify-self:center;gap:14px;border:0;padding:0;pointer-events:none}
+ #runSolar .oa-head{padding-block:max(2px,env(safe-area-inset-top)) 2px;border-bottom:1px solid var(--a-line)}
+ #runSolar .oa-head strong{font-size:18px}
+ #runSolar nav{padding-block:0 env(safe-area-inset-bottom)}
+ #runSolar nav button{display:flex;justify-content:center;gap:7px;height:44px;font-size:12px}
+ #runSolar nav [aria-pressed=true]:before{top:0}
+ #runSolar .oa-scroll:has(.oa-summary,.oa-modes,.oa-chart){padding-block:4px;gap:4px 14px}
+ #runSolar .oa-flow{height:clamp(170px,100dvh - 138px,264px)}
+ #runSolar .oa-summary,#runSolar .oa-storage,#runSolar .oa-model{padding:7px 10px}
+ #runSolar .oa-summary b{font-size:clamp(18px,3vw,23px)}
+ #runSolar .oa-modes{gap:4px}
+ #runSolar .oa-modes button{padding:3px 9px}
+ #runSolar .oa-slider{margin:0}
+ #runSolar .oa-reserve{padding:0}
+ #runSolar .oa-annual{padding:6px 10px}
+ #runSolar .oa-scroll:has(.oa-chart){grid-template-areas:"alert alert" "period interval" "title details" "chart details";
+  grid-template-rows:auto auto auto minmax(min-content,1fr)}
+ #runSolar .oa-period{padding:1px}
+ #runSolar .oa-chart{display:flex;flex-direction:column;padding:4px 9px}
+ #runSolar .oa-bars{flex:1;min-height:44px;max-height:none;height:auto;margin:3px 0}
+ #runSolar .oa-delta{margin-top:3px;padding-top:3px}
+ #runSolar[data-solar-tab=day] .oa-ledger .oa-row{padding:3px 0}
+ #runSolar .oa-label b[data-solar-value=dayPV]{font-size:clamp(16px,2.5vw,21px);white-space:nowrap}
+ @media(max-height:379px),(max-width:690px){
+  #runSolar .oa-scroll:has(.oa-modes,.oa-chart){padding-block:2px;gap:3px 10px}
+  #runSolar .oa-label strong{font-size:14px}
+  #runSolar .oa-ledger{padding:3px 8px}
+  #runSolar[data-solar-tab=device] .oa-ledger:has(.oa-charge) strong,
+  #runSolar[data-solar-tab=device] .oa-ledger:has(.oa-charge) .oa-row{padding-block:2px}
+  #ui #runSolar .oa-reserve small,#ui #runSolar [data-solar-value=backupBasis]{line-height:1.26}
+  #runSolar .oa-modes{gap:3px}
+ }
+ @media(max-height:344px),(max-width:690px){
+  #runSolar .oa-scroll:has(.oa-modes){grid-template-areas:"alert alert" "plant title" "details modes" "details reserve" "estimate reserve"}
+  #runSolar .oa-modes{grid-template-columns:1fr 1fr}
+  #runSolar .oa-modes button{font-size:12px;border-radius:11px;padding:3px 5px;text-align:center;gap:2px}
+  #runSolar .oa-modes button:first-child{grid-column:1/-1}
+  #ui #runSolar .oa-modes button small{display:none}
+  #ui #runSolar .oa-modes button svg{width:15px}
+  #runSolar .oa-ledger .oa-row{font-size:12px}
+  #runSolar .oa-annual{padding:4px 8px}
+  #runSolar .oa-chart{padding:2px 6px}
+  #runSolar .oa-delta{gap:2px;margin-top:1px;padding-top:1px}
+  #runSolar .oa-delta b{font-size:12px}
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ #runSolar .oa-wires .oa-stream{animation:none}
+ #runSolar .oa-track span,#runSolar button{transition:none}
+}

@@ -1,0 +1,111 @@
+/* Keep the action and the building visible while editing a longer plan. */
+#ui .housePaths{display:grid;grid-template-columns:1fr 1.05fr;gap:7px}
+#ui .housePaths .bt{min-width:0;gap:7px;padding:12px 6px;line-height:1.2;font-size:clamp(12px,3.55vw,14px);background:#194973;border-color:#76c2fa;color:#f3faff}
+#ui .housePaths .bt:first-child{background:var(--gold);border-color:transparent;color:var(--ink)}
+#ui .housePaths .bt:hover{filter:brightness(1.13)}
+@media(max-width:365px){#ui .housePaths .bt{gap:4px;padding-inline:3px}#ui .housePaths svg{width:15px}}
+#ui .dock.studio:has(.houseEditor){overflow:hidden;--measure:#69edc6}
+#ui .studioFields:has(.houseEditor){
+ display:flex;flex-direction:column;flex-shrink:1;min-height:0;gap:10px;
+ overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;padding:2px 4px 2px 2px
+}
+.studioFields:has(.houseEditor)>*{flex:none}
+#ui .houseActions{display:grid;grid-template-columns:1.04fr 1fr;gap:7px;flex-shrink:0}
+#ui .houseActions .bt{min-width:0;justify-content:center;line-height:1.18;font-size:13px;gap:6px;padding:9px 5px}
+@media(max-width:440px){
+ #ui .houseActions .bt{font-size:12px}
+ #ui .houseActions .bt svg{height:16px;width:16px;flex:none}
+}
+#ui .studio:has(.houseEditor) .houseMenu button.sel{
+ background:#163f63;color:#e3f4ff;border-color:#76c2fa
+}
+#ui .studio:has(.houseEditor) .form label{min-width:0}
+#ui .houseEditor{
+ background:#0c1926;border-block:1px solid #364d5d;
+ font-size:12px;font-variant-numeric:tabular-nums
+}
+.houseEditor summary{
+ display:flex;align-items:center;gap:7px;min-height:42px;padding:8px 11px;
+ color:#f3f5ef;list-style:none;font-size:13px;font-weight:750;cursor:pointer
+}
+.houseEditor summary::-webkit-details-marker{display:none}
+.houseEditor summary output{color:var(--measure);margin-left:auto;white-space:nowrap;font-size:12px}
+.houseEditor summary::after{
+ content:"";width:7px;height:7px;margin:0 2px 3px 4px;flex:none;
+ border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)
+}
+.houseEditor[open] summary::after{transform:rotate(225deg);margin:4px 2px 0 4px}
+.houseEditor summary:focus-visible,.houseEditor :is(button,input,select):focus-visible{
+ outline:2px solid var(--measure);outline-offset:-2px;border-radius:3px
+}
+.houseBody{display:grid;grid-template-columns:38% 1fr;gap:12px;padding:0 11px 9px}
+.houseMeasures{display:grid;gap:5px}
+.houseMeasures label{
+ display:grid;grid-template-columns:1fr minmax(61px,43%) auto;align-items:center;
+ gap:5px;font-size:12px;min-width:0;color:#d4e5f4
+}
+.houseMeasures input{
+ border:1px solid transparent;border-bottom-color:#486674;border-radius:3px;min-width:0;width:100%;height:36px;
+ background:#192f40;color:#f3f5ef;text-align:right;font:inherit;font-size:14px;
+ font-weight:750;appearance:textfield;padding:4px 7px
+}
+.houseMeasures input::-webkit-inner-spin-button{appearance:none}
+.houseMeasures input:invalid{border-color:#ffb978}
+.houseMeasures span{color:#9cb7cb}
+.houseDrawing{
+ display:grid;align-content:center;justify-items:center;gap:2px;border-radius:3px;
+ background:radial-gradient(circle,#779ca946 1px,transparent 1.1px) center / 13px 13px,#142737
+}
+.houseDrawing div{width:93%}
+#ui .houseDrawing svg{width:100%;height:81px;display:block}
+.houseDrawing :is(polygon,polyline){vector-effect:non-scaling-stroke;stroke-width:1}
+.houseDrawing g{stroke:var(--measure)}
+.houseDrawing output{color:#f3f5ef;font:italic 700 19px/1.1 Barlow,sans-serif;letter-spacing:.02em}
+.houseBody:has([data-param=houseWidth]:focus) .dim-houseWidth,
+.houseBody:has([data-param=houseDepth]:focus) .dim-houseDepth,
+.houseBody:has([data-param=houseHeight]:focus) .dim-houseHeight{stroke:#ffcf52;stroke-width:2}
+.houseBody:has(input:focus) .houseDrawing .dim-houseWidth polyline,
+.houseBody:has(input:focus) .houseDrawing .dim-houseDepth polyline,
+.houseBody:has(input:focus) .houseDrawing .dim-houseHeight polyline{stroke-width:inherit}
+.houseBody:has(input:focus) .houseDrawing g[stroke-dasharray]{opacity:.45}
+.houseFoot{
+ display:flex;justify-content:space-between;align-items:center;gap:9px;
+ padding:8px 11px;border-top:1px solid #34516a
+}
+.houseFoot>div:last-child{flex:none;text-align:right;font-size:11px;color:#bad7eb}
+#ui .houseFoot .bt.bare{display:block;width:100%;text-align:right;font-size:12px;min-height:27px;padding:3px 0;color:var(--measure);font-weight:700}
+#ui .houseFoot [data-do=undoShape]:disabled{display:none}
+#ui .houseFoot .bt.bare:hover{color:white;text-decoration:underline}
+.houseRoof.form{display:flex;align-items:center;gap:8px;min-width:0}
+.houseRoof.form label{display:block;flex:auto}
+.houseRoof.form [hidden]{display:none}
+.houseRoof.form label span{display:block;font-size:13px;color:white;margin-top:3px}
+#ui .houseRoof.form :is(input,select){
+ margin-top:3px;height:36px;min-height:36px;background:#192f40;color:#f3f5ef;
+ border:1px solid transparent;border-bottom-color:#486674;border-radius:3px;font-size:12px;padding:4px
+}
+#ui .houseRoof.form input{width:78px;max-width:100%}
+#ui .shapeNotice{font-size:12px;color:#ffda92}
+.houseEditor .shapeNotice{padding:0 12px 10px}
+@media(max-width:900px),(max-height:840px){
+ #ui .studioFields:has(.houseEditor){gap:7px}
+}
+@media(max-width:690px) and (orientation:portrait){
+ #ui .dock.studio:has(.houseEditor){max-height:min(61dvh,520px)}
+ #ui .houseMeasures input,#ui .houseRoof.form :is(input,select){min-height:39px;font-size:16px}
+ #ui .houseRoof.form select{font-size:13px}
+ #ui .houseDrawing svg{height:92px}
+ #ui .houseFoot .bt.bare{min-height:34px}
+}
+@media(max-width:389px),(max-height:580px) and (orientation:landscape){
+ .houseEditor summary{font-size:12px;gap:4px;padding-inline:8px}
+ .houseEditor summary output{font-size:11px}
+ .houseBody{gap:7px;grid-template-columns:35% 1fr;padding-inline:8px}
+ .houseMeasures label{font-size:11px;gap:3px}
+ .houseFoot{gap:5px;padding-inline:8px}
+ .houseRoof.form{gap:5px}
+ #ui .houseRoof.form label{font-size:10px}
+ #ui .houseRoof.form input{width:56px}
+ #ui .houseRoof.form select{font-size:11px}
+ #ui .houseFoot .bt.bare{font-size:11px}
+}

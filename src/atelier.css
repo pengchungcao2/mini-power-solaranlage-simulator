@@ -1,0 +1,443 @@
+/* Compact, tool-specific controls. Residential views keep the work area clear. */
+.dock.design {gap:10px;padding:clamp(15px,1.35vw,22px)}
+.design .bt:not(.round,.main),.edit .bt:not(.round,.main){font-size:13px;gap:7px;min-height:39px;padding:8px 10px}
+.design .bt.bare{min-height:31px;padding:5px 7px}
+.design .titleRow{justify-content:space-between}
+#ui .design .titleRow h2{margin:0}
+.design .form.single{display:block;min-width:0}
+.design .form.single label{display:flex;align-items:center;gap:10px}
+.form.single select{flex:1;margin:0;min-width:0;height:39px}
+.design .form.xyz{grid-template-columns:repeat(auto-fit,minmax(71px,1fr));gap:7px}
+.xyz input{font-variant-numeric:tabular-nums;padding:4px 6px;height:34px}
+.design .catalog{display:flex;gap:5px;flex-wrap:wrap}
+.design .catalog .bt{flex:1 0 auto;padding:7px;font-size:12px}
+#ui .catalog svg{width:16px;height:16px;color:var(--aqua)}
+#ui .objectRow{display:flex;align-items:center;gap:5px}
+.objectRow>div{flex:1}
+.objectRow .bt.round{height:36px;width:36px;min-height:36px}
+.scaling>span{display:flex;justify-content:space-between}
+#ui .livePlot .plotActions{
+ position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1.5fr;gap:8px;
+ background:#102431;box-shadow:0 -4px 0 2px #102431,0 5px 0 5px #102431;z-index:2
+}
+#ui .livePlot .plotActions .bt{min-width:0;min-height:42px;padding:8px;justify-content:center}
+#ui .livePlot .bt:is([data-do="conflict"],[data-do="freeSpot"],[data-do="finishPlot"]){position:static;box-shadow:none}
+#ui .livePlot .conduit.scaling input{min-height:25px;touch-action:pan-y}
+#ui .livePlot .titleRow .bt{width:37px;min-height:35px}
+#ui .livePlot .withObject .editorMessage{overflow-wrap:anywhere}
+#ui .livePlot .withObject .scaling b{font-variant-numeric:tabular-nums}
+#ui .livePlot .plotViews .bt{min-height:37px}
+.design .bt.tertiary,.edit .bt.tertiary{color:var(--aqua);border-color:#65edc455;background:#123d3c88}
+#ui .design .editorMessage{min-height:0}
+.design .editorMessage:empty,.design .circuits:empty{display:none}
+.design .circuits{display:grid;gap:4px}
+.circuits>div{display:flex;gap:6px;align-items:stretch}
+.circuits .wirelink{min-width:0;flex:1;font-variant-numeric:tabular-nums}
+.circuits .wirelink:before,.runRow i{content:"";width:9px;height:9px;border-radius:50%;background:#ffb248;flex-shrink:0;display:inline-block}
+.circuits>div[data-run="1"] .wirelink:before,.runRow:nth-child(3) i{background:#71edcd}
+.circuits>div[data-run="2"] .wirelink:before,.runRow:nth-child(4) i{background:#9ac4ff}
+.circuits>div[data-run="3"] .wirelink:before,.runRow:nth-child(5) i{background:#ef94a6}
+.circuits>div .bt[data-do="reviewAC"]:before{display:none}
+.runRow:last-child i{background:#f6fbfd}
+.runRow i{margin-right:7px}
+.runRow,.cableTotal{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}
+.cableTotal strong{font-size:clamp(27px,2.7vw,39px);line-height:1.26;display:block;font-weight:800;letter-spacing:-.04em}
+.cableTotal span,.runRow b:last-child{color:var(--aqua)}
+.runRow{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:3px;white-space:nowrap;font-size:12px}
+.runRow>*:not(:first-child){text-align:right}
+.design .lens{pointer-events:none}
+.design .conduit input{height:25px;margin:2px 0}
+.design .conduit{display:block}
+.design .steps{margin-bottom:0}
+#ui .design h2{font-size:clamp(22px,1.9vw,29px)}
+#ui .design .row .bt{min-width:0;padding:7px 8px}
+#ui .design .row .bt span{white-space:normal}
+#ui .design .arrows{gap:5px}
+#ui .design .arrows .bt{min-height:35px}
+#ui .design .bt.main,#ui .edit .bt.main{min-height:45px;padding:11px 15px}
+@media (max-width:689px) and (orientation:portrait){
+ #ui .dock.task.design{max-height:46dvh;gap:7px;padding:12px}
+ #ui .design .form.single select{height:34px}
+ #ui .design .form.xyz input{height:33px;margin-top:1px}
+ #ui .design .bt:not(.main,.round){font-size:12px;min-height:35px;padding:6px}
+ #ui .design .bt.bare{min-height:29px;padding:4px}
+ #ui .design .bt.main,#ui .edit .bt.main{min-height:39px;padding:8px 13px}
+ #ui .design .catalog .bt{font-size:11px;padding:5px;min-height:33px}
+ #ui .design .editorMessage,.design .taskmeta,.design .conduit {font-size:12px}
+ #ui .design .steps,.design .steps+.micro{display:none}
+ #ui .design h2{font-size:19px;line-height:1.3}
+ #ui .design p{font-size:12px}
+ #ui .design .cableTotal{padding:0 0 6px}
+ #ui .design .runRow{padding:5px 0}
+ [data-phase=scenery] .lens,[data-phase=route] .lens,[data-phase=wirePlan] .lens{flex-direction:row}
+ .design .bt svg{max-width:16px}
+}
+@media (max-height:590px) and (min-aspect-ratio:6/5){
+ #ui .dock.task.design {width:min(310px,45vw);padding:11px;gap:6px}
+ #ui .design .catalog .bt{font-size:11px;padding:5px;min-height:32px}
+ .design .form.single select{height:32px}
+ #ui .design .bt:not(.round){min-height:32px;padding:5px 6px;font-size:12px}
+ #ui .design .runRow{padding:6px 0}
+}
+
+#ui [hidden]{display:none!important}
+.design .catalog i{display:none;font-style:normal}
+.design .catalog b{font-weight:inherit}
+.design .withObject{display:contents}
+.design .plotViews>.row{gap:4px}
+#ui .design .plotViews .bt{font-size:12px;padding:7px 4px;gap:4px}
+#ui .design .plotViews .bt:nth-child(2){flex:1.55}
+#ui .design .plotViews .bt:last-child{flex:1.23}
+#ui .design .plotViews .bt:first-child{flex:.85}
+#ui .design .plotViews .bt svg{height:15px;width:15px}
+.design .actionsPlan{display:flex;align-items:center;gap:7px}
+.design .actionsPlan .main{flex:1}
+#ui .design .form.single label{min-width:0}
+.design .runRow{grid-template-columns:1.56fr 1fr 1fr}
+.design .bt.main:enabled{box-shadow:0 2px 6px #0001}
+.design .bt:disabled{cursor:default}
+@media (max-width:689px), (max-height:765px){
+ #ui .design .catalog{flex-wrap:nowrap;gap:4px}
+ #ui .design .catalog .bt{padding:4px 1px;flex-direction:column;flex:1 1 0;gap:3px;min-width:0;min-height:44px;font-size:11px}
+ #ui .design .catalog b{display:none}
+ #ui .design .catalog i{display:block}
+ #ui .design .bt svg{height:16px;width:16px}
+ #ui .design .plotViews .bt svg{display:none}
+ #ui .design .plotViews .bt:first-child svg{display:inline}
+ #ui .design .control{display:none}
+ #ui .design .cableTotal{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:9px;min-height:45px;padding-bottom:5px}
+ #ui .design .cableTotal small{display:block;color:#cad9e2}
+ #ui .design .cableTotal strong{grid-row:1/3;grid-column:2;font-size:25px}
+ #ui .design .runRow{padding:5px 0}
+ #ui .design .catalog svg{margin:0}
+ #ui .design .actionsPlan{gap:4px}
+ #ui .design .actionsPlan .bt:first-child svg{display:none}
+ #ui .design .actionsPlan .main{font-size:13px;gap:2px;max-width:none;padding-inline:11px}
+ #ui .design .objectRow{gap:4px}
+ #ui .design .objectRow label{font-size:0;gap:0}
+ #ui .design .objectRow select{font-size:13px}
+ #ui .design .row .bt{font-size:12px;gap:4px;padding-inline:4px}
+ #ui .design .row{gap:5px}
+ #ui .design .plotViews .bt:first-child{flex:.72}
+ #ui .design .steps,.design .steps+.micro{display:none}
+ #ui .design .editorMessage{line-height:1.25}
+ #ui .design .form.xyz input{margin-top:0}
+}
+@media (max-width:689px) and (orientation:portrait){
+ #ui .dock.task.design{padding:10px 12px;gap:6px;max-height:47dvh;scroll-padding-bottom:50px}
+ #ui .design .withObject .titleRow{height:26px}
+ #ui .design .withObject .titleRow h2{font-size:17px}
+ #ui .design .form.single select{height:36px}
+ #ui .design .conduit input{height:20px;margin-block:0;display:block}
+ [data-phase=deviceXY] .lens,[data-phase=place] .lens{flex-direction:row}
+ #ui .design .runRow{padding:4px 0}
+}
+@media (max-width:689px), (max-height:765px){
+ #ui .dock.task.design{scroll-padding-bottom:55px}
+ #ui .design .bt:is([data-do="finishPlot"],[data-do="conflict"],[data-do="freeSpot"]),#ui .design .bt[data-do="commitCable"],#ui .design .actionsPlan,
+ #ui .design .bt[data-do="useXY"]{position:sticky;bottom:0;z-index:1;box-shadow:0 -4px 0 2px #102431,0 5px 0 5px #102431}
+ #ui .design .bt.main:disabled{opacity:1;color:#92a4b0;background:#30434e}
+ #ui .design .actionsPlan{background:#102431}
+}
+@media (max-width:380px) and (orientation:portrait),(max-height:765px){
+ #ui .dock.task.design{gap:5px;padding:9px 10px}
+ #ui .design .catalog .bt{min-height:41px;font-size:10px;gap:1px}
+ #ui .design h2{font-size:18px}
+ #ui .design .runRow{padding:3px 0}
+ #ui .design .objectRow select{font-size:12px}
+ #ui .design .objectRow .bt{width:34px;height:34px;min-height:34px}
+ #ui .design .conduit input{height:20px;margin:0}
+ #ui .design .bt:not(.round,.main){font-size:12px;padding:4px;min-height:34px}
+ #ui .design .bt.bare{min-height:28px}
+ #ui .design .bt.main{font-size:13px;padding:8px;min-height:37px}
+ #ui .design .bt.main svg{width:15px}
+ #ui .design .plotViews .bt:first-child svg{display:none}
+}
+@media (max-width:350px){
+ #ui .design .row .bt:not(.round) svg{display:none}
+ #ui .design .arrows .bt:not(.round) svg{display:inline}
+ #ui .design .actionsPlan .main{font-size:12px;padding-inline:7px}
+ #ui .design .actionsPlan svg{display:none}
+}
+
+@media(max-height:400px) and (orientation:landscape){
+ #ui .dock.task.design{gap:4px;padding-block:6px;max-height:calc(100dvh - 65px)}
+ #ui .design .bt:not(.round,.main),#ui .design .arrows .bt:not(.round){padding:3px;min-height:31px}
+ #ui .design .form.single select{height:31px}
+ #ui .design .runRow{padding:2px 0}
+ #ui .design .catalog .bt:not(.round,.main){flex-direction:row;gap:3px;min-height:32px}
+ #ui .design .catalog .bt:not(.round,.main) svg{display:none}
+ #ui .design .form.xyz input{height:29px}
+ #ui .design .deviceHead .bt{min-height:27px}
+ #ui .design .estimate .bt{min-height:32px}
+ #ui .design .xyz label{font-size:10px}
+ #ui .design .btn,#ui .design .bt.main{font-size:12px}
+ #ui .design .cableTotal{padding:0 0 4px;min-height:40px}
+ #ui .design .cableTotal strong{font-size:20px}
+}
+.design .deviceChoose{display:contents}
+.design .deviceHead,.design .estimate{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#ui .deviceHead h2{margin:0;font-size:clamp(18px,1.53vw,26px)}
+.design .deviceHead [data-do=backPlace]{order:-1}
+#ui .design .deviceHead{justify-content:flex-start}
+.design .estimate small{display:block;color:var(--muted);font-size:11px}
+.design .estimate b{display:block;font-variant-numeric:tabular-nums;font-weight:800;font-size:14px}
+.design .estimate .bt{padding-inline:7px;min-height:39px}
+@media (max-width:689px), (max-height:765px){
+ #ui .design .deviceHead .bt{min-width:34px;min-height:32px}
+ #ui .design .estimate .bt {padding-inline:8px}
+ .design .estimate b{font-size:13px}
+ .design .estimate small{font-size:10px}
+ #ui .design .deviceHead h2{font-size:17px}
+}
+@media (max-width:380px){
+ #ui .design .estimate .bt svg{display:none}
+}
+@media (max-height:405px) and (orientation:landscape),(max-height:697px) and (orientation:portrait){
+ #ui .design .deviceChoose{display:flex;align-items:center;gap:7px;min-height:32px}
+ #ui .design .deviceChoose .form{flex:1}
+ #ui .design .deviceHead h2,#ui .design .deviceHead>div,#ui .design #deviceCoords.aqua{display:none}
+ #ui .design .estimate .bt:not(.round,.main){min-height:31px;height:31px}
+ #ui .design .estimate{min-height:31px}
+ #ui .design .estimate small{font-size:10px}
+ #ui .design .estimate b{font-size:12px}
+ #ui .design .bt[data-do="useXY"]{min-height:33px;padding-block:5px}
+ #ui .design .bt[data-do="backPlace"]{min-width:28px;padding:3px}
+ #ui .design .form.xyz input{height:28px;padding:2px 6px}
+ #ui .design .deviceChoose select{height:32px}
+ #ui .design .row.arrows .bt{min-height:30px}
+ #ui .design .catalog .bt:not(.round,.main){font-size:10px;padding-inline:1px}
+ [data-phase=deviceXY] #ui .dock.task.design{padding-block:6px;gap:4px}
+}
+@media (max-width:618px) and (orientation:landscape){
+ #ui .design .bt[data-do="scanFace"] svg,#ui .design .bt[data-do="detailUnit"] svg,#ui .design .estimate .bt svg{display:none}
+ #ui .design .bt[data-do="scanFace"] span{white-space:nowrap}
+ #ui .design .form.xyz{grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:5px}
+ #ui .design .bt[data-do="applyPlan"]{padding-inline:6px}
+ #ui .design .bt[data-do="applyPlan"] svg{display:none}
+}
+
+/* Inspect one physical route in both columns at the same camera pose. */
+.lengths button{appearance:none;cursor:pointer;background:transparent;color:inherit;font:inherit;letter-spacing:inherit }
+.lengths button.runRow{font-size:12px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);padding-inline:3px;min-height:31px;align-items:center}
+.lengths .viewAll{border:0;padding:2px 3px;text-align:left;width:max-content;font-size:12px}
+.lengths .viewAll[aria-pressed=true]{color:var(--aqua)}
+.lengths button.runRow[aria-pressed=true]{background:#e5fff217;box-shadow:inset 0 0 0 1px #98dec97d;border-radius:6px;border-color:transparent}
+.lengths .runRow:first-child{align-items:center;padding-inline:3px}
+.lengths button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.lengths.old .runRow>:nth-child(2){font-weight:800;color:var(--aqua)}
+.lengths.old .runRow b:last-child{font-weight:600;color:inherit}
+@media (hover:hover){.lengths button:hover{background:#ffffff0b}}
+#hotspots .endpoint{position:absolute;pointer-events:none;transform:translate(-50%,calc(-100% - 6px));background:#0b1c29e8;color:#fff;box-shadow:0 1px 5px #0005;font-size:12px;line-height:1;border:1px solid #fffa;border-radius:6px;padding:5px 8px;white-space:nowrap}
+#hotspots .endpoint.finish{transform:translate(-50%,6px)}
+#hotspots:has(.pvJunction) .endpoint{transform:translate(-50%,-50%);padding:4px 6px;background:#0b1c29f5}
+#hotspots .endpoint.pvJunction{font-weight:850;color:var(--group-color);border-color:currentColor}
+#hotspots .junctionStem{position:absolute;left:0;top:0;height:1.5px;transform-origin:0 50%;background:#eef8ff;box-shadow:0 0 2px #092337;pointer-events:none}
+#hotspots .junctionStem:before{content:'';position:absolute;left:-2px;top:-2px;width:5px;height:5px;border-radius:100%;background:#fff;box-shadow:0 0 2px #092337}
+#hotspots .dragZone{transform:translate(-50%,calc(-100% - 34px))}
+#hotspots .dragZone:empty{display:none}
+#hotspots .surveyHint{transform:translate(-50%,calc(-100% - 13px));border-color:#9eead6;font-variant-numeric:tabular-nums}
+#hotspots .surveyHint:after{content:"";position:absolute;left:50%;bottom:-19px;margin-left:-6px;width:9px;height:9px;border-radius:100%;border:2px solid #142330;background:#8df9df;box-shadow:0 0 0 1px #fff}
+#hotspots .dragZone.blocked{color:#ffd2c6;border-color:#ff9e86}
+@media(max-height:400px) and (orientation:landscape){
+ .lengths button.runRow{min-height:24px}
+ .lengths .runRow:first-child{font-size:11px}
+}
+@media(max-width:365px){.lengths button.runRow{min-height:27px}}
+/* The comparison headings switch the 3D preview, even on a short screen. */
+.lengths .runRow:first-child{padding-block:3px;grid-template-columns:1.55fr 1fr 1fr}
+.lengths .runRow:first-child button{
+ color:#ced9e1;min-height:32px;padding:3px 6px;font-size:12px;text-align:center;
+ border:1px solid #fff3;border-radius:6px;min-width:0;font-weight:650;
+}
+.lengths .runRow:first-child .viewAll{padding-inline:13px}
+.lengths .runRow:first-child button[aria-pressed=true]{color:var(--aqua);background:#99ffe219;border-color:#99ffe25c}
+.lengths .runRow:first-child button:disabled{opacity:.55;cursor:default}
+@media (max-width:380px),(max-height:405px){
+ .lengths .runRow:first-child button{min-height:26px;font-size:11px;padding:1px 2px}
+ .lengths .runRow:first-child{grid-template-columns:1.4fr 1fr 1.15fr}
+}
+@media(max-width:585px) and (orientation:landscape){
+ #ui .design .row .bt[data-do="viewLine"] svg,#ui .design .row .bt[data-do="undoBend"] svg{display:none}
+ [data-phase=route] #ui .design .row .bt[data-do="orbitEdit"] span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}
+ [data-phase=route] #ui .design .row .bt[data-do="orbitEdit"]{max-width:36px}
+ #ui .design .runRow i{margin-right:3px;width:7px;height:7px}
+ #ui .design .runRow{font-size:11px}
+}
+@media (max-width:689px) and (orientation:portrait) and (max-height:674px){
+ [data-phase=wirePlan] #ui .dock.task.design{max-height:max(47dvh,284px);padding-block:7px;gap:4px}
+ [data-phase=wirePlan] #ui .lengths .runRow{padding-block:3px;line-height:1.15;min-height:27px}
+ [data-phase=wirePlan] #ui .lengths .runRow:first-child{padding-block:2px}
+ [data-phase=wirePlan] #ui .design .cableTotal{padding-block:0;min-height:38px}
+}
+@media (max-height:307px) and (orientation:landscape){
+ [data-phase=wirePlan] #ui .dock.task.design{padding:3px 6px;gap:2px}
+ [data-phase=wirePlan] #ui .lengths .runRow{padding:1px 3px;line-height:1.14;min-height:24px}
+ [data-phase=wirePlan] #ui .lengths .runRow:first-child{padding-block:0}
+ [data-phase=wirePlan] #ui .lengths .runRow:first-child button{min-height:23px}
+ [data-phase=wirePlan] #ui .design .cableTotal{padding:0 2px;min-height:22px;font-size:10px}
+ [data-phase=wirePlan] #ui .design .cableTotal small{display:none}
+ [data-phase=wirePlan] #ui .design .cableTotal strong{font-size:15px}
+ [data-phase=wirePlan] #ui .design .actionsPlan .bt{min-height:27px;font-size:11px;padding:2px 3px}
+ #ui .design .bt[data-do="applyPlan"] span{white-space:nowrap}
+}
+
+
+#ui .design .titleRow .cladding{margin-left:auto;color:#f7fafb;background:#1e3443;border:1px solid var(--line);border-radius:8px;font-family:Manrope,sans-serif;cursor:pointer;max-width:122px;width:33%;font-size:13px;font-weight:650;min-width:80px;padding:3px 6px;height:34px}
+#ui .design .titleRow .cladding+.bt{min-width:32px;padding:5px}
+@media (max-width:689px),(max-height:765px){
+ #ui .design .titleRow{gap:4px}
+ #ui .design .titleRow .cladding{font-size:12px;height:29px}
+ #ui .design .titleRow .cladding+.bt{min-width:27px}
+}
+@media(max-width:552px) and (orientation:landscape){
+ #ui .design .titleRow h2{font-size:14px}
+ #ui .design .titleRow .cladding{font-size:11px;width:76px;min-width:70px}
+}
+
+#surveyChoices{display:flex;flex-direction:column;gap:inherit;min-height:0}
+#surveyChoices .surveyHead,.faceChoice{display:flex;width:100%;justify-content:space-between;align-items:center;gap:6px;min-width:0}
+#ui #surveyChoices h2{margin:0}
+.surveyHead>b,.faceChoice b{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}
+#surveyChoices small{font-size:12px;line-height:1.28;color:var(--muted)}
+#surveyChoices .rankProgress{width:100%;accent-color:var(--aqua)}
+#surveyChoices .rankList{overflow:auto;scrollbar-gutter:stable;scrollbar-color:#8ba3ae #243847;max-height:min(46dvh,475px);overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin}
+#ui .faceChoice{border:none;border-top:1px solid var(--line);font-size:14px;cursor:pointer;background:transparent;color:inherit;padding:9px 5px;text-align:left;min-height:39px}
+#ui .faceChoice:focus:not(:focus-visible){outline:none}
+#ui .faceChoice:enabled:hover,#ui .faceChoice:focus-visible{background:#96b9d526}
+#ui .faceChoice:disabled{opacity:.55}
+#ui .faceChoice:first-child b{color:var(--aqua)}
+#ui .faceChoice:enabled b:after{content:" ›";color:#ccdee7;padding-left:4px}
+#ui #surveyChoices+.bt{flex-shrink:0}
+@media (max-width:689px),(max-height:765px){
+ #surveyChoices .rankList{max-height:34dvh}
+ #ui #surveyChoices .faceChoice{padding:7px 4px;min-height:33px;font-size:13px}
+ #ui #surveyChoices .surveyHead b,#surveyChoices .faceChoice b{font-size:12px}
+ #surveyChoices small{font-size:11px}
+}
+@media (max-width:584px) and (orientation:landscape){
+ #ui #surveyChoices h2{font-size:15px}
+ #ui #surveyChoices .surveyHead b,#surveyChoices .faceChoice b{font-size:11px}
+ #ui #surveyChoices .faceChoice{font-size:12px}
+}
+
+/* Keep the return action and length next to each other on a short phone. */
+@media(max-height:315px) and (orientation:landscape){
+ [data-phase=route] #ui .dock.task.design{
+  display:grid;grid-template-columns:32px minmax(0,1fr);grid-auto-rows:max-content;
+  align-content:start;gap:3px 4px;padding-block:6px
+ }
+ [data-phase=route] #ui .design>*{grid-column:1/-1}
+ [data-phase=route] #ui .design>h2,
+ [data-phase=route] #ui .design .bt[data-do="backPort"] span{
+  width:1px;height:1px;position:absolute;overflow:hidden;clip-path:inset(100%)
+ }
+ [data-phase=route] #ui .design .bt[data-do="backPort"]{
+  grid-column:1;order:-2;padding:3px;min-height:31px;border:1px solid var(--line);justify-content:center
+ }
+ [data-phase=route] #ui .design .taskmeta:has(#trackValue){grid-column:2;order:-1}
+ [data-phase=route] #ui .design .taskmeta{font-size:11px;line-height:1.15;gap:3px}
+ [data-phase=route] #ui .design .taskmeta b{font-size:12px;white-space:nowrap}
+ [data-phase=route] #ui .design .bt[data-do="commitCable"]{min-height:33px;padding-block:3px}
+}
+
+/* Each row is one MPPT. Branch lengths stop at the panel-side Y. */
+#ui .dock.task.design:has(>.bankWire) { scroll-padding-bottom:6px }
+#ui .bankWire { display:grid;gap:8px;min-width:0;font-variant-numeric:tabular-nums }
+#ui .bankWire small { font-size:12px;line-height:1.32 }
+.bankTotal { display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 6px;font-size:14px }
+.bankTotal strong { grid-column:2;grid-row:1/3;letter-spacing:-.04em;font-size:clamp(22px,1.9vw,30px);white-space:nowrap;line-height:1.1 }
+.bankTable { min-width:0 }
+.bankLine { display:grid;grid-template-columns:minmax(0,1.66fr) 1fr 1fr;align-items:center;width:100%;gap:3px;min-height:42px;padding:4px;
+ color:inherit;background:transparent;border:none;border-top:1px solid var(--line);font:inherit;font-size:13px;text-align:right;line-height:1.2 }
+.bankLine>:first-child { text-align:left }
+.bankLine>b { color:var(--aqua) }
+.bankPort { display:flex;align-items:center;gap:6px;font-weight:800 }
+#ui .bankPort small { font-weight:650;font-size:11.5px }
+#ui .bankPort svg { color:var(--group-color);width:18px;height:18px }
+.bankLine[data-mppt="1"],.pvJunction[data-junction="1"] { --group-color:#ffb248 }
+.bankLine[data-mppt="2"],.pvJunction[data-junction="2"] { --group-color:#71edcd }
+.bankLine[data-mppt="3"],.pvJunction[data-junction="3"] { --group-color:#9ac4ff }
+.bankLine[data-mppt="4"],.pvJunction[data-junction="4"] { --group-color:#ef94a6 }
+.bankHead { font-size:12px;min-height:28px;color:var(--muted);padding-block:3px }
+.bankSwitch,.bankActions { display:flex;gap:5px }
+.bankSwitch button,.bankAll { border:1px solid var(--line);border-radius:8px;padding:4px 8px;min-height:35px;font:inherit;font-size:12px;background:transparent;color:inherit }
+.bankAll { min-width:64px }
+.bankSwitch button:disabled { opacity:.5 }
+.bankWire button { cursor:pointer;touch-action:manipulation }
+.bankWire button:focus-visible { outline:2px solid white;outline-offset:-2px }
+.bankWire :is([aria-pressed=true],[aria-current=step]) { color:var(--aqua);background:#82f9d518;border-radius:8px;box-shadow:inset 0 0 0 1px #98dec97d }
+@media(hover:hover) { .bankWire button.bankLine:hover { background:#ffffff0b } }
+#ui .bankWire .bt { min-width:0;min-height:44px;padding:8px 10px;justify-content:center;gap:5px }
+#ui .bankActions .bt { flex:1;font-size:13px }
+#ui .bankWire .bankActions .bare { min-height:38px }
+#ui .bankActions :is([data-do=applyPlan],[data-do=rewire]) { flex:1.55 }
+#ui .bankActions [data-do=reviewAC] { flex:1.75 }
+.bankStep { grid-template-columns:1fr 20px auto }
+.bankStep>:nth-child(2) { text-align:center;color:var(--aqua) }
+.bankStep:not([aria-current]) b { color:var(--muted) }
+#ui .bankInstall .branchWarning { color:#ffcd79;font-size:12px;line-height:1.3 }
+@media (max-width:689px) and (orientation:portrait),(max-height:620px){
+ #ui .dock.task.design:has(>.bankWire) { padding:9px 10px }
+ #ui .dock.task.design:has(>.bankWire)>.steps,#ui .dock.task.design:has(>.bankWire)>.micro { display:none }
+ #ui .bankWire { gap:5px }
+ #ui .bankTotal strong { font-size:22px }
+ #ui .bankWire .bt { min-height:40px;padding:5px;font-size:13px }
+ #ui .bankActions .bt { font-size:12px }
+ #ui .bankActions .bt svg { width:15px;height:15px }
+ #ui .bankWire small { font-size:11.5px }
+ #ui .bankLine { font-size:12px;min-height:38px;padding:3px }
+ #ui .bankHead { min-height:23px;padding:1px 3px }
+ #ui .bankOverview .bankLine { min-height:34px }
+ #ui .bankOverview .bankHead { min-height:22px }
+ #ui .bankWire .bankSwitch button { padding:4px 7px }
+ #ui .bankWire .bankPort { gap:4px }
+ #ui .bankPort svg { width:16px;height:16px }
+}
+@media(max-width:689px) and (orientation:portrait){
+ #ui .dock.task.design:has(>.bankWire) { max-height:clamp(340px,48dvh,430px) }
+}
+@media(max-width:380px),(max-height:460px),(max-width:689px) and (orientation:portrait) and (max-height:760px){
+ #ui .bankTotal small { grid-column:1/-1 }
+ #ui .bankTotal strong { grid-row:1 }
+ #ui .bankLine { min-height:35px;padding:2px 3px }
+ #ui .bankWire .bankActions .bt svg { display:none }
+ #ui .bankWire .bankActions .bt { min-height:36px }
+ #ui .bankWire .bankSwitch button,#ui .bankAll { min-height:31px }
+ #ui .bankWire .bankPort>span { display:flex;align-items:baseline;gap:4px;white-space:nowrap }
+ #ui .bankWire .bankPort small { word-spacing:-1.6px }
+ #ui .bankPlan .bankLine { grid-template-columns:1fr 54px 60px }
+ #ui .bankOverview .bankLine,#ui .bankInstall .bankLine { min-height:27px;grid-template-columns:1fr auto auto;gap:8px }
+ #ui .bankOverview .bankLine { grid-template-columns:1fr 54px 60px;gap:2px }
+ #ui .bankWire .bankActions .bare { min-height:36px }
+}
+@media (max-height:379px) and (orientation:landscape){
+ #ui .dock.task.design:has(>.bankWire) { max-height:calc(100dvh - 65px);width:min(310px,50vw);padding:3px 7px }
+ #ui .bankWire { gap:2px }
+ #ui .bankTotal strong { font-size:19px }
+ #ui .bankTotal { font-size:13px;row-gap:0 }
+ #ui .bankTotal small { font-size:11px;line-height:1.15 }
+ #ui .bankPlan .bankLine { min-height:28px }
+ #ui .bankOverview .bankLine,#ui .bankInstall .bankStep { min-height:22px }
+ #ui .bankWire .bankLine { font-size:11.5px;padding:1px;grid-template-columns:1fr 50px 57px }
+ #ui .bankWire .bankHead { min-height:18px }
+ #ui .bankInstall .bankStep { grid-template-columns:1fr 20px auto }
+ #ui .bankWire .bt { min-height:34px }
+ #ui .bankWire .bankActions .bt { min-height:32px;padding:3px }
+ #ui .bankWire .bankSwitch button,#ui .bankAll { min-height:27px;padding:2px 5px }
+}
+@media (orientation:portrait) and (max-height:660px){
+ #ui .dock.task.design:has(>.bankPlan) { padding-block:5px }
+ #ui .bankPlan { gap:3px }
+ #ui .bankPlan .bankTotal { font-size:12px }
+ #ui .bankPlan .bankTotal strong { font-size:19px }
+ #ui .bankPlan .bankTotal:has(.bankOffer) { grid-template-columns:max-content auto 1fr;gap:4px }
+ #ui .bankPlan .bankTotal:has(.bankOffer) strong { grid-column:3;text-align:right }
+ #ui .bankPlan .bankTotal:has(.bankOffer) small { grid-column:2;grid-row:1 }
+ #ui .bankPlan .bankTotal:has(.bankOffer) small:before { content:'· ' }
+ #ui .bankPlan .bankOffer { display:none }
+ #ui .bankPlan .bankLine { min-height:31px;padding-block:0;grid-template-columns:1fr 54px 60px }
+ #ui .bankPlan .bankPort>span { display:flex;align-items:baseline;gap:4px;white-space:nowrap }
+ #ui .bankPlan .bankHead { min-height:31px }
+ #ui .bankPlan .bankSwitch button,#ui .bankPlan .bankAll { min-height:30px }
+}

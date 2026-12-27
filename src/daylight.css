@@ -1,0 +1,168 @@
+.bt.previewSun{border-color:#65edc45e;color:var(--aqua);background:#112e39db}
+.bt.previewSun:hover{color:#fff;background:#22515b}
+#ui .sunpanel{
+ --hud-width:344px;--hud-top:calc(var(--edge) + 60px);--hud-pad:14px;--hud-gap:8px;
+ position:fixed;top:var(--hud-top);left:var(--margin);width:var(--hud-width);max-height:calc(100dvh - var(--hud-top) - var(--edge));
+ overflow:auto;scrollbar-width:thin;scrollbar-color:#b4cad066 transparent;overscroll-behavior:contain;
+ font-variant-numeric:tabular-nums;font-size:12px;
+}
+.sunpanel,.sunpanel .sunplot{background:linear-gradient(145deg,#102738f7,#081723f7);border:1px solid #bfddec36;box-shadow:0 12px 36px #06182636;border-radius:17px}
+.sunpanel .sunbody,.sunpanel .sunplot,.sunpanel .suncontrols{display:flex;flex-direction:column;gap:var(--hud-gap)}
+.sunpanel .sunbody{padding:var(--hud-pad);padding-bottom:10px}
+.sunpanel .sunplot{padding:11px var(--hud-pad) var(--hud-pad);box-shadow:none;background:#07192780;border:0;border-top:1px solid var(--line);border-radius:0}
+.sunhead,.sunplay,.sunbound,.sameplace,.sunticks,.powerPin,.sunflow,.sunlegend,.sunmodule{display:flex;align-items:center;gap:7px}
+.sunpanel .bt{min-height:32px;font-size:12px;padding:5px 7px;gap:6px;border-radius:9px}
+#ui .sunpanel .bt svg{height:16px;width:16px}
+#ui .sunhead h2{flex:1;font-size:19px}
+.sunhead .sunback{width:32px}
+.sunhead .sunmode,.sunpanel .sunsettings{color:var(--aqua);border-color:#65edc449;padding-inline:9px}
+.sunpanel select,.sunbound input{width:100%;min-width:0;max-width:100%;font:700 12px Manrope,sans-serif;color:white;background:#203645;border:1px solid var(--line);border-radius:8px;height:32px;padding:3px 6px;cursor:pointer}
+.sunform,.sunpair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.sunpanel .sunrun{background:var(--gold);color:var(--ink);height:36px;width:36px;border-radius:50%}
+.sunpanel .sunrun:hover:enabled{background:#ffda73}
+.sunplay{gap:10px}
+.sunplay time{font:italic 700 36px/1 Barlow,sans-serif;min-width:65px}
+.sunplay span{font-size:12px;color:#d4dfe8}
+.sunplay select{width:auto;margin-left:auto}
+.sungraph{position:relative;height:48px}
+#ui .sungraph svg{width:100%;height:100%;display:block}
+.sungraph input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.sungraph:has(input:focus-visible){outline:2px solid #fff9;outline-offset:3px}
+.sunline{position:absolute;width:2px;background:#fff;top:2%;bottom:0;transform:translateX(-1px);pointer-events:none}
+.sunline:after{content:'';position:absolute;bottom:-3px;left:-4px;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px #ffffff25}
+.sunticks,.sunflow,.sunlegend{justify-content:space-between;font-size:11px;color:var(--muted)}
+.sunticks{margin-top:-2px;font-size:10px}
+.sunlegend{font-size:10px;gap:3px;text-align:center}
+.sunlegend span:first-child,.sunpair>div:first-child b{color:var(--gold)}
+.sunlegend span:last-child,.sunpair>div:nth-child(2) b{color:var(--aqua)}
+.sunlegend b{white-space:nowrap}
+.sunflow strong{color:white;white-space:nowrap}
+.sunperiod{display:grid;grid-template-columns:.75fr 1fr .95fr 1.33fr;gap:4px}
+.sunperiod .bt{font-size:11px;min-height:31px;padding:4px 1px}
+.sunperiod .sel{color:var(--gold)}
+.sunbound{color:#cbdbe3;font-size:11px;gap:6px}
+.sunbound label{display:flex;align-items:center;gap:4px;min-width:0;flex:1}
+.sunbound input{font-variant-numeric:tabular-nums;font-weight:800;min-width:69px;padding-inline:2px}
+.sunbound b{font-size:10px;color:var(--gold);white-space:nowrap}
+.sunout{display:grid;grid-template-columns:.86fr 1.1fr 1fr;border-block:1px solid var(--line);padding:8px 0}
+.sunout>div,.sunpair>div{display:grid;gap:2px;min-width:0}
+.sunout>div:last-child{text-align:right}
+.sunout span,.sunpair span,.sameplace span,.sunlabels{font-size:11px;color:#bed3dd}
+.sunout b{font-size:18px;line-height:1.24;letter-spacing:-.03em;white-space:nowrap}
+.sunout>div:first-child b{color:var(--aqua)}
+.sunout>div:last-child b{color:var(--gold)}
+.sunpair>div{border:1px solid var(--line);background:#112e3f;border-radius:12px;padding:7px}
+.sunpair select{padding:2px;font-size:11px}
+.sunpair b{font-size:21px}
+.sunpair strong{font-size:14px}
+.sameplace select{width:88px;flex-shrink:0}
+.sunrows>div{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 55px 55px 79px;text-align:right;min-height:24px}
+.sunrows>div>span:first-child{text-align:left}
+.sunrows .sunlabels{min-height:18px}
+.sunrows:has(:nth-child(8)){max-height:145px;overflow:auto;scrollbar-width:thin}
+.sunrows:has(:nth-child(8)) .sunlabels{position:sticky;top:0;background:#112837;padding-bottom:4px;z-index:1}
+#hotspots .powerPin.compact{gap:3px;font-size:10px;padding:3px 4px}
+.powerPin.compact i{font-size:9px;width:14px;height:14px}
+@media(max-width:690px){#hotspots .powerPin.compact{font-size:9px;padding:1px 3px}#hotspots .powerPin.compact i{display:none}}
+.sunmodule>span:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sunmodule .sunloss{font-size:10px;color:#f8cb77;white-space:nowrap}
+.sun-obscured{font-size:11px;color:#b9cdd5;font-variant-numeric:tabular-nums}
+.sun-obscured.shaded{color:#ffcb60;font-weight:700}
+.sunrows em{font-style:normal;color:#e3edf4}
+.sunrows i,.powerPin i{font-style:normal;border-radius:50%;width:17px;height:17px;display:grid;place-items:center;flex:none;background:var(--aqua);font-size:10px;font-weight:800;color:var(--ink)}
+.sunflow{padding-top:7px;border-top:1px solid var(--line)}
+#ui .sunpanel small{font-size:11px;color:var(--muted);line-height:1.35}
+#ui .sunpanel .sunfoot{color:#acbfcd;font-size:10.5px}
+.sunpanel .sunsettings{display:none}
+.powerPin{position:absolute;white-space:nowrap;transform:translate(-50%,-50%);background:#061724e8;border:1px solid #abfff5a6;box-shadow:0 3px 14px #0005;font-size:13px;font-weight:800;padding:6px 10px 6px 6px;border-radius:100px;gap:6px;font-variant-numeric:tabular-nums}
+.powerPin[hidden]{display:none}
+.powerPin.dormant{color:#e1e9fa;border-color:#acc4ea66}
+.dormant i{background:#a6c1e0}
+#hotspots .landmark{font-size:20px;line-height:1}
+@media(min-width:690px) and (max-width:1150px){
+ #ui .sunpanel{--hud-width:304px;--hud-pad:11px;--hud-gap:6px}
+ .sunrows>div{grid-template-columns:minmax(0,1fr) 50px 51px 70px}
+}
+@media(max-height:780px),(max-width:1160px){
+ .powerPin{font-size:11px;padding:4px 7px 4px 4px;gap:4px}
+}
+@media(max-height:690px),(max-width:780px) and (orientation:portrait),(max-width:689px){
+ #ui .sunpanel{--hud-gap:5px;--hud-pad:10px;font-size:11px}
+ .sunpanel .sunplot,.sunpanel .sunbody{padding-block:8px}
+ .sunplay time{font-size:31px;min-width:58px}
+ .sunpanel .sunrun{width:32px;height:32px}
+ .sunrows>div{grid-template-columns:minmax(0,1fr) 49px 49px 70px;min-height:20px}
+ .sunout{padding:5px 0}
+ .sunout b{font-size:16px}
+ .sunflow{padding-top:4px}
+ .sunpanel .sunpair>div{padding:5px;gap:1px}
+ .sunpanel .sunpair b{font-size:18px}
+ .sungraph{height:36px}
+ .sunpanel .sunsettings{display:flex;justify-content:space-between;flex-direction:row-reverse}
+ .sunpanel:not(.settingsOpen) :is(.sunform,.sunperiod,.sunbound){display:none}
+ .sunpanel.settingsOpen :is(.sunrows,.sunflow,.sunout,.sunpair,.sameplace,.sunbody small:not(.sunfoot)){display:none}
+ .sunpanel.settingsOpen .sunlegend{display:none}
+}
+@media(max-width:689px){
+ .powerPin{font-size:10px;padding:3px 4px;gap:3px}
+ .powerPin i{width:14px;height:14px;font-size:9px}
+ .previewSun{min-height:38px;padding:7px}
+}
+/* Two touch surfaces leave the array and its power labels in the middle.
+   The bottom row reserves a separate hit area for the camera controls. */
+@media(max-width:780px) and (orientation:portrait),(max-width:689px) and (min-height:591px),(max-width:689px) and (max-aspect-ratio:1199/1000){
+ #ui .sunpanel{--hud-width:min(360px,100vw - 24px);--hud-top:calc(var(--edge) + 50px);left:12px;max-height:calc(43dvh - var(--hud-top));overflow:visible}
+ #ui .sunbody{max-height:inherit;overflow:auto;scrollbar-width:thin}
+ #ui .sunpanel .sunplot{position:fixed;bottom:max(9px,env(safe-area-inset-bottom));left:12px;width:var(--hud-width);padding:9px 10px;max-height:calc(39dvh - 12px);overflow:auto;border:1px solid #bfddec36;background:#081c2cf5;border-radius:14px}
+ #ui .sunpanel .suncontrols{flex-direction:row;align-items:center;gap:7px}
+ #ui .sunhead,#ui .sunplay{display:contents}
+ #ui .sunhead h2,.sunhead .sunmode span{display:none}
+ #ui .sunhead .sunmode{order:1;width:32px;padding:0}
+ .sunpanel .sunsettings{width:calc(100% - 130px);min-height:38px;font-size:11px;padding-inline:6px}
+ .sunpanel .sunsettings span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ [data-phase=day] #ui:has(.sunpanel) .lens{top:auto;bottom:calc(max(9px,env(safe-area-inset-bottom)) + 11px);left:calc(min(360px,100vw - 24px) - 120px);right:auto;gap:5px;flex-direction:row}
+ [data-phase=day] #ui:has(.sunpanel) .lens .bt.round{width:36px;height:36px;min-height:36px}
+ .sunpanel.settingsOpen .sunplot{max-height:calc(100dvh - var(--hud-top) - 110px)!important}
+}
+@media(max-height:590px) and (min-aspect-ratio:6/5){
+ #ui .sunpanel{--hud-width:310px;--hud-top:55px;left:15px}
+ .gameMenu .previewSun{min-height:32px;padding:4px}
+ #ui .sunpanel .suncontrols{flex-direction:row;align-items:center;gap:6px}
+ #ui .sunhead,#ui .sunplay{display:contents}
+ #ui .sunhead h2,.sunhead .sunmode span,.sunlegend{display:none}
+ #ui .sunhead .sunmode{order:1;width:32px;padding:0}
+ .sunpanel .sunplot{padding-block:4px}
+ .sungraph{height:27px}
+ .sunrows>div{min-height:18px}
+ .sunout{padding:3px 0}
+ .sunflow{display:none}
+ .sunbody .sunrows{max-height:55px;overflow:auto;scrollbar-width:thin}
+ .sunbody .sunlabels{position:sticky;top:0;background:#112837;z-index:1}
+}
+@media(max-height:590px) and (min-aspect-ratio:6/5) and (max-width:679px){
+ #ui .sunpanel{--hud-width:280px}
+ .sunplay span{display:none}
+}
+@media(max-width:359px){
+ .sunplay span{display:none}
+ .sunmodule{gap:4px}
+ .powerPin{gap:2px;font-size:9px}
+ .powerPin i{width:12px;height:12px}
+ .sunpanel .sunsettings{font-size:10px;gap:2px}
+}
+@media(max-width:689px) and (max-height:740px) and (orientation:portrait){
+ #ui .sunpanel{--hud-gap:3px;--hud-pad:8px}
+ .sunrows>div{min-height:18px}
+ .sunout{padding:3px 0}
+}
+@media(max-width:689px) and (max-height:665px) and (orientation:portrait){
+ [data-phase=day] #ui .back .micro{max-width:calc(100vw - 245px);font-size:8px;line-height:1.1}
+ #ui .sunpanel{max-height:calc(49dvh - var(--hud-top))}
+ #ui .sunbody{padding-block:6px}
+ .sunflow,#ui .sunbody .sunfoot{display:none}
+ .sunbody .sunrows{max-height:74px;overflow:auto;flex-shrink:0;scrollbar-width:thin}
+ .sunbody .sunlabels{position:sticky;top:0;background:#112837;z-index:1}
+ .sunpanel .sunpair span{display:none}
+}
+#hotspots .landmark.offsetTarget{transform:translate(-50%,calc(-100% - 24px))}
+.offsetTarget:after{content:'';position:absolute;top:100%;left:50%;border-left:2px solid var(--gold);height:22px;filter:drop-shadow(0 1px 2px #0009)}

@@ -1,0 +1,19 @@
+{
+  "name": "Mini Power Solaranlage Simulator 2027",
+  "short_name": "Mini Power 2027",
+  "lang": "de",
+  "description": "Plane und montiere eine Solaranlage im 3D-Spiel.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#10212a",
+  "background_color": "#112331",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    }
+  ]
+}

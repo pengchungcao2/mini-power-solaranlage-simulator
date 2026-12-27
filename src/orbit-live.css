@@ -1,0 +1,270 @@
+/* The outdoor meter, day profile and handover share one instrument face.
+   Keep the model, camera window and the in-game phone independent. */
+#ui :is(.dock.runDesk,.dock.monthRun,.dock.runStart,.dock.results,.sheet.report,.sunpanel,.runCamera){
+ --ink:#0c1926;--gold:#ffcf52;--aqua:#69edc6;--muted:#b3c7d2;--line:#c3e1ef2b;
+ color:#f3f5ef;background:#0c1926f7;border:1px solid #d5ecfa42;border-radius:4px 16px 4px 4px;
+ font-variant-numeric:tabular-nums;scrollbar-color:#b3c7d278 transparent;
+}
+#ui :is(.dock.runDesk,.dock.monthRun,.dock.runStart,.dock.results,.sunpanel,.runCamera){
+ box-shadow:0 12px 26px #03101a42;backdrop-filter:none;
+}
+#ui :is(.runDesk,.monthRun,.runStart,.results,.report,.sunpanel) :is(.bt,select,input:not([type=range])){
+ border-radius:5px;
+}
+#ui :is(.runDesk,.monthRun,.runStart,.results,.report,.sunpanel) :is(button,input,select,summary):focus-visible{
+ outline:2px solid #f3f5ef;outline-offset:-3px;
+}
+#ui :is(.runDesk,.monthRun,.runStart,.results,.report,.sunpanel) .bt.main{
+ background:var(--mp-blue);color:var(--mp-ink);border:0;border-radius:4px 12px 4px 4px;
+}
+#ui :is(.runDesk,.monthRun,.runStart,.results,.report,.sunpanel) .bt.main:hover:enabled{background:var(--mp-hover)}
+#ui :is(.dock.monthRun,.dock.runStart,.dock.results,.sheet.report,.sunpanel) h2{
+ font:italic 700 clamp(29px,2.7vw,41px)/1 Barlow,sans-serif;letter-spacing:.005em;
+}
+
+/* Live power first. Keep timing and navigation within the first swipe. */
+#ui .dock.runDesk{gap:9px;padding:15px;scroll-padding-bottom:12px}
+#ui .runDesk .runTop>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 11px}
+#ui .runDesk .runTop h2{font-size:21px;line-height:1.15;letter-spacing:-.03em}
+#ui .runDesk .runTop small{font-size:11px}
+#ui .runDesk .runTop #runArray{color:var(--aqua);font-weight:750}
+#ui .runDesk .runTop small:last-child{flex-basis:100%}
+#ui .runDesk .runTop .round{border:0;background:#cbe1ed0d;width:40px;height:40px;min-height:40px}
+#ui .runDesk .runTop .round:hover{background:#cbe1ed25}
+#ui .runDesk .runClock{gap:10px}
+#ui .runDesk .runClock .runEdit{
+ justify-content:flex-start;background:none;padding:0 4px;gap:6px;border-color:transparent;
+}
+#ui .runDesk .runClock .runEdit:hover{background:#ffffff0b;border-color:var(--line)}
+#ui .runDesk .runClock .runEdit svg{color:var(--muted)}
+#ui .runDesk .runClock b{font-size:38px;letter-spacing:.015em}
+#ui .runDesk .runClock .round,#ui .sunpanel .sunrun{
+ width:44px;height:44px;min-height:44px;background:var(--mp-blue);color:var(--mp-ink);
+ border:0;border-radius:5px 12px 5px 5px;
+}
+#ui .runDesk .runClock .round:hover,#ui .sunpanel .sunrun:hover{background:var(--mp-hover)}
+#ui .runDesk .runClock select,#ui .sunpanel :is(select,input[type=time]){
+ background:#1b3042;color:#f3f5ef;border-color:#accbda38;
+}
+#ui .runDesk .runClock select{height:42px;width:113px;cursor:pointer}
+#ui :is(.runDesk:not(.indoor),.monthRun) .runLive{
+ display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:6px;line-height:1.22;
+ padding-top:9px;border-top:1px solid var(--line);font-size:12px;
+}
+#ui :is(.runDesk:not(.indoor),.monthRun) .runLive:not(:has(#runBatteryPower)){grid-template-columns:1fr 1fr}
+#ui :is(.runDesk:not(.indoor),.monthRun) .runLive b{
+ display:block;font:italic 700 clamp(23px,2.1vw,30px)/1.07 Barlow,sans-serif;white-space:nowrap;letter-spacing:.012em;
+}
+#ui :is(.runDesk:not(.indoor),.monthRun) .runLive>span:last-child{text-align:right}
+#ui :is(.runDesk,.monthRun) #runPV{color:var(--aqua)}
+#ui :is(.runDesk,.monthRun) #runDirection{
+ font:700 11px/1 Manrope,sans-serif;color:var(--muted);letter-spacing:0;
+}
+#ui :is(.runDesk,.monthRun) .runStorage{gap:10px}
+#ui :is(.runDesk,.monthRun) .runStorage meter{height:6px;border-radius:2px}
+#ui :is(.runDesk,.monthRun) .runStorage meter::-webkit-meter-bar{height:6px}
+#ui :is(.runDesk,.monthRun) .runStorage meter::-webkit-meter-optimum-value{background:var(--aqua);border-radius:2px}
+#ui .dock.runDesk .runViews{gap:0;border-block:1px solid var(--line)}
+#ui .dock.runDesk .runViews .bt{
+ padding:6px 2px;min-height:43px;background:none;border:0;border-radius:0;color:var(--muted);
+}
+#ui .dock.runDesk .runViews [aria-pressed=true],#ui .runCamera .bt[aria-pressed=true]{
+ background:var(--mp-selected);
+ color:white;box-shadow:inset 0 -3px var(--mp-light);
+}
+#ui .dock.runDesk .runViews .bt:hover,#ui .runCamera .bt:hover{color:#fff;background:#b8d2eb1c}
+#ui .dock.runDesk .runViews .round{flex:none;width:38px}
+#ui .dock.runDesk .runTools{
+ position:static;gap:7px;box-shadow:none;background:none;
+}
+#ui .dock.runDesk .runTools .bt,#ui .dock.runDesk [data-do="monitor:month"]{
+ color:#e7f0f3;background:#c7e4f00b;border-color:var(--line);min-height:41px;
+}
+#ui .dock.runDesk :is(.runTools .bt,[data-do="monitor:month"]):hover{background:#213747;border-color:#82abab}
+#ui .dock.runDesk [data-retrofit-open]{min-height:44px;font-size:14px;padding:9px 13px}
+#ui .dock.runDesk .oa-open{color:var(--mp-light);border-color:var(--mp-rule);background:var(--mp-deep)}
+#ui .dock.runDesk .oa-open:hover{background:var(--mp-selected)}
+#ui .dock.runDesk .runReadings{gap:9px}
+#ui .dock.runDesk :is(.runReadings,.ec-balance) b{font-size:17px;overflow-wrap:anywhere}
+#ui .dock.runDesk :is(.runReadings,.ec-balance) div:nth-child(even){text-align:right}
+#ui .runCamera{padding:3px 5px;gap:3px;border-radius:6px;pointer-events:auto}
+#ui .runCamera .bt{background:none;border:0;border-radius:2px;color:#dbe6ed}
+#ui .runCamera .bt[data-camera=pan]{border-left:1px solid var(--line)}
+
+/* Handover and annual production. Retain the compact two-column layout
+   for short notebook displays defined in compact-play.css. */
+#ui .dock.results{gap:8px;padding:18px;scroll-padding-bottom:60px}
+#ui .dock.results .micro{color:var(--aqua);font-size:11px;letter-spacing:.15em}
+#ui .dock.results .score{padding:4px;width:70px;height:70px;right:17px;top:17px}
+#ui .dock.results .score>div{font:italic 700 31px/1 Barlow,sans-serif;background:var(--ink)}
+#ui .dock.results .score small{font:700 11px/1 Manrope,sans-serif}
+#ui .dock.results p{font-size:13px;line-height:1.38;color:#c5d6e0}
+#ui .dock.results .grades{gap:4px 18px;font-size:12px;padding:8px 0}
+#ui .dock.results .grades>div{gap:3px}
+#ui .dock.results .grades b{white-space:nowrap}
+#ui .dock.results .stats{gap:6px 14px;padding:6px 0}
+#ui .dock.results .stats b{font:italic 700 29px/1.1 Barlow,sans-serif;letter-spacing:.005em}
+#ui .dock.results .stats small{font:650 12px/1.4 Manrope,sans-serif}
+#ui .dock.results .stats>div:first-child b{color:var(--aqua)}
+#ui .dock.results .stats>div:nth-child(2) b{color:var(--gold)}
+#ui .dock.results .trow{font-size:13px}
+#ui .dock.results .row{gap:7px}
+#ui .dock.results .row>.bt{min-width:0;padding:7px 5px;gap:6px;min-height:42px;font-size:13px}
+#ui .dock.results .row>.bt.round{flex:0 0 43px}
+#ui .dock.results .row>.bt.bare{min-height:36px}
+#ui .dock.results .bt.main{min-height:46px;padding:10px 14px}
+#ui .sheet.report{
+ gap:2px;padding:clamp(14px,2.3vw,26px);box-shadow:0 0 0 110vmax #03142396;
+}
+#ui .sheet.report .trow{padding-bottom:5px}
+#ui .report .monthgrid{align-items:center;padding:5px 0;color:#e5edf1}
+#ui .report .monthgrid.head{color:var(--muted);font-weight:700}
+#ui .report .monthgrid strong{
+ background:linear-gradient(90deg,#ffcf522e var(--val),transparent 0),
+ linear-gradient(90deg,var(--gold) var(--val),transparent 0) 0 100%/100% 2px no-repeat;
+ color:var(--gold);padding:3px 4px;
+}
+#ui .report .monthgrid:last-of-type{color:var(--aqua);padding-block:7px;font-size:1.08em}
+#ui .report .monthgrid:last-of-type strong{background:none;color:inherit}
+#ui .report .control{color:#c4d6e0}
+
+/* Lines and legend use shape as well as color, including module comparisons. */
+#ui .sunpanel .sunplot{background:#081420}
+#ui .sunpanel .sunhead h2{font-size:26px}
+#ui .sunpanel .sunhead .bt,#ui .sunpanel .sunbody>[data-do="monitor:start"]{
+ min-height:38px;
+}
+#ui .sunpanel :is(.sunbody>[data-do="monitor:start"],.sunmode,.sunsettings),#ui .results .bt.previewSun{color:var(--mp-light);background:var(--mp-deep);border-color:var(--mp-rule)}
+#ui .sunpanel :is(.sunmode,.sunsettings):hover,#ui .results .bt.previewSun:hover{background:var(--mp-selected)}
+#ui .sunpanel .sunhead .sunback{width:38px}
+#ui .sunpanel .sunplay time{letter-spacing:.012em}
+#ui .sunpanel .sunplay select{height:38px}
+#ui .sunpanel .sunout b{font:italic 700 24px/1.1 Barlow,sans-serif;letter-spacing:.005em}
+#ui .sunpanel .sunpair>div{padding-inline:0;background:none;border:none}
+#ui .sunpanel .sunpair b{font:italic 700 26px/1.2 Barlow,sans-serif}
+#ui .sunpanel .sunlegend{
+ display:grid;grid-template-columns:auto auto;gap:3px 6px;font-size:11px;
+ color:var(--muted);text-align:left;
+}
+#ui .sunpanel .sunlegend span:nth-child(even){text-align:right}
+#ui .sunpanel .sunlegend span:nth-child(2){color:var(--aqua)}
+#ui .sunpanel .sunlegend span:nth-child(-n+2){font-weight:750}
+#ui .sunpanel .sunlegend span:nth-child(-n+2)::before{
+ content:"";display:inline-block;width:17px;margin:0 6px 3px 0;border-top:2px solid currentColor;
+}
+#ui .sunpanel .sunlegend span:nth-child(2)::before{border-top-style:dashed}
+#ui .sunpanel .sunlegend span:nth-child(4){color:var(--muted)}
+#ui .sunpanel .sungraph{height:clamp(56px,8.5vh,104px)}
+#ui .sunpanel .sunline{background:#f3f5ef}
+#ui .sunpanel .sunline:after{
+ width:12px;height:12px;left:-5px;border:2px solid #f3f5ef;
+ background:#0c1926;box-shadow:0 0 0 3px #ffffff18;
+}
+#ui .sunpanel .sunperiod{gap:0;border-block:1px solid var(--line)}
+#ui .sunpanel .sunperiod .bt{border:none;background:none;border-radius:0;min-height:36px}
+#ui .sunpanel .sunperiod .bt.sel{color:white;box-shadow:inset 0 -2px var(--mp-light);background:var(--mp-selected)}
+#ui .sunpanel .sunperiod .bt:hover{background:#ebfff61c}
+[data-phase=day] #hotspots .powerPin:not(.dormant){color:#f3f5ef;background:#0c1926f5;border-color:#69edc6c2}
+@media(min-width:690px) and (max-width:1160px){
+ [data-phase=day] #hotspots .powerPin:not(.compact){padding-block:3px}
+}
+@media(max-width:689px){
+ [data-phase=day] #hotspots .powerPin:not(.compact){padding-block:1.5px;line-height:1.16}
+}
+
+@media(min-width:1050px) and (min-height:721px) and (max-height:860px){
+ #ui .dock.results .grades{grid-template-columns:repeat(2,minmax(0,1fr));font-size:11px}
+ #ui .dock.results{gap:6px;padding:15px}
+ #ui .dock.results .stats{padding:0}
+}
+@media(min-width:781px) and (max-height:873px) and (min-height:691px){
+ #ui .sunpanel{--hud-gap:6px}
+ #ui .sunpanel .sunbody,#ui .sunpanel .sunplot{padding-block:9px}
+ #ui .sunpanel .sunrows{
+  max-height:clamp(63px,92dvh - 590px,168px);
+  max-height:round(down,clamp(63px,92dvh - 590px,168px),21px);
+  overflow:auto;scrollbar-width:thin;
+ }
+ #ui .sunpanel .sunrows .sunlabels{position:sticky;top:0;background:#0c1926;z-index:1}
+ #ui .sunpanel .sunrows>div{min-height:21px}
+ #ui .sunpanel .sunout{padding-block:5px}
+ #ui .sunpanel .sungraph{height:56px}
+}
+@media(max-width:689px) and (orientation:portrait),(max-height:590px) and (orientation:landscape){
+ #ui .dock.runDesk{padding:11px;gap:7px}
+ #ui .runDesk .runTop h2{font-size:18px}
+ #ui .runDesk .runClock{gap:6px}
+ #ui .runDesk .runClock b{font-size:31px}
+ #ui .runDesk .runClock .round{width:41px;height:41px;min-height:41px}
+ #ui .runDesk .runClock select{height:40px}
+ #ui :is(.runDesk:not(.indoor),.monthRun) .runLive{padding-top:6px;font-size:11px}
+ #ui .dock.runDesk .runViews .bt{min-height:40px;font-size:12px}
+ #ui .dock.runDesk [data-retrofit-open]{font-size:13px}
+ #ui .dock.results{gap:7px;padding:14px}
+ #ui .dock.results .score{width:60px;height:60px;right:13px;top:13px}
+ #ui .dock.results .score~:is(h2,p){padding-right:63px}
+ #ui .dock.results .stats b{font-size:24px}
+ #ui .dock.results .stats small{font-size:11px}
+ #ui .dock.results .bt.main{position:sticky;bottom:0;box-shadow:0 10px 0 5px var(--ink)}
+}
+@media(max-width:689px) and (orientation:portrait){
+ #ui .dock.results{max-height:min(76dvh,100dvh - var(--edge) - 65px)}
+}
+@media(max-width:689px),(max-height:740px){
+ #ui .report .monthgrid{padding:3px 0}
+ #ui .report .monthgrid strong{padding:1px 0}
+ #ui .report .monthgrid:last-of-type{font-size:clamp(10px,3vw,14px)}
+}
+@media(max-width:365px),(orientation:landscape) and (max-height:590px){
+ #ui .runDesk .runClock select{width:101px}
+ #ui .runDesk .runTop>div{gap:3px 8px}
+ #ui .runDesk .runTop h2{font-size:17px}
+ #ui .runDesk .runTop #runArray{font-size:10px}
+ #ui .runDesk .runViews .bt svg{width:16px;height:16px}
+ #ui :is(.runDesk:not(.indoor),.monthRun) .runLive b{font-size:21px}
+ #ui .runCamera{gap:2px;padding:3px}
+}
+@media(max-height:690px),(max-width:780px) and (orientation:portrait),(max-width:689px){
+ #ui .sunpanel .sunrun,#ui .sunpanel .sunhead .sunback{width:36px;min-height:36px;height:36px}
+ #ui .sunpanel .sunplay select{height:36px}
+ #ui .sunpanel .sunlegend{font-size:10.5px}
+ #ui .sunpanel .sunout b{font-size:21px}
+ #ui .sunpanel .sunbody .sunrows{max-height:98px;overflow:auto;scrollbar-width:thin;flex-shrink:0}
+ #ui .sunpanel .sunbody .sunrows .sunlabels{position:sticky;top:0;background:#0c1926;z-index:1}
+ #ui .sunpanel .sunbody>.sunmode{min-height:36px}
+ #ui .sunpanel .sunplot{background:#0c1926fa;border-radius:4px 12px 4px 4px}
+ #ui .sunpanel .sungraph{height:55px}
+ #ui .sunpanel.settingsOpen .sunlegend{display:none}
+}
+@media(max-width:780px) and (min-height:666px) and (max-height:805px) and (orientation:portrait){
+ #ui .sunpanel .sunbody .sunrows{max-height:clamp(38px,43dvh - 246px,98px)}
+}
+@media(max-width:689px) and (max-height:740px) and (orientation:portrait){
+ #ui .sunpanel .sungraph{height:43px}
+}
+@media(max-width:689px) and (max-height:665px) and (orientation:portrait){
+ #ui .sunpanel{max-height:calc(47dvh - var(--hud-top))}
+ #ui .sunpanel .sunbody .sunrows{max-height:55px}
+ #ui .sunpanel .sunpair b{font-size:21px}
+ #ui .sunpanel .sunpair>div{padding-block:1px}
+}
+@media(max-height:590px) and (orientation:portrait){
+ #ui .sunpanel{max-height:calc(44.5dvh - var(--hud-top));--hud-gap:2px}
+ #ui .sunpanel .sunbody{padding-block:3px}
+ #ui .sunpanel .sunout{padding-block:2px}
+ #ui .sunpanel .sunpair>div{gap:0}
+}
+@media(max-height:590px) and (min-aspect-ratio:6/5){
+ #ui .sunpanel .sunbody .sunrows{max-height:55px}
+ #ui .sunpanel .sungraph{height:36px}
+ #ui .sunpanel .sunpair b{font-size:21px;line-height:1}
+ #ui .sunpanel .sunpair>div{padding-block:0}
+ #ui .sunpanel .suncontrols{gap:5px}
+ #ui .sunpanel .sunplay select{font-size:11px;padding-inline:3px}
+ #ui .sunpanel .sunlegend span:nth-child(n+3){display:none}
+}
+@media(max-width:359px),(max-height:590px) and (max-width:679px){
+ #ui .sunpanel .suncontrols{gap:5px}
+ #ui .sunpanel .sunrun,#ui .sunpanel .sunhead .bt{width:32px;min-height:32px;height:32px}
+ #ui .sunpanel .sunplay select{max-width:84px;font-size:11px;padding-inline:3px}
+}

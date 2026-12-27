@@ -1,0 +1,50 @@
+# Mini Power · Solaranlage Simulator 2027
+
+**版本 1.000**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
+
+这是 Mini Power 的光伏安装与家庭储能模拟游戏。玩家可以按自己的住宅规划光伏系统，动手安装，再用相同的天气和用电条件比较不同设备组合，了解哪些投入可能省电、什么时候可能回本。项目含 Windows 三维版和可离线打开的网页版。
+
+## 用一套房子试几种方案
+
+1. 选择住宅或公寓，调整屋面、天窗、烟囱、室内空间和 AC 接入点。
+2. 摆放光伏板，选择支架、微逆或储能，检查电表兼容性、线长和材料费用。
+3. 在游戏中收货、拆包、安装与接线。保存方案，查看每块板在不同时间的表现。
+4. 比较增配一块板、优化器或附加电池前后的发电量、自用量、用电开支和预计回本时间。也可以解锁历史机型和大型光伏园区。
+5. 有实际需求时，导出德语材料清单，自行打开 [Mini Power 询价页](https://miniminipower.com/pages/angebotsanfrage#solarwerk) 或准备邮件。跳转不会自动发送存档或下单。
+
+所有金额和电量均为游戏模拟。发电模型应用一次 0.945 校准系数。站点、遮挡、用电时段和设备参数都会影响结果。涉及电气接入时须由专业人员核实。游戏中的确认流程没有现实签字或审批效力。
+
+## 获取游戏
+
+在 Releases 选择对应版本。下载 Windows 压缩包后完整解压，运行 `Windows/Solarwerk.exe`。只想使用网页版可单独下载 HTML 后在现代桌面浏览器打开。源码压缩包不含已编译的 Windows 程序。切换版本前备份 `Windows/Solarwerk/Saved/SaveGames`，网页版在原浏览器导出存档。
+
+游戏界面提供德语、英语、丹麦语、西班牙语、法语、匈牙利语、意大利语、荷兰语、波兰语、葡萄牙语（葡萄牙）、罗马尼亚语和乌克兰语。产品名称、型号及玩家输入保留原文。Windows 从主页或 F10 切换，网页版从主页或设置切换。技术报告和询价 PDF 仍使用德语。
+
+## 从源码重建
+
+| 目录 | 内容 |
+| --- | --- |
+| [UE5](UE5/) | Unreal Engine 原生游戏、几何与物理模拟、材质、音频、原始资源、自动化测试 |
+| [src](src/) · [public](public/) | 浏览器模拟、界面、翻译、三维场景和静态资源 |
+| [web-trial-20261225](web-trial-20261225/) | 离线网页版打包和兼容模式 |
+| [tests](tests/) · [research](research/) | 回归测试与构建、回归所需的输入样本 |
+| [setup](setup/) | 用户指南、兼容启动脚本及独立的 Steam 准备资料 |
+| [tools](tools/) | 版号检查、递增和私有仓库同步工具 |
+
+在项目根目录执行以下命令。已验证的开发环境为 Windows x64、Node.js 24 和 npm。浏览器测试另需本机 Chrome。
+
+```powershell
+npm ci
+node web-trial-20261225/build.mjs
+node --test --test-concurrency=2 tests/*.mjs
+```
+
+生成的单文件位于 `web-trial-20261225/Mini-Power-Solaranlage-Simulator-2027-Web.html`。需要实验室版时在构建命令后加 `--labor`。开发预览可使用 `npm run build` 和 `npm start`。
+
+Windows 工程使用 Unreal Engine 5.9、Visual Studio 2022 C++ 工具链和 Windows SDK。将工程放在可写的短路径下，运行 `UE5/Play.cmd`，或把 UE 安装根目录作为首个参数传入。安装包使用 Win64 Development。Steam 的 Shipping 工程单独构建，不能将含调试信息的本地试玩包直接发布到 Steam。
+
+## 版本与使用边界
+
+[VERSION](VERSION) 是对外版号。首版 1.000，后续为 1.001、1.002，依此递增。每次完整交付对应一个不可复用的 Git 标签和一条私有 GitHub Release。详见[交付步骤](AGENTS.md)。
+
+这是内部私有源码库。部分 UE 编辑器资源保留原始导入目录，历史文档中部分本地录像与开发机路径未随仓库提供。存档、账号凭据、商店客户数据、引擎安装文件和中间产物不属于备份范围。使用第三方素材须遵循[授权说明](THIRD-PARTY.txt)。公开发行另行检查授权、平台政策及审核状态。

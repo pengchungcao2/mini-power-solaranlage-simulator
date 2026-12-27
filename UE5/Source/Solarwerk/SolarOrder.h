@@ -1,0 +1,260 @@
+#pragma once
+
+#include "SolarRig.h"
+
+namespace solar
+{
+// Prices in cents. DC pairs and mounting sets use the Mini Power retail
+// snapshot (research/spielhaus-20261225/preise.json). AC remains an estimate.
+enum class Stage { BuildPlan, Order, Delivery, Unpack, Work };
+constexpr double freightSeconds=26., boxSeconds=.8;
+constexpr int minBudget=0, baseBudget=5000000, largeBudget=baseBudget;
+constexpr int maxDCRuns=12, mc4Pair=279; // Stäubli MC4-Evo 2, SKU 31002
+struct CableSchedule
+{
+    int runs=0, rolls=0, cutRoll[maxDCRuns]{}, rollM[maxDCRuns]{};
+    double cutCm[maxDCRuns]{};
+    double remaining(int run,bool cut) const
+    {
+        const int reel=cutRoll[run];
+        double cm=100.*rollM[reel];
+        for(int i=0;i<run+int(cut);++i) if(cutRoll[i]==reel) cm-=cutCm[i];
+        return std::max(0.,cm);
+    }
+};
+enum class Supply
+{
+    Panel, Mount, Strap, Middle, End, FrameBolt, Anchor, Brace, RoofHook, Rail,
+    Join, Fixing, ClipSet, Carrier, BalconyHook, ShortRail, Stone,
+    Device, Inverter, SmartMeter, DC, Connector, AC, BatteryAC, Dock, YBranch
+};
+struct PurchaseLine
+{
+    Supply kind=Supply::Panel;
+    int number=0, amount=0, cents=0;
+    bool cable() const { return (kind>=Supply::DC && kind<=Supply::BatteryAC) || kind==Supply::YBranch; }
+    bool byLength() const { return kind==Supply::AC || kind==Supply::BatteryAC; }
+};
+struct Order
+{
+    PurchaseLine rows[26]{}; // allow one additional line per branch type
+    CableSchedule schedule;
+    int size=0, start=0, total=0, unit=-1, panel=-1;
+    bool meterLan=false;
+    int groups[4]{};
+    double measured=0.;
+    int remaining() const { return start-total; }
+    bool valid() const { return size>0 && total>0; }
+    bool affordable() const { return valid() && remaining()>=0; }
+    bool hasMeter() const
+    {
+        for(int i=0;i<size;++i) if(rows[i].kind==Supply::SmartMeter) return true;
+        return false;
+    }
+    int meterNumber() const
+    {
+        for(int i=0;i<size;++i) if(rows[i].kind==Supply::SmartMeter) return rows[i].number;
+        return -1;
+    }
+    meterchoice::Id meterModel() const
+    {
+        const int number=meterNumber();
+        return number>1?meterchoice::Id(number):meterchoice::Id::Legacy;
+    }
+    void add(int group,Supply kind,int amount,int price,int number=0)
+    {
+        if(amount<=0) return;
+        const int cents=amount*price;
+        rows[size++]={kind,number,amount,cents};
+        total+=cents;
+        groups[group]+=cents;
+    }
+};
+
+// Each pack contains the same length of red and black NEUT H1Z2Z2-K 6 mm².
+struct Reel { int metres, cents; };
+constexpr Reel neut[]={{10,3490},{15,4990},{25,6490},{40,10490},{50,13990},
+                       {70,18990},{80,20490},{100,23990},{200,46990}};
+constexpr int reelCount=sizeof(neut)/sizeof(neut[0]);
+struct CablePlan
+{
+    int packs[reelCount]{};
+    CableSchedule schedule;
+    int cents=-1;
+};
+
+// Up to twelve direct module runs or four strings. Each subset stores
+// just its price and winning roll, never an entire cable schedule.
+inline CablePlan cablePlan(const double* cm,int runs)
+{
+    if(runs<1 || runs>maxDCRuns) return {};
+    for(int i=0;i<runs;++i) if(!std::isfinite(cm[i]) || cm[i]<=0.) return {};
+    struct Cut { int reel=0, cents=-1, group=0; };
+    const int full=(1<<runs)-1;
+    std::vector<Cut> best(full+1);
+    best[0].cents=0;
+    int pivot=1;
+    for(int mask=1;mask<=full;++mask)
+    {
+        if(mask>=pivot*2) pivot*=2;
+        double cut=0.;
+        for(int i=0;i<runs;++i) if(mask&(1<<i)) cut+=cm[i];
+        auto& current=best[mask];
+        while(current.reel<reelCount && cut>neut[current.reel].metres*100.+1.e-7) ++current.reel;
+        // Put the highest numbered cut on this roll. Every possible
+        // partition has exactly one such roll, and no cut may be spliced.
+        for(int group=mask;group>=pivot;group=(group-1)&mask)
+        {
+            const int r=best[group].reel, rest=best[mask^group].cents;
+            if(r==reelCount || rest<0) continue;
+            const int cost=rest+neut[r].cents;
+            if(current.cents>=0 && current.cents<=cost) continue;
+            current.cents=cost;
+            current.group=group;
+        }
+    }
+    CablePlan plan;
+    plan.cents=best[full].cents;
+    if(plan.cents<0) return {};
+    auto& s=plan.schedule;
+    s.runs=runs;
+    for(int mask=full;mask;mask^=best[mask].group) ++s.rolls;
+    int roll=s.rolls;
+    for(int mask=full;mask;mask^=best[mask].group)
+    {
+        const int group=best[mask].group, r=best[group].reel;
+        ++plan.packs[r];
+        s.rollM[--roll]=neut[r].metres;
+        for(int i=0;i<runs;++i) if(group&(1<<i))
+        {
+            s.cutRoll[i]=roll;
+            s.cutCm[i]=cm[i];
+        }
+    }
+    return plan;
+}
+
+// One price table for the initial purchase and a later inverter exchange.
+inline constexpr int devicePrices[deviceCount]={
+    13900,22900,94900,47900,159900,119900,99900,76900,
+    134900,152900,169900,189900,314800,332800,349800,369800,139900,
+    24900,49800,38800,212900,778900,129900,64900,134900,4900,
+    // Starting prices only. An actual MAP0 quote always uses its selected kW.
+    77900,412800,647800,882800
+};
+inline int devicePrice(const Build& b) { return b.map0()?b.map0Price():devicePrices[b.unit]; }
+// Shared by the initial order and matching panel retrofits.
+inline constexpr int modulePrices[panelCount]={9900,11900,8900,9500};
+// One kit per module: 55103 (balcony), 55102 (ballast), 55100 (tile).
+// LV-B094 has no confirmed retail price. €42 is a comparable game estimate.
+inline constexpr int mountingPrices[]={0,2990,4200,2990,2990,4990,2990};
+inline constexpr int strapCents=125, stoneCents=500;
+inline Order quote(const Build& b,int budget)
+{
+    if(b.unit<0 || b.unit>=deviceCount || b.panel<0 || b.panel>=panelCount ||
+       int(b.site)<0 || b.site>Site::Park || b.count<1 || b.count>energy::maxPanels || b.count>b.inputs() ||
+       !b.systemOK() || !b.validMeter() || b.count>b.maxCount() || !b.layoutOK() || budget<0) return {};
+    Order result;
+    result.start=budget;
+    result.panel=b.panel;
+    result.unit=b.unit;
+    result.meterLan=b.needsMeter() && b.unit!=21 && b.meterLan;
+    result.add(0,Supply::Panel,b.count,modulePrices[b.panel]);
+    if(!b.fence()) result.add(1,Supply::Mount,b.count,mountingPrices[int(b.site)]);
+    int straps=0, middle=0, end=0, bolts=0;
+    for(int i=0;i<b.count;++i)
+        for(int slot=0;slot<b.clampCount(i);++slot)
+        {
+            const auto part=b.fixed(i,slot,Step::Clamp).type;
+            if(part==Hardware::Strap) ++straps;
+            else if(part==Hardware::MidClamp) ++middle;
+            else if(part==Hardware::EndClamp) ++end;
+            else ++bolts;
+        }
+    result.add(1,Supply::Strap,straps,strapCents);
+    result.add(1,Supply::Middle,middle,0);
+    result.add(1,Supply::End,end,0);
+    result.add(1,Supply::FrameBolt,bolts,0);
+    if(b.wall())
+    {
+        result.add(1,Supply::Anchor,b.count*4,0);
+        result.add(1,Supply::Brace,b.count*2,0);
+    }
+    if(b.tile() || b.ballast() || b.balcony())
+    {
+        Rig rig;
+        rig.plan(b);
+        auto count=[&](Part kind)
+        {
+            int n=0;
+            for(int k=0;k<rig.size;++k) if(rig.pieces[k].type==kind) ++n;
+            return n;
+        };
+        result.add(1,Supply::BalconyHook,count(Part::HandrailHook),0);
+        result.add(1,Supply::ShortRail,count(Part::ShortRail),0);
+        result.add(1,Supply::Brace,count(Part::Arm),0);
+        result.add(1,Supply::Carrier,count(Part::Carrier),0);
+        result.add(1,Supply::RoofHook,count(Part::RoofHook),0);
+        result.add(1,Supply::Rail,count(Part::Rail),0);
+        result.add(1,Supply::Join,count(Part::Join),0);
+        result.add(1,Supply::Fixing,count(Part::Bolt),0);
+        result.add(1,Supply::ClipSet,count(Part::Cable),0);
+        result.add(1,Supply::Stone,count(Part::Stone),stoneCents);
+    }
+    if(b.unit==6) result.add(2,Supply::Inverter,1,devicePrices[1]);
+    if(b.dualHMS())
+    {
+        result.add(2,Supply::Device,b.unit==18?2:1,devicePrices[17],17);
+        if(b.unit==19) result.add(2,Supply::Device,1,devicePrices[0],0);
+    }
+    else result.add(2,Supply::Device,b.multiPV()?b.stationCount():1,devicePrice(b),b.map0KW());
+    if(b.multiPV()) result.add(2,Supply::Dock,1,interconnects[b.dock].cents,b.dock);
+    if(b.needsMeter()) result.add(2,Supply::SmartMeter,1,0,
+        b.meterId==meterchoice::Id::Legacy?int(result.meterLan):int(b.meterId));
+    bool ports[energy::maxPanels]{};
+    const int runs=b.grouped()?b.strings():b.count;
+    int extensions=0;
+    double cuts[maxDCRuns]{};
+    for(int i=0;i<b.count;++i)
+    {
+        const auto& line=b.lines[i];
+        if(line.port<0 || line.port>=(b.grouped()?b.count:b.inputs()) ||
+           line.bends<0 || line.bends>3 || ports[line.port]) return {};
+        ports[line.port]=true;
+        const auto wire=b.route(i);
+        if(!wire.valid || !std::isfinite(wire.cm) || wire.cm<=0.) return {};
+        const int run=b.grouped()?routing::channel(b,line.port):i;
+        double cm=wire.cm;
+        if(b.branchCount(run)>1)
+        {
+            // One cable kit per input. The supplied leads need plugs
+            // and extra cable only where an extension is required.
+            cm=std::max(0.,cm-Build::suppliedBranchCm);
+            if(cm>0.) ++extensions;
+            if(routing::tail(b,line.port))
+            {
+                const auto main=b.trunk(run);
+                if(!main.valid || !std::isfinite(main.cm) || main.cm<=0.) return {};
+                cm+=main.cm;
+            }
+        }
+        result.measured+=cm;
+        cuts[run]+=cm;
+    }
+    const auto plan=cablePlan(cuts,runs);
+    if(plan.cents<0) return {};
+    result.schedule=plan.schedule;
+    for(int r=0;r<reelCount;++r)
+        result.add(3,Supply::DC,plan.packs[r],neut[r].cents,neut[r].metres);
+    // Two conductors, two ends each: two male/female pairs per route.
+    result.add(3,Supply::Connector,(runs+extensions)*2,mc4Pair);
+    for(int ways:{2,3})
+        result.add(3,Supply::YBranch,b.branchPairs(ways),yPairCents(ways),ways);
+    // One AC lead, EUR 1 per metre. The planner uses the same three
+    // orthogonal segments and the same half-metre purchasing increments.
+    const int ac=b.acHalfMetres(b.outletAnchor());
+    if(!ac) return {};
+    result.add(3,Supply::AC,ac,50);
+    return result;
+}
+}

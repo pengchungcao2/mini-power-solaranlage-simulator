@@ -1,0 +1,290 @@
+#pragma once
+
+#include "SolarModel.h"
+#include <array>
+#include <bit>
+#include <memory>
+#include <tuple>
+
+namespace solar::economics
+{
+// All exposed money values are euros. Negative years mean no meaningful
+// simple payback. No feed-in income, inflation, financing or resale proceeds.
+struct Report
+{
+    bool valid=false, paidOff=false;
+    double initial=0., upgrades=0., invested=0., balance=0.;
+    double saved=0., bill=0., net=0., remaining=0.;
+    double annual=0., years=-1., left=-1., generated=0.; // projected generation in kWh
+    double annualUsed=0., annualLoad=0.;
+    std::array<double,12> monthlyPV{}; // January to December, fixed planning year only
+};
+struct Delta
+{
+    bool valid=false;
+    double cost=0., annual=0., net=0., years=-1.;
+    double billDelta=0., loadDelta=0., before=0., after=0.;
+    double billBefore=0., billAfter=0.;
+    Life::Reading prior{}, planned{};
+};
+inline double payback(double cost,double savedPerYear)
+{
+    if(!std::isfinite(cost) || !std::isfinite(savedPerYear) ||
+       cost<=0. || savedPerYear<.005) return -1.;
+    const double years=cost/savedPerYear;
+    return std::isfinite(years)?years:-1.;
+}
+
+// Hardware only, for comparing alternative configurations on the same
+// installed array. The invoiced route and mounting stay with the original.
+inline int equipmentCents(const Build& b)
+{
+    // A wallet unlock is not a euro price for the simulated installation.
+    if(b.labModel() || b.unit<0 || b.unit>=deviceCount) return -1;
+    int amount=devicePrice(b)+(b.unit==6?devicePrices[1]:0);
+    if(b.hasACStore()) amount+=acStores[b.acStore].cents;
+    if(b.paired()) amount+=interconnects[b.dock].cents;
+    for(int s=0;s<b.stationCount();++s)
+    {
+        const int unit=b.stationUnit(s),n=b.stationPacks(s),pack=b.stationPack(s);
+        if(unit<0 || unit>=deviceCount || n<0 || n>stackLimit(unit,pack)) return -1;
+        if(s && !b.dualHMS()) amount+=devicePrices[unit];
+        if(n) amount+=n*storagePacks[pack].cents;
+    }
+    return amount+std::popcount(b.tigoMask)*tigoUnitCents;
+}
+inline double estimate(const Build& b)
+{
+    const int equipment=equipmentCents(b);
+    if(equipment<0 || b.count<1 || b.count>energy::maxPanels) return -1.;
+    const auto q=quote(b,baseBudget);
+    if(!q.valid()) return -1.;
+    return (q.total-q.groups[2]+equipment)*.01;
+}
+inline double alternative(const Build& original,const Build& variant,double originalEuros)
+{
+    const int a=equipmentCents(original),b=equipmentCents(variant);
+    if(a<0 || b<0 || !std::isfinite(originalEuros) || originalEuros<=0. ||
+       original.count!=variant.count || original.panel!=variant.panel) return -1.;
+    const double value=originalEuros+(b-a)*.01;
+    return value>0.?value:-1.;
+}
+
+class Cache
+{
+    // Keep comparisons on the same calendar and initial energy (Wh). One
+    // snapshot per household, keyed by energy inputs, not by the render frame.
+    struct Year { double saved,bill,load,generated; Life::Reading energy; std::array<double,12> monthlyPV; };
+    struct Entry
+    {
+        energy::ArraySpec spec;
+        int slot;
+        Life::Appliance app;
+        Year result;
+    };
+    std::shared_ptr<const Life> source;
+    Policy policy=Policy::Self;
+    bool planned=false;
+    energy::ArraySpec original;
+    std::vector<Entry> rows;
+    static auto applianceKey(const Life::Appliance& a)
+    {
+        return std::tie(a.kind,a.watts,a.mode,a.start,a.startMinute,a.end,a.endMinute);
+    }
+    static auto carKey(const EVConfig& c)
+    {
+        return std::tie(c.enabled,c.mode,c.capacity,c.initial,c.target,c.km,c.consumption,c.eff,
+                        c.days,c.leave,c.back,c.phases,c.limit,c.cheapFrom,c.cheapTo,c.cheapRate);
+    }
+    bool sameHousehold(const Life& l,bool exact) const
+    {
+        const auto& a=*source;
+        if(a.weatherTest()!=l.weatherTest() || a.installed!=l.installed ||
+           a.reservePercent!=l.reservePercent || a.backgroundKWh()!=l.backgroundKWh() ||
+           carKey(a.ev.cfg)!=carKey(l.ev.cfg) || l.days<a.days ||
+           (l.days==a.days && (l.hour<a.hour || l.year!=a.year || l.month!=a.month || l.day!=a.day)))
+            return false;
+        if((exact || !l.running) && (a.days!=l.days || a.hour!=l.hour || a.stored!=l.stored || a.ev.stored!=l.ev.stored))
+            return false;
+        for(int i=0;i<l.installed;++i)
+            if(applianceKey(l.apps[i])!=applianceKey(a.apps[i])) return false;
+        return true;
+    }
+    void capture(const Build& b,Policy mode,const Life* home,bool exact=false)
+    {
+        auto spec=b.spec();
+        if(source && planned==!home && policy==mode && spec==original &&
+           (home?sameHousehold(*home,exact):source->matchesPlanLoads(b)))
+            return;
+        auto snapshot=std::make_shared<Life>();
+        if(home) *snapshot=*home;
+        else snapshot->begin(b,mode,2027,1,1,0.);
+        // Forecast normal service. Do not book random failures, maintenance
+        // downtime or a manual isolation lasting an entire simulated year.
+        snapshot->autoEvents=false;
+        snapshot->faulted=snapshot->called=snapshot->isolated=false;
+        snapshot->snow=snapshot->hail=false;
+        snapshot->total={};
+        snapshot->today={};
+        source=std::move(snapshot);
+        policy=mode;
+        original=std::move(spec);
+        planned=!home;
+        rows.clear();
+    }
+    Year project(const Build& b,int slot=-1,const Life::Appliance& app={})
+    {
+        auto spec=b.spec();
+        for(const auto& row:rows)
+            if(slot==row.slot && applianceKey(app)==applianceKey(row.app) && spec==row.spec)
+                return row.result;
+        auto sim=std::make_unique<Life>(*source);
+        if(slot>=0)
+        {
+            if(slot==sim->installed) ++sim->installed;
+            sim->apps[slot]=app;
+        }
+        std::array<double,12> monthly{};
+        if(planned)
+        {
+            // Keep battery state across month boundaries. The annual and monthly
+            // views read the same dispatch, even with custom appliance schedules.
+            for(double& pv:monthly)
+            {
+                const double before=sim->total.pv;
+                sim->advance(b,policy,Life::monthLength(sim->year,sim->month)*24.);
+                pv=sim->total.pv-before;
+            }
+        }
+        else
+        {
+            int days=std::min(sim->day,Life::monthLength(sim->year+1,sim->month))-sim->day;
+            for(int i=0;i<12;++i)
+            {
+                const int m=sim->month-1+i;
+                days+=Life::monthLength(sim->year+m/12,m%12+1);
+            }
+            sim->advance(b,policy,days*24.);
+        }
+        const Year result{sim->total.euro(),sim->total.gridCost(),sim->total.load,sim->total.pv,
+                          Life::Reading::from(sim->total),monthly};
+        if(rows.size()>=24) rows.erase(rows.begin()+1);
+        rows.push_back({std::move(spec),slot,app,result});
+        return result;
+    }
+    static void setEnergy(Report& r,const Year& year)
+    {
+        r.annual=year.saved;
+        r.generated=year.generated;
+        r.annualUsed=year.energy.used;
+        r.annualLoad=year.load;
+        r.monthlyPV=year.monthlyPV;
+    }
+    static Report report(const Order& q,int spent,const Life::Totals& t,const Year& year)
+    {
+        Report r;
+        if(!q.valid() || spent<0 || !std::isfinite(year.saved) || year.saved<0. ||
+           !std::isfinite(t.euro()) || !std::isfinite(t.gridCost())) return r;
+        r.initial=q.total*.01;
+        r.upgrades=spent*.01;
+        r.invested=r.initial+r.upgrades;
+        r.balance=(q.remaining()-spent)*.01;
+        r.saved=t.euro();
+        r.bill=t.gridCost();
+        r.net=r.saved-r.invested;
+        r.remaining=std::max(0.,-r.net);
+        r.paidOff=r.remaining==0.;
+        setEnergy(r,year);
+        r.years=payback(r.invested,r.annual);
+        r.left=r.paidOff?0.:payback(r.remaining,r.annual);
+        r.valid=true;
+        return r;
+    }
+    Delta compare(const Game& g,Policy mode,const Life& l,const Build& next,
+                  int cents,int slot=-1,const Life::Appliance& app={})
+    {
+        if(!l.active || cents<0) return {};
+        // A newly selected change starts at its own selection time, even
+        // if the running household previously displayed another forecast.
+        capture(g.cfg,mode,&l,true);
+        const auto a=project(g.cfg),b=project(next,slot,app);
+        Delta d;
+        d.cost=cents*.01;
+        d.before=a.saved;
+        d.after=b.saved;
+        d.annual=b.saved-a.saved;
+        d.billDelta=b.bill-a.bill;
+        d.billBefore=a.bill;
+        d.billAfter=b.bill;
+        d.prior=a.energy;
+        d.planned=b.energy;
+        d.loadDelta=b.load-a.load;
+        d.net=d.annual-d.cost;
+        d.years=payback(d.cost,d.annual);
+        d.valid=std::isfinite(d.annual) && std::isfinite(d.billDelta) && std::isfinite(d.loadDelta);
+        return d;
+    }
+public:
+    // A replacement may change the device without changing the original
+    // invoice. Rebuild only the energy view, never the paid order.
+    Report projection(const Build& b,Policy mode)
+    {
+        capture(b,mode,nullptr);
+        Report r;
+        setEnergy(r,project(b));
+        r.valid=true;
+        return r;
+    }
+    Report initial(const Build& b,Policy mode,const Order& q)
+    {
+        if(!q.valid() || q.unit!=b.unit || q.panel!=b.panel) return {};
+        capture(b,mode,nullptr);
+        return report(q,0,{},project(b));
+    }
+    Report live(const Game& g,Policy mode,const Life& l)
+    {
+        // spentCents already includes credits, Tigo and any paid order in
+        // transit. Adding delivery history or Tigo separately would double it.
+        if(!l.active || !g.receipt.valid() || !(g.paid || g.upgrade.ready) ||
+           g.balanceCents!=g.receipt.remaining()-g.upgrade.spentCents) return {};
+        capture(g.cfg,mode,&l);
+        return report(g.receipt,g.upgrade.spentCents,l.total,project(g.cfg));
+    }
+    Delta upgrade(const Game& g,Policy mode,const Life& l,const UpgradeOffer& q)
+    {
+        if(!q.valid() || q.from!=g.cfg.unit || q.panels!=g.cfg.count || q.unit>=deviceCount ||
+           q.beforeWh!=g.cfg.storage() || q.creditCents<0 || q.priceCents-q.creditCents!=q.dueCents)
+            return {};
+        auto next=g.cfg;
+        if(!g.previewUpgrade(q,next)) return {};
+        return compare(g,mode,l,next,q.dueCents);
+    }
+    Delta tigo(const Game& g,Policy mode,const Life& l,const TigoOffer& q)
+    {
+        if((!q.ready() && q.status!=TigoStatus::Funds) || !q.mask || (g.cfg.tigoMask&q.mask) ||
+           q.quantity!=std::popcount(q.mask) || q.priceCents!=tigoUnitCents*q.quantity) return {};
+        auto next=g.cfg;
+        if(!g.previewTigo(q,next)) return {};
+        return compare(g,mode,l,next,q.priceCents);
+    }
+    Delta appliance(const Game& g,Policy mode,const Life& l,const Life::Appliance& a,int slot=-1)
+    {
+        if(slot==-1) slot=l.installed;
+        if(a.kind<0 || a.kind>=roomKinds || !catalogue[a.kind].watts || a.watts<1 ||
+           a.watts>maxDeviceWatts || slot<0 || slot>l.installed || slot>=roomCapacity ||
+           a.start<0 || a.start>=24 || a.end<0 || a.end>=24 || a.startMinute<0 ||
+           a.startMinute>=60 || a.endMinute<0 || a.endMinute>=60 || a.mode<-1 || a.mode>1)
+            return {};
+        // Appliances have a load and a schedule, no purchase price in this game.
+        return compare(g,mode,l,g.cfg,0,slot,a);
+    }
+};
+
+// Only called when settling an installation, never once per render frame.
+// The career still pays whole euros up to the existing per-site limit.
+inline double awardUsage(const Game& g)
+{
+    if(g.cfg.park()) return g.usedYear();
+    return Cache{}.projection(g.cfg,g.settledPolicy).annualUsed;
+}
+}

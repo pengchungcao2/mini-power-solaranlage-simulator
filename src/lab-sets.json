@@ -1,0 +1,2290 @@
+{
+ "sb1": [
+  {
+   "sku": "10020",
+   "variant": "48759613882715",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-e1600-solarstromspeicher-1600wh-fur-balkonkraftwerk?variant=48759613882715",
+   "kwh": 1.6,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "sb2pro": [
+  {
+   "sku": "10002",
+   "variant": "50620790014299",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-2-e1600-pro-speicher-1600wh-ohne-smart-meter?variant=50620790014299",
+   "kwh": 1.6,
+   "label": "Ohne Zähler",
+   "finder": true
+  },
+  {
+   "sku": "10204",
+   "variant": "50894674592091",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-2-e1600-pro-anker-solix-bp2700?variant=50894674592091",
+   "kwh": 4.288,
+   "label": "+ BP2700",
+   "finder": true
+  }
+ ],
+ "sb2plus": [
+  {
+   "sku": "10024",
+   "variant": "48775046037851",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-2-e1600-plus-lifepo4-speicher-1600wh-fur-balkonkraftwerk?variant=48775046037851",
+   "kwh": 1.6,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "sb2ac": [
+  {
+   "sku": "10001",
+   "variant": "50398982668635",
+   "available": true,
+   "price": 519.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-2-e1600-ac-speicher-1-6kwh?variant=50398982668635",
+   "kwh": 1.6,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "sb3pro": [
+  {
+   "sku": "10003",
+   "variant": "50287056748891",
+   "available": true,
+   "price": 769.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-3-e2700-pro?variant=50287056748891",
+   "kwh": 2.688,
+   "label": "Basis",
+   "finder": true
+  },
+  {
+   "sku": "10227",
+   "variant": "51594499359067",
+   "available": true,
+   "price": 1489.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-3-pro-speicher-bp2700-erweiterungsakku?variant=51594499359067",
+   "kwh": 5.376,
+   "label": "+ BP2700",
+   "finder": true
+  },
+  {
+   "sku": "10206",
+   "variant": "51185351393627",
+   "available": true,
+   "price": 1398.9,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-3-e2700-pro-bp2700-smart-meter?variant=51185351393627",
+   "kwh": 5.376,
+   "label": "+ BP2700 und Zähler"
+  }
+ ],
+ "sb4pro": [
+  {
+   "sku": "10004",
+   "variant": "55291409203547",
+   "available": true,
+   "price": 1469.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-4-e5000-pro-solo-ohne-smart-meter?variant=55291409203547",
+   "kwh": 5.024,
+   "label": "Ohne Zähler",
+   "finder": true
+  },
+  {
+   "sku": "10004",
+   "variant": "53046515827035",
+   "available": true,
+   "price": 1499.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-4-e5000-pro-speicher?variant=53046515827035",
+   "kwh": 5.024,
+   "label": "Mit Zähler",
+   "finder": true
+  },
+  {
+   "sku": "10216",
+   "variant": "53355942805851",
+   "available": true,
+   "price": 2349.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-4-e5000-pro-1-bp5000-smart-meter-gen-2-1?variant=53355942805851",
+   "kwh": 10.048,
+   "label": "+ BP5000 und Zähler",
+   "finder": true
+  },
+  {
+   "sku": "94212",
+   "variant": "55291409826139",
+   "available": true,
+   "price": 2100.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-4-e5000-pro-bp5000-ohne-smart-meter?variant=55291409826139",
+   "kwh": 10.048,
+   "label": "+ BP5000 ohne Zähler",
+   "finder": true
+  }
+ ],
+ "sbmax": [
+  {
+   "sku": "10121",
+   "variant": "55291409662299",
+   "available": true,
+   "price": 1919.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-ae111-solo-ohne-smart-meter?variant=55291409662299",
+   "kwh": 7,
+   "label": "Ohne Zähler"
+  },
+  {
+   "sku": "10121",
+   "variant": "53956154589531",
+   "available": true,
+   "price": 2099.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-ac-heimspeicher?variant=53956154589531",
+   "kwh": 7,
+   "label": "Mit Zähler",
+   "finder": true
+  },
+  {
+   "sku": "10260",
+   "variant": "54454602629467",
+   "available": true,
+   "price": 2099.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-7-42-kwh-heimspeicher-set-mit-smart-meter?variant=54454602629467",
+   "kwh": 7,
+   "label": "Basis"
+  },
+  {
+   "sku": "10261",
+   "variant": "54454602662235",
+   "available": true,
+   "price": 3409.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-7-42-kwh-heimspeicher-set-mit-smart-meter?variant=54454602662235",
+   "kwh": 14,
+   "label": "1 × BP7000 · mit Zähler"
+  },
+  {
+   "sku": "10262",
+   "variant": "54454602695003",
+   "available": true,
+   "price": 4719.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-7-42-kwh-heimspeicher-set-mit-smart-meter?variant=54454602695003",
+   "kwh": 21,
+   "label": "2 × BP7000 · mit Zähler"
+  },
+  {
+   "sku": "10263",
+   "variant": "54454602727771",
+   "available": true,
+   "price": 6029.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-7-42-kwh-heimspeicher-set-mit-smart-meter?variant=54454602727771",
+   "kwh": 28,
+   "label": "3 × BP7000 · mit Zähler"
+  },
+  {
+   "sku": "10264",
+   "variant": "54454602760539",
+   "available": true,
+   "price": 7329.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-7-42-kwh-heimspeicher-set-mit-smart-meter?variant=54454602760539",
+   "kwh": 35,
+   "label": "4 × BP7000 · mit Zähler"
+  },
+  {
+   "sku": "10265",
+   "variant": "54454602793307",
+   "available": true,
+   "price": 8629.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-7-42-kwh-heimspeicher-set-mit-smart-meter?variant=54454602793307",
+   "kwh": 42,
+   "label": "5 × BP7000 · mit Zähler"
+  }
+ ],
+ "sbmaxac": [
+  {
+   "sku": "10005",
+   "variant": "55291409531227",
+   "available": true,
+   "price": 1489.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-ac-solo-ohne-smart-meter?variant=55291409531227",
+   "kwh": 7,
+   "label": "Ohne Zähler"
+  },
+  {
+   "sku": "10005",
+   "variant": "52958075879771",
+   "available": true,
+   "price": 1549.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-ac-ac-gekoppelter-heimspeicher?variant=52958075879771",
+   "kwh": 7,
+   "label": "Basisangebot",
+   "finder": true
+  },
+  {
+   "sku": "10225",
+   "variant": "53124259316059",
+   "available": true,
+   "price": 1531.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-ac-7-42kwh-plug-play-komplettset?variant=53124259316059",
+   "kwh": 7,
+   "label": "Basis"
+  },
+  {
+   "sku": "10221",
+   "variant": "53124259348827",
+   "available": true,
+   "price": 2708.6,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-ac-7-42kwh-plug-play-komplettset?variant=53124259348827",
+   "kwh": 14,
+   "label": "1 × BP7000"
+  },
+  {
+   "sku": "10222",
+   "variant": "53124259381595",
+   "available": true,
+   "price": 4169.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-ac-7-42kwh-plug-play-komplettset?variant=53124259381595",
+   "kwh": 21,
+   "label": "2 × BP7000"
+  },
+  {
+   "sku": "10240",
+   "variant": "53124259414363",
+   "available": true,
+   "price": 5479.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-ac-7-42kwh-plug-play-komplettset?variant=53124259414363",
+   "kwh": 28,
+   "label": "3 × BP7000"
+  },
+  {
+   "sku": "10241",
+   "variant": "53124259447131",
+   "available": true,
+   "price": 6779.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-ac-7-42kwh-plug-play-komplettset?variant=53124259447131",
+   "kwh": 35,
+   "label": "4 × BP7000"
+  },
+  {
+   "sku": "10242",
+   "variant": "53124259479899",
+   "available": true,
+   "price": 8079.0,
+   "url": "https://miniminipower.com/products/anker-solix-solarbank-max-ac-7-42kwh-plug-play-komplettset?variant=53124259479899",
+   "kwh": 42,
+   "label": "5 × BP7000"
+  }
+ ],
+ "stream5000": [
+  {
+   "sku": "15006",
+   "variant": "53443242230107",
+   "available": true,
+   "price": 1399.0,
+   "url": "https://miniminipower.com/products/ecoflow-stream-serie-solarbatterie-stream-5000?variant=53443242230107",
+   "kwh": 5.024,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "streamac5000": [
+  {
+   "sku": "15003",
+   "variant": "53450642555227",
+   "available": true,
+   "price": 1299.0,
+   "url": "https://miniminipower.com/products/ecoflow-stream-ac-5000?variant=53450642555227",
+   "kwh": 5.024,
+   "label": "Mit Zähler",
+   "finder": true
+  },
+  {
+   "sku": "15216",
+   "variant": "54203626455387",
+   "available": true,
+   "price": 2019.0,
+   "url": "https://miniminipower.com/products/2x-ecoflow-stream-ac-5000-speicherset?variant=54203626455387",
+   "kwh": 10.048,
+   "label": "2 × STREAM AC 5000",
+   "finder": true
+  }
+ ],
+ "sf800plus": [
+  {
+   "sku": "12020",
+   "variant": "51945959915867",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/zendure-solarflow-800-plus-1920wh-800w-speichersystem-fur-balkonkraftwerke?variant=51945959915867",
+   "kwh": 1.92,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "sf1600acplus": [
+  {
+   "sku": "12004",
+   "variant": "52366199193947",
+   "available": true,
+   "price": 559.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-1600-ac?variant=52366199193947",
+   "kwh": 1.92,
+   "label": "Basis"
+  },
+  {
+   "sku": "12200",
+   "variant": "52042587472219",
+   "available": true,
+   "price": 919.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-1600-ac?variant=52042587472219",
+   "kwh": 3.84,
+   "label": "1 × AB2000X",
+   "finder": true
+  },
+  {
+   "sku": "12202",
+   "variant": "52042587504987",
+   "available": true,
+   "price": 1269.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-1600-ac?variant=52042587504987",
+   "kwh": 5.76,
+   "label": "2 × AB2000X",
+   "finder": true
+  },
+  {
+   "sku": "12206",
+   "variant": "52042587537755",
+   "available": true,
+   "price": 1629.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-1600-ac?variant=52042587537755",
+   "kwh": 7.68,
+   "label": "3 × AB2000X",
+   "finder": true
+  },
+  {
+   "sku": "12207",
+   "variant": "52042587570523",
+   "available": true,
+   "price": 1989.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-1600-ac?variant=52042587570523",
+   "kwh": 9.6,
+   "label": "4 × AB2000X",
+   "finder": true
+  }
+ ],
+ "sf2400ac": [
+  {
+   "sku": "12208",
+   "variant": "50472736555355",
+   "available": true,
+   "price": 547.9,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-ac-batteriespeicher?variant=50472736555355",
+   "kwh": 2.88,
+   "label": "1 × AB3000X",
+   "finder": true
+  },
+  {
+   "sku": "12209",
+   "variant": "50472736588123",
+   "available": true,
+   "price": 949.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-ac-batteriespeicher?variant=50472736588123",
+   "kwh": 5.76,
+   "label": "2 × AB3000X",
+   "finder": true
+  },
+  {
+   "sku": "12210",
+   "variant": "50472736620891",
+   "available": true,
+   "price": 1317.8,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-ac-batteriespeicher?variant=50472736620891",
+   "kwh": 8.64,
+   "label": "3 × AB3000X",
+   "finder": true
+  },
+  {
+   "sku": "12211",
+   "variant": "50472736653659",
+   "available": true,
+   "price": 1749.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-ac-batteriespeicher?variant=50472736653659",
+   "kwh": 11.52,
+   "label": "4 × AB3000X",
+   "finder": true
+  },
+  {
+   "sku": "12212",
+   "variant": "51698433196379",
+   "available": true,
+   "price": 2149.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-ac-batteriespeicher?variant=51698433196379",
+   "kwh": 14.4,
+   "label": "5 × AB3000X",
+   "finder": true
+  },
+  {
+   "sku": "12213",
+   "variant": "51698433229147",
+   "available": true,
+   "price": 2549.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-ac-batteriespeicher?variant=51698433229147",
+   "kwh": 17.28,
+   "label": "6 × AB3000X",
+   "finder": true
+  }
+ ],
+ "sf2400acplus": [
+  {
+   "sku": "12006",
+   "variant": "52056149590363",
+   "available": true,
+   "price": 535.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-ac-bidirektionaler-ac-batterie?variant=52056149590363",
+   "kwh": 2.4,
+   "label": "Basis",
+   "finder": true
+  },
+  {
+   "sku": "12215",
+   "variant": "52042767499611",
+   "available": true,
+   "price": 999.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-ac-plus-bidirektionaler-ac-batterie-komplettsystem?variant=52042767499611",
+   "kwh": 5.28,
+   "label": "1 × AB3000L",
+   "finder": true
+  },
+  {
+   "sku": "12216",
+   "variant": "52042767532379",
+   "available": true,
+   "price": 1439.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-ac-plus-bidirektionaler-ac-batterie-komplettsystem?variant=52042767532379",
+   "kwh": 8.16,
+   "label": "2 × AB3000L",
+   "finder": true
+  },
+  {
+   "sku": "12217",
+   "variant": "52042767565147",
+   "available": true,
+   "price": 1879.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-ac-plus-bidirektionaler-ac-batterie-komplettsystem?variant=52042767565147",
+   "kwh": 11.04,
+   "label": "3 × AB3000L",
+   "finder": true
+  }
+ ],
+ "sf2400pro": [
+  {
+   "sku": "12007",
+   "variant": "52040742273371",
+   "available": true,
+   "price": 649.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-pro-bidirektionaler-ac-speicher?variant=52040742273371",
+   "kwh": 2.4,
+   "label": "Basis",
+   "finder": true
+  },
+  {
+   "sku": "12218",
+   "variant": "52036473946459",
+   "available": true,
+   "price": 1109.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-pro-batteriespeicher?variant=52036473946459",
+   "kwh": 5.28,
+   "label": "1 × AB3000L",
+   "finder": true
+  },
+  {
+   "sku": "12219",
+   "variant": "52036473979227",
+   "available": true,
+   "price": 1579.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-pro-batteriespeicher?variant=52036473979227",
+   "kwh": 8.16,
+   "label": "2 × AB3000L",
+   "finder": true
+  },
+  {
+   "sku": "12220",
+   "variant": "52036474011995",
+   "available": true,
+   "price": 2039.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-pro-batteriespeicher?variant=52036474011995",
+   "kwh": 11.04,
+   "label": "3 × AB3000L",
+   "finder": true
+  },
+  {
+   "sku": "12221",
+   "variant": "52036474044763",
+   "available": true,
+   "price": 2509.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-2400-pro-batteriespeicher?variant=52036474044763",
+   "kwh": 13.92,
+   "label": "4 × AB3000L",
+   "finder": true
+  }
+ ],
+ "sf3000mixacplus": [
+  {
+   "sku": "12016",
+   "variant": "53143304733019",
+   "available": true,
+   "price": 1399.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-3000-mix-ac-heimspeichersystem?variant=53143304733019",
+   "kwh": 8.0384,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "sf4000mixacplus": [
+  {
+   "sku": "12017",
+   "variant": "53143416865115",
+   "available": true,
+   "price": 1609.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-4000-mix-ac-heimspeichersystem?variant=53143416865115",
+   "kwh": 8.0384,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "sf4000mixpro": [
+  {
+   "sku": "12018",
+   "variant": "53599259197787",
+   "available": true,
+   "price": 1739.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-4000-mix-pro-heimspeicher?variant=53599259197787",
+   "kwh": 8.0384,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "hb4020x": [
+  {
+   "sku": "11048",
+   "variant": "53383227703643",
+   "available": true,
+   "price": 919.0,
+   "url": "https://miniminipower.com/products/hoymiles-hibattery-4020-x-mikro-speichersystem?variant=53383227703643",
+   "kwh": 4.02,
+   "label": "Basis",
+   "finder": true
+  },
+  {
+   "sku": "11048-1S",
+   "variant": "55298394325339",
+   "available": true,
+   "price": 1502.8,
+   "url": "https://miniminipower.com/products/hoymiles-hibattery-4020-x-mit-0-3-hb-4020-s-erweiterungsbatterien?variant=55298394325339",
+   "kwh": 8.04,
+   "label": "1 × HB-4020-S",
+   "finder": true
+  },
+  {
+   "sku": "11048-2S",
+   "variant": "55298394358107",
+   "available": true,
+   "price": 2287.0,
+   "url": "https://miniminipower.com/products/hoymiles-hibattery-4020-x-mit-0-3-hb-4020-s-erweiterungsbatterien?variant=55298394358107",
+   "kwh": 12.06,
+   "label": "2 × HB-4020-S",
+   "finder": true
+  },
+  {
+   "sku": "11048-3S",
+   "variant": "55298394390875",
+   "available": true,
+   "price": 2836.9,
+   "url": "https://miniminipower.com/products/hoymiles-hibattery-4020-x-mit-0-3-hb-4020-s-erweiterungsbatterien?variant=55298394390875",
+   "kwh": 16.08,
+   "label": "3 × HB-4020-S",
+   "finder": true
+  }
+ ],
+ "hb4020ac": [
+  {
+   "sku": "11025",
+   "variant": "53383213547867",
+   "available": true,
+   "price": 899.0,
+   "url": "https://miniminipower.com/products/die-hoymiles-hibattery-4020-ac-ac-gekoppeltes-speichersystem?variant=53383213547867",
+   "kwh": 4.02,
+   "label": "Basis",
+   "finder": true
+  },
+  {
+   "sku": "11025-1S",
+   "variant": "55298394751323",
+   "available": true,
+   "price": 1568.0,
+   "url": "https://miniminipower.com/products/hoymiles-hibattery-4020-ac-mit-0-3-hb-4020-s-erweiterungsbatterien?variant=55298394751323",
+   "kwh": 8.04,
+   "label": "1 × HB-4020-S",
+   "finder": true
+  },
+  {
+   "sku": "11025-2S",
+   "variant": "55298394784091",
+   "available": true,
+   "price": 2237.0,
+   "url": "https://miniminipower.com/products/hoymiles-hibattery-4020-ac-mit-0-3-hb-4020-s-erweiterungsbatterien?variant=55298394784091",
+   "kwh": 12.06,
+   "label": "2 × HB-4020-S",
+   "finder": true
+  },
+  {
+   "sku": "11025-3S",
+   "variant": "55298394816859",
+   "available": true,
+   "price": 2906.0,
+   "url": "https://miniminipower.com/products/hoymiles-hibattery-4020-ac-mit-0-3-hb-4020-s-erweiterungsbatterien?variant=55298394816859",
+   "kwh": 16.08,
+   "label": "3 × HB-4020-S",
+   "finder": true
+  }
+ ],
+ "hb1920ac": [
+  {
+   "sku": "11002",
+   "variant": "51372959072603",
+   "available": true,
+   "price": 539.0,
+   "url": "https://miniminipower.com/products/hoymiles-hibattery-1920-hb-1920-ac-sv?variant=51372959072603",
+   "kwh": 1.92,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "streamacpro": [
+  {
+   "sku": "15004",
+   "variant": "52088131354971",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/pages/balkonkraftwerk-speicher-finder-vergleich",
+   "kwh": 1.92,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "streamultra": [
+  {
+   "sku": "15001",
+   "variant": "52088100979035",
+   "available": true,
+   "price": 649.0,
+   "url": "https://miniminipower.com/products/ecoflow-stream-ultra-stromspeicher?variant=52088100979035",
+   "kwh": 1.92,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "streamultrax": [
+  {
+   "sku": "15002",
+   "variant": "51673690734939",
+   "available": true,
+   "price": 1019.0,
+   "url": "https://miniminipower.com/products/ecoflow-stream-ultra-x?variant=51673690734939",
+   "kwh": 3.84,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "sf800": [
+  {
+   "sku": "12214",
+   "variant": "50584775459163",
+   "available": true,
+   "price": 469.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-800-mit-1x-ab2000s-batterie?variant=50584775459163",
+   "kwh": 1.92,
+   "label": "1 × AB2000X",
+   "finder": true
+  },
+  {
+   "sku": "12205",
+   "variant": "50585207701851",
+   "available": true,
+   "price": 819.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-800-mit-2x-ab2000s-batterie?variant=50585207701851",
+   "kwh": 3.84,
+   "label": "2 × AB2000X",
+   "finder": true
+  }
+ ],
+ "sf800pro": [
+  {
+   "sku": "12008",
+   "variant": "50688253493595",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/zendure-solarflow-800-pro-1920wh-800w-speichersystem-fur-balkonkraftwerke?variant=50688253493595",
+   "kwh": 1.92,
+   "label": "Basis"
+  },
+  {
+   "sku": "12224",
+   "variant": "51395096248667",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/zendure-solarflow-800-pro-mit-1x-ab2000x-lifepo4-speicher?variant=51395096248667",
+   "kwh": 3.84,
+   "label": "1 × AB2000X",
+   "finder": true
+  },
+  {
+   "sku": "12203",
+   "variant": "51395125510491",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/zendure-solarflow-800-pro-mit-2x-ab2000x-lifepo4-all-in-one-speichersystem?variant=51395125510491",
+   "kwh": 5.76,
+   "label": "2 × AB2000X",
+   "finder": true
+  }
+ ],
+ "sf800pro2": [
+  {
+   "sku": "12009",
+   "variant": "52777775759707",
+   "available": true,
+   "price": 479.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-800-pro-2-1920wh-800w-speichersystem-fur-balkonkraftwerke?variant=52777775759707",
+   "kwh": 1.92,
+   "label": "Basis",
+   "finder": true
+  },
+  {
+   "sku": "12299",
+   "variant": "54308543660379",
+   "available": true,
+   "price": 839.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-800-pro-2-ab2000l-speicherset?variant=54308543660379",
+   "kwh": 3.84,
+   "label": "1 × AB2000L",
+   "finder": true
+  }
+ ],
+ "hyper2000": [
+  {
+   "sku": "12201",
+   "variant": "48886681043291",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/zendure-solarflow-set-1920wh-hyper-2000-mit-1x-zendure-ab2000?variant=48886681043291",
+   "kwh": 1.92,
+   "label": "Basis",
+   "finder": true
+  },
+  {
+   "sku": "12230",
+   "variant": "48887061741915",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/zendure-solarflow-set-3840wh-hyper-2000-mit-2x-zendure-ab2000?variant=48887061741915",
+   "kwh": 3.84,
+   "label": "2 × AB2000S"
+  },
+  {
+   "sku": "12226",
+   "variant": "48887129997659",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/zendure-solarflow-set-5760wh-hyper-2000-mit-3x-zendure-ab2000?variant=48887129997659",
+   "kwh": 5.76,
+   "label": "3 × AB2000S"
+  },
+  {
+   "sku": "12227",
+   "variant": "48887167091035",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/zendure-solarflow-set-7680wh-hyper-2000-mit-4x-zendure-ab2000?variant=48887167091035",
+   "kwh": 7.68,
+   "label": "4 × AB2000S"
+  }
+ ],
+ "aio2400": [
+  {
+   "sku": "12013",
+   "variant": "47790623523163",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/zendure-aio-2400-all-in-one-speichersystem-fur-balkonkraftwerk?variant=47790623523163",
+   "kwh": 2.4,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "sxt500": [
+  {
+   "sku": "29001",
+   "variant": "53491878691163",
+   "available": true,
+   "price": 1299.0,
+   "url": "https://miniminipower.com/products/sunenergyxt-500-5-kwh-balkonkraftwerk-speicher?variant=53491878691163",
+   "kwh": 5.024,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "sxt500pro": [
+  {
+   "sku": "29002",
+   "variant": "53491890880859",
+   "available": true,
+   "price": 1349.0,
+   "url": "https://miniminipower.com/products/sunenergyxt-500-pro-5-kwh-balkonkraftwerk-speicher?variant=53491890880859",
+   "kwh": 5.024,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "aura5000": [
+  {
+   "sku": "17001",
+   "variant": "53551318892891",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-aura-5000-ac-stromspeicher-5-kwh-lifepo4-pv-speicher?variant=53551318892891",
+   "kwh": 5.024,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "msa2": [
+  {
+   "sku": "11041",
+   "variant": "50344971993435",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/hoymiles-microstorage-ms-a2-2-24-kwh-mit-ac-bidirektionale-ladung-fur-balkonkraftwerke-mit-halterung?variant=50344971993435",
+   "kwh": 2.24,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "b2500d": [
+  {
+   "sku": "14008",
+   "variant": "50337864352091",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-b2500-d-2240wh-balkonkraftwerk-speicher?variant=50337864352091",
+   "kwh": 2.24,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "jupiterc": [
+  {
+   "sku": "14009",
+   "variant": "50327504126299",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-jupiter-c-2560wh-aio-balkonkraftwerk-speicher?variant=50327504126299",
+   "kwh": 2.56,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "jupitere": [
+  {
+   "sku": "14010",
+   "variant": "50289919951195",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-jupiter-e-5120wh-balkonkraftwerk-all-in-one-solar-speicher?variant=50289919951195",
+   "kwh": 5.12,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "jupitercplus": [
+  {
+   "sku": "14001",
+   "variant": "50523237941595",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-jupiter-c-plus-2-56-kwh-speicher-fur-balkonkraftwerke?variant=50523237941595",
+   "kwh": 2.56,
+   "label": "Basis",
+   "finder": true
+  },
+  {
+   "sku": "14202",
+   "variant": "50529808417115",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-jupiter-c-plus-5-12-kwh-komplettset-speicher-fur-balkonkraftwerke?variant=50529808417115",
+   "kwh": 5.12,
+   "label": "1 × Zusatzakku",
+   "finder": true
+  },
+  {
+   "sku": "14203",
+   "variant": "50529871462747",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-jupiter-c-plus-7-68-kwh-komplettset-speicher-fur-balkonkraftwerke?variant=50529871462747",
+   "kwh": 7.68,
+   "label": "2 × Zusatzakku",
+   "finder": true
+  },
+  {
+   "sku": "14204",
+   "variant": "50530029633883",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-jupiter-c-plus-10-24-kwh-komplettset-speicher-fur-balkonkraftwerke?variant=50530029633883",
+   "kwh": 10.24,
+   "label": "3 × Zusatzakku",
+   "finder": true
+  }
+ ],
+ "venusa": [
+  {
+   "sku": "14003",
+   "variant": "51479446520155",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-venus-a-all-in-one-balkonkraftwerk-speicher?variant=51479446520155",
+   "kwh": 2.12,
+   "label": "Basis",
+   "finder": true
+  },
+  {
+   "sku": "14500",
+   "variant": "51479446552923",
+   "available": true,
+   "price": 899.0,
+   "url": "https://miniminipower.com/products/marstek-venus-a-all-in-one-balkonkraftwerk-speicher?variant=51479446552923",
+   "kwh": 4.24,
+   "label": "1 × Zusatzakku",
+   "finder": true
+  },
+  {
+   "sku": "14501",
+   "variant": "51479446585691",
+   "available": true,
+   "price": 1289.0,
+   "url": "https://miniminipower.com/products/marstek-venus-a-all-in-one-balkonkraftwerk-speicher?variant=51479446585691",
+   "kwh": 6.36,
+   "label": "2 × Zusatzakku",
+   "finder": true
+  },
+  {
+   "sku": "14502",
+   "variant": "51479446618459",
+   "available": true,
+   "price": 1699.0,
+   "url": "https://miniminipower.com/products/marstek-venus-a-all-in-one-balkonkraftwerk-speicher?variant=51479446618459",
+   "kwh": 8.48,
+   "label": "3 × Zusatzakku",
+   "finder": true
+  }
+ ],
+ "venusc": [
+  {
+   "sku": "14012",
+   "variant": "50100084212059",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-venus-c-2-56kwh-speicher-fur-balkonkraftwerk-ac-gekoppelt-all-in-one?variant=50100084212059",
+   "kwh": 2.56,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "venuse2": [
+  {
+   "sku": "14014",
+   "variant": "50092967559515",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-venus-e-5-12kwh-ac-gekoppelt-all-in-one-speichersystem?variant=50092967559515",
+   "kwh": 5.12,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "venuse3": [
+  {
+   "sku": "14013",
+   "variant": "51260781396315",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-venus-e-gen-3-0-ac-gekoppeltes-energiespeichersystem?variant=51260781396315",
+   "kwh": 5.12,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "bp1600": [
+  {
+   "sku": "10011",
+   "variant": "48796093743451",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/anker-solix-bp1600-erweiterungsbatterie-fur-solarbank-2-e1600-pro-plus?variant=48796093743451",
+   "kwh": 1.6,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "bp2700": [
+  {
+   "sku": "10012",
+   "variant": "50392702779739",
+   "available": true,
+   "price": 608.0,
+   "url": "https://miniminipower.com/products/anker-solix-bp2700-erweiterungsakku-fur-solarbank-2-3?variant=50392702779739",
+   "kwh": 2.688,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "bp5000": [
+  {
+   "sku": "10013",
+   "variant": "53049896894811",
+   "available": true,
+   "price": 979.0,
+   "url": "https://miniminipower.com/products/anker-solix-bp5000-speicher-fur-solarbank-2-3-4?variant=53049896894811",
+   "kwh": 5.024,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "bp7000": [
+  {
+   "sku": "10014",
+   "variant": "53102188691803",
+   "available": true,
+   "price": 1266.34,
+   "url": "https://miniminipower.com/products/anker-solix-bp7000-erweiterungsakku-fur-max-ac?variant=53102188691803",
+   "kwh": 7,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "stream5000ext": [
+  {
+   "sku": "15005",
+   "variant": "53450613358939",
+   "available": true,
+   "price": 1199.0,
+   "url": "https://miniminipower.com/products/ecoflow-stream-erweiterungsbatterie-5-kwh?variant=53450613358939",
+   "kwh": 5.024,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "ab2000x": [
+  {
+   "sku": "12002",
+   "variant": "51033115558235",
+   "available": true,
+   "price": 359.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-ab2000x-erweiterungsbatterie-1920wh-lifepo4-add-on?variant=51033115558235",
+   "kwh": 1.92,
+   "label": "Basis"
+  }
+ ],
+ "ab2000l": [
+  {
+   "sku": "12001",
+   "variant": "53368473190747",
+   "available": true,
+   "price": 399.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-ab2000l-erweiterungsbatterie-1920wh-lifepo4-add-on?variant=53368473190747",
+   "kwh": 1.92,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "ab3000x": [
+  {
+   "sku": "12003",
+   "variant": "50555106492763",
+   "available": true,
+   "price": 399.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-ab3000x-erweiterungsbatterie-2880wh-lifepo4-add-on?variant=50555106492763",
+   "kwh": 2.88,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "ab3000l": [
+  {
+   "sku": "12010",
+   "variant": "53748077756763",
+   "available": true,
+   "price": 469.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-ab3000l-erweiterungsbatterie-2880wh-lifepo4-add-on?variant=53748077756763",
+   "kwh": 2.88,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "hb4020s": [
+  {
+   "sku": "11047",
+   "variant": "53748244709723",
+   "available": true,
+   "price": 699.0,
+   "url": "https://miniminipower.com/products/hoymiles-hibattery-4020-s-erweiterungsbatterie?variant=53748244709723",
+   "kwh": 4.02,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "sxtb500": [
+  {
+   "sku": "29003",
+   "variant": "53567562613083",
+   "available": true,
+   "price": 999.0,
+   "url": "https://miniminipower.com/products/sunenergyxt-b500-erweiterungsbatterie-5-kwh?variant=53567562613083",
+   "kwh": 5.024,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "jupitercplusext": [
+  {
+   "sku": "14002",
+   "variant": "50523237122395",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/marstek-jupiter-c-plus-2-56-kwh-erweiterungsakku-fur-balkonkraftwerke?variant=50523237122395",
+   "kwh": 2.56,
+   "label": "Basis",
+   "finder": true
+  }
+ ],
+ "lb16dg3": [
+  {
+   "sku": "11060",
+   "variant": "54212917002587",
+   "available": true,
+   "price": 1669,
+   "url": "https://miniminipower.com/products/hoymiles-lb-16d-g3?variant=54212917002587",
+   "kwh": 16,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "lb15dg3": [
+  {
+   "sku": "11059",
+   "variant": "54212916969819",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/hoymiles-lb-15d-g3?variant=54212916969819",
+   "kwh": 14.9,
+   "label": "Basis",
+   "dcCharge": 3200,
+   "dcDischarge": 3200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/hoymiles-lb15-sheet-20260929.pdf?v=7510897050980030851#page=2"
+  }
+ ],
+ "lb6dg3": [
+  {
+   "sku": "11058",
+   "variant": "54212916773211",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/hoymiles-lb-6d-g3?variant=54212916773211",
+   "kwh": 6,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "hione8bg3": [
+  {
+   "sku": "11066",
+   "variant": "54212918083931",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/hoymiles-hione-8b-g3?variant=54212918083931",
+   "kwh": 8,
+   "label": "Basis",
+   "dcCharge": 4000,
+   "dcDischarge": 4000,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/hoymiles-hione-sheet-20260929.pdf?v=15240963712432661069#page=4",
+   "usable": 7.8
+  }
+ ],
+ "luna1071s11": [
+  {
+   "sku": "13009",
+   "variant": "51405356433755",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/huawei-luna2000-107-1s11-hv-speichersystem?variant=51405356433755",
+   "kwh": 107.5,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "luna1612s11": [
+  {
+   "sku": "13010",
+   "variant": "51405355778395",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/huawei-luna2000-161-2s11-hv-speichersystem?variant=51405355778395",
+   "kwh": 161.3,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "luna2152s10": [
+  {
+   "sku": "13011",
+   "variant": "51402348298587",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/huawei-luna2000-215-2s10-hv-speichersystem?variant=51402348298587",
+   "kwh": 215,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "luna5s0": [
+  {
+   "sku": "13283",
+   "variant": "46678546743643",
+   "available": true,
+   "price": 2399,
+   "url": "https://miniminipower.com/products/huawei-luna2000-5-s0-batteriespeicher?variant=46678546743643",
+   "kwh": 5,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": 2500,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/huawei-luna2000-5-10-15-s0-batteriespeicher-datenblatt-de.pdf?v=3130944266825218336#page=2",
+   "usable": 5
+  }
+ ],
+ "luna7s1": [
+  {
+   "sku": "13216",
+   "variant": "48325523374427",
+   "available": true,
+   "price": 3349,
+   "url": "https://miniminipower.com/products/huawei-luna2000-7-s1-energiespeichersystem?variant=48325523374427",
+   "kwh": 6.9,
+   "label": "Basis",
+   "dcCharge": 3500,
+   "dcDischarge": 3500,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/HUAWEI-LUNA2000-7-14-21-S1-Datasheet.pdf?v=16547898037902417127#page=2",
+   "usable": 6.9
+  }
+ ],
+ "luna10s0": [
+  {
+   "sku": "13293",
+   "variant": "46678524395867",
+   "available": true,
+   "price": 4219,
+   "url": "https://miniminipower.com/products/luna2000-10-s0-stromspeicher?variant=46678524395867",
+   "kwh": 10,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": 5000,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/huawei-luna2000-5-10-15-s0-batteriespeicher-datenblatt-de.pdf?v=3130944266825218336#page=2",
+   "usable": 10
+  }
+ ],
+ "luna14s1": [
+  {
+   "sku": "13241",
+   "variant": "48325847744859",
+   "available": true,
+   "price": 5699,
+   "url": "https://miniminipower.com/products/huawei-luna2000-14-s1-energiespeichersystem-13-8kwh?variant=48325847744859",
+   "kwh": 13.8,
+   "label": "Basis",
+   "dcCharge": 7000,
+   "dcDischarge": 7000,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/HUAWEI-LUNA2000-7-14-21-S1-Datasheet.pdf?v=16547898037902417127#page=2",
+   "usable": 13.8
+  }
+ ],
+ "luna15s0": [
+  {
+   "sku": "13294",
+   "variant": "46678556016987",
+   "available": true,
+   "price": 5949,
+   "url": "https://miniminipower.com/products/huawei-luna2000-15-s0-batteriespeicher?variant=46678556016987",
+   "kwh": 15,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": 5000,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/huawei-luna2000-5-10-15-s0-batteriespeicher-datenblatt-de.pdf?v=3130944266825218336#page=2",
+   "usable": 15
+  }
+ ],
+ "luna21s1": [
+  {
+   "sku": "13262",
+   "variant": "48325983011163",
+   "available": true,
+   "price": 8049,
+   "url": "https://miniminipower.com/products/huawei-luna2000-21-s1-energiespeichersystem?variant=48325983011163",
+   "kwh": 20.7,
+   "label": "Basis",
+   "dcCharge": 10500,
+   "dcDischarge": 10500,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/HUAWEI-LUNA2000-7-14-21-S1-Datasheet.pdf?v=16547898037902417127#page=2",
+   "usable": 20.7
+  }
+ ],
+ "luna5e0": [
+  {
+   "sku": "13012",
+   "variant": "46678592127323",
+   "available": true,
+   "price": 1829,
+   "url": "https://miniminipower.com/products/huawei-luna2000-5-e0-batterie-modul?variant=46678592127323",
+   "kwh": 5,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "luna7e1": [
+  {
+   "sku": "13003",
+   "variant": "48326076301659",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/huawei-luna2000-7-e1-pv-batteriemodul?variant=48326076301659",
+   "kwh": 6.9,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "luna5e1": [
+  {
+   "sku": "13045",
+   "variant": "54309420564827",
+   "available": true,
+   "price": 1529,
+   "url": "https://miniminipower.com/products/huawei-luna2000-5-e1-batteriemodul-5-kwh?variant=54309420564827",
+   "kwh": 5,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "fla48206wg1eu": [
+  {
+   "sku": "32013",
+   "variant": "54212311351643",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/felicity-fla48206wg1-eu-10-5-kwh-batteriespeicher?variant=54212311351643",
+   "kwh": 10.5,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "flb48230wg1h": [
+  {
+   "sku": "32012",
+   "variant": "54212311286107",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/felicity-flb48230wg1-h-11-7-kwh-batteriespeicher?variant=54212311286107",
+   "kwh": 11.7,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "flb48100wg1h": [
+  {
+   "sku": "32002",
+   "variant": "53800256307547",
+   "available": true,
+   "price": 779,
+   "url": "https://miniminipower.com/products/felicityess-flb48100wg1-h-5-12-kwh-batteriespeicher?variant=53800256307547",
+   "kwh": 5.12,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "fla48230eu": [
+  {
+   "sku": "32003",
+   "variant": "53800256373083",
+   "available": true,
+   "price": 1409,
+   "url": "https://miniminipower.com/products/felicityess-fla48230-eu-11-8-kwh-batteriespeicher?variant=53800256373083",
+   "kwh": 11.8,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "fla48280tg2eu": [
+  {
+   "sku": "32004",
+   "variant": "53800256405851",
+   "available": true,
+   "price": 1479,
+   "url": "https://miniminipower.com/products/felicityess-fla48280tg2-eu-14-3-kwh-batteriespeicher?variant=53800256405851",
+   "kwh": 14.3,
+   "label": "Basis",
+   "dcCharge": 7700,
+   "dcDischarge": 7700,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/mp-d55-felicityess-fla48280tg2-eu-1-712bcf60.pdf?v=13778691716669680845#page=2"
+  }
+ ],
+ "fla48460tg2eu": [
+  {
+   "sku": "32005",
+   "variant": "53800256438619",
+   "available": true,
+   "price": 2469,
+   "url": "https://miniminipower.com/products/felicityess-fla48460tg2-eu-23-5-kwh-batteriespeicher?variant=53800256438619",
+   "kwh": 23.5,
+   "label": "Basis",
+   "dcCharge": 12500,
+   "dcDischarge": 12500,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/mp-d55-felicityess-fla48460tg2-eu-1-75f6856b.pdf?v=8492495658540889616#page=2"
+  }
+ ],
+ "flb48314tg1h": [
+  {
+   "sku": "32010",
+   "variant": "53645979255131",
+   "available": true,
+   "price": 1639,
+   "url": "https://miniminipower.com/products/felicity-flb48314tg1-h-16-kwh-lifepo-niedervolt-batteriespeicher?variant=53645979255131",
+   "kwh": 16,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "fla48280eu": [
+  {
+   "sku": "32009",
+   "variant": "53645980533083",
+   "available": true,
+   "price": 1529,
+   "url": "https://miniminipower.com/products/felicity-fla48280-eu-14-3-kwh-lifepo-niedervolt-batteriespeicher?variant=53645980533083",
+   "kwh": 14.3,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "flb48314tg1": [
+  {
+   "sku": "32011",
+   "variant": "53652093010267",
+   "available": true,
+   "price": 1679,
+   "url": "https://miniminipower.com/products/felicity-flb48314tg1-16-kwh-lifepo-niedervolt-batteriespeicher?variant=53652093010267",
+   "kwh": 16,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "luxe48100lg04": [
+  {
+   "sku": "32001",
+   "variant": "51321869336923",
+   "available": true,
+   "price": 749,
+   "url": "https://miniminipower.com/products/felicity-lux-e-48100lg04-5-12-kwh-batteriespeicher?variant=51321869336923",
+   "kwh": 5.12,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "us3000c": [
+  {
+   "sku": "22006",
+   "variant": "54127384494427",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/pylontech-us3000c-3-55kwh-lifepo4-batterie?variant=54127384494427",
+   "kwh": 3.55,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null,
+   "usable": 3.37
+  }
+ ],
+ "us2000c": [
+  {
+   "sku": "22001",
+   "variant": "51445878784347",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/pylontech-us2000c-2-4kwh-lifepo4-speicher-inkl-bms?variant=51445878784347",
+   "kwh": 2.4,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null,
+   "usable": 2.28
+  }
+ ],
+ "us5000c": [
+  {
+   "sku": "22005",
+   "variant": "48685631930715",
+   "available": true,
+   "price": 829,
+   "url": "https://miniminipower.com/products/pylontech-us5000-lifepo4-batterie-4-8kwh?variant=48685631930715",
+   "kwh": 4.8,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "sef5proc": [
+  {
+   "sku": "19008",
+   "variant": "53800229503323",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/deye-se-f5-pro-c-5-12-kwh-batteriespeicher?variant=53800229503323",
+   "kwh": 5.12,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null,
+   "usable": 5.12
+  }
+ ],
+ "seg51prob": [
+  {
+   "sku": "19002",
+   "variant": "51636869202267",
+   "available": true,
+   "price": 749,
+   "url": "https://miniminipower.com/products/deye-se-g5-1-pro-b-batteriespeicher-lifepo4-5-1-kwh?variant=51636869202267",
+   "kwh": 5.12,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null,
+   "usable": 4.6
+  }
+ ],
+ "bosg51pro": [
+  {
+   "sku": "19001",
+   "variant": "52278124740955",
+   "available": true,
+   "price": 789,
+   "url": "https://miniminipower.com/products/deye-bos-g-pack-5-1-pro?variant=52278124740955",
+   "kwh": 5.12,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "sbr096": [
+  {
+   "sku": "60002",
+   "variant": "53800471495003",
+   "available": true,
+   "price": 3299,
+   "url": "https://miniminipower.com/products/sungrow-sbr096-9-6-kwh-hochvolt-lfp-batteriespeicher?variant=53800471495003",
+   "kwh": 9.6,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null,
+   "usable": 9.6
+  }
+ ],
+ "tbat58v2": [
+  {
+   "sku": "65011",
+   "variant": "53800472641883",
+   "available": true,
+   "price": 1679,
+   "url": "https://miniminipower.com/products/solax-t-bat-h-5-8-v2-master-5-8-kwh-hochvolt-batterie?variant=53800472641883",
+   "kwh": 5.8,
+   "label": "Basis",
+   "dcCharge": 4000,
+   "dcDischarge": 4000,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/mp-d55-solax-t-bat-sys-hv-5-8-v2-5-datasheet-en-534120a0.pdf?v=10808947288643771437#page=2",
+   "usable": 5.1
+  }
+ ],
+ "hv11550v2": [
+  {
+   "sku": "65012",
+   "variant": "53800472838491",
+   "available": true,
+   "price": 1549,
+   "url": "https://miniminipower.com/products/solax-hv11550-v2-slave-5-8-kwh-hochvolt-batteriemodul?variant=53800472838491",
+   "kwh": 5.8,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null,
+   "usable": 5.1
+  }
+ ],
+ "tbhs51": [
+  {
+   "sku": "65013",
+   "variant": "53800472904027",
+   "available": true,
+   "price": 1279,
+   "url": "https://miniminipower.com/products/solax-tb-hs51-5-1-kwh-hochvolt-lfp-batteriemodul?variant=53800472904027",
+   "kwh": 5.1,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "axe50l": [
+  {
+   "sku": "17002",
+   "variant": "52468773585243",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-axe-5-0l-modular-batterie-5kwh?variant=52468773585243",
+   "kwh": 5,
+   "label": "Basis",
+   "dcCharge": 3000,
+   "dcDischarge": 3000,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-axe-lv-batteriesystem-202211-bedienungsanleitung-en.pdf?v=11968461660085049633#page=12",
+   "powerBasis": "rated",
+   "continuousA": 60,
+   "voltageV": 51.2
+  },
+  {
+   "sku": "17003",
+   "variant": "52468895121755",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-axe-5-0l-modularer-lithium-solar-stromspeicher-5-kwh-50-kwh?variant=52468895121755",
+   "kwh": 10,
+   "label": "2 × AXE 5.0L",
+   "continuousA": 120,
+   "dcCharge": 6000,
+   "dcDischarge": 6000,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-axe-lv-batteriesystem-202211-bedienungsanleitung-en.pdf?v=11968461660085049633#page=12",
+   "powerBasis": "rated",
+   "voltageV": 51.2
+  },
+  {
+   "sku": "17004",
+   "variant": "52468895154523",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-axe-5-0l-modularer-lithium-solar-stromspeicher-5-kwh-50-kwh?variant=52468895154523",
+   "kwh": 15,
+   "label": "3 × AXE 5.0L",
+   "continuousA": 150,
+   "dcCharge": 7600,
+   "dcDischarge": 7600,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-axe-lv-batteriesystem-202211-bedienungsanleitung-en.pdf?v=11968461660085049633#page=13",
+   "powerBasis": "rated",
+   "voltageV": 51.2
+  },
+  {
+   "sku": "17005",
+   "variant": "52468895187291",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-axe-5-0l-modularer-lithium-solar-stromspeicher-5-kwh-50-kwh?variant=52468895187291",
+   "kwh": 20,
+   "label": "4 × AXE 5.0L",
+   "continuousA": 150,
+   "dcCharge": 7600,
+   "dcDischarge": 7600,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-axe-lv-batteriesystem-202211-bedienungsanleitung-en.pdf?v=11968461660085049633#page=13",
+   "powerBasis": "rated",
+   "voltageV": 51.2
+  },
+  {
+   "sku": "17204",
+   "variant": "52468895220059",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-axe-5-0l-modularer-lithium-solar-stromspeicher-5-kwh-50-kwh?variant=52468895220059",
+   "kwh": 25,
+   "label": "5 × AXE 5.0L",
+   "continuousA": 150,
+   "dcCharge": 7600,
+   "dcDischarge": 7600,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-axe-lv-batteriesystem-202211-bedienungsanleitung-en.pdf?v=11968461660085049633#page=13",
+   "powerBasis": "rated",
+   "voltageV": 51.2
+  },
+  {
+   "sku": "17007",
+   "variant": "52468895252827",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-axe-5-0l-modularer-lithium-solar-stromspeicher-5-kwh-50-kwh?variant=52468895252827",
+   "kwh": 30,
+   "label": "6 × AXE 5.0L",
+   "continuousA": 150,
+   "dcCharge": 7600,
+   "dcDischarge": 7600,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-axe-lv-batteriesystem-202211-bedienungsanleitung-en.pdf?v=11968461660085049633#page=13",
+   "powerBasis": "rated",
+   "voltageV": 51.2
+  },
+  {
+   "sku": "17205",
+   "variant": "52468895285595",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-axe-5-0l-modularer-lithium-solar-stromspeicher-5-kwh-50-kwh?variant=52468895285595",
+   "kwh": 35,
+   "label": "7 × AXE 5.0L",
+   "continuousA": 150,
+   "dcCharge": 7600,
+   "dcDischarge": 7600,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-axe-lv-batteriesystem-202211-bedienungsanleitung-en.pdf?v=11968461660085049633#page=14",
+   "powerBasis": "rated",
+   "voltageV": 51.2
+  },
+  {
+   "sku": "17009",
+   "variant": "52468895318363",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-axe-5-0l-modularer-lithium-solar-stromspeicher-5-kwh-50-kwh?variant=52468895318363",
+   "kwh": 40,
+   "label": "8 × AXE 5.0L",
+   "continuousA": 150,
+   "dcCharge": 7600,
+   "dcDischarge": 7600,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-axe-lv-batteriesystem-202211-bedienungsanleitung-en.pdf?v=11968461660085049633#page=14",
+   "powerBasis": "rated",
+   "voltageV": 51.2
+  },
+  {
+   "sku": "17206",
+   "variant": "52468895351131",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-axe-5-0l-modularer-lithium-solar-stromspeicher-5-kwh-50-kwh?variant=52468895351131",
+   "kwh": 45,
+   "label": "9 × AXE 5.0L",
+   "continuousA": 150,
+   "dcCharge": 7600,
+   "dcDischarge": 7600,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-axe-lv-batteriesystem-202211-bedienungsanleitung-en.pdf?v=11968461660085049633#page=14",
+   "powerBasis": "rated",
+   "voltageV": 51.2
+  },
+  {
+   "sku": "17012",
+   "variant": "52468895383899",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-axe-5-0l-modularer-lithium-solar-stromspeicher-5-kwh-50-kwh?variant=52468895383899",
+   "kwh": 50,
+   "label": "10 × AXE 5.0L",
+   "continuousA": 150,
+   "dcCharge": 7600,
+   "dcDischarge": 7600,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-axe-lv-batteriesystem-202211-bedienungsanleitung-en.pdf?v=11968461660085049633#page=14",
+   "powerBasis": "rated",
+   "voltageV": 51.2
+  }
+ ],
+ "apx5p": [
+  {
+   "sku": "17200",
+   "variant": "51135888261467",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-apx-5-0p-b1-hochvolt-batteriespeicher?variant=51135888261467",
+   "kwh": 5,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": 2500,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-apx-5-30p-hv-battery-series-datenblatt-de.pdf?v=12126775689778500583#page=2",
+   "powerBasis": "maximum-output"
+  }
+ ],
+ "apx10p": [
+  {
+   "sku": "17201",
+   "variant": "51135888425307",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-apx-10-0p-b1-hochvolt-10kwh-batteriespeicher?variant=51135888425307",
+   "kwh": 10,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": 5000,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-apx-5-30p-hv-battery-series-datenblatt-de.pdf?v=12126775689778500583#page=2",
+   "powerBasis": "maximum-output"
+  }
+ ],
+ "apx15p": [
+  {
+   "sku": "17202",
+   "variant": "51136286982491",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-apx-15-0p-b1-hochvolt-15kwh-batteriespeicher?variant=51136286982491",
+   "kwh": 15,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": 7500,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/growatt-apx-5-30p-hv-battery-series-datenblatt-de.pdf?v=12126775689778500583#page=2",
+   "powerBasis": "maximum-output"
+  }
+ ],
+ "apx50pb1": [
+  {
+   "sku": "17200",
+   "variant": "51234238726491",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/growatt-apx-5-0p-b1-hochvolt-batteriespeicher-1?variant=51234238726491",
+   "kwh": 5,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "hbp80": [
+  {
+   "sku": "16004",
+   "variant": "51397376573787",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/haier-smart-cube-hbp-8-0-8kwh-lifepo4-batteriemodul?variant=51397376573787",
+   "kwh": 8.06,
+   "label": "Basis",
+   "dcCharge": 4000,
+   "dcDischarge": 4000,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/haier-batterie-hbp-5-0-hbp-8-0-datenblatt-en.pdf?v=11183797580411592989#page=4",
+   "usable": 7.8
+  }
+ ],
+ "hbp50": [
+  {
+   "sku": "16003",
+   "variant": "51397357207899",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/haier-smart-cube-hbp-5-0-5-kwh-lifepo4-batteriemodul?variant=51397357207899",
+   "kwh": 5.38,
+   "label": "Basis",
+   "dcCharge": 2500,
+   "dcDischarge": 2500,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/haier-batterie-hbp-5-0-hbp-8-0-datenblatt-en.pdf?v=11183797580411592989#page=4",
+   "usable": 5.2
+  }
+ ],
+ "venusd": [
+  {
+   "sku": "14205",
+   "variant": "51685926043995",
+   "available": true,
+   "price": 1198,
+   "url": "https://miniminipower.com/products/marstek-venus-d-all-in-one-balkonkraftwerk-speicher?variant=51685926043995",
+   "kwh": 2.56,
+   "label": "1 × MST-E2.5ST-D",
+   "dcCharge": null,
+   "dcDischarge": null
+  },
+  {
+   "sku": "14206",
+   "variant": "51685926076763",
+   "available": true,
+   "price": 1797,
+   "url": "https://miniminipower.com/products/marstek-venus-d-all-in-one-balkonkraftwerk-speicher?variant=51685926076763",
+   "kwh": 5.12,
+   "label": "2 × MST-E2.5ST-D",
+   "dcCharge": null,
+   "dcDischarge": null
+  },
+  {
+   "sku": "14503",
+   "variant": "51685926109531",
+   "available": true,
+   "price": 2396,
+   "url": "https://miniminipower.com/products/marstek-venus-d-all-in-one-balkonkraftwerk-speicher?variant=51685926109531",
+   "kwh": 7.68,
+   "label": "3 × MST-E2.5ST-D",
+   "dcCharge": null,
+   "dcDischarge": null
+  },
+  {
+   "sku": "14504",
+   "variant": "51685926142299",
+   "available": true,
+   "price": 2995,
+   "url": "https://miniminipower.com/products/marstek-venus-d-all-in-one-balkonkraftwerk-speicher?variant=51685926142299",
+   "kwh": 10.24,
+   "label": "4 × MST-E2.5ST-D",
+   "dcCharge": null,
+   "dcDischarge": null
+  },
+  {
+   "sku": "14505",
+   "variant": "51685926175067",
+   "available": true,
+   "price": 3594,
+   "url": "https://miniminipower.com/products/marstek-venus-d-all-in-one-balkonkraftwerk-speicher?variant=51685926175067",
+   "kwh": 12.8,
+   "label": "5 × MST-E2.5ST-D",
+   "dcCharge": null,
+   "dcDischarge": null
+  },
+  {
+   "sku": "14506",
+   "variant": "51685926207835",
+   "available": true,
+   "price": 4193,
+   "url": "https://miniminipower.com/products/marstek-venus-d-all-in-one-balkonkraftwerk-speicher?variant=51685926207835",
+   "kwh": 15.36,
+   "label": "6 × MST-E2.5ST-D",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "venusdext": [
+  {
+   "sku": "14006",
+   "variant": "51685926273371",
+   "available": true,
+   "price": 599,
+   "url": "https://miniminipower.com/products/marstek-venus-d-all-in-one-balkonkraftwerk-speicher?variant=51685926273371",
+   "kwh": 2.56,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ],
+ "ab1000": [
+  {
+   "sku": "12025",
+   "variant": "47687691796827",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47687691796827",
+   "kwh": 0.96,
+   "label": "Basis",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_Datenblatt_-_Mini_Power.pdf?v=13928338303342127742#page=1"
+  }
+ ],
+ "ab2000": [
+  {
+   "sku": "12002",
+   "variant": "47675946828123",
+   "available": false,
+   "price": null,
+   "url": "",
+   "kwh": 1.92,
+   "label": "Bestand",
+   "dcCharge": 1200,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/zendure-ab2000-ab2000s-bedienungsanleitung-de-2024-09-13.pdf?v=18437178296977532064#page=4"
+  }
+ ],
+ "ab2000s": [
+  {
+   "sku": "12012",
+   "variant": "49286763118939",
+   "available": true,
+   "price": 499.0,
+   "url": "https://miniminipower.com/products/zendure-solarflow-ab2000s-erweiterungsbatterie-1920wh-add-on-lifepo4-nach-rabatt?variant=49286763118939",
+   "kwh": 1.92,
+   "label": "Basis",
+   "dcCharge": 1200,
+   "dcDischarge": 1200,
+   "dcSource": "https://cdn.shopify.com/s/files/1/0722/0956/3903/files/AB2000S_User_Manual_V2.0_2040903.pdf?v=1732607989#page=5"
+  }
+ ],
+ "pvhub1200": [
+  {
+   "sku": "12228",
+   "variant": "47601874829659",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47601874829659",
+   "kwh": 0.96,
+   "label": "1 × AB1000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_Datenblatt_-_Mini_Power.pdf?v=13928338303342127742#page=1",
+   "powerBasis": "hub-pack-limit"
+  },
+  {
+   "sku": "12538",
+   "variant": "47601874862427",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47601874862427",
+   "kwh": 1.92,
+   "label": "2 × AB1000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_Datenblatt_-_Mini_Power.pdf?v=13928338303342127742#page=1",
+   "powerBasis": "hub-pack-limit"
+  },
+  {
+   "sku": "12540",
+   "variant": "47601874927963",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47601874927963",
+   "kwh": 2.88,
+   "label": "3 × AB1000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_Datenblatt_-_Mini_Power.pdf?v=13928338303342127742#page=1",
+   "powerBasis": "hub-pack-limit"
+  },
+  {
+   "sku": "12542",
+   "variant": "47601874960731",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47601874960731",
+   "kwh": 3.84,
+   "label": "4 × AB1000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_Datenblatt_-_Mini_Power.pdf?v=13928338303342127742#page=1",
+   "powerBasis": "hub-pack-limit"
+  }
+ ],
+ "pvhub1200ab2000": [
+  {
+   "sku": "12527",
+   "variant": "47610663534939",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47610663534939",
+   "kwh": 1.92,
+   "label": "1 × AB2000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://www.zendure.de/blogs/news/zendure-hub-2000-im-test",
+   "powerBasis": "hub-limit"
+  },
+  {
+   "sku": "12527",
+   "variant": "47610663567707",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47610663567707",
+   "kwh": 3.84,
+   "label": "2 × AB2000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://www.zendure.de/blogs/news/zendure-hub-2000-im-test",
+   "powerBasis": "hub-limit"
+  },
+  {
+   "sku": "12527",
+   "variant": "47610663600475",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47610663600475",
+   "kwh": 5.76,
+   "label": "3 × AB2000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://www.zendure.de/blogs/news/zendure-hub-2000-im-test",
+   "powerBasis": "hub-limit"
+  },
+  {
+   "sku": "12527",
+   "variant": "47610663633243",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47610663633243",
+   "kwh": 7.68,
+   "label": "4 × AB2000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://www.zendure.de/blogs/news/zendure-hub-2000-im-test",
+   "powerBasis": "hub-limit"
+  }
+ ],
+ "pvhub2000ab1000": [
+  {
+   "sku": "12532",
+   "variant": "47687568458075",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47687568458075",
+   "kwh": 0.96,
+   "label": "1 × AB1000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/zendure-hub-2000-v1-0-bedienungsanleitung-en.pdf?v=6493651573863151126#page=3",
+   "powerBasis": "hub-pack-limit"
+  },
+  {
+   "sku": "12533",
+   "variant": "47687568490843",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47687568490843",
+   "kwh": 1.92,
+   "label": "2 × AB1000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/zendure-hub-2000-v1-0-bedienungsanleitung-en.pdf?v=6493651573863151126#page=3",
+   "powerBasis": "hub-pack-limit"
+  },
+  {
+   "sku": "12534",
+   "variant": "47687568523611",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47687568523611",
+   "kwh": 2.88,
+   "label": "3 × AB1000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/zendure-hub-2000-v1-0-bedienungsanleitung-en.pdf?v=6493651573863151126#page=3",
+   "powerBasis": "hub-pack-limit"
+  },
+  {
+   "sku": "12535",
+   "variant": "47687568556379",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47687568556379",
+   "kwh": 3.84,
+   "label": "4 × AB1000",
+   "dcCharge": 800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/zendure-hub-2000-v1-0-bedienungsanleitung-en.pdf?v=6493651573863151126#page=3",
+   "powerBasis": "hub-pack-limit"
+  }
+ ],
+ "pvhub2000": [
+  {
+   "sku": "12222",
+   "variant": "47687568327003",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47687568327003",
+   "kwh": 1.92,
+   "label": "1 × AB2000",
+   "dcCharge": 1200,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/zendure-hub-2000-v1-0-bedienungsanleitung-en.pdf?v=6493651573863151126#page=3",
+   "powerBasis": "hub-pack-limit"
+  },
+  {
+   "sku": "12222",
+   "variant": "47687568359771",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47687568359771",
+   "kwh": 3.84,
+   "label": "2 × AB2000",
+   "dcCharge": 1800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/zendure-hub-2000-v1-0-bedienungsanleitung-en.pdf?v=6493651573863151126#page=3",
+   "powerBasis": "hub-pack-limit"
+  },
+  {
+   "sku": "12222",
+   "variant": "47687568392539",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47687568392539",
+   "kwh": 5.76,
+   "label": "3 × AB2000",
+   "dcCharge": 1800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/zendure-hub-2000-v1-0-bedienungsanleitung-en.pdf?v=6493651573863151126#page=3",
+   "powerBasis": "hub-pack-limit"
+  },
+  {
+   "sku": "12222",
+   "variant": "47687568425307",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/balkonkraftwerk-speicher-zendure-solarflow-set-960wh-7680wh?variant=47687568425307",
+   "kwh": 7.68,
+   "label": "4 × AB2000",
+   "dcCharge": 1800,
+   "dcDischarge": 1200,
+   "dcSource": "https://miniminipower.com/cdn/shop/files/zendure-hub-2000-v1-0-bedienungsanleitung-en.pdf?v=6493651573863151126#page=3",
+   "powerBasis": "hub-pack-limit"
+  }
+ ],
+ "pvhub2000s": [
+  {
+   "sku": "12223",
+   "variant": "48317480239451",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/zendure-solar-flow-pvhub-mit-2x-zendure-ab-2000?variant=48317480239451",
+   "kwh": 3.84,
+   "label": "2 × AB2000S",
+   "dcCharge": 1800,
+   "dcDischarge": 1200,
+   "dcSource": "https://www.zendure.de/blogs/news/zendure-hub-2000-im-test",
+   "powerBasis": "hub-limit"
+  },
+  {
+   "sku": "12225",
+   "variant": "48317488562523",
+   "available": false,
+   "price": null,
+   "url": "https://miniminipower.com/products/zendure-solarflow-set-5760wh-smart-pv-hub-1200-mit-3x-zendure-solarflow-ab-2000?variant=48317488562523",
+   "kwh": 5.76,
+   "label": "3 × AB2000S",
+   "dcCharge": 1800,
+   "dcDischarge": 1200,
+   "dcSource": "https://www.zendure.de/blogs/news/zendure-hub-2000-im-test",
+   "powerBasis": "hub-limit"
+  }
+ ],
+ "venusaext": [
+  {
+   "sku": "14004",
+   "variant": "51680234930523",
+   "available": true,
+   "price": 399,
+   "url": "https://miniminipower.com/products/marstek-venus-a-all-in-one-balkonkraftwerk-speicher?variant=51680234930523",
+   "kwh": 2.12,
+   "label": "Basis",
+   "dcCharge": null,
+   "dcDischarge": null
+  }
+ ]
+}

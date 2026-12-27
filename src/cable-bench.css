@@ -1,0 +1,51 @@
+#ui .cableStation{position:absolute;left:50%;top:calc(50% + 33px);transform:translate(-50%,-50%);width:min(920px,94%);max-height:calc(100dvh - 106px);overflow:auto;border-radius:20px;border:1px solid #61829577;background:#0d2232fb;box-shadow:0 12px 58px #02131e70,0 0 0 150vmax #0313206e;padding:clamp(16px,2.4vw,36px);display:grid;gap:clamp(12px,2.3vh,24px)}
+#ui .benchHeading,#ui .benchFooter{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#ui .benchHeading .micro{color:var(--aqua)}
+#ui .benchStages{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+#ui .benchStages span{font-size:13px;font-weight:750;color:#aec4d5;border-top:4px solid #365364;padding-top:8px}
+#ui .benchStages .here{color:var(--gold);border-color:var(--gold)}
+#ui .benchStages .done{color:var(--aqua);border-color:var(--aqua)}
+#ui .benchBody{display:grid;grid-template-columns:44% 1fr;gap:clamp(16px,3vw,34px);align-items:center}
+#ui .benchArt{background:#173449;border-radius:14px;padding:14px}
+#ui .benchArt b{color:var(--aqua);display:block;text-align:center}
+#ui .cableDrawing{width:100%;height:auto;display:block}
+#ui .benchCopy{display:grid;gap:15px}
+#ui .benchCopy p{line-height:1.55}
+#ui .benchStock{display:grid;grid-template-columns:1fr auto;gap:12px;padding-top:17px;border-top:1px solid var(--line);font-size:14px}
+#ui .benchStock b{color:var(--aqua);text-align:right}
+#ui .benchSizes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#ui .benchSizes .bt{padding-inline:7px}
+#ui .benchCopy [role=alert]{color:#ffb583}
+#ui .benchFooter .main{width:100%}
+#ui .benchFooter>div:last-child{min-width:44%}
+#ui .benchFooter .gauge{height:6px;margin-bottom:8px}
+body[data-phase="cableBench"] #world{pointer-events:none}
+body[data-phase="cableBench"] #ui header{z-index:2}
+@media(max-width:740px) and (orientation:portrait){
+ #ui .cableStation{max-height:calc(100dvh - 89px);gap:14px}
+ #ui .benchHeading{gap:4px;font-size:13px}
+ #ui .benchBody{grid-template-columns:1fr;gap:13px}
+ #ui .benchArt{padding:10px}
+ #ui .cableDrawing{max-height:min(20vh,146px)}
+ #ui .benchStages{gap:6px}
+ #ui .benchStages span{font-size:0;padding:0}
+ #ui .benchCopy{gap:10px}
+ #ui .benchFooter>div:last-child{width:100%}
+ #ui .benchStock{gap:7px;padding-top:10px;font-size:13px}
+ #ui .benchFooter b{font-size:14px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #ui .cableStation{top:calc(50% + 28px);max-height:calc(100dvh - 65px);padding:11px 15px;gap:7px}
+ #ui .benchBody{grid-template-columns:31% 1fr;gap:14px}
+ #ui .benchArt{padding:7px;font-size:12px}
+ #ui .cableDrawing{max-height:96px}
+ #ui .benchStages span,#ui .benchHeading,#ui .benchCopy p,#ui .benchStock{font-size:12px}
+ #ui .benchCopy,#ui .benchStock{gap:6px}
+ #ui .benchStock{padding-top:4px}
+ #ui .benchCopy h2{font-size:19px}
+ #ui .cableStation .bt{min-height:34px;padding:8px}
+}
+#hotspots .spot.pvSocket{width:auto;height:auto;min-width:55px;min-height:34px;padding:7px 10px;border-radius:12px;font-size:14px;transform:translate(-50%,calc(-100% - 32px))}
+#hotspots .spot.pvSocket:before{content:"";position:absolute;left:calc(50% - 1px);bottom:-24px;width:2px;height:22px;background:var(--gold);box-shadow:0 0 3px #0006}
+#hotspots .spot.pvSocket:after{content:"";position:absolute;left:calc(50% - 23px);bottom:-57px;width:46px;height:46px}
+#ui .dock .branchWarning{font-size:13px;font-weight:650;line-height:1.35;color:#ffda8b;border-left:3px solid var(--gold);padding-left:9px;margin:6px 0}

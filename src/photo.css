@@ -1,0 +1,33 @@
+[data-phase=photo] #ui {background:none}
+#ui .results .row .previewSun{flex:1 1 auto;min-width:0}
+#ui .results .row [data-do=photo]{flex:none;width:45px;height:45px}
+.waypoint{position:absolute;display:grid;place-items:center;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;
+ font:800 12px/1 Manrope,Arial,sans-serif;box-shadow:0 2px 6px #0005;border:2px solid #fff9;width:20px;height:20px;color:#fff;background:#182732}
+.waypoint.current{background:#ffbf3e;border:2px solid #14233a;color:#161d23;width:24px;height:24px;z-index:1}
+.waypoint[hidden]{display:none}
+#ui .viewbar,#ui .viewtime{
+ position:absolute;display:flex;align-items:center;gap:12px;left:50%;transform:translateX(-50%);
+ width:max-content;max-width:calc(100% - 20px)
+}
+#ui .viewbar{top:max(env(safe-area-inset-top),18px)}
+#ui .viewtime{bottom:max(env(safe-area-inset-bottom),22px);width:min(440px,93%);padding:4px 15px 4px 7px}
+#ui .vchoices,#ui .viewtime,#ui .viewbar .round{
+ background:#111e23e6;border-radius:26px;box-shadow:0 2px 16px #09141729;
+ backdrop-filter:blur(16px);border:1px solid #fff3
+}
+#ui .vchoices{display:flex;padding:3px}
+#ui .viewbar .round:hover{color:var(--aqua)}
+#ui .vchoices button{padding:9px 16px;min-height:36px;border-radius:22px;border:none;background:none;font-size:13px;font-weight:650}
+#ui .vchoices button:hover{color:var(--aqua)}
+#ui .vchoices .sel,#ui .vchoices .sel:hover{background:#edf4f2;color:#132525}
+#ui .viewtime select{min-width:60px;width:auto;background-color:transparent;border:0;padding:6px;min-height:34px;font:inherit;font-size:14px;color:#f4f8ff}
+.viewtime option{color:#fff;background:#182530}
+.viewtime input{flex:1;min-width:0;height:32px;accent-color:#ffc253;cursor:ew-resize}
+.viewtime output{font-size:14px;font-variant-numeric:tabular-nums}
+@media (max-width:510px),(max-height:480px){
+ #ui .viewbar{top:max(env(safe-area-inset-top),8px);gap:6px}
+ #ui .vchoices button{padding:5px 10px;font-size:12px;min-height:32px}
+ #ui .viewtime{bottom:max(env(safe-area-inset-bottom),8px);padding-block:0}
+ #ui .viewbar .round{width:39px;height:39px;min-height:39px}
+}
+@media (max-width:366px){#ui .vchoices button{padding:5px 7px;font-size:11.5px}}

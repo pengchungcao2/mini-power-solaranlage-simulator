@@ -1,0 +1,215 @@
+#pragma once
+
+#include "SolarDesign.h"
+#include "SolarMeterChoice.h"
+#include <vector>
+
+namespace solar
+{
+enum class Site { Fence, Balcony, Wall, Garden, Flat, Tile, Park };
+// The main unit IDs are shared with Build, the original receipt and the HUD.
+// Add-on IDs stay separate. A 4020 AC retains its paired microinverter.
+// Grams are estimates including packaging, solely for the delivery game.
+struct StoragePack
+{
+    const char* name;
+    int wh, cents, grams;
+};
+inline constexpr StoragePack storagePacks[]={
+    {"Anker SOLIX BP1600", 1600,0,20000}, // reserved ID pending price
+    {"Anker SOLIX BP2700", 2688,60800,27000},
+    {"Anker SOLIX BP5000", 5024,97900,46000},
+    {"Zendure AB2000L", 1920,39900,21000},
+    {"Hoymiles HB-4020-S", 4020,69900,40000},
+    {"EcoFlow STREAM Erweiterungsbatterie 5000",5024,119900,44000},
+    {"SunEnergyXT B500",5024,99900,43500},
+    {"Zendure AB3000L",2880,46900,26300}
+};
+inline constexpr int storagePackCount=int(sizeof(storagePacks)/sizeof(storagePacks[0]));
+// Only stacks of a single documented pack family. STREAM Ultra is a full
+// parallel device, so the STREAM 5000 accessory is never offered for it.
+constexpr int stackLimit(int unit,int pack)
+{
+    if((unit==2 || unit==4) && (pack==1 || pack==2)) return 5;
+    if(unit==3 && pack==3) return 5;
+    if((unit==5 || unit==6) && pack==4) return 3;
+    if(unit==16 && pack==5) return 2;
+    // https://sunenergyxt.com/details-500-series — one head and up to five B500 units.
+    if((unit==22 || unit==24) && pack==6) return 5;
+    if(unit==23 && pack==7) return 5;
+    return 0;
+}
+struct Interconnect { const char* name; int cents, grams; };
+inline constexpr Interconnect interconnects[]={
+    {"Anker SOLIX Power Dock",28390,14000},
+    {"EcoFlow STREAM Gateway",39900,9000},
+    {"EcoFlow STREAM Parallelkabel",1990,1000}
+};
+// Links are game actions. This model assumes appropriate hardware revisions
+// and professional commissioning, with a single shared 800 W AC ceiling.
+// https://www.ankersolix.com/de/products/a17c5-multisystem
+// https://de.ecoflow.com/products/stream-gateway
+// https://de.ecoflow.com/products/stream-parallel-cable
+constexpr int connectionFor(int unit,int peer)
+{
+    if((unit==2 || unit==4) && (peer==2 || peer==4)) return 0;
+    if(unit==16 && peer==16) return 1;
+    if(unit==7 && peer==7) return 2;
+    return -1;
+}
+// One hub per household. In this game even the four-port Power Dock is
+// limited to three main units. The Ultra cable is a two-endpoint link.
+constexpr int stationLimit(int dock)
+{
+    return dock==0 || dock==1?3:dock==2?2:1;
+}
+constexpr int extensionWh(int unit,int pack,int count)
+{
+    return count>0 && count<=stackLimit(unit,pack)?storagePacks[pack].wh*count:0;
+}
+
+enum class UpgradePhase { Idle, Mail, Delivery, Unpack, Isolate, Remove, Place, Reconnect, Test, Done };
+enum class TigoStatus { Ready, Unavailable, Installed, Micro, Incompatible, Clear, Funds };
+inline constexpr int tigoUnitCents=3090; // game hardware price, excluding labour and freight
+struct TigoOffer
+{
+    TigoStatus status=TigoStatus::Unavailable;
+    int quantity=0, priceCents=0;
+    unsigned long long mask=0;
+    double beforeW=0., afterW=0., shaded=0.;
+    double gainW() const { return afterW-beforeW; }
+    bool ready() const { return status==TigoStatus::Ready; }
+};
+inline constexpr int maxPanelBatch=8;
+// In-game unit price for a complete positive and negative branch pair.
+constexpr int yPairCents(int ways) { return ways==2?990:ways==3?1490:0; }
+// Trade-in is available for a single bare microinverter only. AC coupling
+// keeps every existing inverter, including both heads of a dual-HMS set.
+constexpr bool replaceableHMS(int unit) { return unit==0 || unit==1 || unit==17; }
+constexpr bool acceptsACStore(int unit) { return replaceableHMS(unit) || unit==18 || unit==19; }
+// IDs belong to the separate AC branch, never to the PV controller list.
+// Prices and nameplate values follow src/lab-catalog.json. Packaged weights
+// and round-trip factors are simulation estimates. AB3000X is part of set 1.
+struct ACStore
+{
+    const char* name;
+    int wh, acIn, acOut, cents, grams;
+    double roundTrip;
+};
+inline constexpr ACStore acStores[]={
+    {"EcoFlow STREAM AC 5000",5024,2500,2500,129900,50000,.80},
+    {"Zendure SolarFlow 2400 AC + 1 × AB3000X",2880,2400,2400,54790,38000,.84},
+    {"Zendure SolarFlow 2400 AC+",2400,2400,2400,53500,29000,.845}
+};
+inline constexpr int acStoreCount=int(sizeof(acStores)/sizeof(acStores[0]));
+struct PanelSlot
+{
+    double up=0., across=0.;
+    int yaw=0, linePort=-1, station=-1, port=-1;
+    bool operator==(const PanelSlot&) const = default;
+};
+struct UpgradeOffer
+{
+    meterchoice::Id meterId=meterchoice::Id::Legacy;
+    int from=-1, unit=-1, pack=-1, panels=0, maxPacks=0;
+    int acStore=-1, acStoreOffset=0;
+    int priceCents=0, creditCents=0, dueCents=0, beforeWh=0, afterWh=0, grams=0;
+    int dock=-1, dockCents=0, dockGrams=0;
+    // Stand-alone packs use pack + quantity. When a new head arrives with
+    // a stack, keep the head as the product and itemise its own add-ons.
+    int extraPack=-1,extraPacks=0,extraCents=0;
+    bool locked=false;
+    int station=0; // zero-based destination, including for identical devices
+    // One delivery and one bill. Each slot contains its final position
+    // and circuit in the completed array, indexed relative to panels.
+    int panel=-1, watts=0, port=-1, linePort=-1, quantity=1;
+    Site site=Site::Park;
+    double cableCm=0.;
+    // A replacement may reuse the existing installation or move the main
+    // unit. Coordinates are Build::mount coordinates, not room-local ones.
+    bool relocated=false;
+    Face targetFace=Face::Auto;
+    double targetU=0.,targetV=0.;
+    int acHalfMetres=0,acCents=0,newRuns=0;
+    int spareInputs=0, spareWp=0;
+    int panelCents=0, mountingCents=0, cableCents=0, freightCents=0;
+    int y2=0, y3=0, yCents=0; // New pairs only. yCents is included in cableCents.
+    int kits=0, stones=0, straps=0, rails=0, midClamps=0, endClamps=0, roofHooks=0, railJoins=0;
+    PanelSlot panelSlots[maxPanelBatch]{};
+    bool panelIndex(int i) const { return addPanel() && i>=0 && i<quantity && i<maxPanelBatch; }
+    int panelStation(int i) const { return panelIndex(i)?panelSlots[i].station:-1; }
+    int panelPort(int i) const { return panelIndex(i)?panelSlots[i].port:-1; }
+    int panelLinePort(int i) const { return panelIndex(i)?panelSlots[i].linePort:-1; }
+    bool addPanel() const { return panel>=0; }
+    bool addAC() const { return acStore>=0 && acStore<acStoreCount; }
+    bool expansion() const { return pack>=0; }
+    bool pair() const { return dock>=0; }
+    // The existing replacement tour uses includesMeter() as its trade-in
+    // gate. A separate AC branch receives a meter without removing a head.
+    bool includesMeter() const { return replaceableHMS(from) && !addAC() && !addPanel() && !pair() && !expansion() && afterWh>0; }
+    bool commissionsMeter() const { return includesMeter() || addAC(); }
+    int meterProfile() const { return meterchoice::profile(unit,acStore); }
+    meterchoice::Id proposedMeter() const
+    {
+        return meterId!=meterchoice::Id::Legacy?meterId:meterchoice::next(meterProfile(),-1);
+    }
+    bool newDock() const { return pair() && dockCents>0; }
+    int newPack() const { return expansion()?pack:extraPack; }
+    int newPacks() const { return expansion()?quantity:extraPacks; }
+    int packCents() const { return expansion()?priceCents:extraCents; }
+    int connections() const { return addPanel()?quantity:newDock()?2:pair() || expansion() || addAC()?1:panels; }
+    bool pallet() const { return grams>=40000 || dockGrams>=40000; }
+    bool valid() const
+    {
+        if(meterId!=meterchoice::Id::Legacy &&
+           (!commissionsMeter() || !meterchoice::allowed(meterProfile(),-1,meterId))) return false;
+        if(acStore!=-1)
+            return addAC() && acceptsACStore(from) && unit==from && panels>0 && !station &&
+                   !beforeWh && afterWh==acStores[acStore].wh && !creditCents && !relocated &&
+                   priceCents>0 && priceCents==dueCents && grams>0 && quantity==1 &&
+                   pack==-1 && extraPack==-1 && !extraPacks && !extraCents && !maxPacks &&
+                   panel==-1 && dock==-1 && !dockCents && !dockGrams && !cableCents &&
+                   !panelCents && !mountingCents && !freightCents;
+        if(acStoreOffset) return false;
+        if(extraPacks<0 || extraPack< -1 || extraPack>=storagePackCount || extraCents<0 ||
+           extraCents>priceCents || bool(extraPacks)!=bool(extraCents) ||
+           ((addPanel() || expansion()) && (extraPack!=-1 || extraPacks)) ||
+           (extraPack>=0 && (!stackLimit(unit,extraPack) || extraPacks>stackLimit(unit,extraPack))) ||
+           (extraPacks && extraPack==-1) ||
+           (expansion() && (quantity<1 || quantity>stackLimit(unit,pack))) ||
+           (!expansion() && !addPanel() && quantity!=1)) return false;
+        return unit>=0 && dueCents>0 && grams>0 && (addPanel()?
+            !pair() && !expansion() && watts>0 && port>=0 && afterWh==beforeWh &&
+            quantity>=1 && quantity<=maxPanelBatch && kits==quantity && mountingCents>0 &&
+            dueCents==panelCents+mountingCents+cableCents+freightCents:afterWh>beforeWh);
+    }
+    const char* packName() const
+    {
+        const int id=newPack();
+        return id>=0 && id<storagePackCount?storagePacks[id].name:"";
+    }
+    const char* dockName() const
+    {
+        return pair() && dock<int(sizeof(interconnects)/sizeof(interconnects[0]))?interconnects[dock].name:"";
+    }
+    bool operator==(const UpgradeOffer&) const = default;
+};
+struct Upgrade
+{
+    UpgradePhase phase=UpgradePhase::Idle;
+    UpgradeOffer offer{};
+    std::vector<UpgradeOffer> panelOptions; // one quote per feasible batch size
+    int selectedQuantity=1;
+    unsigned int panelSites=0;
+    int acStoreOffset=0; // recommended position, recomputed when the layout changes
+    UpgradeOffer confirmedPanel{};
+    int meterProfile=-1;
+    meterchoice::Id selectedMeter=meterchoice::Id::Legacy;
+    int packOffer=-1,selectedPack=-1,selectedPacks=0;
+    bool ready=false;
+    unsigned int lockedUnits=0; // zero for model-only sessions
+    int orders=0, spentCents=0, links=0;
+    int tigoCents=0; // included in spentCents; on-site service, no delivery
+    std::vector<UpgradeOffer> history; // one entry per commissioned order
+};
+}

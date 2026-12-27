@@ -1,0 +1,101 @@
+/* Keep the annual comparison inside the order sheet. The header, price and
+   purchase route stay in view when the player opens either calculation. */
+#ui .rt-panel .rt-scroll .ec-box{
+ margin:14px 0 0;padding:14px 0 0;
+ border:0;border-top:1px solid var(--rt-line);border-radius:0;
+ background:none;color:var(--rt-face);font-size:14px;
+}
+#ui .rt-panel .ec-box small{font-size:12px;color:var(--rt-dim)}
+#ui .rt-panel .ec-box>div>small:first-child{
+ font-size:11px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;
+}
+#ui .rt-savings{--rt-change:var(--rt-mint)}
+#ui .rt-savings[data-change="down"]{--rt-change:#ffb49a}
+#ui .rt-savings[data-change="same"]{--rt-change:var(--rt-face)}
+#ui .rt-panel .rt-savings + small{margin:-4px 0 12px;color:var(--rt-face)}
+#ui .rt-savings .ec-row{align-items:center;font-weight:800}
+#ui .rt-savings [data-eco="annual"]{
+ font:italic 700 clamp(29px,4.2vmin,38px)/1 Barlow,Manrope,sans-serif;
+ letter-spacing:.02em;white-space:nowrap;color:var(--rt-change);
+}
+#ui .rt-lanes{
+ display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) max-content;
+ gap:6px 12px;margin:12px 0 16px;font-size:13px;
+}
+#ui .rt-lanes.rt-text-only{grid-template-columns:minmax(0,1fr) max-content}
+#ui .rt-lanes b{text-align:right}
+#ui .rt-lanes span:first-child,#ui .rt-lanes [data-eco="before"]{color:var(--rt-dim)}
+#ui .rt-lanes i{
+ display:block;height:7px;background:var(--rt-line);
+ transform:skewX(-11deg);
+}
+#ui .rt-lanes i::before{content:'';display:block;width:var(--share);height:100%;background:var(--rt-dim)}
+#ui .rt-lanes i:last-of-type::before{background:var(--rt-change)}
+#ui .rt-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+#ui .rt-metrics .ec-row{
+ display:flex;flex-direction:column;align-items:flex-start;color:var(--rt-dim);
+ margin:0;font-size:13px;line-height:1.3;
+}
+#ui .rt-metrics .ec-row b{
+ color:var(--rt-face);font:italic 700 24px/1.1 Barlow,Manrope,sans-serif;
+ letter-spacing:.02em;margin:0;text-align:left;
+}
+#ui .rt-panel .ec-box details{margin:0;border-color:var(--rt-line)}
+#ui .rt-panel .ec-box details[open]{padding-bottom:10px}
+#ui .rt-panel .ec-box summary{
+ min-height:44px;align-items:center;justify-content:space-between;
+ padding:6px 0;color:var(--rt-face);font-weight:750;
+}
+#ui .rt-panel .ec-box summary:focus-visible{outline:2px solid var(--rt-mint);outline-offset:-2px}
+#ui .rt-panel .ec-box summary::before{
+ content:'';order:1;width:8px;height:8px;margin-right:4px;
+ border-right:2px solid var(--rt-mint);border-bottom:2px solid var(--rt-mint);
+ transform:rotate(45deg);
+}
+#ui .rt-panel .ec-box details[open] summary::before{transform:rotate(225deg)}
+#ui .rt-panel .ec-box details[open] summary{margin:0}
+#ui .rt-panel .ec-box .ec-row b{min-width:0}
+#ui .rt-wrap .rt-btn:enabled:active{filter:brightness(.85)}
+@media(max-width:680px) and (max-height:840px){
+ #ui .rt-panel .rt-scroll .ec-box{padding-top:9px;margin-top:8px}
+ #ui .rt-lanes{margin:8px 0 12px}
+}
+/* The brief 2D fallback notice belongs over the scene, clear of the order
+   sheet and its back and close controls. Portrait phones use the top gap. */
+@media(min-width:681px),(orientation:landscape) and (max-height:500px){
+ body[data-screen="play"]:has(#ui .rt-panel) #message{
+  left:max(10px,env(safe-area-inset-left));right:auto;transform:none;
+  max-width:min(340px,calc(31vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  overflow-wrap:anywhere;
+ }
+}
+/* On a short landscape screen show the existing delta above the options.
+   Reserve the line before the idle forecast finishes so a tap cannot shift. */
+@media(orientation:landscape) and (max-height:500px){
+ #ui .rt-panel[data-retrofit-screen="review"] .rt-scroll:has(.ec-box){
+  position:relative;padding-top:39px;
+ }
+ #ui .rt-panel .rt-savings .ec-row{
+  position:absolute;inset:0 var(--rt-pad) auto;
+  min-height:35px;border-bottom:1px solid var(--rt-line);
+  justify-content:space-between;flex-wrap:nowrap;
+ }
+ #ui .rt-panel .rt-savings .ec-row>span{min-width:0;font-size:13px}
+ #ui .rt-panel .rt-savings [data-eco="annual"]{font-size:26px}
+ #ui .rt-scroll:has(.ec-box[data-economics="pack"]) .rt-pack-picker{margin-top:0}
+ #ui .rt-scroll:has(.ec-box[data-economics="pack"]) .rt-pack-picker>b{display:none}
+ #ui .rt-scroll:has(.ec-box[data-economics="pack"]) .rt-pack-picker small{margin-block:2px}
+}
+@container (max-width:370px){
+ #ui .rt-panel .rt-scroll .ec-box{font-size:13px}
+ #ui .rt-lanes,#ui .rt-metrics .ec-row{font-size:12px}
+ #ui .rt-metrics .ec-row b{font-size:21px}
+ #ui .rt-lanes{column-gap:8px}
+}
+@container (max-width:305px){
+ #ui .rt-metrics{display:flex;flex-direction:column;gap:4px}
+ #ui .rt-metrics .ec-row{flex-direction:row;align-items:center;justify-content:space-between}
+ #ui .rt-metrics .ec-row b{font-size:19px}
+ #ui .rt-savings .ec-row>span{flex:1}
+ #ui .rt-lanes{column-gap:6px}
+}

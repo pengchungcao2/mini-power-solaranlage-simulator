@@ -1,0 +1,74 @@
+/* Keep both endpoints in the same viewport, including landscape phones. */
+#ui .dock.task.ac-station{
+ position:fixed;inset:auto;top:calc(50% + 25px);left:50%;transform:translate(-50%,-50%);
+ width:min(600px,calc(100vw - 26px));max-height:calc(100dvh - 106px);
+ padding:clamp(16px,2.1vw,27px);gap:12px;color:#eff9ff;
+ background:linear-gradient(150deg,#143552,#0a1e35 78%);border:1px solid #6c98b873;box-shadow:0 12px 64px #07162270
+}
+.ac-top{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.ac-top b{font-size:13px;font-weight:700;color:#c3dfef}
+#ui .ac-station h2{margin:0;font-size:clamp(21px,2.2vw,32px)}
+.ac-station .ac-release{font-size:13px;color:#91ecd4;line-height:1.35}
+#ui .ac-station [data-ac-map]{
+ display:block;width:100%;height:auto;max-height:36dvh;aspect-ratio:640/242;overflow:hidden;
+ border:1px solid #7899ad5e;border-radius:14px;touch-action:none;user-select:none;
+ background:radial-gradient(ellipse at 70% 30%,#305574 0%,#1c3e5b 46%,#15334c 99%)
+}
+[data-ac-plug],[data-ac-socket]{outline:none;cursor:pointer;touch-action:none}
+[data-ac-plug]{cursor:grab}
+[data-ac-plug]:active{cursor:grabbing}
+[data-ac-socket][aria-disabled=true]{cursor:default}
+.ac-halo{fill:transparent;stroke:transparent;stroke-width:4}
+[data-ac-state=idle] [data-ac-plug] .ac-halo{stroke:#ffcf74;stroke-dasharray:10 9}
+[data-ac-state=picked] [data-ac-socket] .ac-halo{stroke:#76f6d5;stroke-dasharray:10 9}
+.ac-station :is([data-ac-plug],[data-ac-socket]):focus-visible .ac-halo{stroke:#fff;stroke-dasharray:7 7}
+.ac-station:is([data-ac-state=testing],[data-ac-state=seating]) :is([data-ac-plug],[data-ac-socket]){
+ outline:none;cursor:default;pointer-events:none
+}
+.ac-station:is([data-ac-state=testing],[data-ac-state=seating]) [data-ac-map] .ac-halo{stroke:transparent}
+.ac-controls{display:flex;align-items:center;gap:12px}
+.ac-controls kbd{font:700 12px Manrope,sans-serif;white-space:nowrap;flex:none;padding:6px 9px;border:1px solid #6c98b873;box-shadow:0 2px #486886;border-radius:6px;color:#c3dfef}
+.ac-station:not([data-ac-state=idle]) kbd{visibility:hidden}
+.ac-live{font-size:15px;line-height:1.42;font-weight:750;color:#ffe0a2;min-height:2.84em}
+@media(pointer:coarse){.ac-controls kbd{display:none}}
+[data-ac-state=testing] .ac-live{color:#91ecd4}
+.ac-station progress{width:100%;height:8px;accent-color:#7ddfc5}
+#ui .ac-station small{font-size:12px;line-height:1.45;color:#bfd6e7}
+@media(max-width:500px){
+ #ui .dock.task.ac-station{width:calc(100vw - 20px);gap:10px;padding:14px;top:calc(50% + 21px);max-height:calc(100dvh - 83px)}
+ .ac-top b,.ac-station .ac-release{font-size:12px}
+ .ac-live{font-size:14px}
+}
+@media(max-height:560px) and (orientation:landscape){
+ #ui .dock.task.ac-station{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-content:center;
+  gap:6px 12px;padding:12px 15px;width:min(854px,calc(100vw - 24px));max-height:calc(100dvh - 66px);
+  top:calc(50% + 26px)
+ }
+ #ui .ac-station [data-ac-map]{grid-column:2;grid-row:1/7;align-self:center;max-height:calc(100dvh - 102px)}
+ #ui .ac-station h2{font-size:19px}
+ #ui .ac-top b,#ui .ac-station small,.ac-station .ac-release{font-size:11px}
+ .ac-live{font-size:13px}
+}
+@media(max-height:365px) and (orientation:landscape){
+ #ui .dock.task.ac-station{padding:9px 12px;gap:5px 9px}
+ #ui .ac-station h2{font-size:17px}
+ .ac-station .micro{display:none}
+}
+/* The replacement station shares its viewport with the installed unit. */
+@media(orientation:portrait){
+ #ui .dock.task.ac-station[data-retrofit-screen]{
+  top:auto;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%)
+ }
+}
+@media(orientation:portrait) and (max-height:700px){
+ #ui .dock.task.ac-station[data-retrofit-screen]{gap:6px;padding:10px 12px}
+ #ui .ac-station[data-retrofit-screen] h2{font-size:19px}
+ #ui .ac-station[data-retrofit-screen] small{font-size:11px}
+}
+@media(orientation:landscape) and (min-width:880px) and (min-height:561px){
+ #ui .dock.task.ac-station[data-retrofit-screen]{
+  left:auto;right:max(18px,env(safe-area-inset-right));transform:translateY(-50%);
+  width:min(540px,46vw);gap:10px;padding:clamp(16px,1.7vw,22px)
+ }
+}

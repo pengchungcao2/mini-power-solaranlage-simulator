@@ -1,0 +1,58 @@
+/* Only the roof editor opened from Hausmaße. Other routes use this same
+   scenery panel with different camera, actions and available tools. */
+#ui .livePlot:has([data-do=plotHouse]){
+ --ink:#0c1926;--aqua:var(--mp-light);--line:#c3e1ef2b;
+ color:#f3f5ef;background:#0c1926f7;border:1px solid #d5ecfa42;border-radius:4px 16px 4px 4px;
+ box-shadow:0 12px 26px #03101a42;backdrop-filter:none;font-variant-numeric:tabular-nums;
+ scrollbar-color:#597586 #0c1926;scrollbar-width:thin
+}
+#ui .livePlot:has([data-do=plotHouse]) .titleRow h2{
+ font:italic 700 clamp(20px,1.9vw,28px)/1.05 Barlow,sans-serif;text-transform:uppercase;letter-spacing:.015em
+}
+#ui .livePlot:has([data-do=plotHouse]) .bt{
+ border-radius:4px;background:#1c3344;border-color:transparent;color:#f3f5ef
+}
+#ui .livePlot:has([data-do=plotHouse]) .catalog{
+ border-block:1px solid var(--line);padding-block:3px;gap:2px
+}
+#ui .livePlot:has([data-do=plotHouse]) .catalog .bt{
+ background:transparent;padding-inline:1px;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere
+}
+#ui .livePlot:has([data-do=plotHouse]) .catalog svg{width:20px;height:20px;color:var(--aqua)}
+#ui .livePlot:has([data-do=plotHouse]) .catalog .bt:enabled:hover,
+#ui .livePlot:has([data-do=plotHouse]) .bt.sel{
+ background:var(--mp-selected);color:white;border-bottom-color:var(--mp-light)
+}
+#ui .livePlot:has([data-do=plotHouse]) :is(select,input:not([type=range])){
+ background:#142737;color:#f3f5ef;border:1px solid transparent;border-bottom-color:#486674;border-radius:3px
+}
+#ui .livePlot:has([data-do=plotHouse]) input:invalid{border-color:#ffb978}
+#ui .livePlot:has([data-do=plotHouse]) .bt:enabled:hover{border-color:var(--aqua)}
+#ui .livePlot:has([data-do=plotHouse]) .bt.main:enabled{
+ background:var(--mp-blue);color:var(--mp-ink);font-weight:800;
+ clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)
+}
+#ui .livePlot:has([data-do=plotHouse]) .bt.main:focus-visible{outline:2px solid #0c1926;outline-offset:-4px}
+#ui .livePlot:has([data-do=plotHouse]) .plotActions{
+ background:#0c1926;box-shadow:0 -4px 0 2px #0c1926,0 5px 0 5px #0c1926
+}
+#ui .livePlot:has([data-do=plotHouse]) p{font-size:13px;color:#b8cbd6;line-height:1.4}
+@media(min-width:690px) and (min-height:766px){
+ #ui .livePlot:has([data-do=plotHouse]) .catalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:689px),(max-height:765px){
+ #ui .livePlot:has([data-do=plotHouse]) .titleRow h2{font-size:19px}
+ #ui .livePlot:has([data-do=plotHouse]) .catalog svg{width:17px;height:17px}
+ #ui .livePlot:has([data-do=plotHouse]) .catalog .bt{gap:2px;min-height:44px}
+ #ui .livePlot:has([data-do=plotHouse]) p{font-size:12px}
+}
+@media(max-width:355px),(max-height:480px) and (orientation:landscape){
+ #ui .livePlot:has([data-do=plotHouse]) .titleRow h2{font-size:16px}
+ #ui .livePlot:has([data-do=plotHouse]) .catalog .bt{font-size:10px;padding-inline:0}
+ #ui .livePlot:has([data-do=plotHouse]) .plotActions .bt{font-size:12px;gap:4px;padding-inline:3px}
+}
+@media(max-height:480px) and (orientation:landscape){
+ #ui .livePlot:has([data-do=plotHouse]) .catalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ #ui .livePlot:has([data-do=plotHouse]) .catalog .bt{flex-direction:row;gap:4px;min-height:34px;font-size:11px}
+ #ui .livePlot:has([data-do=plotHouse]) .plotActions .bt svg{display:none}
+}

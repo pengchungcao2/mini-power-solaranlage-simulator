@@ -1,0 +1,103 @@
+// End-to-end test of the actual offline build, including HTML audio in two dialogs.
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url')
+const file=path.resolve(process.argv[2]),folder=path.resolve(process.argv[3])
+const widths=process.argv.slice(4).map(Number)
+fs.mkdirSync(folder,{recursive:true})
+const url=pathToFileURL(file).href
+;(async()=>{
+ const b=await chromium.launch({channel:'chrome',headless:true})
+ try{
+  for(const width of widths.length?widths:[1440,390,320]){
+   const mobile=width<760
+   const c=await b.newContext({locale:'de-DE',offline:true,viewport:{width,height:mobile?844:900},hasTouch:mobile})
+   const page=await c.newPage(),error=[],requests=[]
+   page.on('pageerror',err=>{error.push(err.message);console.error(err.message)})
+   page.on('request',req=>{if(/^https?:/.test(req.url())) requests.push(req.url())})
+   await page.addInitScript(()=>{const A=window.Audio;window.Audio=class extends A{constructor(...a){super(...a);window.mus=this}}})
+   page.setDefaultTimeout(20000)
+   const lab=page.locator('#solar-lab'),wait=ms=>page.waitForTimeout(ms)
+   const click=k=>lab.locator(k).first().click(),act=k=>click('[data-act="'+k+'"]')
+   const select=async(k,v)=>lab.locator('select[data-k="'+k+'"]').selectOption(String(v))
+   const tab=async v=>{if(mobile)await select('sectionSmall',v);else if(v>4)await select('sectionTab',v);else await act('tab:'+v)}
+   const snap=async label=>{
+    await wait(350)
+    await page.screenshot({path:path.join(folder,width+'-'+label+'.jpg'),quality:91})
+    const bad=await page.evaluate(()=>[...document.querySelectorAll('#solar-lab article,#solar-lab main,#solar-lab header,.ev-grid,.ev-garage,.mp-exercise,.mp-tuner,.ev-live,.mp-modes,.mp-modes section,.v-bar')].filter(e=>e.clientWidth&&e.scrollWidth-e.clientWidth>3).map(e=>[e.className,e.scrollWidth,e.clientWidth]))
+    assert.deepEqual(bad,[],label+' '+JSON.stringify(bad))
+   }
+   const draft=async()=>page.evaluate(()=>JSON.parse(localStorage.getItem('mp.solarwerk.test.1.auto')))
+   try{
+    await page.goto(url)
+    await page.locator('[data-radio="open"]').first().click()
+    await page.locator('[data-radio="play"]:visible').click()
+    await page.waitForFunction(()=>window.mus?.currentTime>.12)
+    await snap('start')
+    await page.keyboard.press('F7');await page.keyboard.press('F6')
+    assert.ok(await page.evaluate(()=>window.mus.paused&&window.mus.volume===.2&&window.mus.duration>118&&window.mus.loop))
+    await page.goto('about:blank')
+    await page.goto(url+'#labor')
+    await lab.waitFor()
+    await click('[data-radio="open"]');await click('[data-radio="play"]')
+    await page.waitForFunction(()=>window.mus?.currentTime>.1)
+    await snap('player')
+    await click('[data-radio="open"]')
+    await tab(3);await click('details.ev-garage summary')
+    await select('ev.enabled','true')
+    await select('ev.mode','cheap'); await select('ev.phases',3)
+    const update=async(k,v)=>{const a=lab.locator('input[data-k="ev.'+k+'"]');await a.fill(String(v));await a.press('Tab')}
+    await update('km',76);await update('cheapRate',.19)
+    const car=(await draft()).ev
+    assert.deepEqual([car.enabled,car.limit,car.km,car.cheapRate],[true,11000,76,.19])
+    await snap('garage')
+    await act('modes')
+    assert.equal(await lab.locator('.mp-modes section').count(),4)
+    assert.equal(await lab.locator('[data-act="miss:solar"]').count(),1)
+    await snap('modes')
+    await act('hideModes')
+    assert.deepEqual((await draft()).ev,car)
+    await act('evday');await snap('day')
+    await tab(0);await act('driveview')
+    await page.waitForFunction(()=>document.querySelector('.ev-live')?.textContent.includes('%'))
+    await wait(1000)
+    await snap('drive')
+    await act('evjump:arrival')
+    await act('evjump:power')
+    await snap('power')
+    assert.equal(await lab.locator('[data-cam="garage"]').getAttribute('aria-pressed'),'true')
+    assert.ok(await page.evaluate(()=>window.mus.volume===.2&&!window.mus.paused))
+    await tab(7)
+    await act('dish:13')
+    await snap('mission')
+    assert.equal(await lab.locator('.mp-slot').count(),4)
+    await act('dish:16');await act('sample:0');await act('enddish')
+    const orig=await draft()
+    const ids=mobile?[0,18,19]:Array.from({length:20},(_,i)=>i)
+    for(const i of ids){
+     const faq=lab.locator('[data-group="questions"]')
+     if(!await faq.evaluate(e=>e.open))await faq.locator('> summary').click()
+     const question=lab.locator('[data-group="ask-'+i+'"]')
+     if(!await question.evaluate(e=>e.open))await question.locator('summary').click()
+     if(i===0)await snap('question')
+     await act('try:'+i)
+     assert.equal(await lab.locator('.mp-trial').count(),1)
+     if(i===0)assert.equal(await lab.locator('[data-k="ev.mode"]').inputValue(),'solar')
+     if(i===18)await snap('powercut')
+     assert.deepEqual((await draft()).ev,orig.ev)
+     await act('revertTrial')
+     const restored=await draft()
+     assert.deepEqual(restored.ev,orig.ev)
+     assert.deepEqual(restored.incident,orig.incident)
+    }
+    await page.keyboard.press('F6');assert.ok(await page.evaluate(()=>window.mus.paused))
+    await tab(0);await act('exit')
+    await page.goto('about:blank');await page.goto(url+'#labor')
+    await lab.waitFor();assert.deepEqual((await draft()).ev,orig.ev)
+    assert.deepEqual(error,[]);assert.deepEqual(requests,[])
+    console.log(JSON.stringify({width,questions:ids.length,car,errors:error,network:requests,passed:true}))
+   }catch(e){await page.screenshot({path:path.join(folder,width+'-failure.jpg'),quality:90});throw e}
+   finally{await c.close()}
+  }
+ }finally{await b.close()}
+})().catch(err=>{console.error(err);process.exitCode=1})

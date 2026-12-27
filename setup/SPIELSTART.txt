@@ -1,0 +1,613 @@
+MINI POWER  /  SOLARANLAGE SIMULATOR 2027
+Kraftwerk   ·   Win64   ·   1.000
+
+SPRACHE  /  LANGUAGE  /  语言
+Windows: F10 oder „Sprache“ im Hauptmenü. Web: Sprachauswahl im Menü
+oder in den Einstellungen. Die Auswahl wird auf diesem Gerät gespeichert.
+Produktnamen und Modellnummern bleiben erhalten. Angebotslisten und
+technische PDF-Berichte verwenden weiterhin Deutsch.
+Deutsch · English · Dansk · Español · Français · Magyar · Italiano
+Nederlands · Polski · Português (Portugal) · Română · Українська
+Windows 按 F10 或从首页选语言。网页版可从首页或设置切换。报价及技术 PDF 沿用德语。
+
+Entpacke den ganzen Ordner in einen beschreibbaren Benutzerordner.
+Öffne Solarwerk.exe im entpackten Hauptordner. Die Spielstände liegen
+in Solarwerk/Saved/SaveGames. Sichere diesen Ordner vor einem Wechsel.
+Fehlt MSVCP140.dll oder VCRUNTIME140.dll, nutze das aktuelle Microsoft
+Visual C++ v14 Redistributable für x64 von der Microsoft-Seite.
+https://learn.microsoft.com/de-de/cpp/windows/latest-supported-vc-redist
+Getestet mit DirectX 12 und Shader Model 6. Bei älterer Grafik steht auch
+die Webfassung mit 2D-Ansicht zur Verfügung.
+
+请完整解压到自己的可写文件夹，再启动 Solarwerk.exe。换版本前备份
+Solarwerk/Saved/SaveGames。若缺少上述运行库，微软官网提供 x64 版。
+电脑不支持游戏的三维显示时，可尝试离线网页版的 2D 模式。
+Für den ersten Aufbau empfehlen wir »Freies Spiel«.
+Für eine gespeicherte Anlage wähle »Anlage laden«. »Freier Test« öffnet den Vergleich im Spiel.
+Für die Webfassung allein öffne Mini-Power-Solaranlage-Simulator-2027-Web.html.
+Der Vergleich in Solarwerk.exe benötigt keinen Browser.
+Der separate Webvergleich und die Beispieldateien sind optional.
+
+F10 öffnet die Einstellungen für Grafik, Auflösung, Gesamtlautstärke,
+Effekte und Radio. Mit Esc zurück ins Spiel. Die Einstellungen bleiben
+beim nächsten Start erhalten. In Windows schaltet Umschalt + F10
+zwischen Sparmodus und automatischer Grafik um. Im Browser lässt sich
+nach dem Wechsel zur 2D-Ansicht wieder 3D wählen, wenn WebGL verfügbar ist.
+Dein Fortschritt bleibt beim Wechsel der Ansicht erhalten.
+R36 · Wähle Ultra und bei 3D-Skala Auto für dynamische Auflösung.
+Im Browser nutze Maximal und 3D-Auflösung Auto. Bei hoher Last sinkt
+die interne Auflösung der 3D-Szene. Die Menüs bleiben scharf.
+Feste Auflösungen und feste Prozentwerte bleiben unverändert.
+Impressum und Datenschutz findest du im Hauptmenü oder über F10.
+Geld, Aufträge und Freigaben gelten ausschließlich im Spiel.
+Die Spielwerte sind Schätzungen. Dies ist keine Montageanleitung.
+Bei einzelnen längeren Hängern mit integrierter Grafik schließe das Spiel
+und probiere Start-Sparsam.cmd. Das Spiel startet im 1280 × 720-Fenster
+und nutzt eine andere Aufteilung der Grafikaufgaben. Für den normalen
+Start öffne wieder Solarwerk.exe.
+Bei fehlenden Dateien nennt der Sparstart den Dateinamen. Du kannst die
+Webversion wählen. Der Start prüft nur Dateien und installiert nichts.
+
+PV-Faktor 0,945   /   Die Simulation rechnet mit 94,5 % des bisherigen PV-Ertrags.
+Verbrauch, Speicher und Stromkosten werden für jeden Zeitschritt neu berechnet.
+Bereits verbuchte Erträge und Ersparnisse bleiben beim Laden älterer Spielstände erhalten.
+Die Nennleistung der Geräte bleibt gleich. Der Faktor ist eine Annahme für das Spiel.
+
+Im Anlagentest lässt sich das AC-Limit für A, B und C einzeln ändern.
+Über 800 W muss eine Elektrofachkraft im Spiel die Änderung unterzeichnen.
+Die Textdatei liegt unter Solarwerk/Saved/Berichte oder im Browser-Download.
+Sie ist kein Nachweis für eine echte Installation. Für 3.000 W mit der
+STREAM 5000 verlangt das Spiel einen Zusatzakku.
+
+APsystems EZ1-M, Growatt NEO 800M-X und Envertech EVT800-B zeigen im
+Vergleich Messwerte von COMPUTER BILD und die daraus berechneten Spielwerte.
+Die beiden Prüftage sind keine Jahresprognose. In der Simulation hängen die
+Erträge unter anderem von Standort, Verschattung und Wirkungsgrad ab.
+https://www.computerbild.de/bestenlisten/Wechselrichter-Test-36047095.html
+Mit vier bis acht Modulen sind SunEnergyXT 500 und 500 PRO verfügbar.
+Beide haben 5,024 kWh und vier MPPT. Im Netzbetrieb liefert das 500 bis
+800 W, das 500 PRO im Anlagentest nach Freigabe bis 2.400 W. Die 2.400 W
+am separaten Notstromausgang des 500 erhöhen die Netzeinspeisung nicht.
+Bei fünf bis acht Modulen ist die Parallelschaltung eine Spielvariante.
+Eine Stromwarnung gilt auch bei unterschriebener AC-Freigabe.
+Bei ein bis vier Modulen stehen auch die SolarFlow 2400 Pro und 800 Pro 2 zur Wahl.
+
+Unter Nachrüsten lässt sich ein Mikrowechselrichter um einen AC-Speicher
+ergänzen. Der Wechselrichter und die PV-Leitungen bleiben erhalten.
+Nur überschüssiger Wechselstrom kann geladen werden. Für den gesamten
+Lade- und Entladevorgang rechnet das Spiel mit 80 % bei STREAM AC 5000
+(COMPUTER BILD), 84 % bei SolarFlow 2400 AC mit AB3000X (Energienerds)
+und 84,5 % bei SolarFlow 2400 AC+ (Techtest). Die realen Verluste hängen
+von der Last ab. Der Faktor 0,945 gilt einmal für den PV-Ertrag.
+
+Bei geeigneten DC-Speichern kann gleichzeitig Strom ins Haus und in den Akku
+fließen. Die PV-Anzeige zählt nur die tatsächlich aufgenommene Energie, auch wenn
+sie das AC-Limit am Hausnetz übersteigt. Entladen ist keine neue Erzeugung.
+Im Web-Anlagentest läuft ein Jahr bis zum entsprechenden Kalendertag. Der
+Dauerbetrieb rechnet mit 365 Tagen und eigenen Last- und Wetterprofilen.
+Vergleiche beim Ausbau immer beide Varianten innerhalb derselben Ansicht.
+
+本版模拟发电量按原模型的 94.5% 计算。已入账的历史数据保留。
+电池、购电和节省金额随发电量重算。该系数是游戏假设。
+支持直流充电的主机可以同时给家里供电和给电池充电。光伏读数包括实际充入的电量，
+所以可能高于家庭交流上限。电池放电不会再次计入发电量。
+网页版 Anlagentest 按周年对比，Dauerbetrieb 按 365 天和各自的用电、天气模型预测。
+比较扩容收益时，请在同一个页面内对照前后两套方案。
+
+PLANUNG UND EINKAUF
+Wähle Haus und Montageort. Im freien Spiel ändern die Pfeile unten rechts Breite
+und Tiefe in Schritten von 20 cm. »Standard« stellt beide Maße zurück. Prüfe
+nach einem Wechsel der Montagefläche die Maße und die Vorschau. Die Webfassung
+erlaubt Eingaben in Zentimetern und eine Materialauswahl für die Fassade.
+Stelle den Kompass und das Budget (0 bis 50.000 €)
+ein. Unter »Module auswählen« bestimmst du Module und Technik. Mit »Anlage
+planen« öffnest du die Baustelle. Dort platzierst du Geräte und planst Leitungen.
+Ein einzelner oder doppelter HMS ohne Speicher braucht im Spiel keinen Smart Meter.
+Die AC-Hausleitung wird einmal mit 1 €/m angesetzt. DC-Leitungen und Stecker kommen dazu.
+In Kiste 4 kannst du MC4-Evo 2 auswählen. Ein Paar umfasst zwei Gehäuse
+und zwei lose Crimpkontakte. Die Y-Adapter sind separat verpackt.
+Mit acht Modulen an vier passenden Eingängen führt die automatische Planung
+je zwei Module schon am Modulfeld zusammen. Die vier Hauptleitungspaare und
+die kurzen Zweige werden getrennt erfasst. Alte bezahlte Pläne bleiben erhalten.
+Bei Solarbank 3 / 4 Pro und STREAM 5000 rechnet das Spiel pro belegtem PV-Eingang.
+Ein Modul benötigt keinen Abzweig, zwei ein 2→1-Paar, drei ein 3→1-Paar.
+Die Spielpreise pro Paar aus Plus und Minus sind 9,90 € bzw. 14,90 €.
+Beispiel mit acht Modulen an vier Eingängen sind es vier 2→1-Paare, 39,60 €.
+Automatisch geplante Paare auf derselben Fläche laufen schon an den Modulen
+zusammen. Acht Module belegen vier gemeinsame Leitungswege. Die kurzen Zweige
+bleiben sichtbar. Für sie rechnet das Spiel mit 1 m je Modul ab Werk.
+Manuell festgelegte Wege und ältere bezahlte Aufträge bleiben erhalten.
+Beim Erweitern werden vorhandene Paare der passenden Ausführung wiederverwendet.
+Eine Dreiergruppe ist nur ein Spielmodell. Der zulässige Eingangsstrom kann
+überschritten sein. Dieses Beispiel nicht nachbauen. Herstellerangaben beachten.
+Für 4 bis 6 Module stehen auch HMS-800 + HMS-2000 zur Wahl, für 4 bis 8 zwei
+HMS-2000 oder Solarbank 3 Pro. Solarbank 4 Pro und STREAM 5000 stehen bis 12
+Module ohne zusätzlichen Geräteverbund zur Wahl. Ab 12 Modulen gibt es
+die dreiphasige Reihe Huawei SUN2000-MAP0 mit 5, 6, 8, 10 oder 12 kW.
+Wähle sie ohne Speicher oder mit einer passenden LUNA2000-S1.
+Bei zwei flexiblen RENEPV-Modulen steht der NEP BDM-600X zur Wahl.
+Der Zähler muss zum Gerät und zur gewählten Konfiguration passen.
+Das Spiel vergleicht Varianten. Es bestätigt keine elektrische Auslegung.
+Bei hohen Strömen kann eine Kombination im Spiel in der Praxis unzulässig sein.
+Beim Ziehen rasten benachbarte Kanten ein. Halte Umschalt für freie Platzierung.
+Abstände im Spiel sind keine Vorgabe für echte Montagesysteme.
+M öffnet die Nachricht der Spedition. Enter bestätigt die Anlieferung.
+
+LIEFERUNG UND MONTAGE
+E öffnet ein Paket. Nach dem vierten Paket siehst du die gesamte Lieferung.
+1 bis 4 wählen eine Kiste, 0 oder V die Übersicht. Klicke in der Liste auf ein
+Teil für die Nahansicht. Mit der Maus drehen und zoomen, F setzt die Ansicht
+zurück. Weiter mit E.
+WASD zum Ziel, F zum Ausrichten. An der markierten Verbindung schaltet die
+Leertaste in die Nahansicht. Nimm das Werkzeug mit Q, wenn die Aufforderung
+erscheint. Halte E zum Befestigen. Nach dem ersten montierten Modul
+übernimmt X alle übrigen Module. Kabelarbeit und Anschluss folgen getrennt.
+Auf dem Balkon zuerst die Haken an der Modulrückseite montieren. Beim
+Anschluss die angezeigten Eingänge am Gerät einzeln bestätigen.
+Zum Schluss den AC-Stecker am Kabel in die Haussteckdose ziehen.
+In der Windows-Version geht das auch mit D oder der rechten Pfeiltaste.
+Sobald der Stecker sitzt, beginnt der Selbsttest automatisch. Ein Einschalten
+mit E oder Enter entfällt. Das gilt auch beim Austausch des Hauptgeräts.
+Bei größeren Anlagen zeigt das Spiel die Übergabe an eine Fachkraft.
+Diese verkürzte Spielszene ersetzt keine gerätespezifische Anleitung.
+P pausiert. In der Pause kannst du weiterspielen oder zur Planung zurückkehren.
+
+HAUS GESTALTEN
+Im freien Spiel führt »Direkt starten« sofort zur Modulauswahl. Über »Haus
+gestalten« öffnest du das Modell. Die vier Seiten kannst du in beliebiger
+Reihenfolge bearbeiten. »Weiter zu den Modulen« übernimmt deinen Entwurf.
+
+Haus    Platziere Schornsteine und Dachfenster. Länge und Breite sind getrennt
+        einstellbar. Sperrflächen halten Bereiche für Wege oder Wartung frei.
+        Sie werfen selbst keinen Schatten.
+Außen   Wähle eine Fassadenart und Farben für Wand, Dach und Fensterrahmen.
+Räume   Wähle eine Etage und einen Grundriss oder ziehe eigene Wände auf.
+         Klicke eine Wand an, um eine Tür einzufügen oder zu verschieben.
+         In der Mitte eines Maßfelds kannst du Meter mit Komma oder Punkt
+         eingeben. Eingabe bestätigt, Esc verwirft den angefangenen Wert.
+         Ein neues ganzes Haus übernimmt beim ersten Öffnen die Außenmaße
+         abzüglich 30 cm pro Außenwand. Beide Etagen folgen demselben Umriss.
+         Wohnungen und gespeicherte eigene Pläne behalten ihre Abmessungen.
+         Ohne markierte Wand kannst du die Innenmaße direkt eintragen oder
+         mit »Hausmaße übernehmen« wieder aus dem Gebäude ableiten.
+AC       Wähle »AC-Anschluss setzen« oder im Browser »Grundriss« und »AC«.
+         Markiere die Etage und die Position. Du kannst den Punkt auch erst
+         bei der Kabelplanung wählen. Der Weg vom Gerät bis zum Anschluss
+         bestimmt die AC-Kabellänge und damit den Spielpreis.
+Einrichten   Ziehe ein Objekt aus dem Katalog oder lass es per Klick platzieren.
+         Jede Etage hat eine eigene Einrichtung. Vorhandene Grundgeräte können
+         versetzt, gedreht und ausgeschaltet werden. In der Windows-Version
+         bleiben sechs Grundgeräte im Haushalt. Andere Objekte lassen sich
+         entfernen. 24 Arten von Möbeln verbrauchen keinen Strom. 81 Gerätearten
+         haben im Spiel ein Verbrauchsprofil, das sich anpassen lässt.
+
+Klicke zum Bearbeiten auf ein Maß. Das Mausrad vergrößert den Grundriss
+bis auf 500 %. Ziehe mit der rechten Maustaste, um den Ausschnitt zu
+verschieben. Mit der mittleren Taste siehst du wieder den ganzen Grundriss.
+Halte beim Ziehen Umschalt für zentimetergenaue Änderungen. In 3D kannst du
+Ansichten von vorne, hinten, der Seite und oben aufrufen. Klicke auf eine
+Wand oder ein Möbelstück, um es im Grundriss zu bearbeiten.
+
+Im Grundriss zeigen die Zahlen Meter an. Über die Pfeile kannst du nachjustieren.
+In der 3D-Vorschau mit der rechten Maustaste drehen, mit dem Mausrad zoomen
+und mit der mittleren Taste zentrieren. Die Einrichtung wird beim Einzug
+übernommen. Der PDF-Bericht einer individuell eingerichteten Anlage zeigt
+die aktuelle Aufstellung je Etage und den geschätzten Jahresbedarf.
+
+In der Webfassung kannst du den Grundriss und die 3D-Ansicht nebeneinander
+öffnen. Die Abmessungen folgen dem Haus. Wände und Durchgänge liegen auf
+einem 5-cm-Raster. Maße, Zeitpläne und Raumnamen lassen sich direkt ändern.
+
+DAUERBETRIEB
+Wähle nach der Abnahme »Dauerbetrieb starten«. Mit K pausieren oder fortsetzen,
+mit N das Tempo wechseln. 360.000× und 10.800.000× sind Zielwerte. Die tatsächlich
+erreichte Geschwindigkeit hängt vom Rechner und der Anlagengröße ab.
+Klicke oben auf das Datum oder drücke D. Du kannst Zeit verstreichen lassen
+oder den Zähler nach Bestätigung mit einem neuen Startdatum zurücksetzen.
+Die Installation bleibt erhalten. Speichere deinen bisherigen Stand vorher mit F9.
+Drücke in der Außenansicht Tab oder wähle »Solar-App«. Die Pfeile zeigen,
+wohin der Strom gerade fließt. Unter »Speicher« kannst du den Betriebsmodus
+ändern und eine Reserve von 10 bis 90 % einstellen. Die Notstromdauer wird für die aktuelle Last ohne neue Solarenergie geschätzt.
+Die Jahresschätzung
+reagiert auf die Änderung. Sie bezieht sich auf diesen simulierten Haushalt.
+Heute, 7 Tage und 30 Tage schließen den laufenden Tag ein. Das Diagramm zeigt
+nur simulierte Tage. Halte die Maustaste auf einer Säule gedrückt und ziehe
+nach links oder rechts, um die Werte einzelner Tage zu vergleichen.
+In älteren Spielständen beginnt der Verlauf mit dem ersten erfassten Tag.
+Die App steuert ausschließlich die Simulation. Mit Tab kommst du zurück.
+
+Mit M öffnest du den Service. WLAN, Cloud und API können gestört bleiben, während
+der lokale Zähler weiterläuft. Automatische Ereignisse sind abschaltbar.
+Mit I siehst du Investition, bisherige Ersparnis und Amortisation.
+R speichert den PDF-Bericht unter Solarwerk/Saved/Berichte. Mit »Öffnen« lesen.
+Für den Druck auf A4 enthält er die Belegung, Sperrflächen, Leitungswege,
+Einkäufe, Verbrauch seit Beginn, Wirtschaftlichkeit und eine Jahresprognose.
+Wie im 3D-PV-Planer werden Flächen und Leitungen je Abschnitt gezeigt.
+Maße, Preise und Erträge stammen aus deinem Spielstand. Kosten für mögliche
+Erweiterungen zählen erst nach dem Kauf. Ein PDF ersetzt weder ein Angebot
+noch die Prüfung der Montage und Anschlüsse. Im Web speichert »PDF« lokal.
+»Umgebung« öffnet Bäume und Nachbarhäuser. Änderungen wirken nach der Übernahme
+auf künftige Erträge. T zeigt die Module und bei geeigneten Strings die Möglichkeit,
+Tigo nachzurüsten. Der Optimierer ändert den Schatten selbst nicht. 30,90 € je Modul
+sind ein Spielpreis ohne Versand und Montage. Die Rückgewinnung ist eine Annahme.
+Der Ladestand bezieht sich auf die installierte Kapazität einschließlich Zusatzakkus.
+
+»Anlage«, »Haus« und »Draufsicht« wechseln die Außenkamera auch im Stillstand.
+C wechselt zwischen Gebäude und Modulen. Ziehen oder Pfeiltasten drehen die Kamera.
+Mausrad oder − / + zoomen. Mit gedrücktem Mausrad verschieben. F oder Pos1 zentriert.
+W wechselt zwischen Auto, Sonne, Wolken, Regen und Schnee. Die Vorschau
+ändert nur das Bild. Mit »PV-Test 24 h« gilt das Wetter auch für die nächsten
+24 Stunden im Spiel. Regen nutzt die Wolkenkurve. Leichter Schnee mindert
+den Ertrag gegenüber dieser Kurve um 15 %. Nach dem Laden gilt wieder Auto.
+Bereits gezählte Energie bleibt erhalten.
+H öffnet das Haus, A die Geräteliste, T die Modulleistungen. Tab wählt ein Objekt,
+V zeigt es aus der Nähe. Ziehe mit der rechten Maustaste, drehe das Mausrad oder
+nutze die Pfeile. Pos1 zentriert die Ansicht.
+Mit G Geräte oder Möbel hinzufügen. U verschiebt ein Objekt, R dreht es, F wechselt
+bei zwei Etagen das Stockwerk. Setze das Objekt per Klick oder mit Pfeilen und E
+auf eine freie Fläche. Aus / Plan / Ein regelt die Stromaufnahme. Die Uhrzeiten
+lassen sich in 15-Minuten-Schritten einstellen, mit Umschalt in ganzen Stunden.
+Die Bilanz läuft ab dem Start der Simulation und bleibt beim Tageswechsel erhalten.
+
+NACHRÜSTEN
+Öffne im laufenden Betrieb die Außenansicht. Mit B oder »Nachrüsten« siehst du,
+welche Erweiterungen zu deiner Anlage passen. Bei einer Störung zuerst M öffnen.
+Vergleiche Gerätepreis, Verbindungstechnik und Restguthaben. Beim Tausch eines
+einzelnen Mikrowechselrichters rechnet das Spiel 50 % seines Kaufpreises an.
+Für ein Doppelgerät gibt es keinen Einzeltausch. Bei einem AC-Speicher bleibt der
+vorhandene Wechselrichter in der Anlage.
+Bestelle passende Zusatzakkus mit dem neuen Gerät oder für ein vorhandenes.
+Beim Tausch kannst du den Standort behalten oder einen neuen wählen. Drücke
+unter Windows P und wechsle die Fläche mit Tab. Die Pfeiltasten bewegen das
+Gerät um 5 cm, R holt es zurück, Eingabe bestätigt. Im Browser wählst du
+»Neu platzieren«. Bei weiteren Modulen
+legst du zuerst den Platz fest. Wähle für den Optimierer ein geeignetes Modul.
+
+Wähle vor dem Kauf »Vergleichen«. Unter Windows öffnet sich die Jahresbilanz.
+Klicke dort auf »3D-Vergleich« oder drücke L. Im Browser siehst du sofort
+beide Anlagen. Die Simulation startet mit dem Ergebnis des Modelljahrs.
+»Erneut« spielt beide Varianten ab demselben Zeitpunkt ab. Du kannst die
+Ansicht wechseln, die Zeit anhalten oder beide Anlagen gemeinsam vorspulen.
+Unter Windows führt Esc zur Jahresbilanz und »Zum Angebot« direkt zur Auswahl.
+Der Vergleich verändert weder dein Budget noch den laufenden Betrieb.
+Teile die zusätzliche Ersparnis des ersten Jahres durch den Aufpreis, um die
+Rendite der Erweiterung zu schätzen. Prozentpunkte zeigen die Änderung der
+Rendite der gesamten Anlage. Ohne positive Mehrersparnis ergibt sich aus der
+Prognose keine Amortisation. Zurück führt wieder zum Angebot.
+
+Bestätige den Kauf und öffne die E-Mail auf dem Spieltelefon. Ein einzelnes
+Packstück unter 40 kg kommt per Paketdienst, ab 40 kg auf einer Palette.
+Nach dem Abladen fährt der Zusteller weg. Packe die Lieferung aus, gehe zum
+markierten Gerät und folge den Schritten zum Trennen, Entfernen, Einsetzen und
+Wiederanschließen. Erst nach dem Funktionstest zählt die neue
+Kapazität. Bei einem Zusatzakku bleibt das Hauptgerät erhalten.
+
+Beispiele mit mindestens zwei PV-Modulen
+• Solarbank 3 Pro mit BP2700, zweite Solarbank 4 Pro und passendem Power Dock
+• Zwei STREAM 5000 mit STREAM Gateway und einem zusätzlichen 5000er-Akku
+• Zwei STREAM Ultra mit dem passenden Parallelkabel
+
+Mit mindestens drei PV-Modulen kannst du ein drittes Hauptgerät hinzufügen.
+Im Spiel sind es höchstens drei, auch am passenden Anker Power Dock, für das
+Anker bis zu vier angibt. Ein STREAM Gateway besitzt drei Anschlüsse. Beim
+Parallelkabel für STREAM Ultra bleibt es bei zwei Geräten ohne 5000er-Akku.
+
+Wähle unter »Nachrüsten« den Akku, bei dem die Nummer des gewünschten
+Geräts steht. Jedes Hauptgerät hat eigene Steckplätze. Bei Solarbank 3 / 4
+sind es bis zu fünf Akkus, bei STREAM 5000 bis zu zwei, jeweils ein Akkutyp
+pro Gerät. Das gemeinsame Dock oder Gateway bezahlst du nur einmal.
+Klicke unten auf Gerät 1, 2 oder 3 und drehe die Nahansicht mit ← und →.
+Das Angebot folgt der Ansicht, wenn ein passender Akku verfügbar ist.
+Mit Gesamt oder 0 siehst du alle Geräte. Erst die Kaufbestätigung bucht Geld ab.
+Weder der Solarertrag noch das gemeinsame Einspeiselimit verdoppeln sich beim
+Koppeln. Der Ladezustand gilt gemeinsam für den Verbund. Mit L wechselst du
+zum Vergleich. Bei drei Geräten heißt er »Verbund vergleichen«.
+Der Vergleich hält Wetter, Verbrauch und Module konstant. Die Zahlen beziehen
+sich auf ein Modelljahr. Standby-Verluste können einen kleinen Vorteil aufheben.
+Öffne im Ordner Beispiele eine Testanlage direkt im Browser. Wähle im Vergleich
+»Speicher« für die Geräteansicht und »Lohnt sich Gerät 2?« für den Jahresvergleich.
+
+Anker-Trio und EcoFlow-Trio zeigen je drei Geräte mit je einem eigenen Akku.
+Ihre Nennkapazität beträgt 20,800 kWh bzw. 30,144 kWh mit drei 480-Wp-Modulen.
+Anker-Dock und EcoFlow-Gateway sind die beiden früheren Anlagen aus dem Spiel
+mit je 2 × 480 Wp, einem Zusatzakku und einem Elektroauto. Die fünf Dateien
+mit Modellnamen vergleichen jeweils zwei Hauptgeräte ohne Zusatzakku mit einem
+einzelnen Gerät. Alle fünf nutzen 4 × 500 Wp, Südausrichtung, 30° Neigung,
+800 W AC-Limit, Wetter München 2024 und das gleiche Haushaltsprofil ohne Auto.
+Der Strompreis beträgt dort 0,35 €/kWh, die Einspeisevergütung 0 €/kWh.
+
+AUTO UND RADIO
+Mit G in der Außenansicht öffnest du die Einstellungen für Auto und Wallbox.
+Im Haus hat G eine andere Funktion. Hier stellst du Geräte und Möbel auf.
+Klicke im Haupt- oder Pausenmenü oben auf den Titel und wähle aus zehn
+Instrumentalstücken. F3 und F5 wechseln den Titel auch im laufenden Spiel.
+F6 startet oder pausiert das Radio. F7 und F8 regeln die Lautstärke.
+Im Browser öffnest du das Radio über das kleine Radiosymbol und wählst im
+Menü ein Stück. Der Browser merkt sich deine Wahl. Es gibt keinen Autostart.
+
+FREIER TEST
+»Freier Test« im Hauptmenü öffnet ein Beispiel im selben Fenster. Wähle mit − / +
+oder ↑ / ↓ die Modulzahl. Ein Klick auf die Stadt wechselt den Standort.
+Die Musteranlage steht bis zwölf Module im Garten, darüber auf einem Schrägdach.
+»Testen« oder L übernimmt deine Anlage in drei synchron laufende 3D-Ansichten.
+Ziehe zum Drehen, zoome mit dem Mausrad. V wechselt zwischen Anlage und Gerät.
+Stelle A mit A/S, B mit Q/E und C mit ←/→ um oder nutze die Pfeile im Bild.
+Pro Gerät kannst du die Anzahl passender Zusatzakkus von null bis zum
+angezeigten Maximum einstellen. Die drei Spalten bleiben unabhängig.
+1 bis 4 stehen für einen Tag, sieben Tage, 30 Tage oder ein Kalenderjahr.
+Umschalt und 1 bis 6 springen um 1, 3, 5 oder 7 Tage, einen Monat oder ein Jahr.
+Im Browser klickst du auf den gewünschten Sprung.
+Der Test übernimmt die Speicherstrategie. Bei Direktverbrauch bleiben Laden
+und Entladen im Netzbetrieb aus. Eine höhere Notstromreserve lässt weniger
+Energie für den normalen Verbrauch frei.
+Im Webangebot zeigt »Anlagentest« die Schätzung bis zum Jahrestag. Unter
+»Dauerbetrieb« siehst du die Rechnung des laufenden Spiels für 365 Tage.
+Wetter, zeitliche Auflösung und Speichermodell können die Ergebnisse verändern.
+Beide Rechnungen sind Vorschauen und ändern weder Guthaben noch Zählerstand.
+Tab ändert das Tempo, die Leertaste pausiert, Ende berechnet den Rest des Zeitraums.
+B zeigt die Bilanz, darin wechselt J zum Jahresvergleich. Vergleiche den Mehrpreis
+mit dem zusätzlich gesparten Stromgeld. Ein größeres Plus beim Eigenverbrauch
+allein sagt noch nichts über die zusätzliche Stromrechnung eines Haushaltsgeräts.
+P wechselt in der Windows-Version zwischen Standard und Praxis. Standard rechnet
+mit 90,25 % für den Weg vom Hausnetz durch den Speicher und zurück. Praxis setzt
+je nach Gerät einen veröffentlichten AC-Testwert an. Sieh dir die Quelle unter
+der jeweiligen Variante an. Die Ladeleistung und die Entladeleistung in diesen
+Tests unterscheiden sich. Ohne passenden Test bleibt der Standardwert erhalten.
+Der direkte Solarstrom bleibt unverändert. Ein einzelner Testwert für das ganze
+Jahr ist eine vereinfachte Annahme. Der Vergleich ändert deinen Spielstand nicht.
+In der Webfassung unter »Erweitert« und »Messdaten« einen Testwert wählen.
+Achte auf den Ladeweg. Je nach Gerät kannst du mit AC-Messungen oder mit
+Messungen vom PV-Eingang über den Akku bis ins Haus rechnen.
+Esc führt ohne Änderungen zurück. Die Angaben sind Modellwerte, keine Messdaten.
+Im Dauerbetrieb führen »Zur Anlage« und danach »Speichern / Laden« zur Auswahl
+von zehn lokalen Speicherplätzen. F9 öffnet die Liste. 1–9 wählen die ersten neun,
+0 den zehnten Platz. Mit F2 änderst du den Namen, Strg+V fügt Text ein.
+Im Hauptmenü lädt Umschalt+F9 den letzten Spielstand. Speichere vor dem Verlassen.
+Die Windows-Spielstände liegen unter Solarwerk/Saved/SaveGames. Browser und Windows
+führen getrennte Spielstände.
+
+Spielstand im Browser auf ein anderes Gerät mitnehmen
+Speichere zuerst auf einem der zehn Plätze. Wähle in »Spielstände« bei diesem
+Platz »Export«. Übertrage die JSON-Datei selbst auf das andere Gerät.
+Öffne dort dieselbe Webversion im gleichen Spielmodus. Wähle einen freien
+Platz, dann »Import«, »Importieren« und »Laden«. Der Export umfasst nur
+diese Anlage. Profil und Münzen bleiben auf dem ersten Gerät. Die Datei
+ist unverschlüsselt, höchstens 1 MiB groß und für den privaten Gebrauch
+gedacht. Es gibt keine automatische Synchronisierung.
+
+Erweiterter Webvergleich
+
+Mit »A × 3« startest du mit drei Kopien der Anlage A. Vorhandene Alternativen
+werden ersetzt. Sichere sie bei Bedarf vorher. Klicke in B oder C auf »Speicher
+tauschen«. Das Reglersymbol ändert nur diese Variante. Unter »Innen« kannst du
+ein Gerät anklicken. Drehen und Zoomen gelten für alle drei Ansichten.
+Unter »Standort« ein Messjahr wählen. Bei »Wetter · Auto« kannst du zur
+Messstunde mit Regen oder festem Niederschlag springen. Im Winter stellen
+Flocken den festen Niederschlag dar. Die Schneemenge auf dem Dach ist geschätzt.
+Ein aktivierter Schneetest im Januar hat Vorrang. Mit »Regen« oder »Schnee«
+kannst du die Optik bei gleicher Uhrzeit und unveränderter Rechnung vergleichen.
+Die Wiedergabe zeigt fünfminütige Mittelwerte im Modelljahr. Die Bilanz reicht
+vom 1. Januar bis zur gewählten Uhrzeit. € pro Stunde ist der momentane
+Kostenvorteil. Bei Wetterdaten einer Messstation bleibt deine Dachleistung
+eine Schätzung. Zusätzliche Module auf verlängerten Flächen sind schematisch.
+Ohne 3D-Unterstützung bleibt der Vergleich im Schaltbild möglich.
+
+Wähle die Referenz A, vergleiche bis zu drei Alternativen unter »Technik«.
+»Haushalt« nimmt Lastprofile aus CSV-Dateien auf. »Standort« steuert Wetter,
+Ausrichtung, Leitungen, Grenzen und Preise. Unter »Mehr« findest du das Sortiment,
+Messdaten, Notstrom, Praxisfragen und gesicherte Anlagen. Auf kleinen Bildschirmen
+bündelt eine Auswahlliste alle Bereiche. Im Sortiment kannst du zuerst filtern
+und dann alle Treffer mit demselben Haushalt berechnen lassen. Der Artikelpreis
+bezieht sich auf den ausgewählten Lieferumfang. Eine Rangfolge nach jährlicher
+Ersparnis berücksichtigt keine Anschaffungs- oder Wartungskosten.
+
+Der Test verarbeitet Daten lokal. Öffne Hersteller- oder Shoplinks nur bei Bedarf.
+Browserdaten können gelöscht werden. Sichere wichtige Projekte als JSON.
+Schütze diese Dateien insbesondere bei eigenen Verbrauchsdaten vor fremdem Zugriff.
+
+KARRIERE UND MÜNZEN
+Meistere Gartenzaun, Balkon, Fassade, Garten, Flachdach und Ziegeldach. Jeder
+abgeschlossene Auftrag schaltet den nächsten frei. Münzen sind für Werkzeuge
+und den Solarpark (250 Münzen, Taste P im Hauptmenü) gedacht.
+Die Standardgeräte kosten keine Münzen. Weitere Speicher und
+Mikrowechselrichter bilden ein gemeinsames Vergleichspaket für 10.000
+Münzen. Die Ruhmeshalle mit früheren Modellen kostet separat 10.000
+Münzen. Die Testmodelle sind keine bestellbaren Shopartikel.
+Pro Standort gibt es einmalig Bonusmünzen für erreichte Ziele. Bei älteren
+Profilen zählen auch bereits gespeicherte Erfolge.
+
+SOLARPARK
+Eine Fläche umfasst 600 Module und 300 kW AC-Nennleistung. Für den Park gibt es
+Speicherschränke mit 215 kWh und Container mit 2.032 kWh. Bei großen Parks zeigt
+die Kamera nur einen Ausschnitt. Die Abrechnung berücksichtigt den gesamten Park.
+Unter Windows drücke 1 für den nächsten Monat, 2 für ein neues Feld, 3 für
+Wartung, 4 für einen Schrank, 5 für einen Container und 6 bis zum Jahresende.
+B ändert die Bestellmenge, V die Ansicht. Eingabe startet das nächste Jahr.
+Esc speichert den Stand und führt zum Menü. Im Browser nutze die Schaltflächen.
+Alt + F4 beendet das Spiel. Freischaltungen bleiben lokal gespeichert.
+Speichere die abgenommene Anlage vorher. Eine Baustelle ist kein Speicherstand.
+
+中文速查
+完整解压后运行根目录 Solarwerk.exe，或打开同目录的网页版 HTML。
+按 F10 打开设置，可调画质、分辨率、总音量、音效和电台。按 Esc 返回。
+Windows 版按 Shift + F10 可在节能和自动画质之间切换。
+R36 的最高画质可搭配自动分辨率。Windows 选 Ultra 和 Auto，网页版
+选 Maximal 和 Auto。系统按负载调整 3D 清晰度，菜单保持原分辨率。
+固定分辨率不会自动变化。首页和 F10 可查看游戏说明、运营方和隐私信息。
+游戏中的订单和许可仅用于模拟，发电收益是估算值，不能代替实际安装指导。
+如果电脑用集成显卡，仍有间歇卡顿，先退出游戏，再打开 Start-Sparsam.cmd。
+这个入口采用 1280 × 720 窗口和另一种渲染任务分配方式。
+下次直接运行 Solarwerk.exe 即可按普通方式启动。
+省资源入口也会检查游戏文件和运行库，发现缺失会显示文件名。
+可自行选择打开本地网页版，不会自动安装其他软件。
+自由模式选房屋和场地后，先调尺寸与朝向，安排烟囱、天窗、禁装区，再选组件并走线。
+禁装区只限制摆放。会挡光的物体需要单独添加。
+无储能的纯微逆免表，AC 入户线按一根 1 欧/米。
+4–6 块可选 HMS-800 + 2000。4–8 块可选双 HMS-2000 或 Solarbank 3。
+4–12 块可选单台 Solarbank 4 Pro 或 STREAM 5000。12 块起可选华为三相 MAP0，
+按容量选择 5、6、8、10、12 kW 机型，可配 LUNA2000-S1。两块柔性板可选 NEP BDM-600X。
+分组用于估算，实际接入须核对电压、电流和型号限制。
+首块板装好后按 X 自动装完余板。制线后仍需把插头接至逆变器或储能。
+按 L 在游戏内测评，Esc 返回。Windows 在持续发电界面按 F9 存取十个命名档，
+1 至 9 选前九个档，0 选第十个。按 F2 改名，可用 Ctrl+V 粘贴。首页 Shift+F9 快速读最近的档。
+网页版用 Spielstände 管理十个档位。网页与 Windows 各自存档。
+首页读档默认尝试 3D，显卡中断后可按工具栏的 3D 原地重试。浏览器未提供 WebGL 2 时可继续用 2D。
+在第四箱点 MC4-Evo 2 看公母外壳与分开的压接件，Y 分支线单独列出。
+适配的八板四路方案在板侧两两汇合，四对主线下行。旧的已付款方案保留原走线和账单。
+看海时 N 可选 360000×、10800000× 等档位。实际速度受电脑性能和规模影响。
+点左上角日期或按 D 调时间，可选择快进，也可以保留安装、更改起点并清零重新模拟。
+建议先用 F9 保存旧进度。Umgebung 可增删、移动、缩放树和邻房。
+T 查看逐板数据，在符合条件的组串上可加装 Tigo。条形图显示当前储能剩余百分比。
+Windows 版按 W 切换自动、晴、多云、雨和雪。预览只改变画面。主动开启 PV-Test 24 h
+才将所选天气计入之后 24 个模拟小时。雨天沿用多云曲线，轻度积雪在此基础上再减 15%。
+重新读档后恢复自动天气，已累计的发电量保留。
+
+Windows 主菜单的 Freier Test 在游戏内打开示例系统。点击城市切换地点，用 − / + 改板数。
+按 L 复制当前系统，三栏共用同一时钟。A/S、Q/E、左右键分别替换三栏设备。
+V 切换系统和设备视角，1 到 4 选择 1 天、7 天、30 天和 1 年，Tab 调速，空格暂停。
+Shift 加数字 1 至 6 分别前进 1、3、5、7 天、一个月或一年，网页版点对应按钮。
+每栏可单独选择兼容副电池，数量从零到该主机允许的上限。
+测试会带入储能策略。直供模式下并网时储能暂停充放，备用模式保留选定比例。
+网页扩容报价按 Anlagentest 算到次年同日。点开 Dauerbetrieb，可看游戏连续运行
+365 天的估算。天气、时间步长和储能算法不同，两种结果可能有差异。
+B 查看收支，J 看年度变化，Esc 返回。测评不扣主存档预算。
+户外发电页按 I 查回本，按 R 导出 PDF。文件在 Solarwerk/Saved/Berichte 目录。
+点 Öffnen 打开，按 Ctrl+P 选择 A4 打印。网页版点 PDF 保存到本机。
+同一份报告会列出安装面、禁区、走线图、采购明细、历史用电和节省、回本、
+逐月预测与可选增配的年度差额。仅列出当前系统适用的示例。
+图纸使用游戏内位置，费用取模拟账单。未购买的设备不计入累计投入。
+数据用于模拟，不是网站实时报价、真实测量值或安装许可。
+App、Wi-Fi 和 API 断线可保留，发电继续。按 M 查看故障，D 诊断，E 处理。
+常规储能和逆变器无需成就。金币可换工具和 Solarpark（250 金币，主菜单按 P）。
+店外微逆和储能合为一个 10,000 金币扩展包，另有 10,000 金币的历代产品名人堂。
+点击对比栏中的 AC 数值可单独调功率。超过 800 W 需游戏电工签字，文件仅供游戏。
+4–8 块板都能选 SunEnergyXT 500 和 500 PRO。两款均为 5.024 kWh，4 路 MPPT。
+普通版并网最高 800 W，PRO 在对比页签字后最高 2,400 W。普通版的 2,400 W 是独立备用输出。
+5–8 块板的并联仅用于游戏，交流签字不解除光伏输入过流警告。
+1–4 块板可选 Zendure SolarFlow 2400 Pro 和 800 Pro 2。
+在 Nachrüsten 中加装纯 AC 储能可保留原微逆和光伏线路，只储存转换后多余的交流电。
+模拟往返效率分别为 STREAM AC 5000 80%、2400 AC 配 AB3000X 84%、2400 AC+ 84.5%。
+三款微逆可查看 COMPUTER BILD 测试日实测量和乘以 0.945 的参考值。
+年发电量按本地日照、遮挡和效率等计算，不能用最高日发电量乘以 365。
+Windows 园区按 1 推进一月，2 买光伏区，3 维护，4 买储能柜，5 买集装箱，6 结算到年底。
+按 B 切换采购量，V 切换视角，Enter 进入下一年，Esc 保存退出。网页版用屏幕按钮。
+每个光伏区 600 块板，额定交流功率 300 kW。园区可选 215 kWh 储能柜和 2,032 kWh 集装箱。
+大规模时画面只展示部分阵列，经营数据按全部设备计算。家用列表不提供园区的大型储能。
+持续发电时可点 Anlage、Haus、Draufsicht，拖动旋转，滚轮缩放，按住中键平移，F 复位。
+接头按每路实际组件数算。一路 1 块不配分支，2 块配一对二合一，3 块配一对三合一。
+每对正负极游戏估价分别为 9.90、14.90 欧元。补板优先复用库存，同型号只补差额。
+三块 500 W 板共用一个输入可能过流。仅为游戏模拟，请勿照此施工。
+
+以下是网页版的额外三维测评功能。点 A × 3 把 A 复制成三套，原来的 B、C、D
+会被替换，需要时请先保存。点 Speicher tauschen 换电池。点每栏右上的滑杆只改这一套。
+进入 Innen 点家电可调整运行，三栏视角同步。模拟电量按 5 分钟平均，从 1 月 1 日累计。
+€/h 是当前每小时节电收益折算值。比较时自动延伸的屋面或围栏只用于示意。
+网页版进入 Freier Test 后，Technik 换设备，Standort 调环境，Haushalt 调家电和用电曲线。
+Mehr → Sortiment 可搜货号并批量计算。Mehr → Anlagen 可导入导出方案。建议另存 JSON，
+网页版跨设备继续游戏
+先手动存到一个槽位，再到 Spielstände 点该存档的 Export。
+将 JSON 文件自行传到另一台设备，在同版网页中选择相同模式。
+在空槽点 Import，选择文件后确认 Importieren，再点 Laden 读取。
+文件未加密，最大 1 MiB，只含一个存档。个人档案和金币留在原设备上。
+Windows 与网页各自存档，不联网同步。
+清浏览器缓存后本地存档可能丢失。涉及家庭用电的文件请妥善保管。
+按 M 打开物流短信，回车确认。E 逐箱打开。1～4 选箱，点清单中的物品看特写，
+0 或 V 看四箱全景。拖动鼠标旋转，滚轮缩放，F 复位。
+WASD 移动，F 看向目标。在连接点附近按空格切到特写。提示时按 Q 拿工具，按住 E
+固定。出现 X 时可让施工队处理重复动作。P 暂停。离开当前项目会结束本轮施工及模拟。
+自由模式右下角可调宽度、进深，Standard 恢复尺寸。网页版可按厘米设置。
+选 Freies Spiel 后，Direkt starten 直接选组件。Haus gestalten 打开房屋设计。
+Haus 调房屋和屋面障碍，Außen 选外墙、瓦色和窗框，Räume 分层画墙、开门和选地板，
+Einrichten 摆家具及电器。点目录自动找空位，或按住物品拖到平面图中。
+天窗和烟囱的长、宽可以分开改。Windows 版新建整栋住宅首次进入室内时，按每面外墙
+30 厘米估算净尺寸。上下楼沿用整栋轮廓。公寓和已有自定义平面图保留自己的尺寸。
+Räume 中取消隔墙选择可改净尺寸，Hausmaße übernehmen 可重新套用外墙。点读数中间
+按米输入，Enter 确认，Esc 取消此次输入。
+平面图上设置 AC 接入点，选好楼层和位置。Windows 版点 AC-Anschluss setzen，
+网页版在 Grundriss 选 AC。若跳过这步，在布线阶段也可重新选点。
+接入点和设备之间的走线会影响 AC 线长度和费用，购买前先核对。
+3D-Vorschau 切换三维预览，右键拖动旋转，滚轮缩放，中键居中。Weiter zu den Modulen 确认。
+电脑版保留六件基础家电，可移位、关机和改用电时段。24 种普通家具不耗电。
+Windows 平面图可直接点尺寸输入数值，滚轮放大到 500%，右键拖动画布，
+中键复位。Shift 拖动可精调到 1 厘米。3D 里点墙或家具可回到平面编辑。
+网页版可分屏看平面和三维，室内尺寸跟随外墙，支持修改房间名和电器定时。
+手机上可双指缩放、拖动分屏条、输入家具离墙距离。网页版平面图按 5 厘米吸附。
+自定义布置的房子导出 PDF 时，会按楼层打印当时的摆设和预计年用电。
+持续发电的室外主视角按 Tab 打开 Solar-App。能量流显示家中用电来自哪里。
+进入 Speicher 可切换模式，把备用电量调到 10% 至 90%，查看预计年省电费。
+备用时长按当前负载、无新增太阳能估算，实际用电改变时会更新。
+7 天及 30 天趋势都含今天。旧档缺少的每日记录会留空，原累计值保留。
+按住柱状图并左右拖动，可以查看单日发电、自用和省下的电费。
+手机只控制游戏里的设备。按 Tab 返回，M 打开检修页面。
+完工选 Dauerbetrieb starten 进入持续模拟。K 暂停或继续，N 换速，M 处理故障，
+T 查看各板发电。H 看屋内，G 添家具，Tab 选物品，V 近看，U 移动，R 旋转，
+双层房屋用 F 换层。点空地放下，或用方向键微调、E 确认。拖动鼠标右键转视角，
+滚轮缩放，Home 居中。A 看设备，选 Plan 后用加减号设定时段，可跨午夜。
+
+在看海模式回到屋外，按 B 或点 Nachrüsten 选升级。主机可同时带多块兼容副电池，
+已有主机也可单独加副电池。可换机时，保留原位或选新位置。Windows 版按 P 选址，Tab 换安装面，
+方向键每次移动 5 厘米，R 回原位，Enter 确认。网页版点 Neu platzieren。
+加板先选位置，单板优化器先选组件。
+付款前点 Vergleichen。Windows 版在年度对照中点 3D-Vergleich 或按 L，网页版直接打开双栏。
+先看完整一年的结果，点 Erneut 再从同一时刻同步播放。两套方案可以一起暂停、快进和切换视角。
+Windows 版按 Esc 回年度对照，点 Zum Angebot 回到选购。比较不扣款，也不会改变主系统的运行进度。
+先看首年多省的电费，再看追加投入。用多省的金额除以追加投入，是首年增量回报率。
+新旧整套方案的年回报率差用百分点表示。多省的电费小于或等于零时，按此估算无法回本。
+退出比较返回报价。确认付款后打开游戏手机的邮件。单件不足 40 kg 走快递，40 kg 起走托盘。
+司机卸货离开后，拆包，到旧设备处断开模拟连接、移走旧机、按所选位置安装新机并重新接线，
+通过功能测试再恢复发电。置换单台微逆时按原购价的一半抵扣，双机不单独置换。
+在游戏里安装至少三块板后，可以接入第三台兼容主机。三台共用一台 Dock 或 Gateway。
+加副电池看报价中的 Gerät 1、2、3。每台单独计算，单台同型号副电池最多为
+Anker 3/4 Pro 五块、STREAM 5000 两块。Ultra 直连保留两台。
+点击下方主机编号，报价会跟随切换到该机可用的副电池。只看不扣钱。
+用方向键左右转动，0 回到全景。已满的主机会提示没有扩容位置。
+测试模式按一套系统估算荷电状态，不代表每台机器的实测值。
+Beispiele 目录中的 Anker-Trio 和 EcoFlow-Trio 可看三主机各加一块副电池的实例。
+在三机测评里点 Verbund vergleichen 可比较单台与三机，不会重复计算同一批板的发电。
+双机示例也在同一目录。Anker-Dock 和 EcoFlow-Gateway 是实机中带副电池、
+两块 480 W 板和电车的方案。另五份是 4 × 500 W 的双主机方案，不含副电池。
+网页版打开后选 Speicher 看设备，点
+Lohnt sich Gerät 2? 看第二台带来的全年电费差额。用了两台不一定更省。
+屋外按 G 设置电车和充电桩，屋内按 G 添家具。
+主菜单或暂停页点右上角曲名，在 10 首配乐中选择。F3 上一首，F5 下一首。
+F6 播放或暂停，F7 和 F8 调音量。网页版点收音机图标后选曲。
+
+Nur Simulation. Preise und Erträge sind Schätzungen. Es wird nichts bestellt.
+Die Darstellung ersetzt keine Montageanleitung oder Elektroplanung.
+看海模式按 C 切换全屋和组件，方向键调整机位，W 切换天气预览。
+三维测评中，在 Standort 选择 Messjahr，再在天气选单跳到实际降水时段。
+手动预览只改变画面。固态降水用飘雪示意，雪层厚度没有实测值。
+游戏内的价格、功率、节省金额均为估算。不会下单，不能据此进行实际施工或接线。
+
+1 BIS 8 MODULE MIT MONTAGESETS  /  看海模式补购组件及支架
+Im Dauerbetrieb draußen mit B oder »Nachrüsten« den Shop öffnen.
+»Solarmodul ergänzen« wählen. Mit − / + oder den Pfeiltasten links / rechts
+die Menge einstellen. Im Browser die gewünschte Menge von 1 bis 8 auswählen.
+Erst die neue Fläche bestimmen und die Module platzieren, dann den Bedarf
+an Haltern, Leitungen und Eingängen sowie das Budget prüfen. Beim Nachkauf bleibt
+
+der Modultyp gleich. Jede Bestellung enthält passende Befestigungen für alle
+neuen Module. Zubehör und Verbindungen hängen vom Montageort ab.
+
+Den Gesamtpreis prüfen, einmal bezahlen, die Nachricht im Spiel öffnen und
+die Palette auspacken. Anlage im Spiel sichern, die Befestigungen und Module
+montieren und jede Verbindung bestätigen. Erst nach dem gemeinsamen Test
+zählt der zusätzliche Ertrag. Die bisherigen Module und Zählerstände bleiben
+erhalten. Mit T die Modulleistung anzeigen, mit L den Vergleich öffnen.
+
+看海模式回到屋外按 B 或点 Nachrüsten，选 Solarmodul ergänzen。
+在 Windows 版点 − / + 或按左右键，网页版直接选数量。每笔选 1–8 块同型号
+组件，先选原安装面或其他可用位置，摆好再核算支架、固定件、线材和剩余输入。确认后付款、收货，
+先装支架和组件，再逐块接线，统一测试通过后才增加发电。旧板位置和原先
+的累计数据保留。安装空间、可用输入、布线和预算会限制可选数量。
+
+最后一步把插头向右拖入插座，Windows 也可按住 D 或方向右键。
+接好自动自检。需要专业并网的设备显示由专业人员操作的示意界面。
+自由测评按 P，在标准和保守的交流往返效率之间切换，再按 P 恢复。
+网页版在 Erweitert → Messdaten 中按实际充电方式选择测试条件。
+调整只在测评副本中生效，不更改原有住宅与存档。
+
+示例存档 / Beispiele
+Beispiele/Acht-Module.html    10 + 8 · 18 × 480 Wp · 8,64 kWp
+Beispiele/Modul-Nachkauf.html  3 + 1 ·  4 × 480 Wp · 1,92 kWp
+打开示例可在测评页面查看完工方案。模拟报价及货重仅用于游戏。
