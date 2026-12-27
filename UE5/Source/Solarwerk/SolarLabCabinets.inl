@@ -99,17 +99,35 @@
             const double CenterZ=Plinth+TH*.5+.5;
             Case(0.,0.,CenterZ,TD,TW,TH-1.,Hoy?1.32:2.3,Hoy?0xc6c9cd:Graphite);
             if(Hoy){
-                for(double V:{Plinth+1.9,TopZ-.9})Block(0.,0.,V,TD+.09,TW+.09,.19,Iron);
+                // MS-A2 manual, product overview: black end caps, two marked
+                // keys, three status lamps, then a four-bar battery symbol.
+                // https://www.hoymiles.com/statics/5/hoymiles/picture/User-Manual_MS_A2_Global_EN_REV1.4.pdf
+                for(double V:{Plinth+1.48,TopZ-.48})Case(0.,0.,V,TD+.04,TW+.04,.96,.41,Carbon);
                 const double DisplayZ=TopZ-13.8;
                 Cap(Front-.04,0.,DisplayZ,.22,6.8,16.8,.55,Seal);
-                for(double H:{5.9,2.2}){
-                    Disk(Front-.23,0.,DisplayZ+H,.09,2.25,Steel);
-                    Disk(Front-.32,0.,DisplayZ+H,.09,1.82,Screen);
+                for(double H:{5.6,2.3}){
+                    Disk(Front-.13,0.,DisplayZ+H,.16,2.18,Steel);
+                    Disk(Front-.28,0.,DisplayZ+H,.1,1.94,Screen);
                 }
-                for(int J=-1;J<=1;J++)Disk(Front-.23,1.4*J,DisplayZ-.7,.14,.53,Light);
-                for(int J=0;J<4;J++)Block(Front-.23,0.,DisplayZ-5.9+J*.7,.16,1.5,.48,Light);
-                Mark("HOYMILES",Front-.15,0.,Plinth+5.7,1.32,0.,Steel);
+                Disk(Front-.37,0.,DisplayZ+5.6,.06,1.04,Pearl);
+                Disk(Front-.42,0.,DisplayZ+5.6,.06,.77,Screen);
+                Block(Front-.46,0.,DisplayZ+6.04,.1,.49,.38,Screen);
+                Block(Front-.51,0.,DisplayZ+6.,.08,.14,.61,Pearl);
+                for(int J=0;J<6;J++){
+                    const double T=J*1.0471975512;
+                    Disk(Front-.37,.46*std::cos(T),DisplayZ+2.3+.46*std::sin(T),.07,.31,Pearl);
+                }
+                Disk(Front-.37,0.,DisplayZ+2.3,.09,.92,Pearl);
+                Disk(Front-.46,0.,DisplayZ+2.3,.055,.49,Screen);
+                for(int J=-1;J<=1;J++)Disk(Front-.14,1.3*J,DisplayZ-1.42,.12,.43,Light);
+                Cap(Front-.19,0.,DisplayZ-5.1,.12,1.78,2.9,.13,Silver);
+                Cap(Front-.27,0.,DisplayZ-5.1,.1,1.54,2.62,.11,Screen);
+                Block(Front-.2,0.,DisplayZ-3.54,.12,.8,.25,Silver);
+                for(int J=0;J<4;J++)Block(Front-.32,0.,DisplayZ-6.02+J*.61,.09,1.12,.38,Light);
+                Mark("HOYMILES",Front-.08,0.,Plinth+5.7,1.12,0.,White);
                 Block(0.,-Edge,TopZ-11.5,13.5,.15,10.,Iron);
+                Block(0.,-Edge-.04,TopZ-23.7,11.8,.14,9.85,Silver);
+                Block(0.,-Edge-.12,TopZ-23.7,11.35,.09,9.4,0xbec1c5);
                 SideAC(2.1,-Edge,TopZ-10.,false);
                 SideAC(-3.1,-Edge,TopZ-13.4,true);
                 Beam(At(Back,0.,Plinth+11.7),At(Back+.81,0.,Plinth+11.7),3.52,Steel,true);
@@ -150,9 +168,15 @@
                 Block(0.,D*(Edge-3.3),TopZ,.73*TD,2.75,.12,Steel);
             }
             if(First){
-                for(int J=-2;J<=2;J++)Disk(Front-.05,J*.61,Belt+2.04,.21,.42,Light);
-                Mark("ANKER",Front+.28,0.,Lower+10.6,2.,-1.5/Crease,Pearl);
-                Mark("S O L I X",Front+.49,0.,Lower+8.6,1.,-1.5/Crease,Pearl);
+                // The original E1600 uses a small pill in the sloped silver
+                // panel above the fold. Put the key and lamps on its surface.
+                const double KeyX=Front+1.5*(2.04-GlassH*.5)/Upper-.21;
+                Cap(KeyX,0.,Belt+2.04,.42,5.78,1.62,.77,Steel);
+                for(int J=-2;J<=2;J++)Disk(KeyX-.2,J*.63-.6,Belt+2.04,.09,.32,Light);
+                Disk(KeyX-.19,1.97,Belt+2.04,.15,1.1,Screen);
+                Disk(KeyX-.33,1.97,Belt+2.04,.08,.82,Silver);
+                Mark("ANKER",Front+1.33-1.5*10.6/Crease,0.,Lower+10.6,2.,-1.5/Crease,Pearl);
+                Mark("S O L I X",Front+1.33-1.5*8.6/Crease,0.,Lower+8.6,1.,-1.5/Crease,Pearl);
                 Block(0.,-Edge,Lower+16.1,18.,.32,5.,Carbon);
                 for(int J=0;J<3;J++)SidePair(J==2?-1:J,(1-J)*5.6,-Edge,Lower+16.1,1.22,0.);
             } else {
@@ -164,7 +188,7 @@
                 }
                 Mark("ANKER",Front+1.3-4.35/Upper,0.,TopZ-2.9,2.,1.5/Upper,Pearl);
                 Mark("S O L I X",Front+1.3-7.05/Upper,0.,TopZ-4.7,1.,1.5/Upper,Pearl);
-                Mark(AC2?"SOLARBANK 2 AC":"SOLARBANK 2 PRO",Front+1.,0.,Lower+2.4,.66,-1.5/Crease,Pearl);
+                Mark(AC2?"SOLARBANK 2 AC":"SOLARBANK 2 PRO",Front+1.34-1.5*2.4/Crease,0.,Lower+2.4,.66,-1.5/Crease,Pearl);
                 for(int J=-17;J<=17;J++)Block(Back+.36,J*1.2,TopZ-Rise*.5,.92,.32,Rise-.9,Steel);
                 for(int J=0;J<TrialModel->inputs;J++)SidePair(J,8.3,-Edge-.18,TopZ-3.4-5.*J,1.3,.9);
                 SideAC(8.3,Edge,TopZ-6.9,false);

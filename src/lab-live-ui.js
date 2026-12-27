@@ -5,8 +5,10 @@ import {sourceText} from './languages.js'
 import {upgradeOverview,upgradeLabel,upgradeHeadline} from './lab-upgrade.js'
 import {labSpeeds} from './lab-project.js'
 import {weatherOptions} from './weather-scenarios.js'
-import {observedWeather} from './lab-weather.js'
+import {siteSelect,sitePicker,siteDetails} from './weather-site-ui.js'
+import {observedWeatherFor} from './lab-weather.js'
 import {acButton,wireAC} from './lab-ac-panel.js'
+import {loadButton,wireLoads} from './lab-load-panel.js'
 // The simulation owns the clock and the three variants. Updating a reading
 // leaves both the shared canvas and native selection controls in place.
 const esc=x=>String(x??'').replace(/[<>"'&]/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
@@ -86,13 +88,16 @@ function laneView(live,i){
    '<b class="lv-letter">'+(live.upgrade?(i?'Nach Ausbau':'Vorher'):ids[i])+'</b></div>'+
    (live.upgrade?upgradeLabel(live.lanes[i],i,esc):acButton+'<div class="lv-spec">'+change+'</div><details class="lv-towers" hidden></details>')+
   '<div class="lv-error" role="alert" hidden></div>'+
-  '<div class="lv-energy"><div>Leistung<b data-val="watts"></b></div><div>Erzeugt<b data-val="kWh"></b></div></div>'+
+  '<div class="lv-energy"><div>Leistung<b data-val="watts"></b></div><div>Erzeugt<b data-val="kWh"></b></div>'+
+   (live.upgrade?'':'<div>Verbrauch<b data-val="load"></b></div>')+'</div>'+
   '<div class="lv-battery"><div><span data-val="reserve">'+reserveLabel(live.lanes[i])+'</span><strong data-val="soc"></strong></div>'+
    '<meter data-val="level" aria-label="Ladestand '+ids[i]+'" min="0" max="100" value="0"></meter>'+
    '<small data-val="stored"></small></div>'+
   '<div class="lv-money"><span data-val="savingLabel">Ersparnis</span><strong data-val="euros"></strong></div>'+
   '<div class="lv-difference"><span>'+(live.upgrade?(i?'Mehrersparnis':'Zeitraum'):i?'Gegenüber A':'Referenz A')+'</span><b data-val="difference"></b></div></section>'
 }
+const weatherItems=(city,weather)=>[...weatherOptions,...observedWeatherFor(city)].map(([key,title])=>
+ '<option value="'+key+'"'+(key===weather?' selected':'')+'>'+(key.startsWith('dwd')?'DWD '+key.slice(3):title)+'</option>').join('')
 export function liveView(s){
  const live=s.liveTest,p=s.p,panels=p.panels
  const back=live.upgrade?'Zurück zum Angebot':s.inGame?'Zurück zur Anlage':'Zurück zum Spiel'
@@ -114,7 +119,8 @@ export function liveView(s){
     '<label class="lv-timer"><span>Timer</span><select data-live="period" aria-label="Testdauer ab Startzeit" title="Eine andere Testdauer startet die Messung neu.">'+
     periods.map(([days,t])=>'<option value="'+days+'"'+(days===live.period?' selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
     '<label class="lv-timer lv-weather"><span>Wetter</span><select data-live="weather" aria-label="Wetter für alle Anlagen" title="Neu ab Startzeit. Regen wie bewölkt, Schnee mit 15 % Verlust durch leichte Schneedecke.">'+
-    [...weatherOptions,...observedWeather].map(([key,title])=>'<option value="'+key+'"'+(key===live.weather?' selected':'')+'>'+(key.startsWith('dwd')?'DWD '+key.slice(3):title)+'</option>').join('')+'</select></label>'+
+    weatherItems(p.city,live.weather)+'</select></label>'+
+    (live.upgrade?'':loadButton)+
     '<progress aria-label="Fortschritt im gemeinsamen Testzeitraum" value="0" max="1"></progress><span data-live-time></span><span data-live-end></span></div>'+
    '<div id="lv-start" hidden><label>Startzeit<input type="datetime-local" data-live="start" min="1900-01-01T00:00" max="9998-12-31T23:59" value="'+localStart(live.start)+'" step="60" required></label>'+
     '<button type="button" data-live="applyStart" class="l-primary">Ab hier neu testen</button>'+
@@ -122,9 +128,10 @@ export function liveView(s){
    (live.upgrade?'<div class="lv-summary"></div>':'')+
    (s.pairs?'<div class="lv-presets"><label class="lv-timer">B + C<select data-live="pair" aria-label="Vergleichsgeräte für B und C">'+
     '<option value="-1" disabled>Eigene Auswahl</option>'+s.pairs.map(({name},i)=>'<option value="'+i+'">'+esc(name)+'</option>').join('')+'</select></label>':'')+
+   (live.upgrade?'':'<div class="lv-location"><div class="lv-place">'+siteSelect(p.city,'data-live="city"')+sitePicker(p)+'</div>')+
    '<div class="lv-camera" role="group" aria-label="Gemeinsame Ansicht">'+cameras.map(([key,t])=>
     '<button type="button" data-live-view="'+key+'" aria-pressed="'+(s.camera.view===key)+'">'+t+'</button>').join('')+'</div>'+
-   (s.pairs?'</div>':'')+
+   (live.upgrade?'':'</div>')+(s.pairs?'</div>':'')+
    '<div class="v-grid">'+live.lanes.map((_,i)=>laneView(live,i)).join('')+'</div>'+
    '<div class="lv-footer"><div class="lv-note">'+(p.storageMode==='direct'?'Speicher pausiert · Keine Ladung oder Entladung. ':'')+
     '<span data-live-basis>'+basis(live)+'</span> · Erzeugung einschließlich Speicherladung. Ersparnis ohne Anschaffungskosten.</div>'+supplierLinks+'</div>'+
@@ -186,6 +193,7 @@ export function paintLive(root,s){
   write(error,lane.error||'')
   write(nodes.watts,ok?n(lane.watts)+' W':'–')
   write(nodes.kWh,ok?n(lane.kWh,2)+' kWh':'–')
+  if(nodes.load)write(nodes.load,ok?n(lane.frame.load,2)+' kWh':'–')
   write(nodes.euros,ok?n(lane.euros,2)+' €':'–')
   // Compare the visible cent amounts, so A + difference always matches B or C.
   const delta=(Math.round(lane.euros*100)-Math.round(live.lanes[0].euros*100))/100
@@ -222,6 +230,7 @@ export function wireLive(root,s,{refresh,paint,scene}){
  }
  const on=(key,fn)=>ui.board.addEventListener(key,fn,{signal:bindings.signal})
  const syncAC=wireAC(ui.board,live,paint,announceChange,bindings.signal)
+ wireLoads(ui.board,live,paint,announceChange,bindings.signal)
  const editor=ui.board.querySelector('#lv-start'),input=editor.querySelector('input')
  const edit=ui.board.querySelector('[data-live="editStart"]')
  const editStart=open=>{
@@ -324,9 +333,23 @@ export function wireLive(root,s,{refresh,paint,scene}){
    })
    return
   }
+  if(field.dataset.live==='city'){
+   if(live.setCity(field.value)){
+    s.p.city=live.city
+    s.p.weather=live.weather
+    s.camera.weatherFX='auto'
+    ui.board.querySelector('[data-live=weather]').innerHTML=weatherItems(s.p.city,live.weather)
+    ui.board.querySelector('[data-site-details]').innerHTML=siteDetails(s.p)
+    announceChange('Ab Startzeit neu berechnet')
+    paint()
+   }else field.value=s.p.city
+   return
+  }
   if(field.dataset.live==='weather'){
    if(live.setWeather(field.value)){
     s.p.weather=live.weather
+    const info=ui.board.querySelector('[data-site-details]')
+    if(info)info.innerHTML=siteDetails(s.p)
     s.camera.weatherFX='auto'
     announceChange(live.weather==='snow'?'Leichte Schneedecke · −15 %':
      live.weather==='rain'?'Regen · wie bewölkt':'Ab Startzeit neu berechnet')

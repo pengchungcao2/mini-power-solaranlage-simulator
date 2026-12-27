@@ -59,6 +59,44 @@ async function main(){
    await click('[data-do=free]')
    await p.locator('[data-do=houseStudio]').waitFor()
    await shot('free')
+   if(process.argv.includes('--rotate')){
+    await click('[data-do=houseStudio]')
+    await field('preset').selectOption('empty');await hd('reset')
+    await hd('tab:items');await hd('add:wardrobe');await clean()
+    const piece=p.locator('[data-hd-map] .hd-piece.hd-selected')
+    const check=async angle=>{
+     await clean()
+     assert.ok((await piece.getAttribute('transform')).endsWith('rotate('+angle+')'))
+     assert.ok((await p.locator('.hd-side .hd-sub').first().innerText()).includes(angle+'°'))
+     assert.ok(await p.locator('.hd-turn').evaluate(e=>e.scrollWidth<=e.clientWidth+1))
+    }
+    await check(0)
+    await hd('rotate:left');await check(270)
+    await hd('undo');await check(0)
+    await hd('redo');await check(270)
+    await hd('rotate');await check(0)
+    await input('z','330');await clean()
+    await hd('rotate');await check(90)
+    await shot('turned')
+    if(!mobile){
+     await p.keyboard.press('Shift+r');await check(0)
+     await p.keyboard.press('r');await check(90)
+     const x=Number(await field('x').inputValue()),z=Number(await field('z').inputValue())
+     await drag(x,z,0,0,async()=>{
+      await p.keyboard.press('r')
+      assert.match(await p.locator('[data-hd-ghost] .hd-piece').getAttribute('transform'),/rotate\(180\)/)
+     })
+     await check(180)
+     await hd('undo');await check(90)
+     await hd('redo');await check(180)
+    }
+    await hd('apply')
+    await click('[data-do=houseStudio]');await hd('tab:items')
+    await items.first().click()
+    await check(mobile?90:180)
+    console.log(width,'wardrobe, edge, clockwise, counterclockwise, undo, redo, apply and reopen OK')
+    continue
+   }
    if(process.argv.includes('--decor')){
     await click('[data-do=houseStudio]')
     await field('preset').selectOption('empty');await hd('reset')

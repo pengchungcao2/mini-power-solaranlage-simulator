@@ -1,4 +1,5 @@
 import {weatherOptions,weatherHint,startWeatherTrial,stopWeatherTrial,weatherTrial} from './weather-scenarios.js'
+import {weatherKind} from './weather-history.js'
 const choices=Object.fromEntries(weatherOptions.map(([id,label])=>[id==='normal'?'auto':id,label]))
 export function weatherPreview(){
  let mode='auto',owner,testing=false
@@ -34,13 +35,13 @@ export function weatherPreview(){
   }else return false
   return true
  }
- return {controls,change,read(s){
+ return {controls,change,read(s,city){
   sync(s)
-  return visualWeather(s,mode)
+  return visualWeather(s,mode,city)
  }}
 }
 
-export function visualWeather(s,mode='auto'){
+export function visualWeather(s,mode='auto',city=s.city){
  const n=s.notice
  const now=s.days*1440+s.minute
  const left=n?Math.max(0,Math.min(1,(n.end-now)/(n.end-n.start))):0
@@ -51,9 +52,8 @@ export function visualWeather(s,mode='auto'){
   if(n.key==='hail')return {kind:'hail',fall:1,cover:0}
   if(n.key==='fog')return {kind:'fog',fall:0,cover:0,mist:left}
  }
- // No precipitation telemetry is available. Overcast model days get
- // intermittent visual showers, without adding any new meter event.
+ // Keep the old visual showers for the explicit overcast scenario only.
  const shower=s.weather==='cloudy'&&Number.isFinite(s.minute)&&(s.minute+47*s.days)%240<85
- const kind=mode!=='auto'?mode:shower?'rain':s.weather
+ const kind=mode!=='auto'?mode:shower?'rain':weatherKind(city,s.month,s.date,s.weather)
  return {kind,fall:['rain','snow','hail'].includes(kind)?1:0,cover:kind==='snow'?1:0}
 }

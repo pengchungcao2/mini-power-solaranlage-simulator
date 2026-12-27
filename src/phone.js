@@ -1,5 +1,6 @@
 import {eventControl} from './event-target.js'
-import { CITIES, simulate, backupFraction } from './energy.js'
+import {weatherSite,siteCoordinates,weatherSource} from './weather-site-ui.js'
+import { simulate, backupFraction } from './energy.js'
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
 const WEATHER = { normal: ['weather', 'Auto'], clear: ['sun', 'Sonnig'], cloudy: ['cloud', 'Bewölkt'], rain: ['rain', 'Regen'], snow: ['snow', 'Schnee'] }
@@ -206,7 +207,7 @@ function batteryArt(soc, active) {
 export function mountPhone(host, config, callbacks = {}) {
   const id = 'swphone' + (++instance)
   const cfg = { city: 'munich', mode: 'auto', demand: 3200, reserve: 0.1, weather: 'normal', fault: 'none', ...config }
-  const site = CITIES.find(c => c.id === cfg.city) ?? CITIES[0]
+  const site = weatherSite(cfg.city)
   const hasStorage = Number(cfg.kwh) > 0
   const rate = config.rate ?? 0.3797
   const metricText = (key, row) => {
@@ -309,7 +310,7 @@ export function mountPhone(host, config, callbacks = {}) {
     </div>
     <p class="sp-note">PR vergleicht den Ertrag mit der Einstrahlung auf die Modulfläche. Autarkie zeigt, wie viel deines Strombedarfs die Anlage deckt.</p>
     <p class="sp-note">Spielschätzung je selbst genutzter kWh mit ${num(rate * 100, 2)} ct (${config.rate == null ? 'Destatis, 1. Halbjahr 2026' : 'gewählter Tarif'}) und 344 g CO₂ (UBA, 2025). Keine garantierte Ersparnis oder gemessene CO₂-Minderung.</p>
-    <p class="sp-note">Region ${site.name} · DWD ${site.station}, 2005–2024. Monatswerte aus typischen Tagen.</p>`}`
+    <p class="sp-note">${site.name} · ${weatherSource(cfg,false)} · ${siteCoordinates(site)}</p>`}`
   const storageValue = () => cfg.mode === 'direct' ?
     `${batteryArt(0, false)}<div><strong>Pausiert</strong><p>${num(cfg.kwh, 2)} kWh installiert</p></div>` :
     `${batteryArt(sample().soc, true)}

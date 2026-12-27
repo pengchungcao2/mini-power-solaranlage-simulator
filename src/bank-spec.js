@@ -6,4 +6,4 @@ export const inputWatts=id=>id==='sf2400pro'?750:isSXT(id)?625:id==='solix'||id=
 export const maxBranches=id=>isSXT(id)||id==='solix'?2:3
 export const bankHead=id=>isSXT(id)||['sb3pro','sb4pro','stream5000'].includes(id)
 export const comparisonInput=(p,v)=>v.integrated&&(bankHead(v.b?.id)||v.b?.id==='sf2400pro')?inputWatts(v.b.id):p.dev==='solix'?900:1250
-export const sxtWarning='Nur im Spiel. Zwei Module an einem Eingang können 625 W, 22 A Eingangsstrom oder 25 A Kurzschlussstrom überschreiten. Nicht nachbauen!'
+export const sxtWarning='SunEnergyXT 500 / Pro · Simulation mit 2.500 W gesamt. Gerät je Eingang 625 W, 22 A, max. 25 A Kurzschlussstrom.'

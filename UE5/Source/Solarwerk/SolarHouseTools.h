@@ -479,11 +479,32 @@ struct HouseTools
         startX=u; startY=v;
         moved=inside=valid=false;
     }
-    void drag(const Build& b,float u,float v,bool precise=false)
+    // Keep the pivot when possible. An edge may require a small translation,
+    // but never move into another room or silently change the requested angle.
+    static void fitTurn(const Build& b,int index,RoomDevice& item)
+    {
+        const auto& d=b.design;
+        if(apartment::fits(b,d,d.apps.data(),int(d.apps.size()),index,item)) return;
+        apartment::FloorSpace space(b,d,item.floor);
+        for(int i=0;i<int(d.apps.size());++i)
+            if(i!=index && d.apps[i].floor==item.floor) space.add(d.apps[i]);
+        auto candidate=item;
+        // The catalogue places on a 10 cm grid. Allow half a grid step
+        // beyond the pivot for a narrow side, still less than a partition.
+        constexpr double halfStep=5.;
+        if(space.place(candidate,false) && std::abs(candidate.x-item.x)<=candidate.dx()+halfStep &&
+           std::abs(candidate.y-item.y)<=candidate.dy()+halfStep) item=candidate;
+    }
+    void drag(const Build& b,float u,float v,bool precise=false,bool rotate=false)
     {
         const FloorDrawing map(b.design,view);
         const double x=map.x(v),y=map.y(u);
         inside=map.inside(u,v);
+        if(rotate && draggingApp())
+        {
+            app.turn=(app.turn+1)%4;
+            if(grip==Grip::MoveApp) moved=true;
+        }
         if(grip==Grip::AddApp) moved|=std::max(std::abs(u-startX),std::abs(v-startY))>6.;
         else moved|=std::max(std::abs(x-startX),std::abs(y-startY))>(precise?.5:4.);
         if(!moved || !inside) return;
@@ -492,8 +513,16 @@ struct HouseTools
         if(draggingApp())
         {
             const auto& old=selected<0?app:b.design.apps[selected];
-            app.x=std::clamp(align(selected<0?x:x-startX+old.x),apartment::front+app.dx(),map.rear-app.dx());
-            app.y=std::clamp(align(selected<0?y:y-startY+old.y),-map.half+app.dy(),map.half-app.dy());
+            if(selected>=0 && std::max(std::abs(x-startX),std::abs(y-startY))<.5)
+            {
+                app.x=old.x; app.y=old.y;
+                if(app.turn!=old.turn) fitTurn(b,selected,app);
+            }
+            else
+            {
+                app.x=std::clamp(align(selected<0?x:x-startX+old.x),apartment::front+app.dx(),map.rear-app.dx());
+                app.y=std::clamp(align(selected<0?y:y-startY+old.y),-map.half+app.dy(),map.half-app.dy());
+            }
             valid=trial.put(b,selected,app);
             return;
         }

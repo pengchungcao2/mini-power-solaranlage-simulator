@@ -142,11 +142,12 @@ test('live game, reference pair and three study lanes share the actual layout an
   near(b.panels[1],b.panels[0]*480/500)
  }
  const s={...newOperation(c),month:11,autoEvents:false},meter=liveMeter(c,s)
+ const measuredDay=dayModel(c,s.month,s.date)
  meter.advance(735)
- near(meter.read().sample.shade[0],day.at(735).shade[0])
- near(s.ac,day.energy(0,735).ac)
+ near(meter.read().sample.shade[0],measuredDay.at(735).shade[0])
+ near(s.ac,measuredDay.energy(0,735).ac)
  meter.advance(705)
- near(s.ac,day.energy(0,1440).ac)
+ near(s.ac,measuredDay.energy(0,1440).ac)
  const p=fromGame(g,c,catalog),live=createLiveCompare(p,catalog)
  for(const lane of live.lanes){
   assert.equal(lane.error,'')

@@ -236,6 +236,8 @@ void PackedBranches(FVector Base,FQuat Rotation,double Width,double Length,int W
     }
 }
 
+#include "SolarMeterFaces.inl"
+
 // Front-facing millimetre dimensions converted to the tray's centimetres.
 // The rear DIN channel is recessed. Both shoulders rest on the insert.
 // AE1X0311 (Anker DE, three-phase) and DTSU666-H (Huawei EU, 100 A).
@@ -784,6 +786,11 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
             }
             if(I==1 && Kind==Supply::SmartMeter && (B.dtsuMeter() || B.solixMeter())){
                 MeterAssembly(Pkg(A,C,Z-.015),Rot,B.solixMeter());
+                continue;
+            }
+            if(I==1 && Kind==Supply::SmartMeter && NamedMeter(B)){
+                const double MeterScale=std::min({1.,(Slot.W-.72)/10.,(Slot.L-.72)/7.2});
+                MeterFace(Pkg(A,C,Z-.015),Rot,B.meterId,false,MeterScale);
                 continue;
             }
             if(I==1 && Kind==Supply::SmartMeter){

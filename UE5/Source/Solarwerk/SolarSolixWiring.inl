@@ -7,18 +7,23 @@ using FSolixPort=solar::routing::SolixPort;
 // The raised STREAM rail also needs a horizontal approach over the lid.
 static void ClearStorageWall(const solar::Build& B,int I,solar::Wire& Line)
 {
-    const bool Anker=B.unit==2 || B.unit==4;
-    if((!Anker && !(B.unit==16 && B.packs)) || B.paired() ||
-       B.unitAnchor().face!=solar::Face::Facade || Line.size<4 || Line.size>=191) return;
+    if(B.paired() || B.unitAnchor().face!=solar::Face::Facade) return;
+    // A taller HB-4020 AC or STREAM 5000 has posts above the original
+    // entry. Follow their edges before turning across the raised head.
+    if((B.unit==6 || B.unit==16) && B.packs>0){
+        solar::routing::clearSidePosts(B,Line,I,UpgradeStack(B,0));
+        return;
+    }
+    if((B.unit!=2 && B.unit!=4) || Line.size<4 || Line.size>=191) return;
     const auto Base=B.unitPos(),Outer=Line.points[Line.size-4]-Base;
     const auto Entry=Line.points[Line.size-3]-Base;
-    const auto Elbow=Line.points[Line.size-2],End=Line.points[Line.size-1];
+    const auto End=Line.points[Line.size-1];
     if(std::abs(Entry.x-21.5)>.01 || std::abs(Entry.z-73.)>.01) return;
-    const double Lane=Anker?-33.8-1.65*B.inputFor(I):Entry.y;
+    const double Lane=-33.8-1.65*B.inputFor(I);
     Line.size-=3;
     Line.add(B.unitAt(19.25,Outer.y,Outer.z));
-    Line.add(B.unitAt(19.25,Lane,Anker?Entry.z:Elbow.z-Base.z));
-    Line.add(Anker?B.unitAt(19.25,Lane,4.35):Elbow);
+    Line.add(B.unitAt(19.25,Lane,Entry.z));
+    Line.add(B.unitAt(19.25,Lane,4.35));
     Line.add(End);
 }
 

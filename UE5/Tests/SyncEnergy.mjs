@@ -10,28 +10,47 @@ const climateTarget = new URL('../Source/Solarwerk/SolarClimate.h', import.meta.
 // run their own calculation, checked against simulate() below.
 const input = readFileSync(new URL('../../src/energy.js', import.meta.url), 'utf8')
 const raw = input.match(/const CLIMATE\s*=\s*(\{[\s\S]*?\n\})/)[1]
-const climate = JSON.parse(raw.replace(/(\w+)\s*:/g, '"$1":').replace(/,\s*(?=[}\]])/g, ''))
+const climate = JSON.parse(raw.replace('...climates,','').replace(/(\w+)\s*:/g, '"$1":').replace(/,\s*(?=[}\]])/g, ''))
+const file = name=>JSON.parse(readFileSync(new URL('../../src/weather-'+name+'.json',import.meta.url)))
+const locations=file('sites')
+Object.assign(climate,file('climate'))
+const cityArray=(type,name,values)=>'inline constexpr '+type+' '+name+'[]={'+values.map(v=>JSON.stringify(v)).join(',')+'};'
 const dataArray = name => JSON.parse(input.match(new RegExp('const ' + name + '\\s*=\\s*(\\[[^\\]]+\\])'))[1])
 const climateFile = [
-  '#pragma once', '', '// Exported by Tests/SyncEnergy.mjs from src/energy.js. DWD CDC 2005–2024.',
+  '#pragma once', '', '// Exported by Tests/SyncEnergy.mjs from DWD CDC 2005–2024 and NASA POWER 2021–2025.',
   '// GHI and DHI in W/m², air temperature in °C; three day types, 18 solar-hour bins.',
   'namespace solar::weather', '{',
   'struct Month { double mean, maximum; int days; double sun[3][2][18]; };',
   'struct Station { double latitude, longitude; Month months[12]; };',
   ...['DAYS','MID_MONTH','LOAD'].map(k => 'inline constexpr int ' + k.toLowerCase() + '[]={' + dataArray(k) + '};'),
-  'inline constexpr Station sites[]={',
+  'inline constexpr int cityCount='+locations.length+';',
+  cityArray('const char*','ids',locations.map(c=>c.id)),
+  cityArray('const char*','names',locations.map(c=>c.name)),
+  cityArray('double','latitudes',locations.map(c=>c.lat)),
+  cityArray('double','longitudes',locations.map(c=>c.lon)),
+  cityArray('int','utc',locations.map(c=>c.utc)),
+  cityArray('bool','summer',locations.map(c=>c.dst??c.utc<3)),
+  'inline constexpr double outer[9][4]='+JSON.stringify(locations.filter(c=>c.bounds).map(c=>c.bounds)).replaceAll('[','{').replaceAll(']','}')+';',
+  cityArray('int','european',locations.map((c,i)=>[c.rank,i]).filter(([r])=>r>0).sort((a,b)=>a[0]-b[0]).map(([,i])=>i)),
+  '#if defined(UE_BUILD_DEVELOPMENT) && !defined(SOLAR_CLIMATE_DATA)',
+  'extern const Station sites[cityCount];','#else',
+  '#ifdef SOLAR_CLIMATE_DATA','extern const','#else','inline constexpr','#endif',
+  'Station sites[cityCount]={',
   ...CITIES.map(({id,lat,lon,dwd})=>{
     const c=climate[id]
     assert.equal(c.months.length,12)
-    return '    {' + lat + ',' + lon + ',{ // DWD ' + dwd + '\n' +
+    return '    {' + lat + ',' + lon + ',{ // ' + (dwd?'DWD '+dwd:'NASA POWER '+id) + '\n' +
       c.months.map(({days,profiles},i)=>{
         assert(profiles.length===3 && profiles.every(pair=>pair.length===2 && pair.every(s=>s.length===18)))
         return '        {'+[c.mean[i],c.maximum[i],days]+','+JSON.stringify(profiles).replaceAll('[','{').replaceAll(']','}')+'},'
       }).join('\n') + '\n    }},'
-  }), '};', '}', ''
+  }), '};', '#endif', '}', ''
 ].join('\n')
 if(process.argv.includes('--check')) assert.equal(readFileSync(climateTarget,'utf8').replaceAll('\r\n','\n'),climateFile)
 else writeFileSync(climateTarget,climateFile)
+if(process.argv.includes('--climate'))process.exit(0)
+// The archived three-station forecast remains an independent DWD regression fixture.
+const archiveCities = CITIES.slice(0,3)
 const annualDemand = 3200
 const rate = .3797
 const plans = [[90, 250, 0]]
@@ -39,11 +58,11 @@ for (const tilt of [20, 25, 30, 35, 40, 45, 60, 65, 70, 75, 90])
   for (const wp of [450, 480, 500, 900, 960, 1000, 1350, 1440, 1500, 1800, 1920, 2000])
     for (let az=0; az < (tilt===20 ? 360 : 1); az+=15) plans.push([tilt, wp, az])
 const policies = [[0, 'direct'], [2.688, 'auto'], [2.688, 'backup'], [1.92, 'auto'], [1.92, 'backup']]
-assert.deepEqual(CITIES.map(c => c.dwd), ['05404', '03987', '01975'])
-const stationInfo = CITIES.map(c => '// ' + c.name + ': ' + c.dwd + ' ' + c.station).join('\n')
+assert.deepEqual(archiveCities.map(c => c.dwd), ['05404', '03987', '01975'])
+const stationInfo = archiveCities.map(c => '// ' + c.name + ': ' + c.dwd + ' ' + c.station).join('\n')
 const series = (values, places) => '{' + values.map(value => String(Number(value.toFixed(places)))).join(',') + '}'
 let load
-const profiles = CITIES.map(({id, name, dwd}, ci) => {
+const profiles = archiveCities.map(({id, name, dwd}, ci) => {
   const rows = plans.map(([tilt, wp, az]) => {
     const group = policies.map(([kwh, mode]) => simulate({
       city: id, azimuth: az, tilt, panels: [{wp, shade: 0}], watts: 800, kwh,
@@ -97,4 +116,4 @@ const output = [
 ].join('\n')
 if (process.argv.includes('--check')) assert.equal(readFileSync(target, 'utf8').replaceAll('\r\n', '\n'), output)
 else writeFileSync(target, output)
-console.log('PASS:', plans.length * CITIES.length, 'monthly PV profiles,', plans.length * CITIES.length * policies.length, 'annual self-use cases')
+console.log('PASS:', plans.length * archiveCities.length, 'monthly PV profiles,', plans.length * archiveCities.length * policies.length, 'annual self-use cases')

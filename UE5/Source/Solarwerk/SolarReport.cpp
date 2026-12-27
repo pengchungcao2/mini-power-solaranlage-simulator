@@ -9,7 +9,7 @@ namespace
 {
 using namespace paper;
 using std::to_string;
-constexpr const char* cities[]={"München","Berlin","Hamburg"};
+static_assert(std::size(weather::names)==weather::cityCount);
 constexpr const char* locations[]={"Gartenzaun","Balkon","Fassade","Garten","Flachdach","Ziegeldach","Solarpark"};
 constexpr const char* surfaces[]={"Boden","Balkonboden","Außenwand","Dach","Dachrückseite","Innen, EG","Innen, OG","Montagefläche"};
 constexpr const char* kits[]={"Haltebänder","KSENG 55103","LEVER Solar LV-B094","KSENG 55102","KSENG 55102","KSENG R059 55100","Solarfeld"};
@@ -251,7 +251,7 @@ struct Book
         for(int i=0;i<4;++i) p.box(38+9*(i%2),29+9*(i/2),7.3,7.3,i==1?gold:green);
         p.text(63,41,materialsOnly?"SOLARWERK":"MINI POWER",11,95,ink,true);
         p.text(155,41,materialsOnly?"SPIELSIMULATION":"ANLAGENBERICHT",9,130,slate);
-        p.amount(557,41,materialsOnly?stamp:Text(cities[b.city])+"    /    "+stamp,248,slate,false,9.5);
+        p.amount(557,41,materialsOnly?stamp:Text(weather::names[b.city])+"    /    "+stamp,248,slate,false,9.5);
         p.text(38,85,headline,25,519,ink,true);
         p.text(38,109,subtitle,10.5,519,slate);
         return p;
@@ -758,7 +758,8 @@ struct Book
 
 std::string pdf(const Game& game,const Life& home)
 {
-    if(!game.finished() || !game.paid || !game.receipt.valid() || !home.active || home.isolated ||
+    if(game.cfg.city<0 || game.cfg.city>=weather::cityCount ||
+       !game.finished() || !game.paid || !game.receipt.valid() || !home.active || home.isolated ||
        !home.currentBuild(game.cfg) || home.installed<1 || home.installed>roomCapacity ||
        game.environment.active || (game.upgrade.phase!=UpgradePhase::Idle && game.upgrade.phase!=UpgradePhase::Done)) return {};
     Book book(game,home);
@@ -777,7 +778,7 @@ std::string pdf(const Game& game,const Life& home)
 std::string materials(const Game& game,const Life& home,int offer,int optimizerPanel)
 {
     const auto& b=game.cfg;
-    if(!game.receipt.valid() || b.labModel() || b.park() || game.editing || game.environment.active ||
+    if(b.city<0 || b.city>=weather::cityCount || !game.receipt.valid() || b.labModel() || b.park() || game.editing || game.environment.active ||
        game.replacement.active || offer< -1 || optimizerPanel< -1) return {};
     Book book(game,home,true);
     if(!game.paid)

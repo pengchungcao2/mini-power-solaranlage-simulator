@@ -1,13 +1,22 @@
 import { GAME_PV_FACTOR } from './yield-factor.js'
 import {overcast,lightSnowLoss} from './weather-scenarios.js'
+import {weatherRecord,weatherDay,historicalProfile} from './weather-history.js'
+import sites from './weather-sites.json' with {type:'json'}
+import climates from './weather-climate.json' with {type:'json'}
 import { glass, panelOcclusion } from './panel-shade.js'
 
 // DWD Climate Data Center, 2005–2024. Station data, filtering and sources in research/energy.md.
-export const CITIES = [
+const stations = [
   { id: 'munich', name: 'München', station: 'Weihenstephan-Dürnast', dwd: '05404', lat: 48.4024, lon: 11.6946 },
   { id: 'berlin', name: 'Berlin', station: 'Potsdam', dwd: '03987', lat: 52.3812, lon: 13.0622 },
   { id: 'hamburg', name: 'Hamburg', station: 'Hamburg-Fuhlsbüttel', dwd: '01975', lat: 53.6332, lon: 9.9881 },
 ]
+// Preserve the original benchmark geometry at the three DWD stations.
+export const CITIES=sites.map(site=>({...site,...stations.find(s=>s.id===site.id)}))
+export const WEATHER_SITES=sites
+export const PRESETS=CITIES.slice(0,27)
+const cityMap=new Map(CITIES.map(c=>[c.id,c]))
+const locations=new Map(sites.map(c=>[c.id,c]))
 
 // A fixed non-leap year, representative 15th of each month, common domestic load profile.
 const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
@@ -38,7 +47,7 @@ function solarMonth(site, month, observation) {
     - 0.002697 * cos(3 * g) + 0.00148 * sin(3 * g)
   const equation = 229.18 * (0.000075 + 0.001868 * cos(g) - 0.032077 * sin(g)
     - 0.014615 * cos(2 * g) - 0.040849 * sin(2 * g))
-  const utcOffset = observation?.utcOffset ?? (month >= 3 && month <= 9 ? 2 : 1)
+  const utcOffset = observation?.utcOffset ?? (site.utc + ((site.dst??site.utc<3) && month >= 3 && month <= 9 ? 1 : 0))
   const clockOffset = utcOffset - site.lon / 15 - equation / 60
   const lat = site.lat * RAD
   return { decl, lat, clockOffset }
@@ -70,7 +79,7 @@ function power(poa, ambient, effectiveWp, physics) {
 }
 
 export function solarVector(city, month, minute, observation) {
-  const site = CITIES.find(c => c.id === city) ?? CITIES[0]
+  const site = (observation?.normal?locations:cityMap).get(city) ?? CITIES[0]
   const solar = solarMonth(site, month, observation)
   return sunPosition(solar, minute / 60 - solar.clockOffset)
 }
@@ -150,7 +159,7 @@ function shadowField(site, azimuth, faces, panels, scenery, occludingPanels, slo
   // An A/B comparison places both alternatives at the same slot. Only the
   // other installed panes cast onto them, never one alternative onto another.
   const extra = occludingPanels?.map(p => [p.surface, Number.isFinite(p.tilt) ? clamp(p.tilt,0,90)*RAD : slope])
-  const key = JSON.stringify([site.id, azimuth, faces.map(f => f.tilt), surfaces, scenery, extra])
+  const key = JSON.stringify([site.id, site.lat, site.lon, azimuth, faces.map(f => f.tilt), surfaces, scenery, extra])
   if (shadeCache.has(key)) return shadeCache.get(key)
   const targets = surfaces.map((s, i) => glass(s, faces[i].tilt))
   const panes = extra ? extra.map(([s,t]) => glass(s,t)) : targets
@@ -209,14 +218,18 @@ function solarSamples(site, month, settings, solar, visit, observation) {
   const { faces, weather, fault } = settings
   const { cos, sin } = Math
   const climate = CLIMATE[site.id]
+  if(!observation&&settings.record)observation=historicalProfile(settings.record,climate,month,t=>sunPosition(solar,t).up)
   const { days } = climate.months[month]
   const profiles = observation?.profiles ?? climate.months[month].profiles
   const q = Math.floor(days / 4) / days
-  const shares = observation ? [1] : weather === 'clear' ? [0, 0, 1] : overcast(weather) ? [1, 0, 0] : [q, 1 - 2 * q, q]
+  // An undated preview retains the three original, separately clipped classes.
+  const shares = observation ? [1] : weather === 'clear' ? [0, 0, 1] : overcast(weather) ? [1, 0, 0]
+    : [q, 1 - 2 * q, q]
   // Rain shares the overcast profile. Only the explicit light cover on
   // modules in the snow scenario changes DC power before inverter clipping.
   const cover = !observation && weather === 'snow' ? 1 - lightSnowLoss : 1
-  const derate = cover * (fault === 'heat' ? 0.7 : fault === 'shadow' ? 0.55 : fault === 'trip' ? 0 : 1)
+  const polarNight = Math.tan(solar.lat)*Math.tan(solar.decl)<=-1
+  const derate = polarNight ? 0 : cover * (fault === 'heat' ? 0.7 : fault === 'shadow' ? 0.55 : fault === 'trip' ? 0 : 1)
 
   for (let i = 0; i < 18; i++) {
     const solarTime = i + 3.5
@@ -259,7 +272,7 @@ function production(site, month, settings) {
     const available = powers.reduce((sum, p) => sum + p, 0)
     const pv = Math.min(available, settings.watts)
     for (let j = 0; j < 2; j++) {
-      const hour = hours[first + j]
+      const hour = hours[(first+j+24)%24]
       const weight = share * (j ? overlap : 1 - overlap)
       // Calibrate only after the actual inverter limit. Keep the equivalent
       // curtailed yield in the same units as the panel and AC totals.
@@ -365,8 +378,9 @@ function systemSettings({
   city = 'munich', azimuth = 0, tilt = 30, panels = [], watts = 800,
   kwh = 0, demand = 3200, mode = 'auto', reserve = 0.1, backupReserve,
   weather = 'normal', fault = 'none', scenery, physics, series, inputLimitW, batteryLimitW, batteryEta, occludingPanels, dcInputW, dcChargeW,
-} = {}) {
-  const site = CITIES.find(c => c.id === city) ?? CITIES[0]
+} = {}, dated=false) {
+  const source=dated&&weather==='normal'?locations:cityMap
+  const site = source.get(city) ?? source.get('munich')
   const wp = panels.reduce((sum, p) => sum + positive(p.wp), 0)
   const direction = angle => (Number(angle) % 360 || 0) * RAD
   const slope = clamp(Number(tilt) || 0, 0, 90) * RAD
@@ -393,9 +407,13 @@ function systemSettings({
     }
   } else if(inputLimitW===750&&panels.length<=4){
     for(let i=0;i<panels.length;i++)runs.push({indices:[i],limit:750})
+  } else if(inputLimitW===625 && panels.length>=4 && panels.length<=8){
+    // SunEnergyXT comparison assumption, not an electrical rating.
+    // Pool four inputs after shading and before the single yield adjustment.
+    runs.push({indices:panels.map((_,i)=>i),limit:4*inputLimitW})
   } else if (panels.some(p => p.mppt)||inputLimitW===625) {
     const limit = inputLimitW===625||inputLimitW===900 ? inputLimitW : 1250
-    const ports = limit===625&&panels.length===4?[1,2,3,4]:bankInputs(panels.length, panels.map(p => p.mppt), limit<1250?2:3)
+    const ports = bankInputs(panels.length, panels.map(p => p.mppt), limit<1250?2:3)
     for (let k = 1; ports && k <= 4; k++) {
       const indices = ports.flatMap((port, i) => port === k ? [i] : [])
       if (indices.length) runs.push({indices,limit})
@@ -442,6 +460,12 @@ function daylightCurve(hourly, sunrise, sunset, steps) {
       x.push((time - sunrise) * steps / (sunset - sunrise))
       y.push(hourly[i])
     }
+  }
+  // Near the polar night a whole daylight window can lie between the
+  // 11:30 and 12:30 sample centres. Retain its Wh at solar noon.
+  if(x.length===1&&sunset>sunrise){
+    x.push(steps/2)
+    y.push(hourly.reduce((a,b)=>a+b,0))
   }
   x.push(steps)
   y.push(0)
@@ -546,15 +570,41 @@ function applyTrackers(group, runs, sunrise, step) {
     }
   }
 }
+function lightGrid(solar,observation){
+  const halfDay = Math.acos(clamp(-Math.tan(solar.lat) * Math.tan(solar.decl),-1,1)) * 12 / Math.PI
+  // Keep the solar curve inside the local clock even during polar day.
+  // A polar night gets two zero endpoints and never divides by zero.
+  const sunrise = Math.max(12-halfDay,-solar.clockOffset), sunset = Math.min(12+halfDay,24-solar.clockOffset)
+  const steps = Math.max(2,observation ? 4 * Math.ceil((sunset - sunrise) * 3) : Math.ceil((sunset - sunrise) * 60))
+  const step = (sunset - sunrise) * 60 / steps || 1
+  return {sunrise,sunset,step,steps}
+}
 function dayProfiles(settings, month, solar, observation) {
   const { site, faces, shadows } = settings
-  const halfDay = Math.acos(-Math.tan(solar.lat) * Math.tan(solar.decl)) * 12 / Math.PI
-  const sunrise = 12 - halfDay, sunset = 12 + halfDay
-  const dawn = (sunrise + solar.clockOffset) * 60
-  const steps = observation ? 4 * Math.ceil((sunset - sunrise) * 3) : Math.ceil((sunset - sunrise) * 60)
-  const step = (sunset - sunrise) * 60 / steps
+  const {sunrise,sunset,step,steps}=lightGrid(solar,observation)
+  const dawn = Math.max(0,(sunrise + solar.clockOffset) * 60)
   // Distinguish day-specific shadow grids from the twelve standard monthly grids.
-  const { shade, first } = shadows?.(observation ? observation.doy + 12 : month, solar, sunrise, step, steps) ?? {}
+  let shade,first
+  if(shadows&&settings.record){
+    // Trace obstacles once a month. Map those fractions onto the true
+    // daylight span of this date instead of reusing a different array size.
+    const ref=solarMonth(site,month),grid=lightGrid(ref)
+    const reference=shadows(month,ref,grid.sunrise,grid.step,grid.steps)
+    const scale=grid.steps/steps
+    first=Math.max(1,Math.ceil(reference.first/scale))
+    shade=reference.shade.map(values=>{
+      const row=new Float64Array(steps+1)
+      for(let i=1;i<steps;i++){
+        const x=i*scale,k=Math.min(grid.steps-1,Math.floor(x))
+        row[i]=values[k]+(values[k+1]-values[k])*(x-k)
+      }
+      return row
+    })
+  }else if(shadows){
+    const ref=shadows(observation ? observation.doy+12 : month,solar,sunrise,step,steps)
+    shade=ref.shade
+    first=ref.first
+  }
   const classes = []
   solarSamples(site, month, settings, solar, (i, c, share, powers, poa, direct) => {
     const group = classes[c] ??= { share, hourly: faces.map(() => []), poa: [], direct: faces.map(() => []) }
@@ -585,11 +635,11 @@ function dayProfiles(settings, month, solar, observation) {
 // Integrate each minute into its local five-minute bin without smoothing away
 // overproduction or mixing different weather classes before the inverter.
 export function laboratoryIrradiation(config) {
-  const settings = systemSettings(config)
+  const settings = systemSettings(config,!config.observations)
   const {site} = settings
   let offset=0
   function groupDay(days,month,observation) {
-    const {groups,dawn,step,steps} = dayProfiles(settings,month,solarMonth(site,month,observation),observation)
+    const {groups,dawn,step,steps} = dayProfiles(settings,month,solarMonth(site,month,observation??settings.record),observation)
     let cumulative=0,allocated=0
     return groups.map(({share,curves}) => {
       const byPanel=curves.map(curve=>{
@@ -608,25 +658,46 @@ export function laboratoryIrradiation(config) {
       return {days:count,byPanel}
     })
   }
-  return DAYS.map((days,month) => config.observations
-    ? Array.from({length:days},()=>groupDay(1,month,config.observations[offset++])[0])
-    : groupDay(days,month))
+  return DAYS.map((days,month) => {
+    if(config.observations)return Array.from({length:days},()=>groupDay(1,month,config.observations[offset++])[0])
+    if(settings.weather!=='normal')return groupDay(days,month)
+    return Array.from({length:days},(_,i)=>{
+      settings.record=weatherRecord(site.id,month,i+1)
+      return groupDay(1,month)[0]
+    })
+  })
 }
 
 /**
- * A repeating representative day for month 0..11. Inputs are German local
+ * A weighted preview for month 0..11, or a dated day when a one-based
+ * day of month is provided. Inputs are local
  * clock minutes. panels keeps configuration order, before the shared inverter
  * limit. at() returns W and a unit sun vector. Optional shade gives the
  * blocked fraction of direct light per panel. energy() returns kWh.
  */
-export function dayModel(config, month = 5) {
+export function dayModel(config, month = 5, date) {
   month = clamp(Math.trunc(month) || 0, 0, 11)
-  return dailyArray(systemSettings(config), month, false)
+  const settings=systemSettings(config,weatherDay(month,date,config?.weather)>=0)
+  settings.record=weatherRecord(settings.site.id,month,date,settings.weather)
+  return dailyArray(settings, month, false)
+}
+
+// Keep only the integrated minute inputs for a year, never all panel meshes
+// and curves. The same geometry is reused across every day and battery size.
+export function powerCalendar(config){
+  const settings=systemSettings(config,true),cache=[]
+  return (month,date)=>{
+    const index=weatherDay(month,date,settings.weather)
+    const key=index<0?365+month:index
+    if(cache[key])return cache[key]
+    settings.record=weatherRecord(settings.site.id,month,date,settings.weather)
+    return cache[key]=dailyArray(settings,month,'meter')
+  }
 }
 
 function dailyArray(settings, month, report) {
   const { site, faces, watts, dcInputW } = settings
-  const solar = solarMonth(site, month)
+  const solar = solarMonth(site, month,settings.record)
   const { groups, shade, first, dawn, step, steps } = dayProfiles(settings, month, solar)
 
   // A minute grid built once per configuration keeps frame work proportional
@@ -702,6 +773,10 @@ function dailyArray(settings, month, report) {
     }
     return data
   }
+  if (report==='meter') {
+    const {ac,dc}=profile()
+    return {ac,surplus:dc}
+  }
   if (report) {
     const data = profile(), lost = integral(limited)
     // Keep irradiation in its source bins. Only electrical power is clipped
@@ -713,8 +788,8 @@ function dailyArray(settings, month, report) {
     for (let i = 0; i < groups[0].poa.length; i++) {
       const start = i + 3 + solar.clockOffset, h = Math.floor(start), fraction = start - h
       for (const { share, poa } of groups) {
-        data.hours[h].irradiation += share * (1 - fraction) * poa[i]
-        data.hours[h + 1].irradiation += share * fraction * poa[i]
+        data.hours[(h+24)%24].irradiation += share * (1 - fraction) * poa[i]
+        data.hours[(h+25)%24].irradiation += share * fraction * poa[i]
       }
     }
     return data
@@ -810,6 +885,7 @@ function reportHours(settings, profile) {
 // The 3 profiles in each month describe dim / middle / bright days.
 // Each pair holds [GHI, DHI] in W/m² from 03–04 to 20–21 true solar time.
 const CLIMATE = {
+  ...climates,
   munich: {
     mean: [0,1.2,5,9.3,13,17.2,18.8,18.5,14.1,9.4,4.5,1.4],
     maximum: [2.9,5,10,15.1,18.5,23,25,24.7,19.8,14.1,7.8,4.2],

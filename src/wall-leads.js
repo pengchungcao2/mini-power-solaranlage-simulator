@@ -156,7 +156,7 @@ function sweep({span,start,link,rank},count,[pitch,stagger,shift]){
 
 // Reserve the case, front lip, bearing rails and entrance steps from
 // storageRack() and house(). The clearance includes lacing bands.
-function wallObstacles(blocks,{center,width,height,depth}){
+export function wallObstacles(blocks,{center,width,height,depth}){
  const bottom=center.y-height/2,front=center.z+depth/2
  const near=[...blocks],inverse=new Matrix4()
  function exclude(x,r,minY,maxY,minZ,maxZ){
@@ -168,6 +168,40 @@ function wallObstacles(blocks,{center,width,height,depth}){
  for(const s of [-1,1])exclude(center.x+s*width*.372,.0355,bottom-.024,bottom,0,front+.013)
  for(let i=0;i<3;i++)exclude(0,1.0225,0,.2365-i*.06,0,.4995+i*.318)
  return near
+}
+
+// For wall units whose AC outlet faces away from the house socket,
+// a diagonal climb can run through the lower rail. Stay beneath the
+// tray until its far edge and rejoin the original wall run beyond it.
+function belowShelf(ac,rack,blocks,intersects,fits){
+ const {span}=ac,k=span.knots
+ const direction=Math.sign(k.at(-1).x-k[0].x)
+ if(direction*(k[0].x-rack.center.x)>=0)return
+ const boxes=wallObstacles(blocks,rack)
+ const hit=k.findIndex((b,i)=>i>2&&boxes.some(q=>intersects(k[i-1],b,q)))
+ if(hit<3)return
+ const x=rack.center.x+direction*(rack.width/2+.065)
+ const y=rack.center.y-rack.height/2-.046
+ if(y<.09)return
+ let first=hit-1
+ while(first>2&&k[first].y>y)first--
+ const a=k[first]
+ if(a.y>y||Math.abs(a.z-.049)>.003)return
+ for(let end=hit+1;end<k.length-2;end++){
+  const b=k[end]
+  if((b.x-x)*direction<.18||Math.abs(b.z-.049)>.003)continue
+  const corner=V(x,y,.049)
+  const line=[a,a.clone().lerp(corner,.87),corner,corner.clone().lerp(b,.09),b]
+  if(line.some((p,i)=>i&&boxes.some(q=>intersects(line[i-1],p,q))))continue
+  const knots=[...k.slice(0,first),...line,...k.slice(end+1)]
+  const ties=span.ties.map(t=>{
+   if((t.p.x-a.x)*direction<=0||(b.x-t.p.x)*direction<=0)return t
+   const [u,v]=(t.p.x-x)*direction<0?[a,corner]:[corner,b]
+   return {...t,p:u.clone().lerp(v,(t.p.x-u.x)/(v.x-u.x)),dir:v.clone().sub(u).normalize()}
+  })
+  const next={...span,knots,ties,rerouted:true}
+  if(fits(ac,next))return next
+ }
 }
 
 // Two rows can be aligned almost exactly at the start of the fan. Give
@@ -213,6 +247,10 @@ export function separateWallLeads(game,links,result,fits,blocks,intersects,nearb
  if(right&&multi)return
  if(multi&&(!bank[0].path.rack.cover||game.plan.houseType!=='duplex'))return
  const members=bank.map(link=>({link,span:result.get(link)||link.span,extended}))
+ if(xt&&!multi&&game.custom?.face==='wall'&&game.acTrack==null&&!game.acBends?.length&&!ac.path.pins?.length){
+  const grid=belowShelf(ac,bank[0].path.rack,blocks,intersects,fits)
+  if(grid)result.set(ac,grid)
+ }
  // The garden reservation ends near the paving. Check the full height
  // here, including the two original points forming each connector axis.
  function tryBank(reach,near,paths){
@@ -279,6 +317,6 @@ export function separateWallLeads(game,links,result,fits,blocks,intersects,nearb
     members.length>4||!freeEntry(members))return
  // Pitch, lift per lane and fraction of the final turn taken early.
  // Prefer flat runs. A tight budget can require height instead of width.
- const options=[[.029,0,0],[.029,0,.5],[.029,.025,.5],[.029,.025,0],[.046,.025,.5],[.012,.025,0]]
+ const options=[[.029,0,0],[.029,0,.5],[.029,.025,.5],[.029,.025,0],[.046,.025,.5],[.012,.025,0],[.022,.015,0]]
  tryBank(Infinity,wallObstacles(blocks,rack),options.map(opt=>m=>sweep(m,members.length,opt)))
 }

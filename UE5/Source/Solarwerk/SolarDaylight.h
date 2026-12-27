@@ -18,14 +18,15 @@ struct Daylight
 
     void build(const ArraySpec& b,int month,const Raw& raw)
     {
-        const Sky sky(b.city,month);
-        const double halfDay=std::acos(-std::tan(sky.lat)*std::tan(sky.decl))/(15.*degree);
-        const double rise=12.-halfDay, set=12.+halfDay;
+        const Sky sky(b.city,month,raw.day);
+        const double halfDay=sky.halfDay();
+        const double rise=std::max(12.-halfDay,-sky.offset);
+        const double set=std::min(12.+halfDay,24.-sky.offset);
         dawn=rise+sky.offset;
-        steps=int(std::ceil((set-rise)*60.));
-        spacing=(set-rise)/steps;
+        steps=std::max(1,int(std::ceil((set-rise)*60.)));
+        spacing=halfDay>0.?(set-rise)/steps:1.;
         const int n=weather::sites[b.city].months[month].days;
-        const double q=double(n/4)/n, shares[]={q,1.-2.*q,q};
+        const double q=double(n/4)/n, shares[]={raw.day?1.:q,1.-2.*q,q};
         ac.assign(steps+1,0.);
         dc.assign(steps+1,0.);
         panels.resize(b.count);
@@ -36,7 +37,7 @@ struct Daylight
         {
             auto open=b;
             open.shadows={};
-            production(open,month,&reference);
+            production(open,month,&reference,Irradiance::Typical,raw.day);
             clear.resize(steps+1);
         }
         // The minute display interpolates between the neighbouring nodes.
@@ -44,36 +45,9 @@ struct Daylight
         const int edge=std::min(steps/2,int((halfDay-sky.directHalfDay())/spacing)+1);
         auto interpolate=[&](const double* row,Curve& values)
         {
-            double x[20]{}, y[20]{}, slopes[20]{}, target=0.;
-            int last=1;
-            for(int h=0;h<18;++h)
-            {
-                const double time=h+3.5, watts=row[h];
-                target+=watts;
-                if(time<=rise || time>=set) continue;
-                x[last]=(time-rise)/spacing;
-                y[last++]=watts;
-            }
-            x[last]=steps;
-            for(int k=1;k<last;++k)
-            {
-                const double lo=(y[k]-y[k-1])/(x[k]-x[k-1]);
-                const double hi=(y[k+1]-y[k])/(x[k+1]-x[k]);
-                if(lo*hi>0.) slopes[k]=2.*lo*hi/(lo+hi);
-            }
-            double sum=0.;
-            for(int i=1,k=0;i<steps;++i)
-            {
-                while(k+1<last && i>x[k+1]) ++k;
-                const double dx=x[k+1]-x[k], f=(i-x[k])/dx;
-                values[i]=y[k]+(y[k+1]-y[k])*f*f*(3.-2.*f)+
-                    dx*f*(1.-f)*((1.-f)*slopes[k]-f*slopes[k+1]);
-                sum+=values[i];
-            }
-            const double scale=sum>0.?target/(sum*spacing):0.;
-            for(int i=1;i<steps;++i) values[i]*=scale;
+            solarCurve(row,rise,set,steps,spacing,values.data());
         };
-        for(int c=0;c<3;++c)
+        for(int c=0;c<(raw.day?1:3);++c)
         {
             std::fill(combined.begin(),combined.end(),0.);
             for(int j=0;j<b.count;++j)

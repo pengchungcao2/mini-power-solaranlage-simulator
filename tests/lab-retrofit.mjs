@@ -499,6 +499,7 @@ test('garden, roof and fence retain their own pitch, position, power and DC loss
  // would also remove their real shadows across the installation.
  const single=c.panels.map((v,i)=>({...c,tilt:geometry[i][1],panels:[{...v,tilt:undefined}],
   occludingPanels:c.panels.filter((_,k)=>k!==i).map(a=>({...a,tilt:a.tilt??c.tilt}))}))
- for(const [i,s] of single.entries())near(live.panels[i],dayModel(s).at(720).panels[0])
+ const {month,date,minute}=g.operation
+ for(const [i,s] of single.entries())near(live.panels[i],dayModel(s,month,date).at(minute).panels[0])
  near(simulate({...c,watts:100000}).year.pv,single.reduce((s,v)=>s+simulate(v).year.pv,0))
 })

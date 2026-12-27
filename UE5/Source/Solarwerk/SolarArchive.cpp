@@ -390,7 +390,7 @@ void restoreTopology(Game& g)
 bool validLayout(Build& b,bool allowLegacy)
 {
     if(b.site<Site::Fence || b.site>Site::Park || !within(b.count,1,energy::maxPanels) ||
-       !within(b.panel,0,panelCount-1) || !within(b.unit,0,deviceCount-1) || !within(b.city,0,2) ||
+       !within(b.panel,0,panelCount-1) || !within(b.unit,0,deviceCount-1) || !within(b.city,0,weather::cityCount-1) ||
        !within(b.headingDeg,0,359) || !within(b.heightStep,-2,8) ||
        !within(b.wallAngle,60,90) || !within(b.roofAngle,20,45) || !b.dimensionsOK() ||
        !within(b.homeStyle,-1,4) || b.homeStyle==3 || !point(b.mount) || b.staged || b.standOffset!=0. ||
@@ -904,7 +904,7 @@ bool stageFile(const Path& temp,const Bytes& data)
 bool canSave(const Game& game,const Life& life)
 {
     const auto phase=game.upgrade.phase;
-    return game.cfg.validMeter() && game.cfg.meterId==installedMeter(game) &&
+    return within(game.cfg.city,0,weather::cityCount-1) && game.cfg.validMeter() && game.cfg.meterId==installedMeter(game) &&
         game.finished() && game.stage==Stage::Work && !game.editing && !game.environment.active && !game.replacement.active &&
         life.active && !life.isolated && (phase==UpgradePhase::Idle || phase==UpgradePhase::Done);
 }

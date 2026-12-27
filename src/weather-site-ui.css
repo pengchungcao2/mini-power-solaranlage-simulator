@@ -1,0 +1,49 @@
+.studio .form .site-match,#solar-lab .site-match {
+ display:flex;align-items:center;justify-content:center;flex-wrap:wrap;grid-column:1/-1;
+ gap:3px 7px;padding:5px 9px;min-height:37px;height:auto;white-space:normal;
+ color:#f1fbff;background:#123349;border:1px solid #3b7289;border-radius:8px;
+ font-size:12px;line-height:1.28;cursor:pointer
+}
+:is(.studio,#solar-lab) .site-match:hover {background:#164159;border-color:#76deed}
+:is(.studio,#solar-lab) .site-match svg {height:16px;width:16px;flex-shrink:0}
+.site-match [data-site-details]{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px 10px}
+.site-match [data-site-details] b{color:#8eefe2;font-size:11px}
+#solar-lab .lv-location,#solar-lab .lv-place{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px}
+#solar-lab .lv-location{flex:1;justify-content:space-between}
+#solar-lab .lv-place{flex:1 1 auto;min-width:0}
+#solar-lab .lv-place [data-weather-select]{width:auto;max-width:42%;min-width:0}
+#solar-lab .lv-place .site-match{flex:1;min-width:172px;max-width:460px;padding:3px 5px}
+#solar-lab .lv-place .site-match [data-site-details]{font-size:11px;gap:1px 9px}
+:is(body,#solar-lab) dialog.weather-match {
+ position:fixed;inset:0;z-index:10000;box-sizing:border-box;width:min(435px,96vw);height:fit-content;max-height:95dvh;
+ margin:auto;padding:20px;overflow:auto;overscroll-behavior:contain;pointer-events:auto;
+ background:#10293e;color:#eeffff;border:1px solid #3b7289;border-radius:15px;
+ box-shadow:0 12px 50px #010f1db3;font:14px/1.45 system-ui,sans-serif
+}
+.weather-match::backdrop{background:#010a18b0}
+:is(body,#solar-lab) .weather-match [hidden]{display:none}
+:is(body,#solar-lab) .weather-match h2{margin:0;font:700 20px/1.2 system-ui,sans-serif}
+:is(body,#solar-lab) .weather-match p{margin:7px 0;color:#b1ccdf;font-size:13px}
+.weather-match .point-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+:is(body,#solar-lab) .weather-match input{
+ display:block;box-sizing:border-box;width:100%;margin-top:5px;min-width:0;height:40px;
+ background:#051c2d;color:white;border:1px solid #4f839d;border-radius:8px;padding:6px 9px;font-size:16px
+}
+.weather-match .point-note{padding:12px;background:#0a2133;border-radius:10px;overflow-wrap:anywhere}
+.weather-match [data-point=name],.weather-match [data-point=position]{display:block;color:#a8e9f8}
+.weather-match [data-point=name]{font-size:18px}
+.weather-match [data-point=outside],.weather-match [data-point=bad]{color:#ffcb88}
+.weather-match .point-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}
+:is(body,#solar-lab) .weather-match button{background:#244661;color:white;border:0;border-radius:8px;cursor:pointer;padding:9px 13px;font:inherit;white-space:normal;height:auto}
+:is(body,#solar-lab) .weather-match button[data-point=apply]{background:#78e6d9;color:#052536;font-weight:700}
+:is(body,#solar-lab) .weather-match button:disabled{opacity:.5;cursor:default}
+:is(body,#solar-lab) .weather-match :focus-visible{outline:2px solid #9deee8;outline-offset:2px}
+@media(max-width:980px){
+ #solar-lab .lv-location .lv-camera{width:100%;justify-content:center}
+ #solar-lab .lv-place .site-match>span:first-of-type{position:absolute;clip-path:inset(100%)}
+ #solar-lab .lv-place .site-match [data-site-details]{flex:1}
+}
+@media(max-width:600px){
+ #solar-lab .lv-run:not(.lv-upgrade) .v-field{height:115px}
+ #solar-lab .lv-run:not(.lv-upgrade) .lv-battery{min-height:18px}
+}

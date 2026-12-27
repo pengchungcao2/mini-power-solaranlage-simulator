@@ -803,10 +803,19 @@ void protect(const fs::path& dir)
     bytes=data; bytes.push_back(1); reject(bytes);
     reject(Bytes(512*1024));
     // Invalid enum, panel count and boolean even with an otherwise valid checksum.
-    for(auto offset:{20u,24u,28u,32u,40u,48u})
+    for(auto offset:{20u,24u,28u,32u,48u})
     {
         bytes=data;
         bytes[offset]=255;
+        repairCRC(bytes);
+        reject(bytes);
+    }
+    // The full 32-bit city index starts at byte 40. Changing just its
+    // low byte to 255 now selects a valid grid cell.
+    for(int invalidCity:{-1,weather::cityCount})
+    {
+        bytes=data;
+        std::memcpy(bytes.data()+40,&invalidCity,sizeof(invalidCity));
         repairCRC(bytes);
         reject(bytes);
     }
@@ -1252,7 +1261,16 @@ void integratedStorage(const fs::path& dir)
             spec.capInputs(power);
             double total=0.;
             for(int i=0;i<panels;++i) total+=power[i];
-            assert(total==2000.+125.*(panels-4));
+            assert(std::abs(total-std::min(2500.,500.*panels))<1e-8);
+            // Shading may leave one branch above its nominal share while
+            // the simulated array is below the aggregate limit.
+            if(panels>=5)
+            {
+                std::fill_n(power,panels,100.);
+                power[0]=800.;
+                spec.capInputs(power);
+                assert(power[0]==800. && power[1]==100.);
+            }
         }
         if(panels==4)
         {

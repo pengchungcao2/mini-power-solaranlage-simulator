@@ -417,9 +417,11 @@ function solmate(s,w,h,d){
 function msa2(s,w,h,d){
  const x=w/2,z=d/2,alloy=0xc6c9cd
  s.box(0,h/2,0,w,h,d,alloy,.013)
+ // MS-A2, catalogue photo 31. Folded aluminium faces with dark seals.
+ for(const sign of twice)s.box(sign*(x-.010),h/2,z-.001,.007,h-.018,.004,0x44464a,.0015)
  for(const y of [.009,h-.009]){
   s.box(0,y,0,w+.001,.002,d+.001,iron,.001)
-  s.box(0,y<h/2?.004:h-.004,0,w,.008,d,0xd4d7da,.004)
+  s.box(0,y<h/2?.004:h-.004,0,w,.008,d,0x313236,.004)
  }
  const y=h-.138
  s.plate(0,y,z+.0005,.068,.168,.006,0x0c1015)
@@ -500,13 +502,13 @@ function e1600second(s,w,h,d,ac){
  cover(s,x+.006,.085,-.083,1)
 }
 
-// Original AB1000 / AB2000 cases have hinged metal handles, unlike the X and L.
+// AB1000, AB2000 and AB2000S have hinged metal handles, unlike the X and L.
 // https://www.zendure.de/products/solarflow
 export function abClassic(s,key,w,h,d){
  const x=w/2,z=d/2
  s.box(0,(h-.010)/2,0,w-.004,h-.010,d-.004,0x989da3,.011)
  s.box(0,h-.011,0,w-.008,.006,d-.009,iron,.002)
- s.box(0,h-.005,0,w,.009,d,0xb7bbbe,.004)
+ s.box(0,h-.005,0,w,.009,d,0x36393c,.004)
  for(const a of twice){
   for(const k of twice){
    s.pin(a*(x-.001),h-.040,k*.057,.011,.010,iron,'x','body',12)
@@ -515,9 +517,11 @@ export function abClassic(s,key,w,h,d){
   }
   s.box(a*(x+.007),h-.076,0,.008,.009,.120,metal,.003,'alloy')
   s.box(a*(x+.007),h-.076,0,.011,.013,.081,graphite,.004)
-  s.plate(0,h*(.50+a*.215),z-.0018,w-.022,.0015,.0006,0x767a80,0,'body')
+  s.plate(0,h*(.50+a*.215),z-.0018,w-.022,.0015,.0006,a<0?0xc1c5cb:0x52565a,0,'body')
+  s.box(a*(x-.011),h*.482,z-.0028,.006,h*.951,.005,key==='ab2000s'?0x3e4246:0x73767a,.002)
  }
  print(s,'ZENDURE',0,h*.519,z-.0013,.123,.021,'#dedede')
+ if(key!=='ab1000')print(s,'SuperCharged',0,h*.462,z-.0013,.073,.009,'#dcdedf')
  print(s,key.toUpperCase(),0,h*.127,z-.0013,.057,.010,'#e1e2e3')
 }
 // Hub and pack are independently dimensioned, mounted with a 50 mm
@@ -562,10 +566,12 @@ function hyper(s,w,h,d){
  s.box(0,.005,0,w-.005,.009,d-.004,graphite,.003)
  s.box(0,h-.007,0,w-.009,.014,d-.01,0xafb3b7,.006)
  for(let i=-16;i<=16;i++)s.box(i*.010,h-.0005,0,.003,.002,d-.033,0x82888e)
- print(s,'ZENDURE',-.111,h*.49,z+.0007,.077,.015,'#e2e4e6')
- s.plate(.023,h*.49,z+.0008,.112,.009,.004,graphite)
- for(let i=0;i<5;i++)s.plate(-.016+i*.0195,h*.49,z+.0012,.017,.0026,.001,0xffffff,0,'led')
- s.button(.135,h*.49,z+.001,.012,0)
+ // Hyper 2000, photo 172. Short continuous light guide just above the base.
+ print(s,'ZENDURE',-.111,h*.56,z+.0007,.077,.015,'#e2e4e6')
+ s.plate(0,h-.014,z+.0005,w-.019,.004,.0015,graphite)
+ s.plate(0,.009,z+.0008,w*.64,.017,.008,graphite)
+ s.plate(0,.006,z+.0012,w*.596,.009,.004,0xffffff,0,'led')
+ s.button(.113,h*.56,z+.001,.012,0)
  for(let j=0;j<4;j++){
   const u=(j-1.5)*.043
   for(const k of twice)s.pvJack(u,h*.5+k*.013,-z-.011,k,false)

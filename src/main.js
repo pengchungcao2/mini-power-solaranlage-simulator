@@ -58,7 +58,9 @@ import './solar-park.css'
 import {parkUI} from './solar-park-ui.js'
 import {makeWorld} from './world.js'
 import {MOUNTS} from './mounts.js'
-import {simulate,CITIES} from './energy.js'
+import {simulate} from './energy.js'
+import {weatherSite,weatherSource,wireSites} from './weather-site-ui.js'
+import './weather-site-ui.css'
 import {mountPhone} from './phone.js'
 import {byID as $, PROJECTS as SITES,PANELS,DEVICES,GOODS,SOLARPARK,parkUnlocked,parkPlan,site,mod,device,num,free,defaultPlan,capacity,ready,config,reward,assessment,buy,restorePark,managePark,parkWatts} from './rules.js'
 import './orbit-core.css'
@@ -128,7 +130,7 @@ bindAudioMute(data,()=>{
  }
  return save()
 })
-const city=p=>CITIES.find(c=>c.id===p.city).name
+const city=p=>weatherSite(p.city).name
 const projects=['Platz am Zaun','Balkon am Hof','Sonnenfassade','Garten','Flachdach','Ziegeldach']
 const idx=id=>SITES.findIndex(s=>s.id===id)
 const owned=id=>labPass(id)?labUnlocked(profile,id):profile.owned.includes(id)||!GOODS.some(x=>x.id===id)
@@ -164,7 +166,7 @@ function landing(){
  return '<header>'+brand+languagePicker()+toolbar()+'</header><section class="landing"><h1 class="gameTitle"><span class="gameSub"><i></i>Mini Power</span>Solaranlage<br><em>Simulator 2027</em></h1><div class="gameMenu">'+
  B('free','<b>Freies Spiel</b><small>Planen und bauen</small>','Compass','start')+B('career','<b>Karriere</b><small>'+flyer()+'</small>','ArrowRight','start alt')+
  B('labor','Freier Test','ChartNoAxesColumn','start alt')+saveMenu('Copy')+B('demo','Sonnenlauf ansehen','SunMedium','previewSun')+
- '<div class="shopbar">'+B('shop','Shop','Store','bare')+B('medals','Erfolge','Trophy','bare')+money(profile.wallet)+'</div></div>'+supplierLinks+'</section>'+
+ '<div class="shopbar">'+B('shop','Shop','Store','bare')+B('medals','Erfolge','Trophy','bare')+money(profile.wallet)+'</div></div><small class="mp-motto">Mini Power · <span>Solarstrom für dein Zuhause</span></small>'+supplierLinks+'</section>'+
  '<div class="panorama">'+ico('prev','ChevronLeft','Voriger Schauplatz')+'<div><span>'+I('MapPin')+city(p)+' &nbsp;·&nbsp; '+indexText(preview+1)+'</span><strong>'+projects[preview]+'</strong></div>'+ico('next','ChevronRight','Nächster Schauplatz')+'</div>'+
  '<div class="footer">'+I('Rotate3d')+' Ziehen zum Umsehen</div>'
 }
@@ -280,6 +282,7 @@ function chooseBuilding(id){
 const select=(key,title,opts,locked=false)=>'<label>'+title+'<select data-param="'+key+'" '+(locked?'disabled':'')+'>'+list(opts,g.plan[key])+'</select></label>'
 const input=(key,title,low,hi,step)=>'<label>'+title+'<input type="number" step="'+step+'" min="'+low+'" max="'+hi+'" data-param="'+key+'" value="'+g.plan[key]+'"></label>'
 const studioUI=studio({B,go,ico,badge,H,select,input,actionRow,ongoing,toolbar,mount,owned})
+wireSites(ui,()=>g.plan)
 function setup(){
  const editor=ui.querySelector('.houseEditor')
  if(editor)g.houseEditorOpen=editor.open
@@ -618,7 +621,7 @@ function report(){
  return '<section class="sheet report"><div class="trow">'+H('Dein Solarjahr')+ico('summary','X','Zur Bilanz')+'</div><p>'+city(g.plan)+' · '+num(power())+' Wp · '+num(c.rate,4)+' €/kWh · typisches Wetter</p>'+
  '<div class="monthgrid head"><span>Monat</span><span>kWh</span><span>PR</span><span>Autarkie</span><span>Wert €</span><span>kg CO₂</span></div>'+
  [...r.months,r.year].map((m,i)=>'<div class="monthgrid" style="--val:'+Math.round(m.pv/peak*100)+'%"><b>'+(MONTHS[i]?.slice(0,3)||'Jahr')+'</b><strong>'+num(m.pv,1)+'</strong><span>'+num(m.pr*100)+' %</span><span>'+num(m.supply*100)+' %</span><span>'+num(m.used*c.rate,2)+'</span><span>'+num(m.used*.344,1)+'</span></div>').join('')+
- '<small class="control">PR vergleicht den Stromertrag mit dem theoretischen Ertrag bei der Einstrahlung auf die Modulfläche. Autarkie ist der selbst gedeckte Teil des Bedarfs. CO₂ und Wert beziehen sich auf selbst genutzten Strom. DWD 2005–2024 · 0,344 kg CO₂/kWh. Die App testet andere Szenarien separat.</small>'+go('app','Tagesverlauf ansehen','Smartphone')+installedActions(g)+'</section>'
+ '<small class="control">PR vergleicht den Stromertrag mit dem theoretischen Ertrag bei der Einstrahlung auf die Modulfläche. Autarkie ist der selbst gedeckte Teil des Bedarfs. CO₂ und Wert beziehen sich auf selbst genutzten Strom. <span translate="no">'+weatherSource(c,false)+' · 0,344 kg CO₂/kWh.</span> Die App testet andere Szenarien separat.</small>'+go('app','Tagesverlauf ansehen','Smartphone')+installedActions(g)+'</section>'
 }
 function hud(){
  const p=g.plan,ph=g.phase

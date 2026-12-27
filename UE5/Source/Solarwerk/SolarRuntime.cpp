@@ -26,6 +26,7 @@
 #include "SolarFeedback.inl"
 #include "SolarRadio.inl"
 #include "SolarGraphics.inl"
+#include "SolarLighting.inl"
 #include "SolarSettings.inl"
 #include "SolarACInput.inl"
 #include "SolarFront.h"
@@ -95,7 +96,7 @@ void ASolarPawn::ReadProgress()
                 Profile.credited[I]=Profile.best[I]*2;
         }
         Profile.restoreCredits(Save->Credits,Save->LabMilestones);
-        Session.cfg.city=FMath::Clamp(Save->Region,0,2);
+        Session.cfg.city=FMath::Clamp(Save->Region,0,solar::weather::cityCount-1);
         Profile.restoreEquipment(Save->Equipment,Save->ParkMonth);
     }
     else Save=Cast<USolarProgress>(UGameplayStatics::CreateSaveGameObject(USolarProgress::StaticClass()));
@@ -149,6 +150,11 @@ void ASolarPawn::StoreProgress()
 void ASolarPawn::BeginPlay()
 {
     Super::BeginPlay();
+    ConfigureSolarLighting();
+#if !UE_BUILD_SHIPPING
+    if(FParse::Param(FCommandLine::Get(),TEXT("SolarExposureCheck")))
+        LightProbe=FSceneViewExtensions::NewExtension<FSolarLightProbe>();
+#endif
     const bool LaunchEco=FParse::Param(FCommandLine::Get(),TEXT("SolarEco"));
     Yard=GetWorld()->SpawnActor<ASolarSet>();
     Surroundings=GetWorld()->SpawnActor<ASolarSet>();
@@ -206,6 +212,7 @@ void ASolarPawn::EndPlay(const EEndPlayReason::Type Reason)
     if(IsValid(RadioPlayer)) { RadioPlayer->Stop(); RadioPlayer->DestroyComponent(); }
     StopFeedback();
     RadioPCM.Empty();
+    LightProbe.Reset();
     Super::EndPlay(Reason);
 }
 
@@ -527,7 +534,7 @@ void ASolarPawn::StartLevel(bool Resume)
     if(ContinuePark)
     {
         Session.cfg.panel=FMath::Clamp(Save->ParkPanel,0,panelCount-1);
-        Session.cfg.city=FMath::Clamp(Save->ParkRegion,0,2);
+        Session.cfg.city=FMath::Clamp(Save->ParkRegion,0,solar::weather::cityCount-1);
         const solarfront::DeviceMenu Choices(4,Session.cfg.hybrid(false));
         if(Choices.slot(Save->ParkUnit)>=0) Session.cfg.unit=Save->ParkUnit;
         Session.cfg.configureStations();
@@ -736,6 +743,65 @@ void ASolarPawn::ReturnToMenu()
     }
 }
 
+void ASolarPawn::CityInput(APlayerController* PC)
+{
+    auto Press=[&](FKey Key){ return PC->WasInputKeyJustPressed(Key); };
+    float X=0.f,Y=0.f;
+    const bool Click=Press(EKeys::LeftMouseButton) && solarrun::Pointer(PC,X,Y);
+    auto& Coords=CityCoordinates;
+    auto On=[&](solarfront::Rect R){return Click && R.hit(X,Y);};
+    if(Press(EKeys::Escape) || (!Coords.entering && Press(EKeys::BackSpace)) || On(solarcity::cancel))
+    {
+        Coords={};
+        CityChoice=-1;
+        if(AppView==8) LabJumped=true;
+        return;
+    }
+    if(On(solarcity::toggle) || Press(EKeys::K))
+    {
+        Coords.entering=!Coords.entering;
+        return;
+    }
+    int Region=-1;
+    if(Coords.entering)
+    {
+        for(int I=0;I<2;++I) if(On(solarcity::input(I))) { Coords.field=I; return; }
+        if(Press(EKeys::Tab) || Press(EKeys::Up) || Press(EKeys::Down) || (Press(EKeys::Enter) && !Coords.field))
+        { Coords.field=1-Coords.field; return; }
+        if(On(solarcity::erase) || Press(EKeys::BackSpace)) { Coords.type('\b'); return; }
+        if(On(solarcity::clear) || Press(EKeys::Delete)) { Coords.type('x'); return; }
+        if(Press(EKeys::Period) || Press(EKeys::Decimal) || Press(EKeys::Comma)) Coords.type('.');
+        if(Press(EKeys::Hyphen) || Press(EKeys::Subtract)) Coords.type('-');
+        static const FKey Digits[]={EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,
+            EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::NumPadZero,EKeys::NumPadOne,
+            EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,EKeys::NumPadFive,EKeys::NumPadSix,
+            EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine};
+        for(int I=0;I<20;++I) if(Press(Digits[I])) Coords.type(char('0'+I%10));
+        for(int I=0;I<12;++I) if(On(solarcity::key(I))) Coords.type(solarcity::keys[I]);
+        if(!On(solarcity::apply) && !Press(EKeys::Enter)) return;
+        Region=Coords.station;
+    }
+    else
+    {
+        const int DX=int(Press(EKeys::Right)||Press(EKeys::D))-int(Press(EKeys::Left)||Press(EKeys::A));
+        const int DY=int(Press(EKeys::Down)||Press(EKeys::S))-int(Press(EKeys::Up)||Press(EKeys::W));
+        CityChoice=solarcity::move(CityChoice,DX,DY);
+        if(Press(EKeys::Enter) || Press(EKeys::SpaceBar)) Region=solarcity::id(CityChoice);
+        if(Click)
+            for(int I=0;I<solarcity::total;++I)
+                if(On(solarcity::tile(I))) { Region=solarcity::id(I); break; }
+    }
+    if(Region<0) return;
+    Coords={};
+    CityChoice=-1;
+    if(AppView==8)
+    {
+        LabJumped=true;
+        if(TestBench.setCity(Region)) { LabLight=-999; LabDirty=7; }
+    }
+    else Session.cfg.city=Region;
+}
+
 void ASolarPawn::Config(APlayerController* PC)
 {
     using namespace solarrun;
@@ -780,7 +846,7 @@ void ASolarPawn::Config(APlayerController* PC)
     if(Front==Page::Home)
     {
         if(Click && quitHome.hit(X,Y)) { FPlatformMisc::RequestExit(false); return; }
-        if(Press(EKeys::P) || (Click && parkLaunch.hit(X,Y))) { LaunchPark(); return; }
+        if(Press(EKeys::P)) { LaunchPark(); return; }
         if(ArchiveLatest==-2) ScanArchives();
         if(ArchiveLatest>=0 && ((Click && archiveQuick.hit(X,Y)) ||
            (Press(EKeys::F9) && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift)))))
@@ -855,7 +921,14 @@ void ASolarPawn::Config(APlayerController* PC)
     }
     const bool First=Front==Page::Location;
     if(Press(EKeys::B) || (Click && !First && unlock.hit(X,Y))) { OpenWallet(); return; }
-    if(Press(EKeys::L)) B.city=Cycle(B.city,1,3);
+    if(Press(EKeys::L) || (First && Row==11 && Accept) ||
+       (Click && (First?city:solarcity::equipment).hit(X,Y)))
+    {
+        CityChoice=solarcity::first(B.city);
+        DialDrag=BudgetDrag=false;
+        if(First) Row=11;
+        return;
+    }
     if(Vertical)
         Row=!First?move(equipmentRows,Row,Vertical):CareerMode?move(challengeRows,Row,Vertical):move(locationRows,Row,Vertical);
     const bool FreeLocation=First && !CareerMode;
@@ -886,7 +959,7 @@ void ASolarPawn::Config(APlayerController* PC)
                 }
                 else for(int I=0;I<4;++I) if(house(I).hit(X,Y)) {Row=1; By=I-home(B.style());}
                 if(!CareerMode) Spin(place,2);
-                Spin(city,11); Spin(height,3); Spin(heading,4);
+                Spin(height,3); Spin(heading,4);
                 if(funds.hit(X,Y)) {BudgetDrag=true; Row=9;}
                 if(block.hit(X,Y)) {Row=10; By=1;}
                 if(!CareerMode)
@@ -985,7 +1058,9 @@ void ASolarPawn::Config(APlayerController* PC)
                 SetFunds(Session.budgetCents+By*(Fine?100:5000));
                 break;
             case 10: B.emptyLot=!B.emptyLot; break;
-            case 11: B.city=Cycle(B.city,By,3); break;
+            case 11:
+                B.city=B.city>=solarcity::presets?(By<0?solarcity::presets-1:0):Cycle(B.city,By,solarcity::presets);
+                return;
             case 12:
             case 13:
             {
@@ -2369,7 +2444,8 @@ void ASolarPawn::Tick(float DeltaSeconds)
     const double TravelBefore=Session.wallTravel;
     const bool LandingBefore=Session.placement>0.;
     const bool BalconyLanding=Session.cfg.balcony() && Session.rigging() && Session.placement>.10;
-    if(StartTime.open) StartTimeInput(PC);
+    if(CityChoice>=0) CityInput(PC);
+    else if(StartTime.open) StartTimeInput(PC);
     else if(AppView==8) TestBenchInput(PC,Dt);
     else if(AppView==9) ArchiveInput(PC);
     else if(UpdateRadio(PC)) return;
@@ -2623,16 +2699,14 @@ void ASolarPawn::Animate()
     const auto SkyMode=solar::energy::Irradiance(ActiveWeather());
     const bool Auto=SkyMode==solar::energy::Irradiance::Typical;
     const bool Ice=Auto && Life.hail;
-    // Illustrative showers and all particle effects use wall time. Only
-    // Life selects a DWD day when the player starts a trial explicitly.
-    const int Pulse=(Life.days*17+Life.month*13+7)%31;
-    const double StartHour=8.+double((Life.days*13+2)%8);
-    const bool Shower=!Life.snow && !Ice && Pulse<7 && Life.hour>=StartHour && Life.hour<StartHour+2.25;
-    const bool WinterSky=SkyMode==solar::energy::Irradiance::Snow;
-    const float TargetCloud=SkyMode==solar::energy::Irradiance::Cloudy?1.f:0.f;
-    const float TargetRain=SkyMode==solar::energy::Irradiance::Rain || (Auto && (Shower||Ice))?1.f:0.f;
-    const float TargetSnow=WinterSky || (Auto && Life.snow && Life.meltHours>12.)?1.f:0.f;
-    const float TargetCover=WinterSky?.94f:Auto?float(Life.snowCover()):0.f;
+    // The calendar supplies daily precipitation and light, while scheduled
+    // game incidents and explicitly selected test weather take priority.
+    const auto DailySky=Auto && Life.active && !Life.snow && !Ice?
+        solar::energy::visualWeather(B.city,Life.month-1,Life.day):SkyMode;
+    const float TargetCloud=DailySky==solar::energy::Irradiance::Cloudy?1.f:0.f;
+    const float TargetRain=DailySky==solar::energy::Irradiance::Rain || Ice?1.f:0.f;
+    const float TargetSnow=DailySky==solar::energy::Irradiance::Snow || (Auto && Life.snow && Life.meltHours>12.)?1.f:0.f;
+    const float TargetCover=SkyMode==solar::energy::Irradiance::Snow?.94f:Auto?float(Life.snowCover()):0.f;
     const float Delta=FMath::Min(.1f,GetWorld()->GetDeltaSeconds());
     LensMix=FMath::FInterpConstantTo(LensMix,WholeHouse?1.:0.,double(Delta),1.22);
     const bool Rapid=Life.running && Life.speeds[Life.rate]>=10800.;
@@ -2653,7 +2727,7 @@ void ASolarPawn::Animate()
         SnowSet->SetActorHiddenInGame(Cover==0);
         LastCover=Cover;
     }
-    Yard->TimeOfDay(G,&Life,SeeRooms,ShowingUpgrade());
+    Yard->TimeOfDay(G,&Life,SeeRooms,ShowingUpgrade(),RainLevel,FlakeLevel,CloudLevel);
     Yard->SurfaceWeather(RainLevel,DriftLevel,FlakeLevel,CloudLevel);
     const bool Falling=RainLevel>.01f || FlakeLevel>.01f;
     if(Falling) Showers->FallingWater(B,Phase,Eye,RainLevel,FlakeLevel,Ice);
@@ -2747,6 +2821,7 @@ void ASolarPawn::Animate()
                 Distance=FMath::Max(Distance,FMath::Max(std::abs(D.Y)/.86,std::abs(D.Z)*Aspect/.72)/Tan-D.X);
             }
         Eye=Aim-Look.Vector()*(Distance*(1.-.10*Ease));
+        ArrayFocus=float((Aim-Eye).Size());
         for(auto* Group:{Moving.Get(),Lift.Get(),Tool.Get(),DetailView.Get(),WorkerHands.Get()})
             Group->SetActorHiddenInGame(true);
         SetActorLocationAndRotation(Eye,Look);
@@ -3094,6 +3169,32 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
 {
     OutResult.Location=Eye;
     OutResult.Rotation=Look;
+    // Restrained full-frame grade. The HUD is composited afterwards.
+    OutResult.PostProcessBlendWeight=1.f;
+    {
+        auto& Grade=OutResult.PostProcessSettings;
+        Grade.bOverride_ColorSaturation=true;
+        Grade.ColorSaturation=FVector4(1.,1.,1.,.96);
+        Grade.bOverride_ColorContrast=true;
+        Grade.ColorContrast=FVector4(1.,1.,1.,1.025);
+        Grade.bOverride_FilmShoulder=true;
+        Grade.FilmShoulder=.30f;
+        Grade.bOverride_VignetteIntensity=true;
+        Grade.VignetteIntensity=.16f;
+        Grade.bOverride_BloomIntensity=true;
+        Grade.BloomIntensity=.24f;
+        Grade.bOverride_AmbientOcclusionRadiusInWS=true;
+        Grade.AmbientOcclusionRadiusInWS=true;
+        Grade.bOverride_AmbientOcclusionRadius=true;
+        Grade.AmbientOcclusionRadius=38.f;
+        Grade.bOverride_AmbientOcclusionIntensity=true;
+        Grade.AmbientOcclusionIntensity=.63f;
+        if(Settings.quality==4)
+        {
+            Grade.bOverride_LumenSceneLightingQuality=true;
+            Grade.LumenSceneLightingQuality=1.15f;
+        }
+    }
     if(Session.acView() && CaptureIndex<0)
     {
         // The socket, grab region and grip share the same fitted 16:9 canvas.
@@ -3149,16 +3250,17 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
         OutResult.OffCenterProjectionOffset.X=.285f;
     if(StudioOpen) OutResult.OffCenterProjectionOffset=FVector2D(-.33056,-.04444);
     OutResult.bConstrainAspectRatio=false;
-    if(CaptureIndex>=0 && CaptureFocus>0.f)
+    // Focus only on the staged reveal and editorial captures. Controls,
+    // free placement, wiring and gauges always retain the full depth range.
+    const bool RevealFocus=ShowingArray() && ArrayFocus>0.f && Settings.quality>=2 && CaptureIndex<0;
+    if((CaptureIndex>=0 && CaptureFocus>0.f) || RevealFocus)
     {
-        // Optical focus is limited to the operator study. Gameplay needs
-        // simultaneous clarity on the work surface, tools and HUD.
         OutResult.PostProcessBlendWeight=1.f;
         auto& Post=OutResult.PostProcessSettings;
         Post.bOverride_DepthOfFieldFocalDistance=true;
-        Post.DepthOfFieldFocalDistance=CaptureFocus;
+        Post.DepthOfFieldFocalDistance=RevealFocus?ArrayFocus:CaptureFocus;
         Post.bOverride_DepthOfFieldFstop=true;
-        Post.DepthOfFieldFstop=3.4f;
+        Post.DepthOfFieldFstop=RevealFocus?5.6f:3.4f;
         Post.bOverride_DepthOfFieldSensorWidth=true;
         Post.DepthOfFieldSensorWidth=36.f;
     }

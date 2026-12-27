@@ -1,9 +1,9 @@
 // All journal amounts are cents. Presenters receive euros and years. A
 // missing invoice is unknown, never a free installation.
 import {config,device,mod} from './rules.js'
-import {baseLoad,dayModel} from './energy.js'
+import {baseLoad,powerCalendar} from './energy.js'
 import {isOn,watts} from './room-plan.js'
-import {appliances,operatingReserve,minuteBalance,minuteProfile,nextStorage,operationMonthDays,operationYear,operationYearDays} from './operation.js'
+import {appliances,operatingReserve,minuteBalance,nextStorage,operationMonthDays,operationYear,operationYearDays} from './operation.js'
 import {commissionPanel} from './retrofit-panel.js'
 import {acStorage} from './ac-retrofit.js'
 
@@ -37,7 +37,7 @@ function memo(limit){
   return value
  }
 }
-const skies=memo(6),forecasts=memo(36)
+const skies=memo(3),forecasts=memo(36)
 function demandProfile(c,s){
  const profile=Float64Array.from({length:1440},(_,t)=>baseLoad(t,c.demand))
  if(!s.home){
@@ -54,7 +54,7 @@ function demandProfile(c,s){
  return profile
 }
 const schedule=s=>[s.active,s.home?.map(a=>[a.id,a.type,a.program,a.from,a.to,a.watts])]
-// Same DWD curves, clipping, demand, charge/discharge limits and minute
+// Same daily weather, clipping, demand, charge/discharge limits and minute
 // balance as liveMeter. A forecast excludes unscheduled service outages.
 // Adjacent identical representative days may only be collapsed when the
 // battery returns to exactly its opening charge.
@@ -64,23 +64,21 @@ function forecast(c,s,origin){
  if(!positive(c.rate)||!positive(c.watts)||!nonnegative(c.kwh)||!nonnegative(c.demand)||
    !nonnegative(stored)||!Number.isInteger(month)||month<0||month>11||
    !Number.isInteger(date)||date<1||date>operationMonthDays(origin)||!Number.isInteger(start)||start<0||start>1439)return null
- const sky={city:c.city,azimuth:c.azimuth,tilt:c.tilt,panels:c.panels,scenery:c.scenery,
+ const sky={city:c.city,azimuth:c.azimuth,tilt:c.tilt,panels:c.panels,scenery:c.scenery,physics:c.physics,
   series:c.series,watts:c.watts,weather:s.weather??c.weather,inputLimitW:c.inputLimitW,dcInputW:c.dcInputW}
  const skyKey=JSON.stringify(sky)
  const key=JSON.stringify([skyKey,c.demand,c.rate,c.mode,c.kwh,operatingReserve(c),c.batteryLimitW,c.batteryEta,c.dcChargeW,schedule(s),origin.calendar,year,month,date,start,stored])
  return forecasts(key,()=>{
-  const pv=skies(skyKey,()=>Array.from({length:12},(_,m)=>{
-   return minuteProfile(dayModel(sky,m),sky.dcInputW>sky.watts)
-  }))
+  const pv=skies(skyKey,()=>powerCalendar(sky))
   const draw=demandProfile(c,s)
   const balance=minuteBalance(c)
   let soc=Math.min(c.kwh,stored),used=0,load=0,ac=0
   // Split the anniversary projection into months, including both parts
   // of the start month. Do not restart the battery at calendar boundaries.
   const months=Array.from({length:12},()=>({ac:0,load:0,used:0,feed:0}))
-  function run(m,first,end,days){
-   const curve=pv[m]
+  function run(m,first,end,days,firstDate=1){
    for(let d=0;d<days;d++){
+    const curve=pv(m,d+firstDate)
     const opening=soc
     let self=0,production=0,demand=0,exported=0
     for(let i=first;i<end;i++){
@@ -91,23 +89,25 @@ function forecast(c,s,origin){
      production+=net.pv*minute
      demand+=net.demand*minute
     }
-    const repeats=soc===opening?days-d:1
+    let repeats=1
+    if(soc===opening)while(d+repeats<days&&pv(m,d+firstDate+repeats)===curve)repeats++
     used+=self*repeats;load+=demand*repeats;ac+=production*repeats
     months[m].used+=self*repeats
     months[m].load+=demand*repeats
     months[m].ac+=production*repeats
     months[m].feed+=exported*repeats
-    if(repeats>1)break
+    d+=repeats-1
    }
   }
-  run(month,start,1440,1)
-  run(month,0,1440,operationMonthDays(origin)-date)
+  run(month,start,1440,1,date)
+  run(month,0,1440,operationMonthDays(origin)-date,date+1)
   for(let offset=1;offset<12;offset++){
    const m=(month+offset)%12
    run(m,0,1440,operationMonthDays(origin,m,year+(m<month?1:0)))
   }
-  run(month,0,1440,Math.min(date,operationMonthDays(origin,month,year+1))-1)
-  run(month,0,start,1)
+  const finalDate=Math.min(date,operationMonthDays(origin,month,year+1))
+  run(month,0,1440,finalDate-1)
+  run(month,0,start,1,finalDate)
   const feed=months.reduce((sum,m)=>sum+m.feed,0)
   const result={used,load,ac,feed,grid:Math.max(0,load-used),annual:used*c.rate}
   if(!Object.values(result).every(nonnegative))return null

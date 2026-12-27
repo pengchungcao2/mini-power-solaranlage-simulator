@@ -5,8 +5,9 @@ import * as T from 'three'
 const dry={snow:0,wet:0,fall:0}
 export function weatherFrame(p,frame,mode='auto'){
  if(mode==='clear'||mode==='cloudy')return dry
- if(mode==='rain'||mode==='auto'&&p.weather==='rain'&&!(p.incident==='snow'&&frame.day>=11&&frame.day<14))return {snow:0,wet:1,fall:1}
- if(mode==='snow'||mode==='auto'&&p.weather==='snow')return {snow:.92-.08*frame.sun.light,wet:.16,fall:1}
+ const kind=frame.weather??p.weather
+ if(mode==='rain'||mode==='auto'&&kind==='rain'&&!(p.incident==='snow'&&frame.day>=11&&frame.day<14))return {snow:0,wet:1,fall:1}
+ if(mode==='snow'||mode==='auto'&&kind==='snow')return {snow:.92-.08*frame.sun.light,wet:.16,fall:1}
  if(p.incident!=='snow'||frame.day<11||frame.day>=14)return wetFrame(p,frame)||dry
  // Scrubbing or reversing time yields the same snow cover. A front passes
  // on 12 Jan. Thaw leaves patches of slush and finally damp paving.
@@ -194,7 +195,7 @@ export function precipitation(scene,body,p){
  function update(frame,mode,time,eye,center,sky,sun){
   const w=body.homeRoot.visible?dry:weatherFrame(p,frame,mode)
   if(drops)drops.visible=false
-  if(!body.homeRoot.visible&&(mode==='cloudy'||(!mode||mode==='auto')&&p.weather==='cloudy')){
+  if(!body.homeRoot.visible&&(mode==='cloudy'||(!mode||mode==='auto')&&(frame.weather??p.weather)==='cloudy')){
    sun.intensity*=.2
    scene.background.lerp(haze.lerpColors(dusk,rainy,frame.sun.light),.72)
    scene.fog.color.copy(scene.background)

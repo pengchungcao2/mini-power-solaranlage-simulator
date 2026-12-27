@@ -12,7 +12,7 @@ export function makeSunClock(scene,sun,invalidate,renderer){
   hcolor:hemi.color.clone(),gcolor:hemi.groundColor.clone(),fog:scene.fog.color.clone()}
  let active=false,mist=0
  const rainHorizon=new T.Color(0x99aab5),snowHorizon=new T.Color(0xd0d8dd)
- const direction=V(),warm=new T.Color(0xff9a52),midday=new T.Color(0xfff0dc)
+ const direction=V(),warm=new T.Color(0xff9a52),midday=new T.Color(0xfff2df)
  const evening=new T.Color(0xffba86),night=new T.Color(0x293d68),cool=new T.Color(0x9dbcff)
  const uniforms={sunDir:{value:direction},ambient:{value:1},haze:{value:0},cloud:{value:0},sky:{value:original.sky},storm:{value:0},snow:{value:0}}
  const dome=new T.Mesh(new T.SphereGeometry(110,44,22),new T.ShaderMaterial({
@@ -41,6 +41,10 @@ export function makeSunClock(scene,sun,invalidate,renderer){
      vec2 st=vec2(fract(atan(v.z,v.x)/6.2831853+.5-.36287),asin(v.y)/3.141593+.5);
      vec3 skyTex=min(texture2D(sky,st).rgb,vec3(2.4));
      vec3 skyDay=mix(skyTex,vec3(dot(skyTex,vec3(.2126,.7152,.0722))),cloud*.65);
+     // Keep a milky horizon, with cooler clear air above the rooftops.
+     // Leave the cloud highlights and the storm palette intact.
+     float clearAir=(1.-cloud)*smoothstep(.0,.48,y)*(1.-smoothstep(.58,1.42,skyTex.r));
+     skyDay*=mix(vec3(1.),vec3(.57,.84,1.21),clearAir);
      float overcast=clamp(dot(skyTex,vec3(.18,.66,.16)),0.,1.4);
      vec3 slate=mix(vec3(.48,.57,.65),vec3(.17,.23,.31),smoothstep(.0,.75,y));
      skyDay=mix(skyDay,slate*(.68+.46*overcast+.48*snow),storm);
@@ -74,17 +78,19 @@ export function makeSunClock(scene,sun,invalidate,renderer){
   uniforms.haze.value=rose*(1-.57*cloud);uniforms.cloud.value=cloud
   sun.position.copy(sun.target.position).addScaledVector(direction,23)
   sun.color.copy(warm).lerp(midday,noon)
-  sun.intensity=2.89*smooth(y,-.01,.31)*(1-.93*cloud)
+  sun.intensity=3.48*smooth(y,-.01,.31)*(1-.93*cloud)
   // A low blue fill keeps the mounting edges readable in the night scene.
   if(y<-.065){
    sun.position.copy(sun.target.position).add(V(-12,14,9))
    sun.color.setHex(0x98baff)
    sun.intensity=.43*(1-smooth(y,-.32,-.065))*(1-.55*storm)
   }
-  scene.environmentIntensity=.105+day*(.44-.15*cloud)
+  // Preserve directional skylight in the shade. Diffuse fill increases as
+  // the sky closes over, without changing the simulation's solar inputs.
+  scene.environmentIntensity=.105+day*(.625-.18*cloud)
   hemi.color.copy(cool).lerp(original.hcolor,day)
   hemi.groundColor.copy(night).lerp(original.gcolor,day)
-  hemi.intensity=.32+.205*day
+  hemi.intensity=.32+(.31*cloud-.10)*day
   scene.fog.color.copy(night).lerp(original.fog,day).lerp(evening,rose*.74)
   scene.fog.color.lerp(snow?snowHorizon:rainHorizon,storm*day)
   litWindows(1-day);invalidate()

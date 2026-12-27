@@ -6,6 +6,7 @@ import {createReadStream,existsSync,readFileSync,writeFileSync,realpathSync,stat
 import {basename,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
+import {setTimeout as delay} from 'node:timers/promises'
 const repo='pengchungcao2/mini-power-solaranlage-simulator'
 const root=fileURLToPath(new URL('../',import.meta.url))
 const input=process.argv[2]
@@ -60,10 +61,17 @@ if(remote('refs/heads/main')!==head||!tagAt){
 assert.equal(remote('refs/heads/main'),head)
 assert.equal(remote(tag),head)
 const find=()=>api('/releases?per_page=100').find(r=>r.tag_name===v)
+// Newly created releases and uploaded assets may lag behind a successful write.
+// Poll only the read endpoint. Never repeat a write because of a stale response.
+async function observe(fetch,ready){
+ let result=fetch()
+ for(let n=1;n<=5&&!ready(result);n++){await delay(600*n);result=fetch()}
+ return result
+}
 let release=find()
 if(!release){
  gh('release','create',v,'--repo',repo,'--verify-tag','--draft','--title','Mini Power Solaranlage Simulator 2027 · '+v,'--notes',notes)
- release=find()
+ release=await observe(find,Boolean)
 }
 assert(release && release.tag_name===v,'Check release manually before resuming')
 const get=()=>api('/releases/'+release.id)
@@ -80,7 +88,7 @@ for(const path of paths){
   assert(release.draft,'Will not alter a published release')
   console.log('Uploading',name)
   gh('release','upload',v,path,'--repo',repo)
-  check(get().assets.find(a=>a.name===name),name)
+  check(await observe(()=>get().assets.find(a=>a.name===name),a=>a?.state==='uploaded'&&a.digest),name)
  }
 }
 function verify(r){
@@ -90,7 +98,7 @@ function verify(r){
 verify(get())
 assert(api('').private && remote(tag)===head && remote('refs/heads/main')===head)
 if(release.draft)gh('release','edit',v,'--repo',repo,'--draft=false')
-const published=get()
+const published=await observe(get,r=>!r.draft)
 verify(published)
 assert(!published.draft && published.tag_name===v)
 console.log(published.html_url,head)

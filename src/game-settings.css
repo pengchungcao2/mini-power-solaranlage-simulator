@@ -24,6 +24,7 @@
 #mp-settings section+section{border-top:1px solid #a6d9fc30}
 #mp-settings h3{display:flex;gap:10px;align-items:center;font-size:18px;color:#83dcff;margin-bottom:3px}
 .mp-volume,.mp-video{display:grid;align-items:center;gap:12px;grid-template-columns:26% minmax(0,1fr)}
+#mp-title-resolution [data-buffer-size]{display:block;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .mp-volume{grid-template-columns:26% minmax(0,1fr) 55px;cursor:pointer}
 .mp-volume output{text-align:right;font-size:15px;font-weight:800}
 #mp-settings input[type=range]{

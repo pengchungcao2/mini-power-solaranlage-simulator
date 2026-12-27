@@ -87,7 +87,7 @@ else if(HasItem)
         Readout(3,W.alongX?TEXT("Türmitte von unten"):TEXT("Türmitte von links"),
             W.door>0.?Num(W.door*.01,2)+TEXT(" m"):FString(TEXT("Keine Tür")),W.door>0.);
     else if(A.furniture())
-        Readout(3,TEXT("Drehung"),FString::Printf(TEXT("%d°"),A.turn*90),false);
+        Readout(3,TEXT("Drehung"),FString::Printf(TEXT("%d°"),A.turn*90),!Moving);
     else
     {
         const auto Schedule=FString::Printf(TEXT("%02d:%02d – %02d:%02d"),A.start,A.startMinute,A.end,A.endMinute);

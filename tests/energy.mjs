@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CITIES, simulate } from '../src/energy.js'
+import { CITIES, PRESETS, simulate } from '../src/energy.js'
 import { GAME_PV_FACTOR } from '../src/yield-factor.js'
 
 const base = {
@@ -22,7 +22,7 @@ test('DWD station reference values and 1 kWp south-facing benchmark', () => {
     berlin: [1105.09, 1032.49],
     hamburg: [1034.28, 965.33],
   }
-  assert.deepEqual(CITIES.map(c => c.id).sort(), Object.keys(reference).sort())
+  assert.deepEqual(CITIES.filter(c=>c.dwd).map(c => c.id).sort(), Object.keys(reference).sort())
   for (const [city, [ghi, energy]] of Object.entries(reference)) {
     const horizontal = run({ city, tilt: 0 })
     near(horizontal.year.irradiation, ghi, 0.05)
@@ -111,7 +111,7 @@ test('power and energy balances for low and high demand, reserve, storage and we
     { demand: 2600, kwh: 4, watts: 2000, reserve: 0.2, fault: 'shadow' },
     { demand: 5800, kwh: 8, watts: 600, reserve: 0.4, fault: 'trip' },
   ]
-  for (const { id: city } of CITIES) for (const weather of ['normal', 'clear', 'cloudy']) {
+  for (const { id: city } of PRESETS) for (const weather of ['normal', 'clear', 'cloudy']) {
     for (const profile of profiles) {
       const options = { ...base, city, weather, ...profile }
       const { months, year } = simulate(options)

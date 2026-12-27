@@ -85,7 +85,9 @@ function selectedPanel(state,current,B){
   const [w,h]=size(a),power=watts(a),other=d.levels.findIndex((l,i)=>i!==level),room=roomOf(a,d)
   return title(titleFor(a,d.home))+
    '<div class="hd-sub"'+(namedRoom(room)?' translate="no"':'')+'>'+esc([room?.label,w+' × '+h+' cm',a.turn*90+'°'].filter(Boolean).join(' · '))+'</div>'+
-   split(B('rotate','Drehen','Repeat2','','R · 90° drehen'),B('copy','Kopieren','Copy'))+
+   '<div class="hd-pair hd-turn">'+B('rotate:left','↶','','hd-square','⇧ R · −90°')+
+   B('rotate','<span aria-hidden="true">↷</span><span>Drehen</span>','','','R · 90° drehen')+
+   B('copy','Kopieren','Copy')+'</div>'+
    '<fieldset class="hd-gaps"><legend>Wandabstand · cm</legend><div>'+wallDistances(d,a).map(({key,label,distance})=>
     field(key,label,distance,'type="number" step="0.5" min="0" inputmode="decimal"')).join('')+'</div></fieldset>'+
    split(field('x','X · cm',a.x),field('z','Z · cm',a.z))+

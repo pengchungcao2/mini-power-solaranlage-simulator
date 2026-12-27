@@ -83,10 +83,10 @@ static void checkDiffuseEdges()
         const auto spec=close.spec();
         auto open=spec;
         open.shadows={};
-        const energy::Sky sky(city,m);
+        const energy::Sky sky(city,m,1);
         energy::Raw raw,clear;
-        const auto day=energy::production(spec,m,&raw);
-        energy::production(open,m,&clear);
+        const auto day=energy::production(spec,m,&raw,energy::Irradiance::Typical,1);
+        energy::production(open,m,&clear,energy::Irradiance::Typical,1);
         energy::Daylight shaded,unshaded;
         shaded.build(spec,m,raw);
         unshaded.build(open,m,clear);
@@ -111,12 +111,10 @@ static void checkDiffuseEdges()
         assert(std::abs(a.total.pv-day.kWh())<1.e-8);
         // Check the pre-inverter curve integral and the clipped live ledger
         // separately; each must preserve its own set of hourly Wh.
-        const int days=weather::sites[city].months[m].days;
-        const double q=double(days/4)/days;
         for(int i=0;i<4;++i)
         {
             double expected=0.,metered=0.;
-            for(int c=0;c<3;++c) for(double watts:raw.outputW[c][i]) expected+=watts*(c==1?1.-2.*q:q);
+            for(double watts:raw.outputW[0][i]) expected+=watts;
             for(const auto& row:day.h) metered+=row.module[i];
             assert(std::abs(shaded.wattHours(shaded.panels[i],0.,24.)-expected*energy::yieldFactor)<1.e-7);
             assert(std::abs(a.total.module[i]*1000.-metered)<1.e-7);
@@ -170,7 +168,7 @@ int main()
     const auto close=garden(10.),wide=garden(140.);
     Life live;
     live.begin(close,Policy::Direct,2027,12,15,12.);
-    assert(live.coveredBySun(2,live.sun())==shadeAt(close,2,12,12.));
+    assert(live.coveredBySun(2,live.sun())==close.spec().shadows.beamCover(2,energy::Sky(close.city,11,15).at(12.)));
     assert(live.module[0]>live.module[2] && !live.currentBuild(wide));
     const double moved=live.previewEnvironment(wide);
     assert(moved>live.pv);
@@ -187,7 +185,15 @@ int main()
     const auto elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
     year.advance(close,Policy::Direct,365.*24.);
     for(const auto& column:bench.columns) assert(std::abs(column.pv-year.total.pv)<1.e-5);
-    assert(std::abs(year.total.pv-close.forecast().total)<1.e-5);
+    double expected=0.;
+    const auto spec=close.spec();
+    for(int m=0;m<12;++m)
+    {
+        const energy::MonthShape shape(spec,m);
+        for(int d=1;d<=weather::days[m];++d)
+            expected+=energy::production(spec,m,nullptr,energy::Irradiance::Typical,d,&shape).kWh();
+    }
+    assert(std::abs(year.total.pv-expected)<1.e-5);
     std::printf("Forecast, operation and three lanes %.6f kWh. Three-lane calendar year %.2f ms.\n",
                 year.total.pv,elapsed);
 }

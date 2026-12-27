@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { brushedMetal } from './brushed-metal.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { PITCH_GAP, mountingHoles, hardware, wallLayout, wallAnchors, wallBraces, fastenerSet } from './hardware.js';
@@ -36,14 +37,14 @@ export const MOUNTS = {
 };
 
 const surfaces = {
-  alloy: [0xc5cdd4, 0.53, 0.36],
-  steel: [0x9ca9b4, 0.64, 0.37],
-  bright: [0xe3e9ee, 0.58, 0.26],
-  dark: [0x282f38, 0.14, 0.71],
+  alloy: [0xc5cdd4, 0.72, 0.39],
+  steel: [0x9ca9b4, 0.78, 0.35],
+  bright: [0xe3e9ee, 0.70, 0.30],
+  dark: [0x282f38, 0.02, 0.70],
   stone: [0x525255, 0, 0.95],
-  red: [0xbc392a, 0.04, 0.65],
-  coated: [0x30343a, 0.48, 0.38],
-  graphite: [0x191d21, 0.39, 0.47],
+  red: [0xbc392a, 0, 0.58],
+  coated: [0x30343a, 0.09, 0.48],
+  graphite: [0x191d21, 0.22, 0.51],
 };
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -149,6 +150,7 @@ function fabrication() {
     for (const [kind, pieces] of batches) {
       const [color, metalness, roughness] = surfaces[kind];
       const mat = new THREE.MeshStandardMaterial({ color, metalness, roughness });
+      if (kind === 'alloy' || kind === 'steel') brushedMetal(mat);
       if (kind === 'stone') {
         mat.map = mat.bumpMap = aggregate();
         mat.bumpScale = .00055;

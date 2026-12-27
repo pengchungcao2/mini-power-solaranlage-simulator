@@ -63,8 +63,6 @@ static_assert(UE_ARRAY_COUNT(Perks)==solar::Career::goods);
 const TCHAR* const Months[]={TEXT("Jan"),TEXT("Feb"),TEXT("Mär"),TEXT("Apr"),TEXT("Mai"),TEXT("Jun"),
                               TEXT("Jul"),TEXT("Aug"),TEXT("Sep"),TEXT("Okt"),TEXT("Nov"),TEXT("Dez")};
 const TCHAR* const Policies[]={TEXT("Eigenverbrauch"),TEXT("Reserve"),TEXT("Direktversorgung")};
-const TCHAR* const Cities[]={TEXT("München"),TEXT("Berlin"),TEXT("Hamburg")};
-const TCHAR* const Stations[]={TEXT("05404"),TEXT("03987"),TEXT("01975")};
 const TCHAR* const Faults[]={TEXT("Schatten auf der Modulfläche"),TEXT("Gateway offline"),
                               TEXT("Temperaturwarnung"),TEXT("Schutzabschaltung")};
 
@@ -559,10 +557,6 @@ void ASolarHUD::Home(const ASolarPawn& P)
         Label(R.x+16,R.y+6,TEXT("Fortsetzen   ·   Umschalt + F9"),16,Mint,282);
         DrawFace(R.x+16,R.y+27,P.SlotName[P.ArchiveLatest],20,Snow,282,false,1);
     }
-    const bool InSeason=P.Save && P.Save->ParkMonth>=0 && P.Save->ParkMonth<12;
-    const auto ParkTitle=!P.Profile.parkReady()?
-        FString::Printf(TEXT("Solarpark   ·   %d Münzen"),P.Profile.cost(solar::Career::parkPass)):
-        FString(InSeason?TEXT("Solarpark fortsetzen"):TEXT("Solarpark starten"));
     auto ShortcutRow=[&](solarfront::Rect R,const FString& Title,const TCHAR* Key)
     {
         Round(R.x,R.y,R.w,R.h,9,Ink);
@@ -572,7 +566,12 @@ void ASolarHUD::Home(const ASolarPawn& P)
         Typeface(R.x+R.w-29,R.mid()-10,Key,20,Soft,41,true,1);
     };
     ShortcutRow(loadFromHome,TEXT("Spielstände 1–10"),TEXT("F9"));
-    ShortcutRow(parkLaunch,ParkTitle,TEXT("P"));
+    // Sponsor caption, visually separate from the interactive store links.
+    const auto& Ad=parkLaunch;
+    Round(Ad.x,Ad.y,Ad.w,Ad.h,9,Ink);
+    Box(Ad.x+13,Ad.y+9,2,Ad.h-18,Mint);
+    Typeface(Ad.x+25,Ad.y+4,TEXT("Mini Power"),16,Mint,Ad.w-35,false,1);
+    Label(Ad.x+25,Ad.y+23,TEXT("Solarstrom für dein Zuhause"),16,Snow,Ad.w-35);
     LanguageChip(solarsettings::homeLanguage,P.Settings.language,false);
     Chip(quitHome.x,quitHome.y,quitHome.w,quitHome.h,TEXT("Spiel beenden"),false,false);
 }
@@ -640,6 +639,105 @@ void ASolarHUD::Wallet(const ASolarPawn& P)
           FString::Printf(TEXT("Für %d Münzen einlösen"),Price),23,CanBuy?Ink:Soft,418,true,1);
 }
 
+FString solarcity::name(int location)
+{
+    static_assert(UE_ARRAY_COUNT(solar::weather::names)==solar::weather::cityCount);
+    const int Index=location>=0 && location<solar::weather::cityCount?location:0;
+    return FString(UTF8_TO_TCHAR(solar::weather::names[Index]));
+}
+
+void ASolarHUD::CityPanel(const ASolarPawn& P)
+{
+    using namespace solarui;
+    const int Selected=P.AppView==8?P.TestBench.city():P.Session.cfg.city;
+    Box(0,0,1440,810,rgb(0x091d2c));
+    Box(0,0,1440,95,Panel);
+    Typeface(52,26,TEXT("Standort wählen"),35,Snow,394,false,1);
+    const auto Back=solarcity::cancel;
+    Chip(Back.x,Back.y,Back.w,Back.h,TEXT("Abbrechen"));
+    const auto& Coords=P.CityCoordinates;
+    const auto Switch=solarcity::toggle;
+    Chip(Switch.x,Switch.y,Switch.w,Switch.h,Coords.entering?TEXT("Städte"):TEXT("Koordinaten"));
+    Box(52,756,1336,1,Edge);
+    Label(52,769,TEXT("Wetterdaten · NASA POWER 2021–2025"),20,Soft,488);
+    Label(559,770,TEXT("Typische Tage für München, Berlin und Hamburg · DWD 2005–2024"),18,Soft,829);
+    auto Position=[](int Index)
+    {
+        const double Lat=solar::weather::latitudes[Index],Lon=solar::weather::longitudes[Index];
+        return FString::Printf(TEXT("%.4f° %s    %.4f° %s"),std::abs(Lat),Lat<0.?TEXT("S"):TEXT("N"),
+            std::abs(Lon),Lon<0.?TEXT("W"):TEXT("E")).Replace(TEXT("."),TEXT(","));
+    };
+    Typeface(664,17,solarcity::name(Selected),24,Mint,405,true,1);
+    Label(664,51,Position(Selected),18,Soft,405,true);
+    if(Coords.entering)
+    {
+        Label(76,111,TEXT("Westen und Süden mit Minuszeichen eingeben."),20,Soft,1295);
+        for(int I=0;I<2;++I)
+        {
+            const auto R=solarcity::input(I);
+            const bool Focused=Coords.field==I;
+            Label(R.x,R.y-32,I?TEXT("Längengrad"):TEXT("Breitengrad"),21,Focused?Mint:Snow,R.w);
+            Round(R.x,R.y,R.w,R.h,8,Focused?Mint:Edge);
+            Round(R.x+2,R.y+2,R.w-4,R.h-4,6,Sub);
+            Hover(R.x,R.y,R.w,R.h,8);
+            FString Value(UTF8_TO_TCHAR(Coords.values[I].c_str()));
+            Value.ReplaceInline(TEXT("."),TEXT(","));
+            if(Focused && Value.IsEmpty()) Value=TEXT("|");
+            Typeface(R.x+18,R.y+12,Value,31,Snow,R.w-62,false,1);
+            Label(R.x+R.w-32,R.y+12,TEXT("°"),30,Soft,28);
+        }
+        const bool Valid=Coords.station>=0;
+        if(Valid)
+        {
+            Label(76,425,TEXT("Wetterstandort"),21,Soft,640);
+            Typeface(76,455,solarcity::name(Coords.station),35,Mint,650,false,1);
+            Label(76,503,Position(Coords.station),20,Soft,650);
+            Label(76,549,TEXT("Entfernung"),21,Soft,302);
+            Label(554,543,Num(Coords.distance,1)+TEXT(" km"),27,Snow,342,true);
+        }
+        else if(Coords.outside) Label(76,444,TEXT("Für diesen Ort fehlen Wetterdaten. Bitte wähle eine Stadt."),21,rgb(0xffc15e),650);
+        else Label(76,444,TEXT("Breite von −90 bis 90, Länge von −180 bis 180."),21,Soft,650);
+        if constexpr(solar::weather::cityCount>solarcity::presets)
+            Label(76,591,TEXT("Bis 5 km gilt der Stadtwert, sonst der regionale Wetterwert."),18,Soft,655);
+        const auto Apply=solarcity::apply;
+        if(Valid) Chip(Apply.x,Apply.y,Apply.w,Apply.h,TEXT("Übernehmen"),true);
+        else
+        {
+            Round(Apply.x,Apply.y,Apply.w,Apply.h,8,Sub);
+            Label(Apply.center(),Apply.mid()-11,TEXT("Übernehmen"),22,Soft,Apply.w-20,true);
+        }
+        for(int I=0;I<12;++I)
+        {
+            const auto R=solarcity::key(I);
+            const auto Text=I==9?FString(TEXT("−")):I==11?FString(TEXT(",")):FString::FromInt(solarcity::keys[I]-'0');
+            Round(R.x,R.y,R.w,R.h,9,Sub);
+            Hover(R.x,R.y,R.w,R.h,9);
+            Typeface(R.center(),R.mid()-15,Text,30,Snow,R.w-20,true,1);
+        }
+        const auto Erase=solarcity::erase,Clear=solarcity::clear;
+        Chip(Erase.x,Erase.y,Erase.w,Erase.h,TEXT("<"));
+        Chip(Clear.x,Clear.y,Clear.w,Clear.h,TEXT("Löschen"));
+        return;
+    }
+    Typeface(52,102,TEXT("Deutschland"),25,Snow,850,false,1);
+    Typeface(52,328,TEXT("Europa · Top 20 nach Einwohnerzahl"),25,Snow,1300,false,1);
+    for(int I=0;I<solarcity::total;++I)
+    {
+        const auto R=solarcity::tile(I);
+        const int Location=solarcity::id(I);
+        const bool Current=Location==Selected,Focused=P.CityChoice==I;
+        const auto Fill=Current?Teal:Sub;
+        Round(R.x,R.y,R.w,R.h,9,Focused?Mint:Fill);
+        if(Focused) Round(R.x+2,R.y+2,R.w-4,R.h-4,7,Fill);
+        Hover(R.x,R.y,R.w,R.h,9);
+        const bool Ranked=I>=solarcity::german;
+        if(Ranked) Label(R.x+23,R.y+13,FString::FromInt(I-solarcity::german+1),17,Soft,32,true);
+        Typeface(R.x+(Ranked?45:16),R.y+10,solarcity::name(Location),23,Current?Mint:Snow,
+            R.w-(Ranked?54:28),false,1);
+        Label(R.x+16,R.y+46,Position(Location),18,Soft,R.w-30);
+    }
+}
+
 void ASolarHUD::Menu(const ASolarPawn& P)
 {
     using namespace solarui;
@@ -657,7 +755,7 @@ void ASolarHUD::Menu(const ASolarPawn& P)
     const int Level=int(B.site);
     const bool Locked=B.park()?!C.parkReady():P.CareerMode && Level>C.unlocked();
     const auto Mode=B.park()?TEXT("Solarpark"):P.CareerMode?TEXT("Herausforderung"):TEXT("Freies Spiel");
-    Typeface(118,48,Shop?TEXT("Zurück"):Mode,23,Snow,300,false,1);
+    Typeface(118,48,Shop?TEXT("Zurück"):Mode,23,Snow,First||Shop?300:195,false,1);
     if(Shop) {Wallet(P);return;}
     Box(sheet.x,sheet.y,sheet.w,sheet.h,Ink);
     const bool HousePlan=P.Session.houseEdit.active;
@@ -695,6 +793,12 @@ void ASolarHUD::Menu(const ASolarPawn& P)
 #include "SolarHousePlanUI.inl"
         return;
     }
+    const auto LocationBox=First?city:solarcity::equipment;
+    if(First) Label(city.x+1,city.y-24,TEXT("Standort"),16.5f,P.Row==11?Mint:Soft,city.w-3);
+    Round(LocationBox.x,LocationBox.y,LocationBox.w,LocationBox.h,6,First && P.Row==11?Teal:Sub);
+    Hover(LocationBox.x,LocationBox.y,LocationBox.w,LocationBox.h,6);
+    Typeface(LocationBox.x+12,LocationBox.mid()-10,solarcity::name(B.city),20,Snow,LocationBox.w-45,false,1);
+    Arrow(LocationBox.x+LocationBox.w-18,LocationBox.mid(),7,Mint);
     if(First)
     {
         Compass(P);
@@ -735,7 +839,6 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         }
         const TCHAR* Dir[]={TEXT("Süd"),TEXT("Südwest"),TEXT("West"),TEXT("Nordwest"),TEXT("Nord"),TEXT("Nordost"),TEXT("Ost"),TEXT("Südost")};
         Input(place,2,TEXT("Montageort"),Sites[Level],P.CareerMode || B.style()==1 || B.style()==4);
-        Input(city,11,TEXT("Standort"),Cities[B.city]);
         Input(height,3,TEXT("Traufhöhe"),Num(B.house().edgeZ*.01,2)+TEXT(" m"));
         Input(heading,4,TEXT("Hausausrichtung"),Dir[((B.headingDeg+22)/45)%8]);
         Label(76,473,TEXT("Projektbudget"),18.5f,Snow,196);
@@ -1752,7 +1855,7 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
         Box(52,36,1336,725,Ink);
         Label(82,53,TEXT("Ertrag im Spieljahr"),34,Snow,598);
         Button(closeChart,TEXT("Zurück zur Bilanz"),false,true);
-        Label(83,118,FString::Printf(TEXT("%s    /    %d Wp    /    Schätzung mit %s"),Cities[B.city],B.watts()*B.count,
+        Label(83,118,FString::Printf(TEXT("%s    /    %d Wp    /    Schätzung mit %s"),*solarcity::name(B.city),B.watts()*B.count,
             Policies[B.storage()>0.?int(G.settledPolicy):2]),20,Soft,1214);
         if(!Available) { Label(83,280,TEXT("Jahreswerte werden berechnet …"),21,Soft,1000); return; }
         double Peak=1.;
@@ -1779,7 +1882,7 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
         Label(402,588,Num(Used,0)+TEXT(" kWh"),41,Snow,278);
         Label(716,588,Num(Credit,Year?2:0)+TEXT(" €"),41,Mint,279);
         Label(1033,588,Num(Used*solar::kgPerKWh,0)+TEXT(" kg"),41,Snow,272);
-        Label(87,688,FString::Printf(TEXT("Monatswerte in kWh    /    Modellbedarf %s kWh pro Jahr    /    DWD %s   2005–2024    /    Keine Ertragsgarantie"),*Num(Year?Year->annualLoad:solar::energy::annualDemandKWh,0),Stations[B.city]),18,Soft,1255);
+        Label(87,688,FString::Printf(TEXT("Monatswerte in kWh    /    Modellbedarf %s kWh pro Jahr    /    NASA POWER 2021–2025    /    Keine Ertragsgarantie"),*Num(Year?Year->annualLoad:solar::energy::annualDemandKWh,0)),18,Soft,1255);
         return;
     }
     Box(52,38,450,735,Ink);
@@ -1788,7 +1891,7 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
         FString::Printf(TEXT("FREIES SPIEL   /   %s"),Sites[int(B.site)]);
     Typeface(78,62,Location,17,Mint,291,false,1);
     Typeface(76,88,TEXT("Anlage in Betrieb"),39,Snow,288,false,1);
-    Label(78,141,FString::Printf(TEXT("%d × %d Wp    /    %s"),B.count,B.watts(),Cities[B.city]),18,Soft,285);
+    Label(78,141,FString::Printf(TEXT("%d × %d Wp    /    %s"),B.count,B.watts(),*solarcity::name(B.city)),18,Soft,285);
     // A single mesh for the score, with a gap under the denominator.
     const int Score=G.score();
     const auto ScoreTint=Score>=70?Mint:Gold;
@@ -1972,7 +2075,7 @@ void ASolarHUD::Compare(const ASolarPawn& PlayerView)
     Label(99,64,TEXT("Module im Vergleich"),35,Snow,570);
     Label(709,73,Period(R)+TEXT("     /     ")+Months[R.month]+TEXT("     /     ")+solarui::Time(R.hour),22,Mint,613);
     Label(100,119,FString::Printf(TEXT("%s   /   %d Module   /   %.0f°   /   gleiche Ausrichtung je Platz   /   Limit %.0f W   /   %s   /   %s"),
-        Cities[B.city],B.count,B.tilt(),B.acLimitW(),*DeviceName(B),Policies[B.storage()>0.?int(G.meter.policy):2]),18,Soft,1231);
+        *solarcity::name(B.city),B.count,B.tilt(),B.acLimitW(),*DeviceName(B),Policies[B.storage()>0.?int(G.meter.policy):2]),18,Soft,1231);
     const TCHAR* Heads[]={TEXT("Modell"),TEXT("Wp je Modul"),TEXT("AC jetzt · W"),TEXT("AC · kWh"),TEXT("PV/Jahr · kWh"),
                           TEXT("kWh / kWp"),TEXT("Eigen · kWh/a"),TEXT("Wert · €/a")};
     const float Cols[]={100,405,551,682,812,954,1090,1241,1355};
@@ -2227,6 +2330,7 @@ void ASolarHUD::DrawHUD()
         SettingsPanel(*PlayerView);
         return;
     }
+    if(PlayerView->CityChoice>=0) { CityPanel(*PlayerView); return; }
     if(PlayerView->StartTime.open)
     {
         HotX=HotY=-1.f;

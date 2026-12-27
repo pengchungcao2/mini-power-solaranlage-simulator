@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {dayModel,CITIES} from '../src/energy.js'
+import {dayModel,PRESETS} from '../src/energy.js'
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} vs ${b}`)
 const base={city:'munich',panels:[{wp:500},{wp:500,shade:.1},{wp:480},{wp:450}],azimuth:0,tilt:30,watts:800,kwh:2.688,demand:3200,weather:'clear'}
 test('the live clock counts only completed minutes since midnight, independent of scrubbing',()=>{
@@ -32,8 +32,8 @@ test('storage shifts savings to evening without creating PV energy or counting e
  near(veryLow.today(60).ac,0)
  near(veryLow.today(1440).soc,veryLow.today(0).soc)
 })
-test('day ledger reconciles AC, household use, feed, charge and losses on all 108 station-month-weather combinations',()=>{
- for(const {id:city} of CITIES)for(const weather of ['clear','normal','cloudy'])for(let m=0;m<12;m++){
+test('day ledger reconciles AC, household use, feed, charge and losses at every preset city, month and weather class',()=>{
+ for(const {id:city} of PRESETS)for(const weather of ['clear','normal','cloudy'])for(let m=0;m<12;m++){
   const day=dayModel({...base,city,weather},m),initial=day.today(0),final=day.today(1440)
   near(initial.soc,final.soc)
   near(final.grid+final.used,base.demand/365)

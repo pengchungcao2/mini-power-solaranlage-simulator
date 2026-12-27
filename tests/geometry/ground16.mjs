@@ -7,6 +7,7 @@ import {audit,labels} from './yard30.mjs'
 import {acCheck} from './wall52.mjs'
 import {solid,contact} from './mesh-audit.mjs'
 import {floorY} from '../../src/surfaces.js'
+const {panel}=await import('../../src/equipment.js')
 
 // Device, X, Z, yaw, array shift, modules, expansion packs.
 export const cases=[
@@ -28,7 +29,7 @@ export const cases=[
  ['sxt500pro',-3.8,6.8,30,.19,8,4]
 ].map(([dev,x,z,yaw,offset,count,packs])=>({dev,count,cols:count/2,offset,packs,automatic:count>4,custom:{face:'ground',x,z,yaw}}))
 
-function check(i,row){
+export function check(i,row){
  let scene,original,survey
  const r=audit(i,row,s=>{
   scene=s
@@ -48,6 +49,28 @@ function check(i,row){
  if(r.grid.hits.length)r.issues.push('AC contact '+JSON.stringify(r.grid.hits))
  if(!(r.grid.marginMm>=0))r.issues.push('AC overlength')
  if(r.post.outside.length)r.issues.push('DC outside yard '+r.post.outside.join(','))
+ const stands=scene.frames.map(f=>solid(f.b))
+ const panels=scene.frames.map(f=>{
+  const mesh=panel(stage,f.a)
+  mesh.position.copy(f.center)
+  mesh.quaternion.copy(f.Q)
+  return solid(mesh)
+ })
+ r.panelHits=[]
+ for(const [j,stand] of stands.entries()){
+  if(contact(rack,stand))r.issues.push('rack/frame '+j)
+  for(let k=0;k<j;k++)if(contact(stands[k],stand))r.issues.push('frame/frame '+k+'/'+j)
+  const sheet=panels[j]
+  if(contact(sheet,rack)||contact(sheet,net)||ys.some(y=>contact(y,sheet)))r.issues.push('panel/hardware '+j)
+  for(let k=0;k<j;k++)if(contact(panels[k],sheet))r.issues.push('panel/panel '+k+'/'+j)
+  for(const [k,l] of links.entries())contact(wires[k],sheet,p=>{
+   // The two ferrules on this module mate at the surveyed outlet.
+   if(l.id===j&&!l.path.outlet&&p.distanceTo(l.span.knots[0])<.015)return false
+   r.panelHits.push({panel:j+1,lead:k+1,mm:p.toArray().map(x=>Math.round(x*1000))})
+   return true
+  })
+ }
+ if(r.panelHits.length)r.issues.push('panel/DC '+r.panelHits.length)
  for(const [j,y] of ys.entries()){
   if(contact(net,y))r.issues.push('AC/Y '+j)
   if(contact(rack,y))r.issues.push('rack/Y '+j)

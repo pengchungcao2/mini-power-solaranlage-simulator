@@ -407,12 +407,17 @@ inline SolixView solixView(const Build& b,int i,bool overview,bool inlet,double 
 // strip, entry bends and terminal identifiers on the original circuit.
 inline void clearSidePosts(const Build& b,Wire& wire,int i,double rise)
 {
-    const bool rail=b.unit==3;
-    if((!rail && !b.sunEnergyXT() && b.unit!=Flow2400::id) ||
-       b.unitAnchor().face!=Face::Facade || wire.size<4) return;
+    const bool rail=b.unit==3 || b.unit==16;
+    const bool hms=b.unit==6;
+    // Harness ends at a shared Y tail one point earlier than a single
+    // plug. Raise the wall entry, never the player's preceding waypoint.
+    const bool shared=b.unit==16 && b.branchCount(b.lines[i].port%4)>1;
+    const int entry=wire.size-(shared?2:3);
+    if((!rail && !hms && !b.sunEnergyXT() && b.unit!=Flow2400::id) ||
+       b.unitAnchor().face!=Face::Facade || wire.size<(hms||shared?3:4)) return;
     const auto base=b.unitPos();
     const auto port=solixPort(b,i);
-    const double high=rise+(rail?64.:port.horizontal()?Sun500::base+Sun500::height-6.:
+    const double high=rise+(rail?64.:hms?54.:port.horizontal()?Sun500::base+Sun500::height-6.:
         Flow2400::base+Flow2400::height-6.);
     Strip posts;
     for(double side:{-16.,16.})
@@ -426,8 +431,10 @@ inline void clearSidePosts(const Build& b,Wire& wire,int i,double rise)
         auto point=wire.points[k];
         if(nearWall(point))
         {
-            if(wire.valid && !rail && k>=wire.size-3) point.y=base.y+side;
-            if(wire.valid && rail && k==wire.size-3)
+            // The HMS tie already sits outside the posts, on the side
+            // selected by its input. Do not send both pairs to one side.
+            if(wire.valid && !rail && !hms && k>=wire.size-3) point.y=base.y+side;
+            if(wire.valid && rail && k==entry)
                 point.z=base.z+73.+rise;
             // A bend hidden directly behind the post leaves through its
             // nearest edge. Never change the handle stored in b.lines.

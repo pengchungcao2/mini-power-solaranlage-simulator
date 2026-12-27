@@ -1,5 +1,6 @@
 // Both columns use the asynchronous, same-household forecast already used by
 // checkout. Opening this view freezes the simulation and never orders a part.
+#include "SolarBranchText.inl"
 void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
 {
     using namespace solarui;
@@ -38,7 +39,15 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     Chip(Back.x,Back.y,Back.w,Back.h,TEXT("Zurück   ·   Esc"),false,true);
     Typeface(281,38,TEXT("Ausbau vergleichen"),32,Snow,475,false,1);
     Label(758,48,FString::Printf(TEXT("Modelljahr ab %02d.%02d.%04d"),L.day,L.month,L.year),21,Mint,312);
-    Label(45,97,Project,22,Snow,980);
+    const bool Branches=!Optimizer && Q.Offer.addPanel() && Q.Offer.yCents>0;
+    Label(45,97,Project,22,Snow,Branches?465.f:980.f);
+    if(Branches)
+    {
+        // Already included in the net investment and the payment below.
+        Label(528,98,TEXT("Y-Paare (+ und −)"),19,Snow,166);
+        Label(709,98,solarbranch::pairs(Q.Offer.y2,Q.Offer.y3),19,Snow,217);
+        Label(1006,97,Euros(Q.Offer.yCents),21,Mint,133,true);
+    }
     Box(1098,99,5,18,Gold);
     Box(1108,99,5,18,Gold);
     Label(1128,97,TEXT("Pausiert   ·   Kein Kauf"),22,Gold,262);
@@ -114,5 +123,10 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
         FString::Printf(TEXT("Startladung in Wh, Haushalt und Wetter bleiben gleich. %d %% Reserve entsprechen %.0f Wh vorher und %.0f Wh nachher."),
             Reserve,Q.Offer.beforeWh*(Reserve*.01),Q.Offer.afterWh*(Reserve*.01)):
         FString(TEXT("Beide Varianten starten mit derselben Energiemenge in Wh und nutzen denselben Haushalt und Wetterverlauf.")),20,Soft,1341);
-    Label(46,754,TEXT("Modell ohne Zufallsstörungen, Finanzierung, Alterung oder Wartung. Die tatsächlichen Erträge können abweichen."),20,Soft,1341);
+    if(MoreStorage)
+    {
+        Label(46,749,TEXT("Mehr Speicher spart nur dann Stromkosten, wenn Überschüsse später Netzstrom ersetzen."),19,Soft,960);
+        Label(1165,749,TEXT("Entladung")+FString(TEXT("   "))+Num(D.prior.discharge,2)+TEXT(" → ")+Num(D.planned.discharge,2)+TEXT(" kWh"),18,Mint,410,true);
+    }
+    Label(46,MoreStorage?775:754,TEXT("Modell ohne Zufallsstörungen, Finanzierung, Alterung oder Wartung. Die tatsächlichen Erträge können abweichen."),19,Soft,1341);
 }

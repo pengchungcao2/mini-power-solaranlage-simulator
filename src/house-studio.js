@@ -3,9 +3,9 @@ import {settingsButton} from './settings-session.js'
 import {outletId,outletOf,positionOutlet,outletSymbol,pointLabel} from './ac-outlet.js'
 import {acPreview,acTrace} from './ac-preview.js'
 import './house-studio.css'
-import {ensureHouseDesign,houseDesignIssue,editHouse,resetHouseDesign,GRID} from './house-design.js'
+import {ensureHouseDesign,houseDesignIssue,editHouse,resetHouseDesign,turnInPlan,GRID} from './house-design.js'
 import {houseType} from './house-types.js'
-import {wallLength,rotatedPlacement,inRoom,placementIssue} from './room-plan.js'
+import {wallLength,inRoom,placementIssue} from './room-plan.js'
 import {measurements,changeLength,changeDistance} from './house-measures.js'
 import {escapeText as esc,floorPlan,ghost,positionRoomNames} from './house-drawing.js'
 import {localizeFragment} from './languages.js'
@@ -361,7 +361,7 @@ export function openHouseStudio({ui,w,I,plan,close,outletOnly=false,proposal=nul
    case 'centerDoor':if(current?.kind==='wall')return edit({kind:'door',wall:id});return
    case 'add':return edit({kind:'item',type:arg,room:state.room})
    case 'rotate':if(current?.kind==='item'){
-    const {turn,x,z}=rotatedPlacement(current.object,1,d().home)
+    const {turn,x,z}=turnInPlan(d(),current.object,arg==='left'?-1:1)
     return edit({kind:'item',id,turn,x,z})
    }return
    case 'copy':case 'copyFloor':if(current?.kind==='item'){
@@ -448,7 +448,7 @@ export function openHouseStudio({ui,w,I,plan,close,outletOnly=false,proposal=nul
   }
   const el=eventControl(e,'[data-hd-id]'),pt=point(e)
   if(side.contains(document.activeElement))document.activeElement.blur()
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,pt,cx,cz,start:anchor||snapped(pt),sel:selectedAt(state,el?.dataset.hdId||''),end:el?.dataset.hdEnd}
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,pt,cx,cz,last:e,turn:0,start:anchor||snapped(pt),sel:selectedAt(state,el?.dataset.hdId||''),end:el?.dataset.hdEnd}
   map.setPointerCapture(e.pointerId)
   e.preventDefault()
  }
@@ -463,6 +463,7 @@ export function openHouseStudio({ui,w,I,plan,close,outletOnly=false,proposal=nul
    }
   }
   if(!drag||e.pointerId!==drag.id)return
+  drag.last=e
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
   if(!drag.moved&&Math.hypot(dx,dy)<4)return
   drag.moved=true
@@ -484,6 +485,7 @@ export function openHouseStudio({ui,w,I,plan,close,outletOnly=false,proposal=nul
   else if(state.tool==='pick'&&sel){
    const mx=snap(dx/pt.scale),mz=snap(dy/pt.scale)
    drag.op=move(sel,mx,mz,end)
+   if(sel.kind==='item'&&drag.turn)drag.op=turnInPlan(d(),drag.op,drag.turn)
    if(sel.kind==='wall'&&!end){
     // A wall that spans the floor can slide along its normal even
     // when the pointer also drifts a few pixels along its length.
@@ -549,6 +551,15 @@ export function openHouseStudio({ui,w,I,plan,close,outletOnly=false,proposal=nul
   if(e.target.matches('input,select,textarea')||e.altKey)return
   const code=e.code,command=e.ctrlKey||e.metaKey
   if(command&&['KeyY','KeyZ'].includes(code)){e.preventDefault();return action(code==='KeyY'||e.shiftKey?'redo':'undo')}
+  if(code==='KeyR'&&!command&&drag){
+   e.preventDefault()
+   if(state.tool==='pick'&&drag.sel?.kind==='item'&&!e.repeat){
+    drag.turn=(drag.turn+(e.shiftKey?3:1))%4
+    drag.moved=true
+    pointerMove(drag.last)
+   }
+   return
+  }
   const sel=selectedAt(state)
   if(!sel)return
   if(sel.kind==='outlet'){
@@ -563,7 +574,7 @@ export function openHouseStudio({ui,w,I,plan,close,outletOnly=false,proposal=nul
   if(command&&code==='KeyD'){e.preventDefault();return action('copy')}
   if(command)return
   if(code==='Delete'||code==='Backspace'){e.preventDefault();return action('remove')}
-  if(code==='KeyR'){e.preventDefault();return action('rotate')}
+  if(code==='KeyR'){e.preventDefault();if(!e.repeat)return action(e.shiftKey?'rotate:left':'rotate');return}
   const dir={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[code]
   if(dir){
    e.preventDefault()

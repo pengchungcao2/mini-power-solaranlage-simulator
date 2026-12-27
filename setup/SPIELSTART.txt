@@ -1,5 +1,5 @@
 MINI POWER  /  SOLARANLAGE SIMULATOR 2027
-Kraftwerk   ·   Win64   ·   1.000
+Kraftwerk   ·   Win64   ·   1.001
 
 SPRACHE  /  LANGUAGE  /  语言
 Windows: F10 oder „Sprache“ im Hauptmenü. Web: Sprachauswahl im Menü
@@ -45,6 +45,14 @@ Bei einzelnen längeren Hängern mit integrierter Grafik schließe das Spiel
 und probiere Start-Sparsam.cmd. Das Spiel startet im 1280 × 720-Fenster
 und nutzt eine andere Aufteilung der Grafikaufgaben. Für den normalen
 Start öffne wieder Solarwerk.exe.
+Start-Sparsam.cmd --small öffnet ein 960 × 540-Fenster. --web öffnet
+das lokale Webspiel. --gpu0 und --gpu1 wählen jeweils eine Grafikkarte
+nach ihrer Nummer auf diesem Rechner. Die Auswahl gilt für einen Start.
+
+ANLAGENTEST
+„Geräte und E-Auto“ stellt den Tagesplan für A, B und C gemeinsam ein.
+Gleiche Start- und Endzeit bedeutet 24 Stunden. Das Auto lädt im Zeitfenster
+nach seiner Ladestrategie, wenn es zu Hause ist. Der Spielstand bleibt erhalten.
 Bei fehlenden Dateien nennt der Sparstart den Dateinamen. Du kannst die
 Webversion wählen. Der Start prüft nur Dateien und installiert nichts.
 
@@ -69,6 +77,9 @@ Beide haben 5,024 kWh und vier MPPT. Im Netzbetrieb liefert das 500 bis
 800 W, das 500 PRO im Anlagentest nach Freigabe bis 2.400 W. Die 2.400 W
 am separaten Notstromausgang des 500 erhöhen die Netzeinspeisung nicht.
 Bei fünf bis acht Modulen ist die Parallelschaltung eine Spielvariante.
+Das Spiel begrenzt beide 500er auf insgesamt 2.500 W PV. Für das echte
+Gerät gelten die jeweiligen Eingangsgrenzen. Die Simulation ist keine
+Freigabe für eine Verschaltung.
 Eine Stromwarnung gilt auch bei unterschriebener AC-Freigabe.
 Bei ein bis vier Modulen stehen auch die SolarFlow 2400 Pro und 800 Pro 2 zur Wahl.
 
@@ -84,15 +95,33 @@ Bei geeigneten DC-Speichern kann gleichzeitig Strom ins Haus und in den Akku
 fließen. Die PV-Anzeige zählt nur die tatsächlich aufgenommene Energie, auch wenn
 sie das AC-Limit am Hausnetz übersteigt. Entladen ist keine neue Erzeugung.
 Im Web-Anlagentest läuft ein Jahr bis zum entsprechenden Kalendertag. Der
-Dauerbetrieb rechnet mit 365 Tagen und eigenen Last- und Wetterprofilen.
+Dauerbetrieb zeigt eine Schätzung über 365 Tage.
 Vergleiche beim Ausbau immer beide Varianten innerhalb derselben Ansicht.
 
 本版模拟发电量按原模型的 94.5% 计算。已入账的历史数据保留。
 电池、购电和节省金额随发电量重算。该系数是游戏假设。
 支持直流充电的主机可以同时给家里供电和给电池充电。光伏读数包括实际充入的电量，
 所以可能高于家庭交流上限。电池放电不会再次计入发电量。
-网页版 Anlagentest 按周年对比，Dauerbetrieb 按 365 天和各自的用电、天气模型预测。
+网页版 Anlagentest 按周年对比，Dauerbetrieb 显示 365 天的估算。
 比较扩容收益时，请在同一个页面内对照前后两套方案。
+
+STANDORT UND VERBRAUCH / 地点和用电
+Unter „Standort“ eine Stadt wählen oder „Koordinaten“ öffnen. Bis 5 km
+vom Stadtpunkt gilt dessen Wetter. Sonst verwendet das Spiel eines von
+46 × 37 Feldern oder einen der neun zusätzlichen regionalen Referenzpunkte.
+Gespeichert wird nur der zugeordnete Ort. Bei automatischem Wetter gilt
+für jedes Testjahr der Mittelwert des jeweiligen Kalendertags 2021–2025
+aus NASA POWER. Am 29. Februar wird der 28. Februar wiederholt. Sonnenstand,
+direkte und diffuse Einstrahlung und Temperatur beeinflussen die PV-Leistung.
+Regen und Schnee sind aus Tageswerten abgeleitete Wetterbilder.
+Im Anlagentest gelten Geräte und Ladezeiten fürs E-Auto für alle drei
+Varianten. Bei größerem Speicher zählt, wie viel Netzbezug tatsächlich entfällt.
+
+在 Standort 选择城市或用 Koordinaten 输入经纬度。距预设城市中心 5 公里内优先用
+城市数据，其他位置用 46 × 37 网格或九个外围地区的参考点。只保存匹配地点。
+自动模式每年用 NASA POWER 2021–2025 年对应日期的五年平均值，闰日沿用 2 月 28 日。
+日照和气温影响发电量。雨雪画面由日数据推算。三套方案共用家电和电车的时间安排。
+https://power.larc.nasa.gov/docs/services/api/temporal/daily/
 
 PLANUNG UND EINKAUF
 Wähle Haus und Montageort. Im freien Spiel ändern die Pfeile unten rechts Breite
@@ -438,6 +467,10 @@ R36 的最高画质可搭配自动分辨率。Windows 选 Ultra 和 Auto，网�
 如果电脑用集成显卡，仍有间歇卡顿，先退出游戏，再打开 Start-Sparsam.cmd。
 这个入口采用 1280 × 720 窗口和另一种渲染任务分配方式。
 下次直接运行 Solarwerk.exe 即可按普通方式启动。
+Start-Sparsam.cmd 加 --small 可开 960 × 540 小窗，--web 打开本地网页，
+--gpu0 或 --gpu1 按本机编号选显卡，仅影响本次启动。
+在 Anlagentest 点 Geräte und E-Auto，共用一份家电和电车用电计划。
+开始和结束时间相同表示全天。电车在家时按充电策略和时段充电，不修改存档。
 省资源入口也会检查游戏文件和运行库，发现缺失会显示文件名。
 可自行选择打开本地网页版，不会自动安装其他软件。
 自由模式选房屋和场地后，先调尺寸与朝向，安排烟囱、天窗、禁装区，再选组件并走线。

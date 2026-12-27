@@ -50,7 +50,7 @@ void dispatch()
         b.city=city;
         b.unit=n==2?0:n==4?2:b.hybrid(true);
         for(int i=0;i<n;++i) b.pose[i].yaw=i%2?-45:15;
-        const auto day=energy::production(b.spec(),m-1);
+        const auto day=energy::production(b.spec(),m-1,nullptr,energy::Irradiance::Typical,1);
         Life t;
         t.begin(b,self,2027,m,1,0.);
         for(int k=0;k<96;++k)
@@ -83,7 +83,15 @@ void dispatch()
     t.advance(b,self,365.*24.);
     assert(t.incidents==1 && t.faulted && t.fault==Fault::Offline);
     assert(t.year==2028 && t.month==1 && t.day==1);
-    nearValue(t.total.pv,b.forecast().total);
+    double expectedPV=0.;
+    for(int m=0;m<12;++m)
+    {
+        const auto spec=b.spec();
+        const energy::MonthShape shape(spec,m);
+        for(int d=1;d<=weather::days[m];++d)
+            expectedPV+=energy::production(spec,m,nullptr,energy::Irradiance::Typical,d,&shape).kWh();
+    }
+    nearValue(t.total.pv,expectedPV);
     nearValue(t.total.load,3200.);
     check(b,t);
     t.begin(b,self,2027,6,30,7.23);
@@ -100,6 +108,61 @@ void dispatch()
     t.advance(b,Policy::Reserve,8.);
     assert(t.stored>=b.storage()*.8-1.e-7);
     check(b,t);
+}
+
+void calendarWeather()
+{
+    static_assert(std::size(weather::daily)==weather::cityCount);
+    static_assert(std::size(weather::sites)==weather::cityCount);
+    static_assert(energy::calendarIndex(1,29)==58 && energy::calendarIndex(2,1)==59);
+    int months=0,days=0,sky[5]{};
+    for(int year:{2027,2028}) for(int city=0;city<weather::cityCount;++city)
+    {
+        Build b{Site::Flat,0,4,8};
+        b.city=city;
+        b.resetPose();
+        const auto spec=b.spec();
+        Life live;
+        live.begin(b,Policy::Direct,year,1,1,0.);
+        live.autoEvents=false;
+        for(int m=0;m<12;++m)
+        {
+            const auto prior=live.total;
+            const energy::MonthShape shape(spec,m);
+            const int length=Life::monthLength(year,m+1);
+            double monthly[8]{};
+            for(int d=1;d<=length;++d)
+            {
+                const auto& input=energy::record(city,m,d);
+                assert(input[0]>=input[1] && input[1]>=0 && input[3]>=0);
+                assert(live.month==m+1 && live.day==d);
+                ++sky[int(energy::visualWeather(city,m,d))];
+                double ghi=0.,dhi=0.;
+                for(int k=0;k<18;++k)
+                {
+                    const auto light=shape.radiation(d,k);
+                    ghi+=light.ghi;
+                    dhi+=light.dhi;
+                    assert(light.ghi>=light.dhi && light.dhi>=0.);
+                }
+                nearValue(ghi,input[0]);
+                nearValue(dhi,input[1]);
+                const auto production=energy::production(spec,m,nullptr,energy::Irradiance::Typical,d,&shape);
+                for(const auto& row:production.h)
+                    for(int i=0;i<8;++i) monthly[i]+=row.module[i]*.001;
+                const double start=live.total.pv;
+                live.advance(b,Policy::Direct,24.);
+                nearValue(live.total.pv-start,production.kWh());
+                ++days;
+            }
+            for(int i=0;i<8;++i) nearValue(live.total.module[i]-prior.module[i],monthly[i]);
+            ++months;
+        }
+        assert(live.year==year+1 && live.month==1 && live.day==1);
+    }
+    for(int n:sky) assert(n>0);
+    std::printf("Calendar: %d months, %d dates, %d sites, daily GHI and DHI conserved, per-panel AC matched. Visual normal/bright/dim/rain/snow %d/%d/%d/%d/%d\n",
+                months,days,weather::cityCount,sky[0],sky[1],sky[2],sky[3],sky[4]);
 }
 
 void fastPlayback()
@@ -566,6 +629,7 @@ void incidents()
 int main()
 {
     dispatch();
+    calendarWeather();
     fastPlayback();
     calendarAndLoads();
     restartClock();

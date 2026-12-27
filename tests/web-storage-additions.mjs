@@ -1,4 +1,5 @@
 import {test} from 'node:test'
+import {dayModel} from '../src/energy.js'
 import assert from 'node:assert/strict'
 import catalog from '../src/lab-home-catalog.js'
 import {devicesFor,device,supports,config,defaultPlan,legacyRig} from '../src/rules.js'
@@ -139,4 +140,15 @@ test('Old 800 Pro 2 quotes need review. Already paid upgrades keep the original 
  const expected=q.left
  commission(g)
  assert.equal(retrofitBudget(g),expected)
+})
+test('SunEnergyXT 500 and Pro pool four input shares, without duplicating losses or losing shade',()=>{
+ for(const id of ['sxt500','sxt500pro'])for(let n=4;n<=8;n++){
+  const c=config(installed(id,n))
+  const noon=panels=>dayModel({...c,weather:'clear',panels}).at(780).panels
+  const peak=noon(c.panels.map(m=>({...m,wp:1500})))
+  assert.ok(Math.abs(peak.reduce((a,b)=>a+b,0)-2500*.945)<1e-5)
+  const uneven=noon(c.panels.map((m,i)=>({...m,wp:i?120:1500,shade:i ? .6 : 0})))
+  assert.ok(uneven[0]>625 && uneven.reduce((a,b)=>a+b,0)<2500*.945)
+  assert.ok(uneven[0]>uneven[1]*20)
+ }
 })

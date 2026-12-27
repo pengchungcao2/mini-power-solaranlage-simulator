@@ -1,6 +1,6 @@
 # Mini Power · Solaranlage Simulator 2027
 
-**版本 1.000**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
+**版本 1.001**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
 
 这是 Mini Power 的光伏安装与家庭储能模拟游戏。玩家可以按自己的住宅规划光伏系统，动手安装，再用相同的天气和用电条件比较不同设备组合，了解哪些投入可能省电、什么时候可能回本。项目含 Windows 三维版和可离线打开的网页版。
 
@@ -19,6 +19,24 @@
 在 Releases 选择对应版本。下载 Windows 压缩包后完整解压，运行 `Windows/Solarwerk.exe`。只想使用网页版可单独下载 HTML 后在现代桌面浏览器打开。源码压缩包不含已编译的 Windows 程序。切换版本前备份 `Windows/Solarwerk/Saved/SaveGames`，网页版在原浏览器导出存档。
 
 游戏界面提供德语、英语、丹麦语、西班牙语、法语、匈牙利语、意大利语、荷兰语、波兰语、葡萄牙语（葡萄牙）、罗马尼亚语和乌克兰语。产品名称、型号及玩家输入保留原文。Windows 从主页或 F10 切换，网页版从主页或设置切换。技术报告和询价 PDF 仍使用德语。
+
+## 气象数据与年度模拟
+
+游戏内“地点”可选德国十城和欧洲二十城。柏林、汉堡、慕尼黑同时出现在两个列表，合计 27 个独立城市。输入经纬度后先匹配 5 公里内的预设城市，其他位置取 46 × 37 个 1° 格点或九个外围区域的参考点。格网范围为 11°W 至 35°E、34°N 至 71°N，按西北至东南顺序编号，覆盖矩形内的海面和非欧盟地区。时区与夏令时按参考点近似。
+
+自动天气使用 [NASA POWER 日数据](https://power.larc.nasa.gov/docs/services/api/temporal/daily/) 的 2021–2025 同日平均。每天记录水平面总辐照、散射辐照、气温和降水，按太阳轨迹估计日内分布。2 月 29 日沿用 2 月 28 日。阴雨雪是日数据推算的场景表现，无法还原某天哪一分钟下雨。太阳能板方位、倾角、遮挡、设备限功率和电池可用空间会分别影响产电和自用。
+
+数据表已随源码提供，正常构建无须联网。更新原始数据按以下顺序运行。前两步可加 `--offline` 复用本地缓存，第二步另加 `--check` 可只核验。生成器会验证城市表、格点顺序、数据单位、缺测值和日期，散射量不会高于总量。
+
+```powershell
+python tools/weather-region.py
+python tools/weather-normal.py
+node tools/weather-climate.mjs
+node UE5/Tests/SyncEnergy.mjs --climate
+node UE5/Tests/SyncEnergy.mjs --check
+```
+
+[城市对照](UE5/Tests/CityPair.cpp)用相同的屋顶、设备和负载运行两个完整年度。[跨端对照](UE5/Tests/WeatherParity.cpp)的标准输出传给 `node UE5/Tests/WeatherParity.mjs` 可核验每日 AC 和可供充电的余量。仅供本机开发的[调参工具](tools/local-preview/README.md)与普通玩家包分开构建。
 
 ## 从源码重建
 

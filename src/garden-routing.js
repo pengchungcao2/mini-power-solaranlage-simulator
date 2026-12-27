@@ -4,7 +4,7 @@ import {Box3,Matrix4,Vector3,Ray,Raycaster,Line3} from 'three'
 import {floorGuide} from './device-shelter.js'
 import {separateHms,sweepDrop} from './mc4-floor.js'
 import {separateSolix} from './solix-floor.js'
-import {separateWallLeads} from './wall-leads.js'
+import {separateWallLeads,wallObstacles} from './wall-leads.js'
 
 const V=(...a)=>new Vector3(...a)
 const {min,max,abs}=Math
@@ -461,6 +461,90 @@ function shiftLane(link,span,blocks,peers,fits,hit){
  }
 }
 
+// A low module can leave less room for the drop than the offset of
+// the actual Y inlets. Keep the inlet, outlet axis and the clip, but
+// let the jacket descend gradually between both moulded connectors.
+function shortDrop(link,span,blocks,edges,fits){
+ const {knots:k,ties}=span
+ const a=k[0],tip=k.at(-1),heel=k.at(-2)
+ if(!link.path.branch?.collector||link.path.branch.kind!==2||ties.length!==1||
+    k.length<5||tip.y<.052||tip.z<1.26||a.distanceTo(k[1])<.006)return
+ const high=a.y>.18
+ const b=high?k[1]:a.clone().lerp(k[1],.006/a.distanceTo(k[1]))
+ if(high){
+  if(!k.slice(2).some((p,i)=>blocks.some(q=>!q.foot&&intersects(k[i+1],p,q))))return
+ }else if(link.path.meters-b.distanceTo(heel)>.026)return
+ const peers=edges.filter(q=>q.link!==link)
+ // On a tilted pair, descend before the low edge of the first frame.
+ // Keep the relaxed bend around the collector's twin sleeves.
+ const j=high?k.findIndex((p,i)=>i>2&&p.y<=tip.y+.004):k.length-2
+ if(j<3)return
+ const landing=k[j]
+ const clip=b.clone().lerp(landing,.54).setY(tip.y+(high?0:.006))
+ if(blocks.some(q=>intersects(b,clip,q)||intersects(clip,landing,q))||
+    nearby(b,clip,peers)||nearby(clip,landing,peers))return
+ const knots=[a,b,clip,...k.slice(j)]
+ const next={...span,knots,ties:[{...ties[0],p:clip,dir:landing.clone().sub(b).normalize()}],turned:new Set(knots),rerouted:true}
+ if(fits(link,next))return next
+}
+
+// After staggering the wall connectors a diagonal lead may have spare
+// length for a crossing which was unaffordable before the wall pass.
+// Prefer keeping the completed fan. A tight run can also draw slack
+// from its rise at the wall. Neither terminal is moved.
+function wallReturn(link,span,blocks,edges,fits){
+ const {knots:k,ties}=span
+ if(!link.path.outlet||!link.path.rack?.vertical||k[0].z<3.1)return
+ const a=k[0].clone().lerp(k[1],Math.min(1,.024/k[0].distanceTo(k[1])))
+ const end=k.findIndex(p=>p.z<2.8)
+ if(end<2||k[end].z<1.15||k[end].y>.17)return
+ const b=k[end-1].clone().lerp(k[end],(k[end-1].z-2.8)/(k[end-1].z-k[end].z))
+ const near=blocks.filter(q=>q.bounds.max.z>=b.z-.36)
+ if(!k.slice(1,end+1).some((p,i)=>near.some(q=>q.foot&&intersects(k[i],p,q))))return
+ let budget=link.path.meters-.035-a.distanceTo(k[0])-b.distanceTo(k[end])
+ for(let j=end+1;j<k.length;j++)budget-=k[j-1].distanceTo(k[j])
+ const peers=edges.filter(q=>q.link!==link)
+ const path=detour(a,b,near,budget+.06,peers,true,false,true)
+ if(!path)return
+ const knots=[k[0],...path,...k.slice(end)]
+ const clips=ties.map(t=>{
+  if(t.p.z>=a.z||t.p.z<=b.z)return t
+  const i=path.findIndex(q=>q.z<=t.p.z)
+  const x=path[i-1],y=path[i]
+  return {...t,p:x.clone().lerp(y,(x.z-t.p.z)/(x.z-y.z)),dir:y.clone().sub(x).normalize()}
+ })
+ const next={...span,knots,ties:clips,turned:new Set([...span.turned||[],...path]),rerouted:true}
+ if(fits(link,next))return next
+
+ // Pull successive bends towards their neighbours, testing both
+ // adjacent chords against every rack, laminate and neighbouring
+ // lead, including the wall-side lengths above the floor.
+ const obstacles=wallObstacles(blocks,link.path.rack)
+ const clear=(a,b)=>!nearby(a,b,peers)&&!obstacles.some(q=>intersects(a,b,q))
+ const after=knots.slice()
+ for(let pass=0;pass<6;pass++)for(let i=after.length-3;i>1;i--){
+  const a=after[i-1],p=after[i],b=after[i+1]
+  const left=a.distanceTo(p),right=p.distanceTo(b)
+  if(min(left,right)<1e-6)continue
+  const target=a.clone().lerp(b,left/(left+right))
+  if(target.distanceToSquared(p)<.00025**2)continue
+  for(let t=1;t>=.03125;t*=.5){
+   const q=p.clone().lerp(target,t)
+   if(clear(a,q)&&clear(q,b)){after[i]=q;break}
+  }
+ }
+ const adjusted=clips.map(t=>{
+  const i=knots.findIndex((b,i)=>i&&chord.set(knots[i-1],b)
+   .closestPointToPoint(t.p,true,closest).distanceToSquared(t.p)<1e-10)
+  if(i<1)return
+  return {...t,p:after[i-1].clone().lerp(after[i],chord.closestPointToPointParameter(t.p,true)),
+   dir:after[i].clone().sub(after[i-1]).normalize()}
+ })
+ if(adjusted.some(t=>!t))return
+ const taut={...next,knots:after,ties:adjusted,turned:new Set(after)}
+ if(fits(link,taut))return taut
+}
+
 export function avoidGardenFeet(game,links,frames,spans,appliance,ac,fits){
  const blocks=solids(frames,game.plan,appliance)
  if(!blocks)return spans
@@ -471,13 +555,13 @@ export function avoidGardenFeet(game,links,frames,spans,appliance,ac,fits){
  const allEdges=()=>snapshot??=[].concat(...paths.values())
  const fan=!appliance&&!spans?.size&&links.length>1&&frames.length<=12
  const pinned=l=>l.path.pins?.length||game.bends?.[l.id]?.length||game.tracks?.[l.id]!=null
- function reserve(link,span,wall=false){
+ function reserve(link,span,wall=false,full=false){
   const edges=[]
   const shared=!!appliance&&link!==ac&&!link.path.trunk&&!trunks.has(link.path)&&!pinned(link)
   const points=span.knots
   for(let i=1;i<points.length;i++){
    const u=points[i-1],v=points[i]
-   if(wall?min(u.z,v.z)>1.35:(max(u.z,v.z)<(fan?.18:1.22)||min(u.y,v.y)>.21))continue
+   if(!full&&(wall?min(u.z,v.z)>1.35:(max(u.z,v.z)<(fan?.18:1.22)||min(u.y,v.y)>.21)))continue
    edges.push({u,v,link,shared,box:new Box3().setFromPoints([u,v]).expandByScalar(.021)})
   }
   paths.set(link,edges)
@@ -488,7 +572,8 @@ export function avoidGardenFeet(game,links,frames,spans,appliance,ac,fits){
  for(const link of links){
   if(pinned(link))continue
   const src=result.get(link)||link.span
-  const updated=steer(link,src,blocks,allEdges(),trunks.has(link.path),fits)
+  const updated=steer(link,src,blocks,allEdges(),trunks.has(link.path),fits)||
+   (game.loc===3&&link.path.trunk&&shortDrop(link,src,blocks,allEdges(),fits))
   if(updated){
    result.set(link,updated)
    reserve(link,updated)
@@ -552,6 +637,15 @@ export function avoidGardenFeet(game,links,frames,spans,appliance,ac,fits){
   for(const other of links)if(result.has(other))reserve(other,result.get(other))
   const retry=steer(l,span,blocks,allEdges(),trunks.has(l.path),fits)
   if(retry)result.set(l,retry)
+ }
+ if(game.loc===3&&trunks.size){
+  for(const l of [...links,...(ac?[ac]:[])])reserve(l,result.get(l)||l.span,false,true)
+  for(const l of links)if(!pinned(l)){
+   const next=game.custom?.face==='wall'&&trunks.has(l.path)?
+    wallReturn(l,result.get(l)||l.span,blocks,allEdges(),fits):
+    l.path.trunk&&!result.has(l)&&shortDrop(l,l.span,blocks,allEdges(),fits)
+   if(next){result.set(l,next);reserve(l,next,false,true)}
+  }
  }
  // At the front wall two HMS inputs share a vertical run. Pass the
  // upper lead outside the lower one. Behind a rear-entry battery the

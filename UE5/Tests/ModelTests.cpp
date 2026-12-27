@@ -503,7 +503,7 @@ void mixedTiltChecks()
     // At 13:00 this empty DC pack can take the entire surplus. Compare
     // against each module before the 800 W household AC ceiling.
     layout.acLimitW=3600.;
-    const auto mixedDay=energy::production(layout,5);
+    const auto mixedDay=energy::production(layout,5,nullptr,energy::Irradiance::Typical,live.day);
     for(int i=0;i<3;++i) assert(std::abs(live.module[i]-mixedDay.h[13].module[i])<eps);
     const double gardenW=live.module[2];
     assert(std::abs(live.module[0]-gardenW)>eps);

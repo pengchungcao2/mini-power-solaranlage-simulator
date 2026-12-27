@@ -61,7 +61,7 @@ struct TestBench
         StorageCycle cycle{};
         Policy policy=Policy::Self;
         double pv=0., used=0., saved=0., imported=0., exported=0., demand=0.;
-        double charge=0., discharge=0., unmet=0., startWh=0.;
+        double charge=0., discharge=0., unmet=0., startWh=0., gridCost=0.;
         double local[30]{}, grid[30]{};
         double coverage() const { return demand>0.?used*100./demand:0.; }
     };
@@ -94,6 +94,16 @@ struct TestBench
     bool upgradeView() const { return proposalCents>0; }
     int upgradeCents() const { return proposalCents; }
     int city() const { return base.city; }
+    bool setCity(int index)
+    {
+        if(!count || upgradeView() || index<0 || index>=weather::cityCount || index==base.city) return false;
+        // Change only the comparison. Rebuild each column's climate from
+        // the captured instant without resetting the equipment or load plan.
+        base.city=index;
+        for(auto& t:trials) t.system.city=index;
+        replay();
+        return true;
+    }
     int panels() const { return base.count; }
     int watts() const { return base.watts()*base.count; }
     Site site() const { return base.site; }
@@ -108,6 +118,61 @@ struct TestBench
     const Build& originalSetup() const { return base; }
     const Build& setup(int col) const { return valid(col)?trials[col].system:base; }
     const Life& live(int col=0) const { return valid(col)?trials[col].home:baseline; }
+    // Installed rows keep their slot identity, even for repeated models.
+    // Uninstalled types start disabled. The vehicle is always the last row.
+    struct Load
+    {
+        int kind=-1,watts=0,mode=-1,start=0,end=0;
+        bool ev=false,wallbox=false,blocked=false,extra=false;
+        int duration() const { return (end-start+1439)%1440+1; }
+        bool enabled() const { return mode>=0; }
+        bool operator==(const Load&) const=default;
+    };
+    int loadCount() const { return int(loads.size()); }
+    Load loadAt(int row) const
+    {
+        if(row<0 || row>=loadCount()) return {};
+        auto item=loads[row];
+        item.blocked=item.wallbox && loads.back().enabled();
+        return item;
+    }
+    Load originalLoadAt(int row) const
+    {
+        if(row<0 || row>=loadCount()) return {};
+        auto item=originalLoads[row];
+        item.blocked=item.wallbox && originalLoads.back().enabled();
+        return item;
+    }
+    bool loadsChanged() const { return loads!=originalLoads; }
+    bool setLoads(const std::vector<Load>& rows)
+    {
+        if(!count || upgradeView() || rows.size()!=loads.size()) return false;
+        auto next=loads;
+        for(int i=0;i<loadCount();++i)
+        {
+            const auto& src=rows[i];
+            auto& dst=next[i];
+            if(src.kind!=dst.kind || src.ev!=dst.ev || src.mode< -1 || src.mode>1 ||
+               src.start<0 || src.start>=1440 || src.end<0 || src.end>=1440) return false;
+            dst.mode=src.mode;
+            dst.start=src.start;
+            dst.end=src.end;
+        }
+        if(next==loads) return false;
+        loads=std::move(next);
+        replay();
+        return true;
+    }
+    bool setLoad(int row,int mode,int start,int end)
+    {
+        if(row<0 || row>=loadCount()) return false;
+        auto next=loads;
+        next[row].mode=mode;
+        next[row].start=start;
+        next[row].end=end;
+        return setLoads(next);
+    }
+    bool resetLoads() { return setLoads(originalLoads); }
     static constexpr int acMinimum=100, acStandard=800;
     int acMaximum(int col) const
     {
@@ -212,9 +277,11 @@ struct TestBench
         return top;
     }
 
-    void open(const Build& system,Policy mode,const Life& home,bool example,int returnView,int demoCount=2,int demoCity=0,int duration=30,bool usePractice=false)
+    void open(const Build& system,Policy mode,const Life& home,bool example,int returnView,int demoCount=2,int demoCity=0,int duration=30,bool usePractice=false,bool keepLoads=false)
     {
+        const auto previous=keepLoads && demo && example?loads:std::vector<Load>{};
         startTrial(system,mode,home,example,returnView,demoCount,demoCity,duration,usePractice,nullptr,0);
+        if(!previous.empty()) setLoads(previous);
     }
 
     void openSession(const Game& game,const Life& home,int returnView)
@@ -272,7 +339,7 @@ private:
             const int n=std::clamp(demoCount,1,40);
             base=Build{n>=12?Site::Tile:Site::Garden,0,n<=2?0:n<=4?1:n<=8?18:4,n};
             if(n>=12) { base.unit=mapSeries::first; base.fitMeter(); }
-            base.city=std::clamp(demoCity,0,2);
+            base.city=std::clamp(demoCity,0,weather::cityCount-1);
             base.configureStations();
         }
         else base=system;
@@ -309,6 +376,25 @@ private:
         baseline.ev.today={};
         baseline.ev.total.start=baseline.ev.today.start=baseline.ev.stored;
         captured=std::make_shared<const Life>(baseline);
+        originalLoads.clear();
+        bool present[roomKinds]{};
+        for(int i=0;i<baseline.installed;++i)
+        {
+            const auto& a=baseline.apps[i];
+            present[a.kind]=true;
+            originalLoads.push_back({a.kind,a.watts,a.mode,a.start*60+a.startMinute,
+                                     a.end*60+a.endMinute,false,baseline.wallbox(i)});
+        }
+        for(int kind=0;kind<roomKinds;++kind)
+        {
+            if(present[kind] || catalogue[kind].watts<=0) continue;
+            const RoomDevice a(kind);
+            originalLoads.push_back({kind,a.watts,-1,a.start*60+a.startMinute,a.end*60+a.endMinute,
+                                     false,std::string_view(roomIds[kind])=="wallbox",false,true});
+        }
+        const auto& car=baseline.ev.cfg;
+        originalLoads.push_back({-1,car.maxW(),car.enabled?1:-1,0,0,true});
+        loads=originalLoads;
         trials.resize(3);
         for(auto& t:trials)
         {
@@ -395,8 +481,10 @@ public:
             baseline.autoEvents=source.autoEvents;
             baseline.stored=source.stored;
             baseline.ev.configure(source.ev.cfg);
+            baseline.ev.initialized=source.ev.initialized;
             baseline.ev.today.start=baseline.ev.total.start=baseline.ev.stored=source.ev.stored;
-            baseline.advance(base,original,0.);
+            // Rewind samples after applying the load plan. At an exact trip
+            // departure a disabled vehicle must not already have travelled.
         }
         reset();
         return true;
@@ -515,6 +603,7 @@ private:
             out.exported=sum.gridOut;
             out.demand=sum.load;
             out.saved=sum.euro();
+            out.gridCost=sum.gridCost();
             out.charge=sum.charge;
             out.discharge=sum.discharge;
             out.unmet=sum.unmet;
@@ -700,6 +789,30 @@ private:
     Build base{};
     Life baseline{};
     std::shared_ptr<const Life> captured;
+    std::vector<Load> originalLoads,loads;
+    void applyLoads(Life& home) const
+    {
+        home.trialLoads.clear();
+        for(int i=0;i<loadCount()-1;++i)
+        {
+            const auto& row=loads[i];
+            if(row.extra && (!row.enabled() || (row.wallbox && loads.back().enabled()))) continue;
+            auto& a=row.extra?home.trialLoads.emplace_back(row.kind):home.apps[i];
+            a.mode=row.mode;
+            a.start=row.start/60; a.startMinute=row.start%60;
+            a.end=row.end/60; a.endMinute=row.end%60;
+        }
+        const auto& row=loads.back();
+        auto& car=home.ev;
+        if(row.enabled()!=car.cfg.enabled)
+        {
+            auto config=car.cfg;
+            config.enabled=row.enabled();
+            car.configure(config);
+        }
+        car.plugFrom=row.mode==0?row.start:0;
+        car.plugTo=row.mode==0?row.end:0;
+    }
     PlaybackBudget playback{};
     std::vector<Trial> trials;
     bool practiceMode=false;
@@ -791,6 +904,7 @@ private:
             if(only>=0 && i!=only) continue;
             auto& t=trials[i];
             t.home=baseline;
+            applyLoads(t.home);
             auto& out=columns[i];
             out={};
             out.unit=t.system.unit;

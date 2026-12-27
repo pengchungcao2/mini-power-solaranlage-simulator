@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {defaultPlan,config} from '../src/rules.js'
 import {ensure} from '../src/layout.js'
 import {setHouse,HOUSE_TYPES,houseSizeRange,houseSize} from '../src/house-types.js'
-import {designIssue,houseDesignIssue,designEnergy,ensureHouseDesign,resetHouseDesign,editHouse,housePresets,GRID} from '../src/house-design.js'
+import {designIssue,houseDesignIssue,designEnergy,ensureHouseDesign,resetHouseDesign,editHouse,housePresets,GRID,turnInPlan} from '../src/house-design.js'
 import {enterHome,addItem,relocate,removeItem,floorSize,roomsFor,roomOf,dividers,wallSegments,doorRect,
  doorways,placementIssue,makeItem,fits,watts,levelCount,maxDevices} from '../src/room-plan.js'
 import {liveMeter,newOperation,resetOperation} from '../src/operation.js'
@@ -23,6 +23,25 @@ function blocked(d,level,op,reason){
  assert.match(result.reason,reason)
  assert.deepEqual(d,before)
 }
+test('A wardrobe turns onto the nearest legal grid point and cannot jump a wall',()=>{
+ const d=resetHouseDesign(family(),'empty')
+ const z=d.depth/2-35
+ const id=commit(d,0,{kind:'item',type:'wardrobe',x:-155,z})
+ const turn=delta=>({kind:'item',...turnInPlan(d,d.home[0],delta)})
+ for(const delta of [1,-1]){
+  const expected=turn(delta)
+  assert.equal(expected.turn,delta===1?1:3)
+  assert.equal(expected.z,d.depth/2-95)
+  assert.equal(expected.x,-155)
+ }
+ commit(d,0,turn(-1))
+ assert.equal(d.home[0].turn,3)
+ commit(d,0,turn(1))
+ commit(d,0,{kind:'item',id,z})
+ commit(d,0,{kind:'wall',z1:z-70,z2:z-70,x1:-400,x2:100})
+ blocked(d,0,turn(1),/Außerhalb|Trennwand/)
+ assert.equal(designIssue(JSON.parse(JSON.stringify(d))),'')
+})
 function game(plan){
  plan.flow=1;plan.count=2;ensure(plan)
  plan.design={dev:'hms',cables:[2,1]}

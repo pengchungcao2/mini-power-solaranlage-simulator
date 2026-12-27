@@ -2,6 +2,7 @@ import './daylight.css'
 import {sourceText} from './languages.js'
 import './weather-view.css'
 import {visualWeather} from './weather-view.js'
+import {weatherSource} from './weather-site-ui.js'
 import {weatherOptions,weatherHint} from './weather-scenarios.js'
 import {dayModel} from './energy.js'
 import {PANELS,mod,byID as $,config,num} from './rules.js'
@@ -106,7 +107,7 @@ export function makeDaylight({w,B,I,months,save}){
    '<time id="sunclock"></time><span id="sunphase"></span>'+select('rate','Zeitraffer in Minuten pro Sekunde',[[1,'1 min/s'],[6,'6 min/s'],[30,'30 min/s'],[90,'90 min/s'],[180,'10.800×'],[600,'36.000×'],[1800,'108.000×']])+'</div></div>'+
    (cmp?comparison():plantView(g))+
    (cmp?'':B('monitor:start','Dauerbetrieb · mehrere Tage','Play','sunmode'))+
-   '<small class="sunfoot" title="Modellwerte auf Basis von DWD-Daten 2005–2024. Keine Wettervorhersage.">Modell · '+date+' · '+direction(base.azimuth)+' · '+(cmp?'DWD 2005–2024':tariff)+(weatherHint(d.weather)&&d.weather!=='normal'?' · '+weatherHint(d.weather):'')+'</small></div>'+
+   '<small class="sunfoot" title="Modellwerte, keine Wettervorhersage.">Modell · '+date+' · '+direction(base.azimuth)+' · '+(cmp?weatherSource(base,false):tariff)+(weatherHint(d.weather)&&d.weather!=='normal'?' · '+weatherHint(d.weather):'')+'</small></div>'+
    '<div class="sunplot">'+legend+
    curve()+
    '<div class="sunform">'+select('month','Monat',months.map((t,i)=>[i,t]))+select('weather','Wetter',weather)+'</div>'+

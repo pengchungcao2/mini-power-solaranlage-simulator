@@ -24,6 +24,7 @@ try {
   try {return (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash} finally {$stream.Dispose()}
  }
  if((Get-BackupEntryHash 'Mini-Power-Solaranlage-Simulator-2027-Web.html') -ne (Get-FileHash -LiteralPath $html).Hash){throw 'Web release differs from ZIP'}
+ if((Get-BackupEntryHash 'Start-Sparsam.cmd') -ne (Get-FileHash -LiteralPath "$root/setup/Start-Sparsam.cmd").Hash){throw 'Safe start script differs from ZIP'}
  if((Get-BackupEntryHash 'SPIELSTART.txt') -ne (Get-FileHash -LiteralPath "$root/setup/SPIELSTART.txt").Hash){throw 'Version guide differs from ZIP'}
  $stream=$archive.GetEntry('Windows/Solarwerk/Binaries/Win64/Solarwerk.exe').Open()
  try {

@@ -59,6 +59,11 @@ export function sceneFor(el,p,i,run,lane=null){
  const sun=new T.DirectionalLight(0xffefd7,2)
  const fill=new T.DirectionalLight(0xc9dfff,.7)
  sun.castShadow=true;sun.shadow.mapSize.set(1024,1024)
+ // This directional light is fixed in world space. Camera orbit, indicators,
+ // energy pulses and falling drops never move a shadow caster.
+ sun.shadow.autoUpdate=false
+ const previousSun=vec(),previousAim=vec()
+ let shadowView,shadowLevel,shadowAway
  sun.shadow.bias=-.00015;sun.shadow.normalBias=.008;sun.shadow.radius=1.5
  scene.fog=new T.Fog(0xd0e2e8,33,96)
  scene.background=new T.Color()
@@ -107,7 +112,7 @@ export function sceneFor(el,p,i,run,lane=null){
   garage?.update(frame,params,t)
   return frame
  }
- function orient(params,aspect,t,changed){
+ function orient(params,aspect,t){
   const {view,level}=params
   const home=view==='home',equipment=view==='battery',parking=view==='garage'&&garage
   const focus=home&&body.focus.levels?.[level]||body.focus[view]||(view==='garage'?body.focus.house:body.focus.installation)
@@ -149,11 +154,14 @@ export function sceneFor(el,p,i,run,lane=null){
   sun.shadow.camera.updateProjectionMatrix()
   if(home)scene.background.set(0x162e40);else scene.background.lerpColors(night,noon,light.light)
   scene.fog.color.copy(scene.background)
-  const moving=weather.update(frame,params.weatherFX,t,eye,center,sky,sun)
-  // Falling drops don't cast shadows. Reuse each light's 1024² map when
-  // only precipitation is moving, refresh on the next time or camera edit.
-  sun.shadow.autoUpdate=!moving||changed||!sun.shadow.map
-  return moving
+  const away=frame.trace?.evAway
+  if(!sun.shadow.map||shadowView!==view||shadowLevel!==level||shadowAway!==away||
+    !previousSun.equals(sun.position)||!previousAim.equals(center)){
+   sun.shadow.needsUpdate=true
+   previousSun.copy(sun.position);previousAim.copy(center)
+   shadowView=view;shadowLevel=level;shadowAway=away
+  }
+  return weather.update(frame,params.weatherFX,t,eye,center,sky,sun)
  }
  function annotate(params,width,height){
   const show=(lane?frame.perPanel?.length&&width>=270:run.year&&width>=205)&&body.panelRoot.visible&&!['home','house','garage'].includes(params.view)
@@ -216,6 +224,13 @@ export function getRenderer(view='lab'){
 export function disposeLabRenderer(){
  if(renderer){renderer.dispose();if(!renderer.getContext().isContextLost())renderer.forceContextLoss();renderer=null}
 }
+// Keep compiled programs warm between sessions, but never keep a hidden
+// multisampled 4K framebuffer alive behind the main game.
+export function parkLabRenderer(gl){
+ if(!gl)return
+ gl.renderLists.dispose()
+ if(!gl.domElement.isConnected&&!gl.getContext().isContextLost())gl.setDrawingBufferSize(1,1,1)
+}
 export const initialCamera=()=>({turn:0,pitch:0,zoom:1,panel:0,view:'installation',level:0,weatherFX:'auto'})
 
 
@@ -250,7 +265,7 @@ export function mountScene(root,s,{fail,save,edit}){
   if(gone)return
   gone=true;cancelAnimationFrame(raf);all.abort();resize?.disconnect();watch?.disconnect()
   canvas.remove();scenes.forEach(q=>q.dispose())
-  gl.renderLists.dispose()
+  parkLabRenderer(gl)
  }
  function reshape(){
   const rect=deck.getBoundingClientRect()
@@ -286,7 +301,7 @@ export function mountScene(root,s,{fail,save,edit}){
    const {x,y,w,h}=tiles[i]
    if(!w||!h)continue
    const f=q.update(s,a,ms/1000)
-   falling=q.orient(a,w/h,motion.matches?1:ms/1000,dirty)||falling
+   falling=q.orient(a,w/h,motion.matches?1:ms/1000)||falling
    gl.setViewport(x,y,w,h);gl.setScissor(x,y,w,h)
    gl.render(q.scene,q.eye)
    q.annotate(a,w,h)

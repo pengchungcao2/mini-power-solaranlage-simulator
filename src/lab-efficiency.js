@@ -111,8 +111,8 @@ export function resolveRig(p,r,catalog){
  const parallel=integrated&&bankHead(b.id)&&(p.panels.some(a=>a.mppt)||isSXT(b.id)&&p.panels.length>4)
  if(parallel){
   const third=b.id==='sb3pro'
-  notices.push('Vier parallele Eingangsgruppen mit je '+inputWatts(b.id).toLocaleString('de-DE')+' W im Modell. Spannung und Strom je Eingang müssen separat geprüft werden.')
   if(isSXT(b.id))notices.push(sxtWarning)
+  else notices.push('Vier parallele Eingangsgruppen mit je '+inputWatts(b.id).toLocaleString('de-DE')+' W im Modell. Spannung und Strom je Eingang müssen separat geprüft werden.')
   if(third&&p.panels.length>8)notices.push('Mehr als acht Module liegen außerhalb des Spielmodells der Solarbank 3. Dieser Vergleich ist theoretisch.')
  }else if(inverter?.mppt&&p.strings>inverter.mppt)notices.push('Mehr Stränge als MPPT. Unabhängige Regelung und Eingangsstrom prüfen.')
  if(p.strings>p.panels.length)notices.push('Strangzahl auf die Modulanzahl begrenzt.')

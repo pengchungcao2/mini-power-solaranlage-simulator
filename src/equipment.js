@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {coverGlass} from './glazing.js'
+import {brushedMetal} from './brushed-metal.js'
 import {housing,tileSeat} from './surfaces.js'
 import {hmsIds,hmsLayout} from './hms-terminals.js'
 import {hmsHarness} from './mc4.js'
@@ -12,8 +13,8 @@ import {mountingHoles,hardware} from './hardware.js'
 import {rackBays} from './device-shelter.js'
 
 const models=new Map(),finishes=new Map(),sides=[-1,1]
-const anodised=mat(0x4a545f,{metalness:.59,roughness:.34}),seal=mat(0x101419,{roughness:.76})
-const casing=mat(0x252b30,{roughness:.49}),alloy=mat(0x949da3,{metalness:.78,roughness:.29})
+const anodised=brushedMetal(mat(0x4a545f,{metalness:.68,roughness:.36})),seal=mat(0x101419,{roughness:.78})
+const casing=mat(0x252b30,{roughness:.54}),alloy=brushedMetal(mat(0x949da3,{metalness:.78,roughness:.31}))
 function mesh(p,geo,m,x=0,y=0,z=0){
  const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o
 }
@@ -70,9 +71,9 @@ function laminate(a,back=false){
   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
    c.save();c.translate(mx+i*dx,my+j*dy)
    const light=c.createLinearGradient(0,.27*ch,cw,.73*ch)
-   const tone=sin(i*51.31+j*19.7)*(flex?2:abc?1.05:.85)
+   const tone=sin(i*51.31+j*19.7)*(flex?2:abc?1.25:1.65)
    for(const [at,k] of [[0,0],[.22,4],[.59,1],[.94,3],[1,-1]]){
-    light.addColorStop(at,'rgb('+base.map(v=>Math.round(v+k*(flex?1:abc?.38:.36)+tone)).join(',')+')')
+    light.addColorStop(at,'rgb('+base.map(v=>Math.round(v+k*(flex?1:abc?.46:.60)+tone)).join(',')+')')
    }
    c.fillStyle=light;c.beginPath();c.roundRect(0,0,cw,ch,abc?.001:.0035);c.fill()
    if(!abc){
@@ -99,8 +100,8 @@ function laminate(a,back=false){
   }
  })
  // One uninterrupted dielectric surface. Sky reflections follow the camera.
- const m=mat(0xffffff,{map,roughness:back?.23:flex?.36:abc?.13:.16,
-  metalness:flex?.04:0,envMapIntensity:back?.44:flex?.84:.68})
+ const m=mat(0xffffff,{map,roughness:back?.31:flex?.43:abc?.16:.19,
+  metalness:0,envMapIntensity:back?.48:flex?.56:.78})
  m.userData.pv={cols,rows,back,base}
  if(!back&&!flex)coverGlass(m)
  finishes.set(key,m);return m
@@ -290,7 +291,7 @@ export function equipment(p,d){
    return g
   }
   if(battery){
-   const powder=mat(d.id==='zen'?0x42494e:0x747775,{metalness:.31,roughness:.46})
+   const powder=mat(d.id==='zen'?0x42494e:0x747775,{metalness:.08,roughness:.51})
    mould(g,0,0,0,w,h,z,.019,powder)
    mould(g,0,h*.35,0,w+.001,h*.293,z+.003,.014,casing)
    mould(g,0,h*.485,0,w-.005,.011,z-.001,.005,dark)

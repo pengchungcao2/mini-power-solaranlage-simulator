@@ -1,10 +1,11 @@
 // A forward-only, serializable meter. Looking at a chart never advances it.
-// The energy model supplies a DWD representative day for each month.
+// One dated DWD curve drives both the live preview and minute ledger.
 import {isOn,toggle,watts,furniture,emptyRemovalLog} from './room-plan.js'
 import {dayModel,baseLoad,batteryEfficiency,storageEfficiency,daysInMonth} from './energy.js'
 import {restoreEvents,startEvent,reportIncident} from './run-events.js'
 import {trackToday,archiveToday} from './operation-today.js'
 import {lightSnowLoss,weatherTrial,stopWeatherTrial} from './weather-scenarios.js'
+import {weatherDay} from './weather-history.js'
 export {reportIncident}
 // Older saves contain the original six switches only. Once the household
 // exists its individual devices replace this fallback entirely.
@@ -143,22 +144,22 @@ export function liveMeter(c,s,investment=null){
  const balance=minuteBalance(c)
  const sky=()=>weatherTrial(s)?.weather??s.weather
  const curve=(weather=sky())=>{
-  const key=s.month+'-'+weather
+  const key=s.month+'-'+weather+'-'+weatherDay(s.month,s.date,weather)
   if(!curves.has(key)){
-   if(curves.size>=3)curves.clear()
-   curves.set(key,dayModel({...c,weather},s.month))
+   if(curves.size>=6)curves.delete(curves.keys().next().value)
+   curves.set(key,dayModel({...c,weather},s.month,s.date))
   }
   return curves.get(key)
  }
- // The representative minute profile is repeated within the month. Memoize
- // its output lazily; weather and month changes choose a different profile.
- let lastProfile,lastMonth,lastWeather
+ // At midnight the same weather setting may select a different curve.
+ let lastProfile,lastMonth,lastWeather,lastDate
  const wattsByMinute=new Float64Array(1440)
  const extraByMinute=c.dcInputW>c.watts&&c.mode!=='direct'?new Float64Array(1440):null
  function pvMinute(weather,demand){
-  if(lastMonth!==s.month||lastWeather!==weather){
-   lastProfile=curve(weather);lastMonth=s.month;lastWeather=weather
-   wattsByMinute.fill(-1)
+  if(lastMonth!==s.month||lastDate!==s.date||lastWeather!==weather){
+   const next=curve(weather)
+   if(next!==lastProfile)wattsByMinute.fill(-1)
+   lastProfile=next;lastMonth=s.month;lastDate=s.date;lastWeather=weather
   }
   const i=s.minute
   if(wattsByMinute[i]<0){

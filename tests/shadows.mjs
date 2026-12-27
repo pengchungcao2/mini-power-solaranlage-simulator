@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CITIES, dayModel, simulate } from '../src/energy.js'
+import { PRESETS, dayModel, simulate } from '../src/energy.js'
 import { assessment, config, defaultPlan, mod, SITES } from '../src/rules.js'
 import { ensure, footprint } from '../src/layout.js'
 import { objectAnchor, objectIssue, sceneryFaces, dimensions, verticalScale, props, firstConflict } from '../src/parcel.js'
@@ -243,7 +243,7 @@ test('hourly phone data, clipping and daily panel totals reconcile for every sta
   add(g, 'tree', 2, 7.2)
   g.plan.layout[2].yaw = -90
   g.built[1].shade = .1
-  for (const { id: city } of CITIES) for (const weather of ['clear', 'cloudy', 'normal']) {
+  for (const { id: city } of PRESETS) for (const weather of ['clear', 'cloudy', 'normal']) {
     const cfg = { ...config(g), city, weather }
     const result = simulate(cfg), bare = simulate({ ...cfg, scenery: null })
     assert.ok(result.year.pv < bare.year.pv)

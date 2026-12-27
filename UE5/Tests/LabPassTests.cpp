@@ -115,6 +115,8 @@ static void products(int panels)
     assert(t->choices()>ordinary && !profile.owns(Career::hallPass));
     assert(profile.purchase(Career::hallPass));
     open();
+    // Keep an explicit reference date for the one-panel charging case.
+    assert(t->restart(2027,6,25,8.));
     t->finish();
     const double originalPV=t->columns[0].pv;
     assert(originalPV>0.);

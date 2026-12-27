@@ -27,6 +27,9 @@ import {liveView,wireLive,paintLive} from './lab-live-ui.js'
 import {mountLiveScene} from './lab-live-scene.js'
 import './lab-live.css'
 import './lab-ac.css'
+import './lab-load-panel.css'
+import './weather-site-ui.css'
+import {keepSiteMatch,weatherSite,weatherSource,wireSites} from './weather-site-ui.js'
 const storageId='mp.solarwerk.test.1',draftId=storageId+'.auto'
 const labels=['Vergleich','Technik','Standort','Haushalt','Tagesverlauf','Messdaten','Anlagen','Praxisfragen','Notstrom','Sortiment']
 let current=null,session=null
@@ -97,6 +100,9 @@ function csv(s){
  for(const [i,r] of s.result.runs.entries())if(r.year){
   for(const [j,m] of [...r.months,r.year].entries())rows.push([month[j]||'Jahr','ABCD'[i],r.rig.label,r.rig.route,r.rig.cap,m.load,m.solar,m.grid,m.direct,m.charge,m.out,m.loss,m.feed,m.clipped,m.wire,m.converter,m.derate,m.change,m.idle,m.short,m.euros,'Ja',...(s.p.ev.enabled?[m.bill,m.evAc,m.evPv,m.evGrid,m.evLoss,m.evDrive,m.evUnmet,m.evInitial,m.evEnd,m.evCost,m.evDepartures,m.evShort]:[])])
  }
+ const station=weatherSite(s.p.city)
+ rows[0].push('Standort','Breitengrad','Laengengrad','Wetterdaten','Szenario')
+ for(const row of rows.slice(1))row.push(station.name,station.lat,station.lon,weatherSource(s.p),s.p.weather)
  download('Mini-Power-Vergleich.csv','\ufeff'+rows.map(a=>a.map(v=>typeof v==='number'?v.toFixed(5).replace('.',','):'"'+String(v).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8')
 }
 function projects(s){
@@ -266,6 +272,7 @@ export function openLab(game,cfg,raw=null,err='',force3D=false,compareSecond=fal
  if(force3D)s.live=true
  const root=document.createElement('dialog')
  root.id='solar-lab';root.setAttribute('aria-label','Freier Anlagentest')
+ wireSites(root,()=>s.p)
  document.body.append(root)
  let timer=0
  const stop=()=>{clearInterval(timer);s.playing=false}
@@ -294,7 +301,7 @@ export function openLab(game,cfg,raw=null,err='',force3D=false,compareSecond=fal
   s.history=history
   s.weatherCheck=null;s.scored=null;s.batch=null
   s.mission=null;s.modeTest=null;s.linkTest=null
-  s.p=normalize(s.p,catalog)
+  s.p=keepSiteMatch(s.p,normalize(s.p,catalog))
   if(!s.p.ev.enabled&&s.camera.view==='garage')s.camera=initialCamera()
   s.p.picks=s.p.picks.filter(id=>products().has(id));s.index=Math.max(0,Math.min(s.index,s.p.rigs.length-1))
   s.result=compare(s.p,catalog)
@@ -455,7 +462,7 @@ export function openLab(game,cfg,raw=null,err='',force3D=false,compareSecond=fal
   if(k==='incident')s.step=value==='outage'?228:value==='shade'?204:144
   // A blur may be followed by a button click. Keep the target alive until the click.
   if(el.type==='number'||el.type==='time'){
-    s.mission=null;s.modeTest=null;s.linkTest=null;s.history=null;s.p=normalize(p,catalog);s.result=compare(s.p,catalog);saveDraft(s)
+    s.mission=null;s.modeTest=null;s.linkTest=null;s.history=null;s.p=keepSiteMatch(p,normalize(p,catalog));s.result=compare(s.p,catalog);saveDraft(s)
     refreshFigures(root,s,k)
   }else evaluate(false,k)
   if(s.costReset){s.costReset=false;announce(root,'Referenz geändert. Mehrkosten für andere Varianten neu eintragen.')}

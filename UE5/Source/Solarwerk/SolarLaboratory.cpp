@@ -24,7 +24,8 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
         TEXT("sxt500"),TEXT("sf2400pro"),TEXT("sxt500pro"),TEXT("bdm600x"),*Series,*One,*Two,*Three};
     static_assert(UE_ARRAY_COUNT(Devices)==solar::deviceCount);
     const TCHAR* Sites[]={TEXT("fence"),TEXT("balcony"),TEXT("wall"),TEXT("garden"),TEXT("flat"),TEXT("pitch")};
-    const TCHAR* Cities[]={TEXT("munich"),TEXT("berlin"),TEXT("hamburg")};
+    static_assert(UE_ARRAY_COUNT(weather::ids)==weather::cityCount);
+    if(B.city<0 || B.city>=weather::cityCount || B.site==Site::Park) return {};
     const TCHAR* Models[]={TEXT("joly"),TEXT("aiko"),TEXT("ulica"),TEXT("flex")};
     FString Payload;
     auto W=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Payload);
@@ -33,7 +34,7 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
     W->WriteValue(TEXT("origin"),TEXT("UE5"));
     W->WriteValue(TEXT("dev"),Devices[B.unit]);
     W->WriteValue(TEXT("site"),Sites[int(B.site)]);
-    W->WriteValue(TEXT("city"),Cities[B.city]);
+    W->WriteValue(TEXT("city"),FString(UTF8_TO_TCHAR(weather::ids[B.city])));
     W->WriteValue(TEXT("name"),FString::Printf(TEXT("UE5 · %d × %d Wp · %s"),B.count,B.watts(),*FDateTime::Now().ToString(TEXT("%d.%m. %H.%M"))));
     W->WriteValue(TEXT("azimuth"),(B.headingDeg+540)%360-180);
     W->WriteValue(TEXT("tilt"),B.tilt());
@@ -408,7 +409,7 @@ void ASolarPawn::ExportTourProject()
     {
         const FString Data=solarbench::Snapshot(Session,Life);
         FString Json=Folder/(Id+TEXT(".json"));
-        if(!FFileHelper::SaveStringToFile(Data,*Json,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+        if(Data.IsEmpty() || !FFileHelper::SaveStringToFile(Data,*Json,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
         {Message(TEXT("Anlage konnte nicht gespeichert werden."));return;}
         const FTCHARToUTF8 Bytes(*Data);
         Hash+=TEXT("=")+FBase64::Encode(reinterpret_cast<const uint8*>(Bytes.Get()),Bytes.Length());

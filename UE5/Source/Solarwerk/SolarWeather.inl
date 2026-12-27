@@ -2,15 +2,7 @@
 void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast)
 {
     if(!Sun && DrySurface.IsEmpty()) return;
-    const float Cloud=FMath::Min(1.f,.72f*Overcast+FMath::Max(Rain,Flakes));
-    if(Sun && Cloud>0.f && WasReview)
-    {
-        // TimeOfDay sets a new absolute intensity every frame, even when paused.
-        Sun->SetIntensity(Sun->Intensity*(1.f-.74f*Cloud));
-        // Preserve the low sun colour while a passing shower dissipates.
-        Sun->SetLightColor(FMath::Lerp(Sun->GetLightColor(),FLinearColor(.82f,.91f,1.f),Cloud));
-        if(Ambient && Overcast>0.f) Ambient->SetIntensity(Ambient->Intensity*(1.f+.17f*Overcast));
-    }
+    const float Cloud=solar::render::Sky(Rain,Flakes,Overcast).cloud;
     // Diffuse, dry overcast. Keep the terrain dry, avoid particle draws and
     // only update the sky scattering on visible transitions.
     const int32 SkyStep=FMath::RoundToInt(8.f*Overcast);
@@ -73,23 +65,25 @@ void ASolarSet::FallingWater(const solar::Build& B,double Time,FVector Camera,fl
     const bool Winter=Snow>Rain || Ice;
     const double Strength=FMath::Max(Rain,Snow);
     const double Side=FMath::Max(B.large()?3560.:2270.,1.35*FVector::Dist(Camera,P(B.center(0)))),Top=FMath::Max(Camera.Z+295.,H.roofZ(H.ridge())+394.);
-    const int Count=Winter?1970:2680;
+    static const solar::render::Precipitation<FRandomStream> Pattern;
+    const int Count=Winter?Pattern.snow:Pattern.rain;
     const FVector Origin=P(B.center(0));
     const double CentreX=Origin.X*.49+Camera.X*.51;
     const auto Gust=std::sin(Time*.62);
     const FQuat Wind=FQuat::FindBetweenNormals(FVector::UpVector,FVector(-.115,-.186,1.).GetSafeNormal());
     // A repeatable volume in world space. Keep the instance indices stable
     // through occlusion; teleporting the particles at the top resets motion.
-    FRandomStream Stream(34761);
+    auto Stream=Pattern.glints;
     for(int I=0;I<Count;++I)
     {
-        const double Speed=Winter && !Ice?74.+61.*Stream.FRand():585.+218.*Stream.FRand();
-        const double Drift=std::fmod(Time*Speed+Stream.FRand()*Top,Top);
+        const auto& Drop=Pattern.drops[I];
+        const double Speed=Winter && !Ice?74.+61.*Drop.speed:585.+218.*Drop.speed;
+        const double Drift=std::fmod(Time*Speed+Drop.drift*Top,Top);
         const double Z=Top-Drift;
-        const double Offset=Stream.FRand()*6.28;
+        const double Offset=Drop.offset*6.28;
         const double Swing=Winter && !Ice?39.*std::sin(Time*.84+Offset)+Gust*24.:3.*Gust;
-        const double X=CentreX+(Stream.FRand()-.5)*Side+(Drift-Top*.5)*.115+Swing;
-        const double Y=(Stream.FRand()-.5)*Side+(Drift-Top*.5)*.186+Swing*.83;
+        const double X=CentreX+(Drop.x-.5)*Side+(Drift-Top*.5)*.115+Swing;
+        const double Y=(Drop.y-.5)*Side+(Drift-Top*.5)*.186+Swing*.83;
         const FVector Point(X,Y,Z);
         double Limit=2.;
         if(X>=H.left && X<=H.right && (std::abs(Y)<H.halfWidth+20. ||
@@ -97,7 +91,7 @@ void ASolarSet::FallingWater(const solar::Build& B,double Time,FVector Camera,fl
         if(B.balcony() && X>=0. && X<=H.front && std::abs(Y)<625.) Limit=332.+B.extra();
         const double Near=FMath::Clamp((FVector::DistSquared(Camera,Point)-15400.)/100000.,0.,1.);
         const double Fade=Near*FMath::Clamp((Z-Limit)/24.,0.,1.)*Strength;
-        const double Rad=(Winter?1.65+2.18*Stream.FRand():.49+.36*Stream.FRand())*Fade;
+        const double Rad=(Winter?1.65+2.18*Drop.radius:.49+.36*Drop.radius)*Fade;
         const double Length=Winter?Rad*1.12:Speed*.0165*Fade;
         const int Tone=Winter?0xf1f6ff:I%4?0x93aab9:0x657d8d;
         Draw.Part(Point,FVector(Rad,Rad,Length),Tone,Wind,Winter?2:0);

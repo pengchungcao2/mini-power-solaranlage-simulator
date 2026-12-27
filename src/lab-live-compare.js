@@ -9,10 +9,12 @@ import {frameReader} from './lab-playback.js'
 import {makeEV} from './ev-charge.js'
 import {operationYear} from './operation.js'
 import {weatherOptions} from './weather-scenarios.js'
-import {observedWeather} from './lab-weather.js'
+import {observedWeatherFor} from './lab-weather.js'
+import {CITIES} from './energy.js'
 import {operatingSimulator} from './lab-operation.js'
 import {acApprovals,liveRating} from './lab-ac.js'
 import {comparisonInput} from './bank-spec.js'
+import {attachLiveLoads,liveLoadSlices} from './lab-live-loads.js'
 
 const dayMs=86400000
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v))
@@ -48,7 +50,8 @@ function calendar(start,offset){
 // Timestamp-local frames are cheap. Retain just one detailed day and the
 // balances at each midnight, so a year jump need not retain 105,120 frames.
 function simulator(p,rig,weather,start,initial){
- const read=frameReader(p),ev=makeEV(p.ev)
+ const slices=liveLoadSlices(p,start.minute)
+ const read=frameReader(p,slices?1:5),ev=makeEV(p.ev,p.chargeWindow)
  const car=ev?{...ev,rate:p.ev.mode==='cheap'?p.ev.cheapRate:p.rate}:null
  const capacity=rig.cap||0,reserve=capacity-rig.usable
  const seed=clamp(Number.isFinite(initial)?initial:reserve,0,capacity)
@@ -63,7 +66,7 @@ function simulator(p,rig,weather,start,initial){
  let last=-1,frames=[]
  function simulate(index,detail){
   const c=calendar(start.start,index),from=index===0?start.minute:0,b= openings[index]
-  const day={...weather.series[c.profile],d:c.weekday,date:c.date}
+  const day={...weather.series[c.profile],d:c.weekday,date:c.date,slices}
   const r=runDay(p,dayRig,day,b.stored,detail,b.aux,car,b.car,index,from),e=r.e
   openings[index+1]={stored:r.end,aux:r.secondary,car:e.evEnd??0,
    pv:b.pv+e.solar-e.derate-e.wire-e.clipped-e.converter,euros:b.euros+e.euros,
@@ -71,9 +74,10 @@ function simulator(p,rig,weather,start,initial){
   if(!detail)return
   last=index;frames=[]
   let state=b
-  const firstStep=Math.floor(from/5)
+  const firstStep=slices?slices.findIndex(s=>s.begin===from):Math.floor(from/5)
   for(const [j,x] of r.data.entries()){
-   const step=firstStep+j,begin=Math.max(from,step*5),duration=(step+1)*5-begin
+   const step=firstStep+j,slice=slices?.[step]
+   const begin=slice?.begin??Math.max(from,step*5),duration=(slice?.end??(step+1)*5)-begin
    const delta=(x.evRate??p.rate)-p.rate
    const cost=x.grid*p.rate-x.feed*p.tariff+(x.evGrid??0)*delta
    const benefit=(x.load-x.short)*p.rate+(x.evW??0)*delta-cost
@@ -83,7 +87,9 @@ function simulator(p,rig,weather,start,initial){
    const rates={pv:watts,euros:benefit,grid:x.grid,feed:x.feed,used:x.used,load:x.load,bill:cost}
    const next={stored:x.soc,aux:x.secondary??0,car:x.evSoc??0}
    for(const key in rates)next[key]=state[key]+rates[key]*duration/60000
-   frames[step]={state,next,x,begin,duration,watts,netPerHour:cost/1000,savedPerHour:benefit/1000}
+   const frame={state,next,x,begin,duration,watts,netPerHour:cost/1000,savedPerHour:benefit/1000}
+   if(slices)for(let t=begin;t<begin+duration;t++)frames[t]=frame
+   else frames[step]=frame
    state=next
   }
  }
@@ -94,14 +100,14 @@ function simulator(p,rig,weather,start,initial){
   prepare(index)
   if(last!==index)simulate(index,true)
   const step=Math.floor(minute/5)
-  const {state,next,x,begin,duration,watts,netPerHour,savedPerHour}=frames[step]
+  const {state,next,x,begin,duration,watts,netPerHour,savedPerHour}=frames[slices?Math.floor(minute):step]
   const share=clamp((minute-begin)/duration,0,1)
   const value=key=>state[key]+(next[key]-state[key])*share
   const trace={...x,soc:value('stored'),...(car?{evSoc:value('car')}:{})}
   const perPanel=weather.series[c.profile].byPanel.map(row=>row[step])
   const gross=perPanel.reduce((s,n)=>s+n,0)
   if(gross)for(let i=0;i<perPanel.length;i++)perPanel[i]*=x.available/gross
-  const frame=read(c.profile,Math.floor(minute),c.month-1,{trace,netPerHour,savedPerHour,
+  const frame=read(c.profile,Math.floor(minute),c.month-1,{trace,netPerHour,savedPerHour,weather:weather.series[c.profile].weather,
    pv:value('pv'),euros:value('euros'),used:value('used'),grid:value('grid'),feed:value('feed'),
    load:value('load'),bill:value('bill')},perPanel)
   const stored=clamp(floor+trace.soc,0,capacity)
@@ -145,7 +151,7 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
  }
  const sky=new Map(),simulators=new Map()
  const at=[],lanes=[]
- const live={lanes,civil:game?.operation?.calendar==='civil',weather:original.weather??'normal',playing:true,elapsed:0,period:1,days:1,duration:1440,ended:false,
+ const live={lanes,city:original.city,civil:game?.operation?.calendar==='civil',weather:original.weather??'normal',playing:true,elapsed:0,period:1,days:1,duration:1440,ended:false,
   get operating(){return commissioned&&!this.weather.startsWith('dwd')},
   get yearDays(){return start.yearDays},
   speed:speeds.includes(original.cursor?.tempo)?original.cursor.tempo:3600}
@@ -201,9 +207,13 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
    // Replay exactly one calendar year at the selected civil time, even
    // while the player is viewing a shorter or longer interval.
    const c=calendar(start.start,start.yearDays)
-   const values=lanes.map((lane,i)=>lane.error?NaN:at[i](start.yearDays,c,start.minute).euros)
-   live.returnYear=upgradeReturn(upgrade.cents,upgrade.initial,values)
-   if(live.returnYear)live.returnYear.days=start.yearDays
+   const totals=lanes.map((lane,i)=>lane.error?null:at[i](start.yearDays,c,start.minute))
+   live.returnYear=upgradeReturn(upgrade.cents,upgrade.initial,totals.map(t=>t?.euros))
+   if(live.returnYear){
+    live.returnYear.days=start.yearDays
+    if(upgrade.kind==='pack'&&totals.every(t=>Number.isFinite(t?.frame?.grid)))
+     live.returnYear.gridKWh=totals.map(t=>t.frame.grid)
+   }
    live.annualReady=true
   }
   live.elapsed=clamp(elapsed,0,live.duration)
@@ -342,18 +352,31 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
  }
  function setSpeed(n){if(!speeds.includes(n))return false;pending=0;live.speed=n;return true}
  function setWeather(weather){
-  if(![...weatherOptions,...observedWeather].some(([key])=>key===weather))return false
+  if(![...weatherOptions,...observedWeatherFor(live.city)].some(([key])=>key===weather))return false
   if(live.weather===weather)return true
   live.weather=weather
+  rebuildWeather()
+  return setPeriod(live.period)
+ }
+ function setCity(city){
+  if(!CITIES.some(site=>site.id===city))return false
+  if(live.city===city)return true
+  live.city=city
+  if(live.weather.startsWith('dwd')&&!observedWeatherFor(city).some(([key])=>key===live.weather))live.weather='normal'
+  rebuildWeather()
+  return seek(live.elapsed)
+ }
+ function rebuildWeather(){
+  pending=0
   live.annualReady=false
   // The installation and viewpoint do not change. Rebuild only the
   // irradiance series and balances for the same selected start and rigs.
   sky.clear();simulators.clear()
   for(let i=0;i<projects.length;i++){
-   projects[i].weather=weather
+   projects[i].weather=live.weather
+   projects[i].city=live.city
    load(i,lanes[i].rig)
   }
-  return setPeriod(live.period)
  }
  function tick(dt){
   if(!live.playing||!Number.isFinite(dt)||dt<=0)return false
@@ -376,6 +399,15 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
   pending=0
   return seek(target)
  }
+ if(!upgrade)attachLiveLoads(live,projects,()=>{
+  pending=0
+  simulators.clear()
+  // The lab weather series contains the imported meter and demand curve.
+  // The operating simulator's sky holds irradiance alone.
+  if(!live.operating)sky.clear()
+  for(let i=0;i<projects.length;i++)load(i,lanes[i].rig)
+  return seek(live.elapsed)
+ })
  for(let i=0;i<projects.length;i++)load(i,projects[i].rigs[0])
  if(upgrade){
   live.upgrade=upgrade
@@ -384,5 +416,5 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
   horizon(start.yearDays)
   finish()
  }else setPeriod(live.period)
- return Object.assign(live,{tick,reset,toggle,jump,setPeriod,setSpeed,setWeather,setStart,finish,change,options,editorRigs,ac})
+ return Object.assign(live,{tick,reset,toggle,jump,setPeriod,setSpeed,setWeather,setCity,setStart,finish,change,options,editorRigs,ac})
 }

@@ -657,6 +657,10 @@ struct FSolarParkTour
 struct FSolarTour
 {
     bool SettingsTest=false, LanguageTest=false, PlacementTest=false;
+    bool LoadTest=false,CityTest=false;
+    int CityPicked=-1;
+    double OriginalDemand=0.,EditedDemand=0.;
+    int ComparisonUnit=-1;
     solar::Anchor BeforeMove{};
     int32 BendLine=-1, BendCount=0;
     double SettingsAt=0.;
@@ -736,7 +740,9 @@ bool ASolarPawn::StartTour()
     T.ArrayCheck=!T.ParkTest && !T.Career && !T.Estate && !T.Apartment && !T.Retrofit.Orders &&
         (T.TenStack || FParse::Param(FCommandLine::Get(),TEXT("SolarArray")));
     T.PlacementTest=Which==TEXT("Free") && FParse::Param(FCommandLine::Get(),TEXT("SolarPlacementTest"));
-    T.PointerTest|=T.PlacementTest;
+    T.LoadTest=Which==TEXT("Free") && FParse::Param(FCommandLine::Get(),TEXT("SolarLabLoadCheck"));
+    T.CityTest=Which==TEXT("Free") && FParse::Param(FCommandLine::Get(),TEXT("SolarCityCheck"));
+    T.PointerTest|=T.PlacementTest || T.LoadTest || T.CityTest;
     T.PointerTest|=T.HouseTest || T.Apartment || T.ArrayCheck;
     T.GarageTest=T.HouseTest && FParse::Param(FCommandLine::Get(),TEXT("SolarGarageTest"));
     T.RadioTest=T.GarageTest && FParse::Param(FCommandLine::Get(),TEXT("SolarRadioTest"));
@@ -855,7 +861,8 @@ void ASolarPawn::TickTour(APlayerController* PC)
     const bool StudioTest=T.ArrayCheck && FParse::Param(FCommandLine::Get(),TEXT("SolarStudioTest"));
     const bool StudioAngles=StudioTest && FParse::Param(FCommandLine::Get(),TEXT("SolarHouseViews"));
     const bool QuickTest=!RoofDemo && !T.Campaign && FParse::Param(FCommandLine::Get(),TEXT("SolarQuickTest"));
-    const int A=T.SettingsTest?T.Frame:Raw-(RoofDemo?FMath::Clamp(Raw-214,0,158+(StudioTest?1528:0)+(StudioAngles?494:0)):0);
+    const bool ShortTest=T.SettingsTest || T.LoadTest || T.CityTest;
+    const int A=ShortTest?T.Frame:Raw-(RoofDemo?FMath::Clamp(Raw-214,0,158+(StudioTest?1528:0)+(StudioAngles?494:0)):0);
     // Play six consecutive contracts. Pause and leave through the normal
     // post-installation UI; only the earned profile selects the next job.
     const int Level=int(B.site);
@@ -902,10 +909,11 @@ void ASolarPawn::TickTour(APlayerController* PC)
             Life.days,Life.total.pv,Life.total.load,Life.total.used,Life.total.gridIn,Life.total.euro(),
             Life.paybackDay,Life.paybackMinute,Life.paybackInvestmentCents,T.LargestResidual);
     }
-    if(T.SettingsTest && (T.Failed || A>=246))
+    if(ShortTest && (T.Failed || A>=(T.CityTest?398:246)))
     {
-        const bool OK=!T.Failed && !SettingsOpen && !SettingsWriteFailed && !CanSave && Front==Page::Home && AppView==0;
-        const FString Summary=FString::Printf(TEXT("%s %s frames=%d saved=%d"),T.LanguageTest?TEXT("SolarLanguageTest"):TEXT("SolarSettingsTest"),
+        const bool OK=!T.Failed && !SettingsOpen && !SettingsWriteFailed && !CanSave && Front==Page::Home && AppView==0 &&
+            (!(T.LoadTest || T.CityTest) || T.Timing || T.Written>=6);
+        const FString Summary=FString::Printf(TEXT("%s %s frames=%d saved=%d"),T.CityTest?TEXT("SolarCityCheck"):T.LoadTest?TEXT("SolarLabLoadCheck"):T.LanguageTest?TEXT("SolarLanguageTest"):TEXT("SolarSettingsTest"),
             OK?TEXT("PASS"):TEXT("FAIL"),T.Frame,T.Written);
         UE_LOG(LogTemp,Display,TEXT("%s"),*Summary);
         FFileHelper::SaveStringToFile(T.Csv,*(T.Root/TEXT("input.csv")));
@@ -977,6 +985,9 @@ void ASolarPawn::TickTour(APlayerController* PC)
         (T.Age>=PassStart && T.Age<PassEnd && (PassOffset==50 || PassOffset==71)));
     const bool BranchTest=T.PointerTest && G.branchView() && FParse::Param(FCommandLine::Get(),TEXT("SolarBranchTest"));
     const bool TestShot=T.Probe && ((BranchTest && (A==18 || A==32)) ||
+        (T.CityTest && (A==11 || A==16 || A==193 || A==207 || A==237 || A==264 || A==281 ||
+                        A==333 || A==352 || A==369 || A==381)) ||
+        (T.LoadTest && (A==40 || A==49 || A==105 || A==121 || A==133 || A==148 || A==165 || A==206)) ||
         (T.PlacementTest && G.editing && (A==108 || A==201)) ||
         (T.SettingsTest && (A==12 || A==139 || A==177)) ||
         (T.LanguageTest && (A==8 || (A<192 && A%16==15) || A==218 || A==232)));
@@ -1006,7 +1017,152 @@ void ASolarPawn::TickTour(APlayerController* PC)
         if(!Passed) T.Failed=true;
         UE_LOG(LogTemp,Display,TEXT("SolarPointer %s %s at frame %d"),View,Passed?TEXT("OK"):TEXT("FAIL"),T.Frame);
     };
-    if(T.LanguageTest)
+    if(T.CityTest)
+    {
+        // -SolarRun=Free -SolarCityCheck -SolarProbe -SolarSparse
+        auto HitCity=[&](int At,solarfront::Rect R){Click(At,int(R.center()),int(R.mid()));};
+        HitCity(4,solarfront::entry(0));
+        Check(11,Front==Page::Location && !CareerMode,TEXT("city-location"));
+        if(A==11)
+        {
+            using Grid=solarcity::Coordinates;
+            bool Mapped=weather::cityCount==1738 && Grid::regional(71.,-11.)==27 &&
+                Grid::regional(71.,35.)==72 && Grid::regional(34.,-11.)==1683 && Grid::regional(34.,35.)==1728 &&
+                Grid::regional(50.1,-2.000001)==955 && Grid::regional(50.1,-2.)==956 &&
+                Grid::regional(51.000001,-2.)==910 && Grid::regional(51.,-2.)==956;
+            for(int I=solarcity::presets;I<weather::cityCount && Mapped;++I)
+                Mapped=Grid::regional(weather::latitudes[I],weather::longitudes[I])==I;
+            Check(A,Mapped,TEXT("city-grid"));
+        }
+        for(int I=0;I<solarcity::total;++I)
+        {
+            const int At=14+6*I;
+            HitCity(At,solarfront::city);
+            Check(At+2,CityChoice>=0 && !CityCoordinates.entering,TEXT("city-open"));
+            HitCity(At+3,solarcity::tile(I));
+            Check(At+5,CityChoice<0 && B.city==solarcity::id(I),TEXT("city-pick"));
+        }
+        HitCity(201,solarfront::quickHouse);
+        Check(207,Front==Page::Equipment && B.city==26,TEXT("city-equipment"));
+        HitCity(211,solarcity::equipment);
+        HitCity(218,solarcity::toggle);
+        HitCity(222,solarcity::key(9));
+        Tap(225,EKeys::Five); Tap(228,EKeys::Zero); Tap(231,EKeys::Tab);
+        Tap(234,EKeys::Two);
+        Check(237,CityCoordinates.outside && CityCoordinates.station<0,TEXT("city-outside"));
+        HitCity(240,solarcity::apply);
+        Check(243,CityChoice>=0 && B.city==26,TEXT("city-blocked"));
+        HitCity(246,solarcity::input(0));
+        HitCity(249,solarcity::key(9));
+        Tap(251,EKeys::Comma); Tap(253,EKeys::One);
+        HitCity(256,solarcity::input(1));
+        Tap(260,EKeys::Hyphen);
+        if(A==264)
+        {
+            // 50.1 N, 2 W is on the west edge of EU 0930 (row 20, col 9).
+            T.CityPicked=CityCoordinates.station;
+            Check(A,CityCoordinates.entering && T.CityPicked==956 &&
+                weather::latitudes[T.CityPicked]==50.5 && weather::longitudes[T.CityPicked]==-1.5 &&
+                CityCoordinates.distance>0.,TEXT("city-match"));
+            UE_LOG(LogTemp,Display,TEXT("SolarCityCheck id=%d distanceKm=%.3f"),T.CityPicked,CityCoordinates.distance);
+        }
+        HitCity(272,solarcity::apply);
+        Check(281,B.city==T.CityPicked && CityChoice<0 && CityCoordinates.values[0].empty(),TEXT("city-apply"));
+        Tap(284,EKeys::Escape);
+        Check(289,Front==Page::Location && !SettingsOpen && !G.houseEdit.active && B.city==T.CityPicked,TEXT("city-back"));
+        Tap(292,EKeys::Escape);
+        Check(298,Front==Page::Home && AppView==0 && !SettingsOpen,TEXT("city-home"));
+        HitCity(305,solarfront::entry(3));
+        HitCity(315,solartestui::period(0));
+        HitCity(321,solartestui::control(1,1,0));
+        HitCity(327,solartestui::finish);
+        if(A==333)
+        {
+            T.ComparisonUnit=TestBench.columns[1].unit;
+            Check(A,AppView==8 && TestBench.finished() && TestBench.elapsed==24.,TEXT("city-lab"));
+        }
+        HitCity(340,solartestui::city);
+        Check(352,CityChoice>=0 && AppView==8,TEXT("city-lab-open"));
+        HitCity(358,solarcity::tile(29));
+        Check(369,TestBench.finished() && TestBench.elapsed==24. && TestBench.columns[1].unit==T.ComparisonUnit &&
+            TestBench.setup(0).city==26 && TestBench.setup(1).city==26 && TestBench.setup(2).city==26 &&
+            B.city==T.CityPicked,TEXT("city-lab-shared"));
+        HitCity(372,solartestui::city);
+        HitCity(377,solarcity::cancel);
+        Check(381,CityChoice<0 && TestBench.city()==26,TEXT("city-lab-cancel"));
+        Tap(387,EKeys::Escape);
+        Check(394,Front==Page::Home && AppView==0 && !CanSave && B.city==T.CityPicked,TEXT("city-cleanup"));
+    }
+    else if(T.LoadTest)
+    {
+        // -SolarRun=Free -SolarLabLoadCheck -SolarProbe -SolarSparse
+        // All changes go through the ordinary hit areas and player controller.
+        using namespace solartestui;
+        auto HitLoad=[&](int At,solarfront::Rect R){Click(At,int(R.center()),int(R.mid()));};
+        Click(4,242,int(solarfront::entry(3).mid()));
+        Check(12,AppView==8 && TestBench.demo && TestBench.loadCount()==solar::poweredKinds+1,TEXT("loads-entry"));
+        HitLoad(18,period(0));
+        HitLoad(26,control(1,1,0));
+        HitLoad(35,finish);
+        if(A==40)
+        {
+            T.OriginalDemand=TestBench.columns[0].demand;
+            T.ComparisonUnit=TestBench.columns[1].unit;
+            Check(A,TestBench.finished() && TestBench.days==1 && T.OriginalDemand>0. &&
+                T.ComparisonUnit!=TestBench.columns[0].unit,TEXT("loads-baseline"));
+        }
+        HitLoad(44,household);
+        Check(49,LabLoads.open() && LabLoads.pages()==9 && LabLoads.page==0,TEXT("loads-draft"));
+        HitLoad(52,loadMode(1,-1));
+        HitLoad(60,loadStep(2,0,1));
+        HitLoad(68,loadStep(2,1,1));
+        HitLoad(76,loadStep(2,2,-1));
+        HitLoad(84,loadMode(0,1));
+        HitLoad(92,loadStep(0,0,-1));
+        HitLoad(100,loadStep(0,2,1));
+        Check(105,LabLoads.open() && LabLoads.rows.back().start==1425 && LabLoads.rows.back().end==15 &&
+            !TestBench.loadsChanged(),TEXT("loads-midnight"));
+        HitLoad(108,loadNext);
+        HitLoad(116,loadMode(1,0));
+        Check(121,LabLoads.page==1 && LabLoads.index(1)==9 && LabLoads.rows[9].enabled(),TEXT("loads-catalogue"));
+        HitLoad(124,loadPage(0));
+        Check(133,LabLoads.open() && LabLoads.page==0 && !LabLoads.rows[0].enabled() &&
+            LabLoads.rows[1].start==1155 && LabLoads.rows[1].duration()==225,TEXT("loads-clock"));
+        HitLoad(138,loadApply);
+        if(A==148)
+        {
+            const auto Vehicle=TestBench.loadAt(TestBench.loadCount()-1);
+            bool Shared=!LabLoads.open() && TestBench.finished() && TestBench.loadsChanged() &&
+                TestBench.columns[1].unit==T.ComparisonUnit && TestBench.loadAt(9).enabled() &&
+                Vehicle.ev && Vehicle.mode==0 && Vehicle.start==1425 && Vehicle.end==15;
+            for(int I=0;I<3;++I)
+            {
+                const auto& Trial=TestBench.live(I);
+                Shared=Shared && Trial.apps[0].mode==-1 && Trial.apps[1].startMinute==15 &&
+                    Trial.ev.cfg.enabled && std::abs(TestBench.columns[I].demand-T.OriginalDemand)>.001;
+            }
+            T.EditedDemand=TestBench.columns[0].demand;
+            UE_LOG(LogTemp,Display,TEXT("SolarLabLoadCheck demand kWh before=%.5f A=%.5f B=%.5f C=%.5f"),
+                T.OriginalDemand,T.EditedDemand,TestBench.columns[1].demand,TestBench.columns[2].demand);
+            Check(A,Shared,TEXT("loads-shared-replay"));
+        }
+        HitLoad(152,household);
+        HitLoad(160,loadReset);
+        HitLoad(168,loadCancel);
+        Check(174,!LabLoads.open() && TestBench.loadsChanged() && TestBench.columns[0].demand==T.EditedDemand,
+            TEXT("loads-cancel"));
+        HitLoad(182,household);
+        HitLoad(190,loadReset);
+        HitLoad(198,loadApply);
+        Check(206,!TestBench.loadsChanged() && TestBench.finished() &&
+            std::abs(TestBench.columns[0].demand-T.OriginalDemand)<1.e-7,TEXT("loads-restore"));
+        HitLoad(212,household);
+        Tap(220,EKeys::Escape);
+        Check(228,!LabLoads.open() && AppView==8,TEXT("loads-escape"));
+        Tap(236,EKeys::Escape);
+        Check(243,AppView==0 && Front==Page::Home && !LabImages[0] && !CanSave,TEXT("loads-cleanup"));
+    }
+    else if(T.LanguageTest)
     {
         // Use the ordinary HUD hit targets and the tour's private preferences.
         // Exercise all 12 choices, including pt-PT, then the F10 keyboard path.

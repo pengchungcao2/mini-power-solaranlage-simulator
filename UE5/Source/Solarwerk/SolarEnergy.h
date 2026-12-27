@@ -4,10 +4,11 @@
 #include <cmath>
 #include <vector>
 #include "SolarClimate.h"
+#include "SolarCalendar.h"
 
-// Native equivalent of src/energy.js. The annual account and post-game clock
-// share the same 3-class DWD profiles. No network, static generation curve or
-// measured product ranking is used at runtime.
+// Native equivalent of src/energy.js. The annual household account and live
+// clock use the same local daily records. Manual trials and representative
+// monthly charts retain the three irradiance classes.
 namespace solar::energy
 {
 constexpr double degree=0.017453292519943295;
@@ -54,6 +55,16 @@ struct ArraySpec
     void capInputs(double* power) const
     {
         if(!inputLimitW || count>12) return;
+        // SunEnergyXT 500/Pro: hypothetical aggregate clipping for the
+        // four-input comparison. This is not a per-connector rating.
+        if(inputLimitW==625 && count>=4 && count<=8)
+        {
+            double sum=0.;
+            for(int i=0;i<count;++i) sum+=power[i];
+            const double ceiling=4.*inputLimitW;
+            if(sum>ceiling) for(int i=0;i<count;++i) power[i]*=ceiling/sum;
+            return;
+        }
         double input[4]{};
         for(int i=0;i<count;++i) input[mppt[i]%4]+=power[i];
         for(int i=0;i<count;++i)
@@ -76,19 +87,32 @@ struct ArraySpec
         return true;
     }
 };
+constexpr int calendarIndex(int month,int day)
+{
+    constexpr int start[]={0,31,59,90,120,151,181,212,243,273,304,334};
+    return start[month]+std::clamp(day,1,weather::days[month])-1;
+}
 struct Sky
 {
     double decl, lat, offset;
-    Sky(int city,int month)
+    // Zero retains the reference station and typical month for the old
+    // charts. Negative dates use city-centre mid-month shading geometry.
+    Sky(int city,int month,int day=0)
     {
         const auto& site=weather::sites[city];
-        const double g=360.*degree*(weather::mid_month[month]-1)/365.;
+        const double g=360.*degree*(day>0?calendarIndex(month,day):weather::mid_month[month]-1)/365.;
         decl=.006918-.399912*std::cos(g)+.070257*std::sin(g)-.006758*std::cos(2.*g)+
              .000907*std::sin(2.*g)-.002697*std::cos(3.*g)+.00148*std::sin(3.*g);
         const double correction=229.18*(.000075+.001868*std::cos(g)-.032077*std::sin(g)-
             .014615*std::cos(2.*g)-.040849*std::sin(2.*g));
-        offset=(month>=3 && month<=9 ? 2. : 1.)-site.longitude/15.-correction/60.;
-        lat=site.latitude*degree;
+        const double utc=weather::utc[city];
+        offset=utc+double(weather::summer[city] && month>=3 && month<=9)-
+               (day?weather::longitudes[city]:site.longitude)/15.-correction/60.;
+        lat=(day?weather::latitudes[city]:site.latitude)*degree;
+    }
+    double halfDay() const
+    {
+        return std::acos(std::clamp(-std::tan(lat)*std::tan(decl),-1.,1.))/(15.*degree);
     }
     // Hours either side of solar noon during which a beam can be present.
     double directHalfDay() const
@@ -155,29 +179,149 @@ struct Day
 struct Raw
 {
     double outputW[3][maxPanels][18]{};
+    int day=0;
 };
-// Select an existing DWD irradiance class before panel conversion and
-// inverter clipping. Default forecasts keep the full monthly distribution.
+// Manual trials select a monthly irradiance class before panel conversion.
+// Automatic operation uses the daily normal for each civil date.
 enum class Irradiance { Typical, Sunny, Cloudy, Rain, Snow };
-inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weatherDay=Irradiance::Typical)
+// The 2021–2025 NASA POWER daily normals repeat by civil month and day. Leap day uses
+// the last February entry, never March 1. Month indices here are zero based.
+inline const auto& record(int city,int month,int day)
 {
-    const Sky sky(b.city,m);
-    const auto& met=weather::sites[b.city].months[m];
-    const double q=double(met.days/4)/met.days, shares[]={q,1.-2.*q,q};
-    double south[maxPanels]{},west[maxPanels]{},up[maxPanels]{};
-    const bool shadows=b.shadows.active();
-    bool samePlane[maxPanels]{};
-    for(int j=0;j<b.count;++j)
+    return weather::daily[std::clamp(city,0,weather::cityCount-1)][calendarIndex(month,day)];
+}
+inline Irradiance visualWeather(int city,int month,int day)
+{
+    // Daily precipitation has no start time or phase. Use mean temperature
+    // for the visual effect only. Do not book a second irradiance loss.
+    const auto& current=record(city,month,day);
+    if(current[3]>=30) return current[2]<=0?Irradiance::Snow:Irradiance::Rain;
+    int total=0;
+    for(int d=1;d<=weather::days[month];++d) total+=record(city,month,d)[0];
+    const int light=current[0]*weather::days[month]*10;
+    return light<7*total?Irradiance::Cloudy:light>13*total?Irradiance::Sunny:Irradiance::Typical;
+}
+struct Radiation { double ghi,dhi; };
+
+// Compute geometry and shadow rays once per month. Daily records supply
+// the horizontal direct and diffuse totals, never a second clipping factor.
+// The 18 local solar hours and temperature swing are modelled, not observed.
+struct MonthShape
+{
+    int city,month;
+    double offset,q;
+    double beam[18]{},diffuse[18]{},swing[18]{},tiltCos[maxPanels]{};
+    double south[maxPanels]{},west[maxPanels]{},cover[18][maxPanels]{};
+    bool repeat[maxPanels]{};
+    MonthShape(const ArraySpec& b,int m,bool normal=true):city(b.city),month(m)
     {
-        // A wall and the roof above it can face the same compass direction.
-        const int angle=b.inclination(j);
-        samePlane[j]=j && b.azimuth[j]==b.azimuth[j-1] && angle==b.inclination(j-1);
-        if(samePlane[j] && !shadows) continue;
-        const double sTilt=std::sin(angle*degree);
-        up[j]=std::cos(angle*degree);
-        west[j]=std::sin(b.azimuth[j]*degree)*sTilt;
-        south[j]=std::cos(b.azimuth[j]*degree)*sTilt;
+        const Sky sky(city,m,normal?-1:0);
+        const auto& met=weather::sites[city].months[m];
+        offset=sky.offset;
+        q=double(met.days/4)/met.days;
+        double sunUp[18]{};
+        for(int j=0;j<b.count;++j)
+        {
+            const double angle=b.inclination(j)*degree;
+            repeat[j]=j && b.azimuth[j]==b.azimuth[j-1] && b.inclination(j)==b.inclination(j-1);
+            tiltCos[j]=std::cos(angle);
+            west[j]=std::sin(b.azimuth[j]*degree)*std::sin(angle);
+            south[j]=std::cos(b.azimuth[j]*degree)*std::sin(angle);
+        }
+        const bool shadows=b.shadows.active();
+        double directSum=0.,skySum=0.,heightSum=0.;
+        for(int k=0;k<18;++k)
+        {
+            const double t=k+3.5;
+            const auto sun=sky.at(t+offset);
+            sunUp[k]=sun.up;
+            heightSum+=std::max(0.,sun.up);
+            swing[k]=(met.maximum-met.mean)*std::cos((t-14.)*15.*degree);
+            double global=0.;
+            for(int c=0;c<3;++c)
+            {
+                const double share=c==1?1.-2.*q:q;
+                global+=share*met.sun[c][0][k];
+                diffuse[k]+=share*met.sun[c][1][k];
+            }
+            beam[k]=std::max(0.,global-diffuse[k]);
+            directSum+=beam[k];
+            skySum+=diffuse[k];
+            for(int j=0;j<b.count;++j)
+            {
+                if(shadows && sun.up>=directUp) cover[k][j]=b.shadows.cover(j,sun);
+            }
+        }
+        for(int k=0;k<18;++k)
+        {
+            const double fallback=heightSum>0.?std::max(0.,sunUp[k])/heightSum:1./18.;
+            const double d=directSum>0.?beam[k]/directSum:skySum>0.?diffuse[k]/skySum:fallback;
+            diffuse[k]=skySum>0.?diffuse[k]/skySum:d;
+            beam[k]=d;
+        }
     }
+    Radiation radiation(int day,int k) const
+    {
+        const auto& sample=record(city,month,day);
+        const double dhi=diffuse[k]*sample[1];
+        return {beam[k]*std::max(0,sample[0]-sample[1])+dhi,dhi};
+    }
+};
+
+// Dated output is integrated Wh per civil hour. Slide any spill from
+// partially lit hours towards solar noon. Extremely short polar days
+// can saturate even the final daylight bin. Its excess must be clipped.
+inline void daylightBins(Day& curve,const ArraySpec& spec,const Sky& sky)
+{
+    const double noon=12.+sky.offset,half=sky.halfDay(),dawn=noon-half,dusk=noon+half;
+    const int center=std::clamp(int(noon),1,22);
+    auto fit=[&](int h,int step,bool dc)
+    {
+        auto& row=curve.h[h];
+        auto& watts=dc?row.captureW:row.pv;
+        if(watts<=0.) return;
+        const double ceiling=dc?spec.excess(spec.dcInputW):spec.acLimitW;
+        const double lit=std::max(0.,std::min(h+1.,dusk)-std::max(double(h),dawn));
+        const double maximum=ceiling*lit*yieldFactor;
+        if(watts<=maximum) return;
+        const double keep=maximum/watts;
+        auto& modules=dc?row.capturePart:row.module;
+        if(step)
+        {
+            auto& adjacent=curve.h[h+step];
+            auto& target=dc?adjacent.capturePart:adjacent.module;
+            (dc?adjacent.captureW:adjacent.pv)+=watts-maximum;
+            for(int i=0;i<spec.count;++i) target[i]+=modules[i]*(1.-keep);
+        }
+        for(int i=0;i<spec.count;++i) modules[i]*=keep;
+        watts=maximum;
+    };
+    for(int pass=0;pass<=(spec.dcChargeW>0.?1:0);++pass)
+    {
+        for(int h=0;h<center;++h) fit(h,1,pass!=0);
+        for(int h=23;h>center;--h) fit(h,-1,pass!=0);
+        fit(center,0,pass!=0);
+    }
+}
+
+#include "SolarDailyCurve.inl"
+
+inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weatherDay=Irradiance::Typical,
+                      int date=0,const MonthShape* cached=nullptr)
+{
+    if(!cached)
+    {
+        const MonthShape once(b,m,date>0 && weatherDay==Irradiance::Typical);
+        return production(b,m,raw,weatherDay,date,&once);
+    }
+    const auto& shape=*cached;
+    const auto& met=weather::sites[b.city].months[m];
+    const bool daily=date>0 && weatherDay==Irradiance::Typical;
+    const Sky sky(b.city,m,daily?date:0);
+    const bool polarNight=sky.halfDay()<=0.;
+    const double mean=daily?record(b.city,m,date)[2]*.1:met.mean;
+    if(raw) raw->day=daily?date:0;
+    double samples[maxPanels][18];
     Day out;
     out.acLimitW=b.acLimitW;
     out.storageWh=b.storageWh;
@@ -186,46 +330,42 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
     out.dcChargeW=b.dcChargeW;
     for(int k=0;k<18;++k)
     {
-        const double t=k+3.5;
-        const auto sun=sky.at(t+sky.offset);
-        const double ambient=met.mean+(met.maximum-met.mean)*std::cos((t-14.)*15.*degree);
+        const double ambient=mean+shape.swing[k];
+        const auto sun=sky.at(k+3.5+sky.offset);
         const double start=k+3.+sky.offset;
-        const int first=int(start);
+        const int first=int(std::floor(start));
         const double overlap=start-first;
-        double cover[maxPanels]{};
-        if(shadows && sun.up>=directUp)
-            for(int j=0;j<b.count;++j) cover[j]=b.shadows.cover(j,sun);
-        for(int c=0;c<3;++c)
+        for(int c=0;c<(daily?1:3);++c)
         {
+            const auto light=daily?shape.radiation(date,k):Radiation{met.sun[c][0][k],met.sun[c][1][k]};
             double watts[maxPanels]{},total=0.;
             for(int j=0;j<b.count;++j)
             {
-                if(samePlane[j] && !shadows) watts[j]=watts[j-1];
-                else
+                if(shape.repeat[j] && shape.cover[k][j]==shape.cover[k][j-1]) watts[j]=watts[j-1];
+                else if(!polarNight)
                 {
-                    const double hit=sun.up*up[j]+sun.south*south[j]+sun.west*west[j];
-                    watts[j]=available(met.sun[c][0][k],met.sun[c][1][k],sun.up,hit,up[j],ambient,b.watts,cover[j],b.conversion);
+                    const double hit=sun.up*shape.tiltCos[j]+sun.south*shape.south[j]+sun.west*shape.west[j];
+                    watts[j]=available(light.ghi,light.dhi,sun.up,hit,shape.tiltCos[j],ambient,b.watts,shape.cover[k][j],b.conversion);
                 }
             }
             if(b.strings) seriesPower(watts,b.count,b.strings,b.optimized);
-            b.capInputs(watts);
+            // The dated path clips each MPPT once, after interpolation in
+            // meterDay. Clipping the knots as well loses energy near the limit.
+            if(!daily) b.capInputs(watts);
             for(int j=0;j<b.count;++j)
             {
                 if(raw) raw->outputW[c][j][k]=watts[j];
+                if(daily) samples[j][k]=watts[j];
                 total+=watts[j];
             }
-            if(total<=0.) continue;
-            // Allocate any common inverter clipping proportionally within this
-            // weather class and solar hour, before mixing day types and clock bins.
-            // The archive has no separate precipitation series. Rain and
-            // snow use the cloudy class; only actual panel cover affects it.
-            const double weight=weatherDay==Irradiance::Typical?shares[c]:
+            if(daily || total<=0.) continue;
+            const double weight=weatherDay==Irradiance::Typical?(c==1?1.-2.*shape.q:shape.q):
                                 weatherDay==Irradiance::Sunny?double(c==2):double(c==0);
-            const double factor=weight*std::min(1.,b.acLimitW/total);
-            const double extra=weight*b.excess(total)/total;
+            const double factor=weight*std::min(1.,b.acLimitW/total),extra=weight*b.excess(total)/total;
             for(int side=0;side<2;++side)
             {
-                auto& row=out.h[first+side];
+                const int slot=std::clamp(first+side,0,23);
+                auto& row=out.h[slot];
                 const double w=factor*(side?overlap:1.-overlap);
                 for(int j=0;j<b.count;++j) row.module[j]+=watts[j]*w;
                 row.pv+=total*w;
@@ -238,6 +378,7 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
             }
         }
     }
+    if(daily) meterDay(out,b,sky,samples);
     for(auto& row:out.h)
     {
         row.pv*=yieldFactor;
@@ -245,6 +386,7 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
         if(row.captureW>0.) for(int j=0;j<b.count;++j) row.capturePart[j]*=yieldFactor;
         for(int j=0;j<b.count;++j) row.module[j]*=yieldFactor;
     }
+    if(date>0) daylightBins(out,b,sky);
     return out;
 }
 

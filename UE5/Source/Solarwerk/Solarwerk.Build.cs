@@ -6,6 +6,8 @@ public class Solarwerk : ModuleRules
     public Solarwerk(ReadOnlyTargetRules Target) : base(Target)
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+        // The two large climate tables are defined once in separate C++ files.
+        bUseUnity = false;
         // Use the engine's static Win64 codec when installed. Keep its header
         // directory off the global include path: it also contains assert.h.
         string FlacRoot = Path.Combine(Target.UEThirdPartySourceDirectory, "libFLAC");

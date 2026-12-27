@@ -1,6 +1,11 @@
 Solarwerk Europa
 Textures and HDR panorama - Poly Haven, CC0 - https://polyhaven.com/license
-Climate data - DWD Climate Data Center, refer to research/energy.md.
+Climate data - DWD Climate Data Center, legacy three-station profiles.
+Daily solar radiation, temperature and precipitation - NASA POWER Project,
+NASA Langley Research Center, https://power.larc.nasa.gov/
+Calendar means derived from 2021–2025 data. Source products include MERRA-2
+and CERES SYN1deg. No endorsement by NASA is implied.
+Approximate time zones for the European grid - tz-lookup 6.1.25, CC0 1.0.
 ## three
 The MIT License
 

@@ -118,6 +118,9 @@ export function trialRenderer(canvas,T,getState){
   previous.domElement.replaceWith(next.domElement)
   active=next
   previous.dispose()
+  // A detached 3D canvas will never be reused. Release the WebGL context
+  // promptly, before repeated 2D/3D switches hit the browser's context cap.
+  if(!previous.diagram&&!previous.getContext().isContextLost())previous.forceContextLoss()
   return mark()
  }
  mark()

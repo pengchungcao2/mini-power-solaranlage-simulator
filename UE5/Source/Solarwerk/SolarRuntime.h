@@ -10,11 +10,13 @@
 #include "SolarLife.h"
 #include "SolarStartTime.h"
 #include "SolarTestBench.h"
+#include "SolarLabSchedule.h"
 #include "SolarArchive.h"
 #include "SolarPhoneControls.h"
 #include "SolarExposure.h"
 #include "SolarSettings.h"
 #include "SolarInstallView.h"
+#include "SolarCityUI.h"
 #include "SolarRuntime.generated.h"
 
 namespace solarrun { bool Pointer(APlayerController* PC,float& X,float& Y); }
@@ -93,7 +95,8 @@ public:
     void Lighting();
     void LabProduct(const solar::Game& G);
     static FString MissingSurfaces();
-    void TimeOfDay(const solar::Game& G,const solar::Life* Life=nullptr,bool InteriorShot=false,bool ServiceScene=false);
+    void TimeOfDay(const solar::Game& G,const solar::Life* Life=nullptr,bool InteriorShot=false,bool ServiceScene=false,
+                   float Rain=0.f,float Flakes=0.f,float Overcast=0.f);
     void SeeThrough(bool Open);
     void SnowLayer(const solar::Build& B,double Cover);
     void FallingWater(const solar::Build& B,double Time,FVector Camera,float Rain,float Snow,bool Ice);
@@ -198,6 +201,9 @@ public:
     FRotator Look = FRotator::ZeroRotator;
     enum class Page : uint8 { Home, Location, Equipment, Wallet };
     Page Front=Page::Home;
+    int CityChoice=-1;
+    solarcity::Coordinates CityCoordinates;
+    void CityInput(APlayerController* PC);
     int32 Row=1, Choice=0;
     int32 Item=0, Award=0;
     int32 OrderDetail=-1;
@@ -249,6 +255,7 @@ public:
     void DescribeSlot(int I);
     FString ArchivePath(int I) const;
     solar::TestBench TestBench;
+    solartestui::Schedule LabLoads;
     int ACLane=-1, ACDraft=800, ACStage=0;
     FString ACReceipt;
     void OpenACLimit(int Col);
@@ -376,6 +383,7 @@ private:
     solar::sounds::Cue LastEffect{},PlacementEffect{};
     double LastFeedback=-1.;
     TSharedPtr<struct FSolarGraphics> GraphicsProfile;
+    TSharedPtr<struct FSolarLightProbe, ESPMode::ThreadSafe> LightProbe;
     solarsettings::Preferences SavedPreferences;
     FString PreferencesFile;
     int32 SettingsDrag=-1;
@@ -430,7 +438,7 @@ private:
     void SetFunds(int Cents);
     int32 CaptureIndex=-1, CaptureLimit=0, StableFrames=0;
     float CaptureFov=0.f;
-    float CaptureFocus=0.f;
+    float CaptureFocus=0.f, ArrayFocus=0.f;
     double CaptureStart=0., ReadySince=0.;
     bool CaptureWithHud=false, CaptureEnded=false;
     FString CaptureFolder, CaptureFile, CaptureReport, MissingMaterials;
@@ -507,6 +515,7 @@ private:
     void OptimizerReturns(const ASolarPawn& Pawn,const solar::TigoOffer& Offer);
     void ApplianceReturns(const ASolarPawn& Pawn);
     void StartTimePanel(const ASolarPawn& Pawn);
+    void CityPanel(const ASolarPawn& Pawn);
     void TestBenchPanel(const ASolarPawn& Pawn);
     void ACLimitPanel(const ASolarPawn& Pawn);
     void ArchivePanel(const ASolarPawn& Pawn);

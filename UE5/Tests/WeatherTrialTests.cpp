@@ -88,15 +88,17 @@ int main()
         assert(run.weatherHours()==(i?15.25:0.));
         run.advance(b,Policy::Direct,15.25);
         assert(run.weatherTest()==SkyMode::Typical && run.weatherHours()==0.);
-        assert(run.pv==normal && run.hour==now);
+        auto nextDate=l;
+        nextDate.advance(b,Policy::Direct,24.);
+        assert(run.pv==nextDate.pv && run.hour==now);
         day[i]=run.total.pv-t.pv;
     }
     assert(day[1]>day[0] && day[0]>day[2] && day[2]==day[3] && std::abs(day[4]-.85*day[2])<1.e-7);
-    // The automatic mix is still the measured monthly distribution.
-    const auto& met=weather::sites[b.city].months[5];
-    const double q=double(met.days/4)/met.days;
-    const auto profile=energy::production(b.spec(),5);
-    assert(std::abs(profile.kWh()-day[0])<1.e-7 && q>0.);
+    Life automatic;
+    automatic.begin(b,Policy::Direct,2027,6,14,0.);
+    automatic.autoEvents=false;
+    automatic.advance(b,Policy::Direct,24.);
+    assert(std::abs(energy::production(b.spec(),5,nullptr,SkyMode::Typical,14).kWh()-automatic.total.pv)<1.e-7);
     assert(std::abs(energy::production(b.spec(),5,nullptr,SkyMode::Sunny).kWh()-day[1])<1.e-7);
     assert(std::abs(energy::production(b.spec(),5,nullptr,SkyMode::Cloudy).kWh()-day[2])<1.e-7);
 

@@ -82,6 +82,9 @@ body.designing-house #hotspots,body.designing-house #message{visibility:hidden}
 .hd input:invalid{border-color:#ffbfa2}
 .hd input:focus,.hd select:focus-visible{outline:2px solid var(--hd-accent);outline-offset:1px}
 .hd-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hd-turn{grid-template-columns:auto repeat(2,minmax(0,1fr))}
+.hd .hd-turn button{padding-inline:5px;overflow-wrap:anywhere}
+.hd .hd-turn button:first-child,.hd-turn span[aria-hidden=true]{font:22px/1 system-ui}
 .hd-title{grid-template-columns:1fr auto;align-items:center;overflow-wrap:anywhere}
 .hd-title strong{font-size:clamp(18px,1.4vw,23px);letter-spacing:-.03em}
 .hd-figure{gap:20px;padding:0 0 12px;border-bottom:1px solid var(--hd-border);color:var(--hd-muted);font-size:14px}
@@ -151,6 +154,9 @@ body.designing-house #hotspots,body.designing-house #message{visibility:hidden}
  .hd .hd-chip i{width:32px;height:34px}
 }
 @container hd-side (max-width:232px){
+ #ui .hd-turn button[data-hd=copy] svg{display:none}
+ .hd .hd-turn{gap:4px}
+ .hd .hd-turn button{gap:3px}
  .hd .hd-chip{flex-direction:column;gap:4px}
  .hd .hd-chip i{width:100%;height:32px}
  .hd-catalogue{grid-template-columns:repeat(2,minmax(0,1fr))}

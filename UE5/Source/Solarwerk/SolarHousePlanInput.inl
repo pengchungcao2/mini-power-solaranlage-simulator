@@ -62,7 +62,7 @@ if(SiteEdit.dragging)
 }
 if(Editor.grip!=solar::HouseTools::Grip::None)
 {
-    if(Cursor) Editor.drag(B,X,Y,Precise);
+    if(Cursor) Editor.drag(B,X,Y,Precise,Press(EKeys::R));
     if(!Held)
     {
         const bool Attempt=Editor.moved || Editor.grip==solar::HouseTools::Grip::AddApp;

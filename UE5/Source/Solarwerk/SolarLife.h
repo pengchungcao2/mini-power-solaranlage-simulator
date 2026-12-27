@@ -3,6 +3,7 @@
 #include "SolarLayout.h"
 #include "SolarEV.h"
 #include <chrono>
+#include <memory>
 #include <string_view>
 
 namespace solar
@@ -161,7 +162,7 @@ struct Life
     {
         return y>=1 && y<=9998 && m>=1 && m<=12 && d>=1 && d<=monthLength(y,m) && h>=0. && h<24.;
     }
-    energy::Sun sun() const { return energy::Sky(spec.city,month-1).at(hour); }
+    energy::Sun sun() const { return energy::Sky(spec.city,month-1,trialSky==energy::Irradiance::Typical?day:0).at(hour); }
     // Reuse the commissioned geometry for every row of the live module list.
     double coveredBySun(int i,energy::Sun light) const { return spec.shadows.beamCover(i,light); }
     // Annual demand left after carving out the original six schedules. Use
@@ -175,6 +176,8 @@ struct Life
         for(int i=0;i<installed;++i)
             if((level==Face::Auto || apps[i].floor==level) && !(ev.cfg.enabled && wallbox(i)))
                 result+=dailyWh(apps[i])*.365;
+        if(level==Face::Auto)
+            for(const auto& a:trialLoads) result+=dailyWh(a)*.365;
         return result;
     }
     static bool sameLoad(const Appliance& a,const Appliance& b)
@@ -380,6 +383,7 @@ struct Life
             prepare();
             std::fill(module+spec.count,module+energy::maxPanels,0.);
         }
+        else if(profileDay!=day) prepareDay();
         sample();
     }
     double previewEnvironment(const Build& b) const
@@ -427,7 +431,7 @@ struct Life
     // snowfall cannot cover the glass twice.
     double snowLoss() const { return thinSnowLoss*(trialSky==energy::Irradiance::Snow?1.:snowCover()); }
     // A one-day experiment is local to this session. Its metered energy is
-    // ordinary history; loading or restarting returns to monthly weather.
+    // ordinary history; loading or restarting returns to daily weather.
     energy::Irradiance weatherTest() const { return trialSky; }
     double weatherHours() const { return trialHours; }
     bool setWeatherTest(energy::Irradiance next)
@@ -606,6 +610,9 @@ struct Life
 private:
     friend struct ArchiveAccess;
     friend struct TestBench;
+    // Unplaced comparison loads have no physical room slot or archive ID.
+    // Keep them out of the installation and its fixed-size appliance meters.
+    std::vector<Appliance> trialLoads;
     // TestBench alone may substitute an AC storage-cycle assumption on its
     // private copies. The installed home and archive always use the default.
     double batteryLeg=efficiency;
@@ -639,6 +646,7 @@ private:
     {
         double power=baseShare*energy::homeW(int(hour));
         for(int i=0;i<installed;++i) if(on(i)) power+=apps[i].watts;
+        for(const auto& a:trialLoads) if(a.on(hour)) power+=a.watts;
         return power;
     }
     double invested=0.;
@@ -665,6 +673,7 @@ private:
         for(;;)
         {
             if(profileMonth!=month) prepare();
+            else if(profileDay!=day) prepareDay();
             if((snow && meltHours<=epsilon) || (hail && hailMinutes<=1.e-7))
             {
                 snow=hail=false;
@@ -684,13 +693,13 @@ private:
             if(hours<=0.) return;
             double boundary=std::floor(hour)+1.;
             // Schedule changes between whole hours must also split a jump.
-            for(int i=0;i<installed;++i)
-            {
-                const auto& a=apps[i];
-                if(a.mode || !(a.startMinute || a.endMinute)) continue;
+            const auto splitLoad=[&](const Appliance& a){
+                if(a.mode || !(a.startMinute || a.endMinute)) return;
                 if(a.from()>hour) boundary=std::min(boundary,a.from());
                 if(a.until()>hour) boundary=std::min(boundary,a.until());
-            }
+            };
+            for(int i=0;i<installed;++i) splitLoad(apps[i]);
+            for(const auto& a:trialLoads) splitLoad(a);
             if(hour<dawn) boundary=std::min(boundary,dawn);
             if(hour<dusk) boundary=std::min(boundary,dusk);
             if(!diffuse.empty())
@@ -748,7 +757,10 @@ private:
     Policy policy=Policy::Self;
     energy::ArraySpec spec{};
     energy::Day profile{};
-    int profileMonth=0;
+    // Trial copies may share the same immutable month. A change to the
+    // hardware, site, month or weather override creates a new set instead.
+    std::shared_ptr<const energy::MonthShape> geometry,unshaded;
+    int profileMonth=0,profileDay=0,noonHour=12;
     energy::Irradiance trialSky=energy::Irradiance::Typical;
     double trialHours=0.;
     double dawn=0., dusk=24., baseShare=1., nextFault=0.;
@@ -850,69 +862,74 @@ private:
     }
     void fitDaylight(energy::Day& curve) const
     {
-        // A nominal hour can straddle the horizon. Keep its Wh within the
-        // lit fraction. Move any AC-limit overflow inward, panel by panel.
-        auto fit=[&](int h,int step,bool dc)
+        // production() stores integrated Wh. Sample the active fraction
+        // at its actual W between the dawn and dusk clock boundaries.
+        for(int h=0;h<24;++h)
         {
+            const double lit=std::min(h+1.,dusk)-std::max(double(h),dawn);
+            if(lit<=0. || lit>=1.) continue;
             auto& row=curve.h[h];
-            auto& adjacent=curve.h[h+step];
-            auto& watts=dc?row.captureW:row.pv;
-            auto& next=dc?adjacent.captureW:adjacent.pv;
-            auto& modules=dc?row.capturePart:row.module;
-            auto& target=dc?adjacent.capturePart:adjacent.module;
-            const double ceiling=dc?spec.excess(spec.dcInputW):spec.acLimitW;
-            const double lit=std::max(0.,std::min(h+1.,dusk)-std::max(double(h),dawn));
-            // The profile is already scaled. Preserve the same split of
-            // clipped Wh between neighbouring hours at sunrise and sunset.
-            const double keep=watts>0.?std::min(1.,ceiling*lit*energy::yieldFactor/watts):1.;
-            next+=watts*(1.-keep);
+            row.pv/=lit;
+            row.captureW/=lit;
             for(int i=0;i<spec.count;++i)
             {
-                target[i]+=modules[i]*(1.-keep);
-                modules[i]=lit>0.?modules[i]*keep/lit:0.;
+                row.module[i]/=lit;
+                row.capturePart[i]/=lit;
             }
-            watts=lit>0.?watts*keep/lit:0.;
-        };
-        for(int pass=0;pass<=(spec.dcChargeW>0.?1:0);++pass)
-        {
-            for(int h=0;h<12;++h) fit(h,1,pass!=0);
-            for(int h=23;h>12;--h) fit(h,-1,pass!=0);
         }
     }
     void prepare()
     {
         profileMonth=month;
-        profile=energy::production(spec,month-1,nullptr,trialSky);
-        const energy::Sky sky(spec.city,month-1);
-        const double half=std::acos(-std::tan(sky.lat)*std::tan(sky.decl))/(15.*energy::degree);
-        dawn=12.+sky.offset-half;
-        dusk=12.+sky.offset+half;
-        fitDaylight(profile);
+        const bool normal=trialSky==energy::Irradiance::Typical;
+        geometry=std::make_shared<energy::MonthShape>(spec,month-1,normal);
         diffuse.clear();
-        if(!spec.shadows.active()) return;
-
-        // A clock bin can mix direct and diffuse-only solar hours. Preserve
-        // its per-panel Wh without applying beam loss before or after the
-        // direct window. Only two partial hours need a second reading.
-        auto open=spec;
-        open.shadows={};
-        auto clear=energy::production(open,month-1,nullptr,trialSky);
-        fitDaylight(clear);
+        unshaded.reset();
+        if(spec.shadows.active())
+        {
+            auto open=spec;
+            open.shadows={};
+            unshaded=std::make_shared<energy::MonthShape>(open,month-1,normal);
+        }
+        prepareDay();
+    }
+    void prepareDay()
+    {
+        // A calendar jump visits midnight like normal playback. Neither
+        // changes the stored Wh, schedule or state of an active trial.
+        profileDay=day;
+        const energy::Sky sky(spec.city,month-1,trialSky==energy::Irradiance::Typical?day:0);
+        const double half=sky.halfDay(),noon=12.+sky.offset;
+        dawn=std::clamp(noon-half,0.,24.);
+        dusk=std::clamp(noon+half,0.,24.);
+        noonHour=std::clamp(int(noon),1,22);
+        profile=energy::production(spec,month-1,nullptr,trialSky,day,geometry.get());
+        fitDaylight(profile);
+        if(!unshaded) return;
         const double direct=sky.directHalfDay();
-        beamEdges[0]=12.+sky.offset-direct;
-        beamEdges[1]=12.+sky.offset+direct;
+        if(direct<=0.) { diffuse.clear(); return; }
+        beamEdges[0]=std::clamp(noon-direct,0.,24.);
+        beamEdges[1]=std::clamp(noon+direct,0.,24.);
         diffuse.resize(2);
+        // The unshaded month differs only in the precomputed shadow rays.
+        auto clear=energy::production(spec,month-1,nullptr,trialSky,day,unshaded.get());
+        fitDaylight(clear);
+        fitShading(profile,clear,diffuse.data());
+    }
+    void fitShading(energy::Day& curve,const energy::Day& clear,energy::Hour* edges) const
+    {
+        double pending[2][energy::maxPanels]{};
         for(int pass=0;pass<=(spec.dcChargeW>0.?1:0);++pass)
         for(int side=0;side<2;++side)
         {
             const double ceiling=pass?spec.excess(spec.dcInputW):spec.acLimitW;
             const double edge=beamEdges[side];
-            const int cut=int(edge),step=side?-1:1;
-            diffuse[side]=clear.h[cut];
+            const int cut=std::clamp(int(edge),0,23),step=side?-1:1;
+            edges[side]=clear.h[cut];
             double extra[energy::maxPanels]{};
-            for(int h=side?int(dusk):int(dawn);h!=12;h+=step)
+            for(int h=std::clamp(int(side?dusk:dawn),0,23);h!=noonHour;h+=step)
             {
-                auto& row=profile.h[h];
+                auto& row=curve.h[h];
                 auto& modules=pass?row.capturePart:row.module;
                 auto& pvHere=pass?row.captureW:row.pv;
                 const auto& untouched=pass?clear.h[h].capturePart:clear.h[h].module;
@@ -951,6 +968,33 @@ private:
                     }
                 }
                 if(std::all_of(extra,extra+spec.count,[](double x){return std::abs(x)<1.e-10;})) break;
+            }
+            for(int i=0;i<spec.count;++i) pending[pass][i]+=extra[i];
+        }
+        // Both diffuse edges can meet in the same civil hour at high latitudes.
+        // Settle all remaining Wh on its direct segment exactly once.
+        const int h=noonHour;
+        const double lit=std::min(h+1.,dusk)-std::max(double(h),dawn);
+        const double beam=std::min(h+1.,beamEdges[1])-std::max(double(h),beamEdges[0]);
+        if(beam<=0.) return;
+        for(int pass=0;pass<=(spec.dcChargeW>0.?1:0);++pass)
+        {
+            auto& row=curve.h[h];
+            auto& modules=pass?row.capturePart:row.module;
+            const auto& untouched=pass?clear.h[h].capturePart:clear.h[h].module;
+            auto& pvHere=pass?row.captureW:row.pv;
+            pvHere=0.;
+            for(int i=0;i<spec.count;++i)
+            {
+                const double implicit=(untouched[i]-modules[i])*(lit-beam);
+                modules[i]=std::max(0.,modules[i]-(pending[pass][i]+implicit)/beam);
+                pvHere+=modules[i];
+            }
+            const double ceiling=(pass?spec.excess(spec.dcInputW):spec.acLimitW)*energy::yieldFactor;
+            if(pvHere>ceiling)
+            {
+                for(int i=0;i<spec.count;++i) modules[i]*=ceiling/pvHere;
+                pvHere=ceiling;
             }
         }
     }

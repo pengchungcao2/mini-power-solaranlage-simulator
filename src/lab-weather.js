@@ -3,6 +3,7 @@
 // Shift the solar clock only, not the demand file. DST switches before sunrise.
 import stations from './lab-weather.json' with {type:'json'}
 export const observedWeather=[['dwd2019','Messjahr 2019'],['dwd2022','Messjahr 2022'],['dwd2024','Messjahr 2024']]
+export const observedWeatherFor=id=>Object.hasOwn(stations,id)?observedWeather.filter(([key])=>Object.hasOwn(stations[id],key)):[]
 export const observationInfo=(p)=>Object.hasOwn(stations,p.city)&&Object.hasOwn(stations[p.city],p.weather)?stations[p.city][p.weather]:undefined
 const cache=new Map()
 export function observationYear(p){

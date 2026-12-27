@@ -84,7 +84,8 @@ export function photoContact(renderer,scene,camera){
    release()
    view=new T.WebGLRenderTarget(w,h,{depthTexture:new T.DepthTexture(w,h),
     minFilter:T.NearestFilter,magFilter:T.NearestFilter})
-   shade=new T.WebGLRenderTarget(w,h,{depthBuffer:false})
+   // The bilateral resolve only reads the scalar occlusion channel.
+   shade=new T.WebGLRenderTarget(w,h,{depthBuffer:false,format:T.RedFormat})
    uniforms.zView.value=view.depthTexture
    uniforms.normals.value=view.texture
    uniforms.darkening.value=shade.texture

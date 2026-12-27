@@ -101,7 +101,7 @@ export function makeMonitor({current,w,B,I,ico,H,badge,phase,render,save,tell,so
   if(!meter||!g||g.phase!=='operation')return
   const reading=meter.read(),{sample,net,factor}=reading
   const experiment=weatherTrial(s)
-  w.daylight(sample,experiment?.weather??s.weather,preview.read(s))
+  w.daylight(sample,experiment?.weather??s.weather,preview.read(s,base.city))
   if(experiment){
    value('runWeatherTime',time(trialRemaining(s))+' h')
    value('runWeatherPv',power(net.pv))

@@ -2,6 +2,7 @@ import catalog from './lab-home-catalog.js'
 import {config} from './rules.js'
 import {previewRetrofit} from './retrofit.js'
 import {investmentCents} from './economics.js'
+import {branchSummary} from './purchase.js'
 import {fromGame} from './lab-project.js'
 import {createLiveCompare} from './lab-live-compare.js'
 
@@ -22,6 +23,7 @@ function preparedQuote(game,offer){
  const source=fromGame(game,config(game),catalog)
  const upgrade={kind:offer.kind,cents:offer.cents,initial:investmentCents(game),
   proposed:fromGame(next,config(next),catalog)}
+ if(offer.branchVersion)upgrade.branches=branchSummary(game.dev,offer)
  const live=createLiveCompare(source,catalog,game,false,upgrade)
  const entry={key,source,live,summary:live.returnYear}
  if(key)pending.set(game,entry)

@@ -9,6 +9,8 @@
 #include "SolarAC.h"
 #include "SolarExterior.h"
 #include "SolarParkGeometry.h"
+#include "SolarRenderWork.h"
+#include "SolarHardwareFinish.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -182,7 +184,10 @@ void ASolarSet::Lighting()
     Sun->SetMobility(EComponentMobility::Movable);
     Sun->SetupAttachment(GetRootComponent());
     Sun->SetAtmosphereSunLight(true);
-    Sun->SetLightSourceAngle(.72f);
+    Sun->SetLightSourceAngle(.535f);
+    // Keep fine contact shadows local to the junction, even in a wide view.
+    Sun->ContactShadowLengthInWS=true;
+    Sun->ContactShadowLength=5.5f;
     // Keep the existing cascade budget. Concentrate texels on the house,
     // mounting hardware and adjacent trees instead of the distant hills.
     Sun->SetDynamicShadowDistanceMovableLight(16000.f);
@@ -239,6 +244,15 @@ void ASolarSet::Lighting()
     Mist->SetStartDistance(3400.f);
     Mist->SetFogHeightFalloff(.28f);
     Mist->SetFogMaxOpacity(.63f);
+    // Atmospheric perspective behind the work zone. The low presets skip
+    // the volumetric pass via r.VolumetricFog, keeping the height fog.
+    Mist->SetVolumetricFog(true);
+    Mist->SetVolumetricFogDistance(8200.f);
+    Mist->SetVolumetricFogStartDistance(380.f);
+    Mist->SetVolumetricFogNearFadeInDistance(950.f);
+    Mist->SetVolumetricFogScatteringDistribution(.48f);
+    Mist->SetVolumetricFogExtinctionScale(.27f);
+    Mist->SetVolumetricFogAlbedo(FColor(238,242,249));
     Mist->RegisterComponent();
 }
 
@@ -259,7 +273,8 @@ solar::YardLight ASolarSet::LightLevel() const
     if(!Sun || !Moon || !Ambient) return {};
     return {Sun->Intensity+Moon->Intensity,Ambient->Intensity};
 }
-void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool InteriorShot,bool ServiceScene)
+void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool InteriorShot,bool ServiceScene,
+                          float Rain,float Flakes,float Overcast)
 {
     const bool Reviewing=G.finished() && !G.editing && !ServiceScene;
     if(!Sun || (!WasReview && !Reviewing)) return;
@@ -290,6 +305,17 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     const float Up=float(Solar.up);
     const float Day=FMath::SmoothStep(-.085f,.285f,Up);
     const float Twilight=1.f-FMath::SmoothStep(-.072f,.165f,Up);
+    // Apply the weather before queuing render-thread updates. Keep the exact
+    // sRGB round trip previously made by SetLightColor and GetLightColor.
+    const solar::render::Sky Weather(Rain,Flakes,Overcast);
+    auto Daylight=[&](FLinearColor Color,float Key,float FillLevel)
+    {
+        if(Weather.cloud>0.f)
+            Color=FMath::Lerp(FLinearColor(Color.ToFColor(true)),FLinearColor(.82f,.91f,1.f),Weather.cloud);
+        Sun->SetLightColor(Color);
+        Sun->SetIntensity(Weather.sunlight(Key));
+        Ambient->SetIntensity(Weather.fill(FillLevel));
+    };
     // A cutaway has no ceiling or surroundings to meter against. Use the
     // window / room fill while editing instead of the exposed sky. Only
     // illumination changes here, never the solar or household calculation.
@@ -299,10 +325,9 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
         // Fixed EV100 in the room. Keep a little diffuse window light on
         // furniture even when the switched lamp loses power.
         Sun->SetRelativeRotation(FRotator(-46.,34.,0.));
-        Sun->SetLightColor(FMath::Lerp(Lamp?FLinearColor(1.f,.68f,.40f):FLinearColor(.67f,.78f,1.f),FLinearColor(1.f,.94f,.84f),Day));
-        Sun->SetIntensity(FMath::Lerp(Lamp?11600.f:8650.f,20600.f,Day));
+        Daylight(FMath::Lerp(Lamp?FLinearColor(1.f,.68f,.40f):FLinearColor(.67f,.78f,1.f),FLinearColor(1.f,.94f,.84f),Day),
+                 FMath::Lerp(Lamp?11600.f:8650.f,20600.f,Day),FMath::Lerp(.88f,1.22f,Day));
         Ambient->SetLightColor(FMath::Lerp(Lamp?FLinearColor(1.f,.84f,.72f):FLinearColor(.72f,.82f,1.f),FLinearColor(.94f,.97f,1.f),Day));
-        Ambient->SetIntensity(FMath::Lerp(.88f,1.22f,Day));
         Moon->SetIntensity(0.f);
         Porch->SetIntensity(0.f);
         Dusk=Twilight;
@@ -313,11 +338,10 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     // Ease the steep square-root ramp at the horizon, where accelerated
     // playback can traverse several degrees in a single frame.
     const float Beam=FMath::Sqrt(FMath::Max(0.f,Up))*FMath::SmoothStep(0.f,.13f,Up);
-    Sun->SetLightColor(FLinearColor(1.f,.60f+.35f*Day,.36f+.53f*Day));
-    Sun->SetIntensity(44200.f*Beam+900.f*Day);
-    Ambient->SetLightColor(FMath::Lerp(FLinearColor(.91f,.96f,1.f),FLinearColor(.39f,.60f,1.f),Twilight));
     const float Fill=.00048f+Day*Day*.98f;
-    Ambient->SetIntensity(G.environment.active?FMath::Max(.64f,Fill):Fill);
+    Daylight(FLinearColor(1.f,.60f+.35f*Day,.36f+.53f*Day),44200.f*Beam+900.f*Day,
+             G.environment.active?FMath::Max(.64f,Fill):Fill);
+    Ambient->SetLightColor(FMath::Lerp(FLinearColor(.91f,.96f,1.f),FLinearColor(.39f,.60f,1.f),Twilight));
     Moon->SetIntensity(3.8f*Twilight);
     Dusk=Twilight;
     Interior(Dusk);
@@ -453,6 +477,8 @@ public:
                     if(!Parent && Stucco) Parent=MaterialParent(TEXT("M_Plaster"));
                     if(!Parent && Tint==0x6a854e) Parent=MaterialParent(TEXT("M_Grass"));
                     const bool Textured=Parent && FCString::Strcmp(ParentName,TEXT("M_Surface"))!=0;
+                    const auto Coating=Parent && !Textured && Shape<3 ?
+                        solar::hardware::surface(Tint) : solar::hardware::Finish{};
                     if(!Parent) Parent=Set.Surface.Get();
                     auto* Mat=UMaterialInstanceDynamic::Create(Parent,Slot.Get());
                     const FColor Srgb{uint8(Tint>>16),uint8(Tint>>8),uint8(Tint),255};
@@ -520,17 +546,24 @@ public:
                         Set.DrySurface.Add(Pair.Key,Dry);
                         Set.SurfaceKey=-1;
                     }
+                    // Resolve once when the batch is created. Keep the existing
+                    // material, Nanite permutation and instance keys in the PAK.
+                    if(Coating.roughness>0.f)
+                    {
+                        SurfaceColor.R=Coating.channel(Ink.R);
+                        SurfaceColor.G=Coating.channel(Ink.G);
+                        SurfaceColor.B=Coating.channel(Ink.B);
+                        Mat->SetScalarParameterValue(TEXT("Roughness"),Coating.roughness);
+                        Mat->SetScalarParameterValue(TEXT("Metallic"),Coating.conductor?1.f:0.f);
+                    }
+                    else
+                    {
+                        Mat->SetScalarParameterValue(TEXT("Roughness"),Pane ? .105f : Polished ? .175f :
+                            Metal ? .32f : Textured ? .88f : .73f);
+                        if(Metal) Mat->SetScalarParameterValue(TEXT("Metallic"),.68f);
+                        if(Pane) Mat->SetScalarParameterValue(TEXT("Metallic"),.41f);
+                    }
                     Mat->SetVectorParameterValue(TEXT("Color"),SurfaceColor);
-                    // The appliance colours below are exclusive to SolarDevices.
-                    // Keep the powder coat soft and the smoked readouts reflective.
-                    const bool Enamel=Tint==0x8c8d92 || Tint==0x797b80 || Tint==0x494b50 ||
-                        Tint==0x606268 || Tint==0x72757a || Tint==0xafb4b8 || Tint==0xc4c8ca || Tint==0x2d3034;
-                    const bool Readout=Tint==0x0d1118 || Tint==0x65696e;
-                    Mat->SetScalarParameterValue(TEXT("Roughness"),Pane ? .105f : Polished ? .175f : Readout ? .225f :
-                        Enamel ? .39f : Metal ? .32f : Textured ? .88f : .73f);
-                    if(Enamel) Mat->SetScalarParameterValue(TEXT("Metallic"),.41f);
-                    if(Metal) Mat->SetScalarParameterValue(TEXT("Metallic"),.68f);
-                    if(Pane) Mat->SetScalarParameterValue(TEXT("Metallic"),.41f);
                     Slot->SetMaterial(0,Mat);
                 }
                 const bool Guide=Tint==OutlineObject || Tint==OutlineSelected || Tint==OutlineError;
@@ -538,7 +571,32 @@ public:
             }
             if(Shape>=99 && Shape<=102) ApplyOperatorPose(Slot.Get());
             const int32 Count=Pair.Value.Num();
-            if(Count!=Slot->GetInstanceCount())
+            const int32 Existing=Slot->GetInstanceCount();
+            if(!Animate && solar::render::incremental(Existing,Count))
+            {
+                // Only change the span between the first and last difference.
+                // Keep untouched instance IDs, including on park expansion.
+                const auto Span=solar::render::changes(Existing,Count,[&](int32 I)
+                {
+                    return Slot->PerInstanceSMData[I].Transform==Pair.Value[I].ToMatrixWithScale();
+                });
+                if(!Span.size() && Count==Existing) continue;
+                if(Span.size())
+                {
+                    const TArrayView<const FTransform> Changed(Pair.Value.GetData()+Span.first,Span.size());
+                    Slot->BatchUpdateInstancesTransforms(Span.first,Changed,false,false,false);
+                }
+                if(Count>Existing)
+                {
+                    // This queue is temporary for static sets. Reuse its
+                    // storage for the added tail without a second allocation.
+                    Pair.Value.RemoveAt(0,Existing,EAllowShrinking::No);
+                    Slot->AddInstances(Pair.Value,false,false,false);
+                }
+                for(int32 I=Existing-1;I>=Count;--I) Slot->RemoveInstance(I);
+                Slot->MarkRenderInstancesDirty();
+            }
+            else if(Count!=Existing)
             {
                 ++ResizedGroups;
                 if(Slot->GetInstanceCount())
@@ -557,7 +615,7 @@ public:
                 Slot->AddInstances(Pair.Value,false,false,false);
                 if(NewBatch) Slot->RegisterComponent();
             }
-            else if(Animate)
+            else
             {
                 auto* Prior=Set.PreviousPoses.Find(Pair.Key);
                 const bool Matched=Follow && Prior && Prior->Num()==Count;
@@ -580,17 +638,6 @@ public:
                 }
                 else Set.MovingBatches.Remove(Pair.Key);
                 Slot->BatchUpdateInstancesTransforms(0,Pair.Value,Matched?*Prior:Pair.Value,false,false,false);
-                Slot->MarkRenderInstancesDirty();
-            }
-            else
-            {
-                // Moving one panel or switching an appliance leaves most
-                // other batches untouched. Compare local matrices in place
-                // so the static village needs no extra pose history.
-                int32 I=0;
-                while(I<Count && Slot->PerInstanceSMData[I].Transform==Pair.Value[I].ToMatrixWithScale()) ++I;
-                if(I==Count) continue;
-                Slot->BatchUpdateInstancesTransforms(0,Pair.Value,false,false,false);
                 Slot->MarkRenderInstancesDirty();
             }
         }
@@ -638,114 +685,7 @@ public:
 
     #include "SolarExterior.inl"
 
-    // Window leaves, seals, aluminium sills and compact roll shutters. The
-    // façade dimensions also define the openings excluded by the planner.
-    void Window(double X,double Y,double Z,double W,double H,bool Back=false,bool Pale=false,
-                bool EndWall=false,bool Transom=false,bool Close=true,FExterior* Exterior=nullptr)
-    {
-        using namespace solarpaint;
-        const double Sign=Back?1.:-1.;
-        auto Block=[&](double D,double V,double U,double T,double Width,double Height,int Rgb)
-        {
-            if(EndWall) Box(X+V,Y+Sign*D,Z+U,Width,T,Height,Rgb);
-            else Box(X+Sign*D,Y+V,Z+U,T,Width,Height,Rgb);
-        };
-        // Work in the same outward-facing coordinates on all four walls.
-        // A sloping fold catches the moving sun without a painted highlight.
-        const double Facing=EndWall?Sign*90.:(Back?0.:180.);
-        auto Fold=[&](double D,double V,double U,double T,double Width,double Height,int Rgb,double Slope,double Turn=0.)
-        {
-            const FVector At=EndWall?FVector(X+V,Y+Sign*D,Z+U):FVector(X+Sign*D,Y+V,Z+U);
-            Part(At,FVector(T,Width,Height),Rgb,FRotator(Slope,Facing+Turn,0.).Quaternion());
-        };
-        if(Exterior) Exterior->Aperture(Back,EndWall,EndWall?X:Y,Z,W,H);
-        const int Original=Pale?White:0x343b3e;
-        const int Frame=Exterior?Exterior->Trim(Original):Original;
-        const int Bay=int(std::floor((Y+72.)/246.));
-        const int Room=int(std::abs(X*.071+Y*.037+Z*.047))+(Back?3:0);
-        const int Reveal=Pale?0xaba9a4:0xbab9b1;
-        // Recessed double casement, gasket, plaster return and roller tracks.
-        Block(.75,0.,0.,2.8,W+10.,H+10.,Reveal);
-        Block(1.7,0.,0.,3.1,W+4.,H+4.,0x696b66);
-        Block(2.,0.,0.,4.,W,H,Frame);
-        Block(4.14,0.,0.,.4,W-11.,H-11.,Rubber);
-        const int GlassTone=(Bay+int(Z/276.)+(Back?1:0))%3==0?WindowLit:WindowCool;
-        Block(4.43,0.,0.,.29,W-15.,H-15.,GlassTone);
-        Block(4.86,0.,0.,.56,10.,H-12.,Rubber);
-        Block(5.6,0.,0.,2.55,7.8,H-9.,Frame);
-        if(Close)
-        {
-            Block(6.9,0.,0.,.45,.65,H-9.,Rubber);
-            Block(6.1,0.,H*.5+3.1,11.8,W+9.6,3.8,Reveal);
-            Block(8.7,0.,H*.5-1.6,4.2,W-6.,1.4,Rubber);
-        }
-        const bool Fanlight=Transom || H>216.;
-        if(Fanlight)
-        {
-            Block(5.31,0.,H*.253,.75,W-9.,8.4,Rubber);
-            Block(5.97,0.,H*.253,1.56,W-9.,5.3,Frame);
-        }
-        for(double Side:{-1.,1.})
-        {
-            Block(5.1,Side*(W*.5-5.),0.,3.1,2.1,H-5.,Frame);
-            Block(5.1,0.,Side*(H*.5-6.),2.,W-12.,2.2,Frame);
-            Block(6.1,Side*(W*.5-.8),0.,9.2,4.7,H+2.,Frame);
-            Block(6.4,0.,Side*(H*.5-.5),8.,W-6.3,4.3,Frame);
-            if(Close)
-            {
-                Block(5.8,Side*(W*.5+3.25),0.,11.4,3.32,H+2.,Reveal);
-                Block(7.7,Side*(W*.5-3.52),0.,3.8,.85,H-4.,Rubber);
-                const double Handed=Side*Sign*(EndWall?-1.:1.);
-                Fold(10.57,Side*(W*.5-3.06),0.,.88,.9,H-4.5,Frame,0.,-Handed*42.);
-                Fold(6.75,Side*3.76,0.,.72,.8,H-10.,Frame,0.,Handed*42.);
-            }
-            // Stacked linen hangs below the fanlight. Vary how far each
-            // curtain is drawn without changing the daylight/night glass.
-            const int Folds=2+(Room+(Side>0.?Room/3:1))%(W<130.?3:5);
-            const bool Linen=Room%3!=0;
-            const double Drop=Fanlight?H*.747-10.:H-15.;
-            const double Hem=(-H+15.+Drop)*.5;
-            // Some rooms have the curtains completely drawn back. Alternate
-            // the two fabric normals in the reveal instead of printing stripes.
-            const int Drawn=Close && Room%5==1?0:Folds;
-            for(int J=0;J<Drawn;++J)
-            {
-                const double V=Side*(W*.5-9.9-J*5.2);
-                if(Close)
-                {
-                    const double Twist=Side*Sign*(EndWall?-1.:1.)*(J%2?14.:17.);
-                    Fold(5.26,V+Side*1.3,Hem,.32,2.74,Drop,Linen?0x777e7a:0x40525d,0.,Twist);
-                    Fold(5.26,V-Side*1.3,Hem,.32,2.74,Drop,Linen?0x9d9e91:0x5b6b70,0.,-Twist);
-                }
-                else Block(4.9,V,Hem,.55,5.21,Drop,Linen?0x777e7a:0x40525d);
-            }
-            if(Close && !EndWall && Side>0.)
-            {
-                Block(6.86,2.1,-8.,1.,2.05,7.5,Iron);
-                Block(7.72,2.1,-8.,1.4,1.3,1.4,Alloy);
-                Block(8.62,2.1,-13.,1.,1.54,11.8,Zinc);
-            }
-        }
-        if(H<216.)
-        {
-            // Folded aluminium drip, raised end caps and a shaded underside.
-            Fold(7.86,0.,-H*.5-1.35,16.18,W+9.9,1.84,Zinc,-5.);
-            Block(15.69,0.,-H*.5-2.91,1.,W+9.9,3.2,Zinc);
-            if(Close)
-            {
-                Fold(15.07,0.,-H*.5-4.08,1.58,W+9.9,.45,Iron,-18.);
-                Block(7.7,0.,-H*.5-2.79,13.7,W+8.8,.69,Iron);
-            }
-            for(double Side:{-1.,1.}) Fold(8.,Side*(W*.5+4.),-H*.5+.44,15.95,1.62,4.72,Iron,-5.);
-            const int Slats=EndWall?2:Room%6==0?14:Room%5==1?0:1+Room%7;
-            Block(8.,0.,H*.5-1.,9.,W+1.,8.,Frame);
-            Block(9.,0.,H*.5-5.,6.,W-7.,1.4,Rubber);
-            for(int J=0;J<Slats;++J)
-                Fold(8.1,0.,H*.5-7.5-3.36*J,1.15,W-8.2,3.18,Pale?0xc1bcb3:0x5c6366,6.);
-            Block(8.45,0.,H*.5-6.58-3.36*Slats,1.8,W-8.,2.15,Frame);
-        }
-        else Block(5.8,0.,-H*.5+3.,2.3,W,5.,Zinc);
-    }
+    #include "SolarWindows.inl"
 
     void Door(double X,double Y,double W,double H,bool Back=false,int FinishTone=solarpaint::Timber,int Number=14,
               bool Close=true,FExterior* Exterior=nullptr)
@@ -1223,36 +1163,7 @@ public:
                     Window(Home.front,Y,Z,147.,164.,false,true,false,true);
                 Door(Home.front,Twin+468.,145.,240.,false,Shutter,16);
             }
-            if(B.upperFloor())
-            {
-                for(double Y:{-277.,12.,279.,468.}) Window(Home.front,Y,438.,138.,158.,false,false,false,false,true,&Exterior);
-                for(double Y:{-349.,-77.,246.}) Window(Home.back,Y,446.,147.,163.,true,false,false,false,true,&Exterior);
-                const bool BeamFacade=B.design.material==5;
-                Box(12.,0.,BeamFacade?286.:291.,10.,ShellWidth+4.,8.,BeamFacade?solar::exterior::oak:Zinc);
-                for(double Y:{-277.,279.})
-                {
-                    Box(-5.,Y,347.,36.,154.,31.,Timber);
-                    Box(-5.,Y,360.,37.,155.,4.,Dark);
-                    Box(-5.,Y,362.,32.,148.,2.,0x60432d);
-                    for(double V:{-53.,53.})
-                    {
-                        Box(-24.,Y+V,345.,3.,5.,32.,Iron);
-                        Box(-6.,Y+V,330.,40.,5.,3.,Iron);
-                        Box(13.,Y+V,342.,5.,5.,27.,Iron);
-                    }
-                    for(int I=-4;I<=4;++I)
-                    {
-                        const double V=Y+16.*I;
-                        const double Z=366.+4.*std::sin(I*2.7+Y);
-                        Ellipsoid(FVector(-7.,V,Z),{34.,31.,26.},I%2?LeafA:LeafB);
-                        Ellipsoid(FVector(-22.,V+2.,Z-4.),{14.,19.,I%3?16.:30.},I%2?LeafB:LeafA);
-                        for(int J=0;J<3;++J)
-                            Ellipsoid(FVector(-21.+J*2.,V+4.*(J-1),Z+5.+(J+I)%4),
-                                      {6.,7.,6.},(I+J)%4?0xba3548:0xe49d87);
-                    }
-                }
-            }
-            for(double Y:{-277.,12.,279.}) Window(Home.front,Y,154.,163.,181.,false,false,false,true,true,&Exterior);
+            RoofWindows(B,Home,ShellWidth,Exterior);
             for(double Y:{-349.,-77.,246.}) Window(Home.back,Y,162.,Y>0.?188.:147.,163.,true,false,false,false,true,&Exterior);
             Door(Home.front,468.,145.,240.,false,Timber,14,true,&Exterior);
             Box(7.,0.,-.9,16.,1314.,2.,0x92979a);

@@ -98,6 +98,8 @@ export function upgradeFigures(g,o){
   return note('Anlagentest · '+result.days+' Tage')+figures+
    '<details><summary>'+(compact?'Jahresvergleich im Test':'Bilanz im ersten Jahr')+'</summary>'+
    (compact?row('Ohne Nachrüstung',euro(e.before),'before')+row('Mit Nachrüstung',euro(e.after),'after'):'')+
+   (result.gridKWh?row('Netzbezug',result.gridKWh.map(x=>forecastNumber.format(x)+' kWh').join(' → '),'grid')+
+    note('Mehr Speicher spart nur dann Stromkosten, wenn Überschüsse später Netzstrom ersetzen.'):'')+
    row('Bilanz nach einem Jahr',signed(e.net),'net')+
    note('Wie im Anlagentest, mit identischem Wetter, Verbrauchsprofil und Strompreis. Die Bilanz zieht den Zukauf ab. Ohne Wartung und Finanzierung.')+'</details>'+
    '<details data-eco-meter><summary>Dauerbetrieb · '+days+' Tage</summary><div role="status">'+note('Berechnung läuft …')+'</div></details>'+

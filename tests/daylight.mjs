@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CITIES, dayModel, simulate } from '../src/energy.js'
+import { PRESETS, dayModel, simulate } from '../src/energy.js'
 import { GAME_PV_FACTOR } from '../src/yield-factor.js'
 
 const sum = values => values.reduce((a, b) => a + b, 0)
@@ -38,7 +38,7 @@ test('typical-day and phone ledgers keep backup separate from the discharge floo
 })
 
 test('sun vectors follow local time, wrap at midnight and leave no power below the horizon', () => {
-  for (const { id: city } of CITIES) {
+  for (const { id: city, lat } of PRESETS) {
     let winter = 0, summer = 0
     for (let month = 0; month < 12; month++) {
       const { at } = run({ city }, month)
@@ -56,7 +56,9 @@ test('sun vectors follow local time, wrap at midnight and leave no power below t
         else if (month === 11) winter++
       }
     }
-    assert.ok(summer > 15 * 60 && winter < 9 * 60)
+    // At 40° N the solstice day is shorter than it is at the DWD stations.
+    const longDay = lat >= 48 ? 15 : 14
+    assert.ok(summer > longDay * 60 && winter < (24-longDay) * 60,city)
   }
 })
 
@@ -129,13 +131,19 @@ test('fractional intervals, wrapped clocks, equal endpoints and multiple days in
 })
 
 test('daily energy reconciles to the hourly report across all stations, months and weather classes', () => {
-  for (const { id: city } of CITIES) for (const weather of ['clear', 'cloudy', 'normal']) {
+  for (const { id: city } of PRESETS) for (const weather of ['clear', 'cloudy', 'normal']) {
     const config = { ...base, city, weather,
       panels: [{ wp: 500 }, { wp: 500, azimuth: -90 }, { wp: 480, azimuth: 90 }, { wp: 500, shade: 0.15 }] }
     for (const [index, month] of simulate(config).months.entries()) {
       const daily = dayModel(config, index).energy(0, 1440)
       near(sum(daily.panels) * month.days, month.pv + month.clipped)
-      if (month.clipped === 0) near(daily.ac * month.days, month.pv)
+      if (month.clipped === 0 && Math.abs(sum(daily.panels)-daily.ac)<1e-11) near(daily.ac * month.days, month.pv)
+      // A sub-hour peak can clip even when every hourly mean fits.
+      else if(month.clipped===0){
+        const minute=simulate({...config,pvStep:'minute'}).months[index]
+        assert.ok(minute.clipped>0)
+        near(daily.ac*month.days,minute.pv)
+      }
       // The clock clips minute samples. The annual report clips hourly means.
       else near(daily.ac * month.days, month.pv, 0.02 * month.pv)
     }

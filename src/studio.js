@@ -1,7 +1,7 @@
 import {PROJECTS,PANELS,capacity,ready,site,num,devicesFor,mod,isBankMPPT,bankLimit,isMicroPair} from './rules.js'
 import {panelLimit,widthLimit,allowsPanel} from './layout.js'
 import {compass,directions} from './compass.js'
-import {CITIES} from './energy.js'
+import {siteSelect,sitePicker,weatherSite} from './weather-site-ui.js'
 import {planFigures} from './economics-ui.js'
 import {quoteActions,shopLinks} from './material-list.js'
 import {houseType,HOUSE_TYPES,canMount} from './house-types.js'
@@ -42,7 +42,7 @@ export function studio({B,go,ico,badge,H,select,input,actionRow,ongoing,toolbar,
     H(work?'Dein Zuhause':house.name,work?s.desc:p.houseDesign?'Eigener Grundriss · '+p.houseDesign.home.length+' Möbel und Geräte':'')+
     '<div class="houseMenu">'+HOUSE_TYPES.map(h=>B('house:'+h.id,houseMark(h.id)+h.name,'',h.id===house.id?'sel':'',work&&!canMount(h.id,p.id))).join('')+'</div>'+
     '<div class="form">'+select('id','Montageort',sites.map(x=>[x.id,x.name]),work||sites.length===1)+
-    select('city','Standort',CITIES.map(x=>[x.id,x.name]))+
+    '<label>Standort'+siteSelect(p.city,'data-param="city"')+'</label>'+sitePicker(p,true)+
     select('facade','Fassade',[['putz','Putz'],['klinker','Klinker'],['holz','Holz']])+
     select('azimuth','Hausausrichtung',az)+'</div>'+
     houseEditor(p,g.houseEditorOpen??(!work||globalThis.matchMedia?.('(min-width: 900px) and (min-height: 840px)').matches))+
@@ -50,7 +50,7 @@ export function studio({B,go,ico,badge,H,select,input,actionRow,ongoing,toolbar,
       '<input aria-label="Projektbudget in Euro" type="range" min="0" max="50000" step="1" value="'+p.budget+'" data-param="budget"></label>'+
     actionRow([street(p),B('streetView',g.wide?'Haus zeigen':'Straßenansicht','Map')])
   }else{
-   body=H(s.name,parkName(p)+CITIES.find(c=>c.id===p.city).name+' · '+num(p.budget)+' €')+
+   body=H(s.name,parkName(p)+weatherSite(p.city).name+' · '+num(p.budget)+' €')+
     '<div class="form">'+select('model','Modultyp',PANELS.filter(a=>allowsPanel(p,a.id)).map(a=>[a.id,a.name+' '+a.wp+' Wp']))+
     select('count','Module',Array.from({length:panelLimit(p)},(_,i)=>[i+1,(i+1)+' Stück']))+
     input('width','Freie Breite · m',1,widthLimit(p),.01)+input('depth',p.id==='pitch'?'Dachlänge · m':['balcony','wall','fence'].includes(p.id)?'Höhe · m':'Tiefe · m',.6,12,.01)+

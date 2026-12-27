@@ -81,6 +81,7 @@ struct Pawn
     float NoticeTime=0.f;
     void RefreshHouseModel(){if(Session.houseEdit.page>=2) assert(DesignLife.previewHouse(Session.cfg));}
     void Rebuild(){}
+    void PlacementFeedback(bool){}
     void Message(const TCHAR*){NoticeTime=1.f;}
     static int Cycle(int x,int step,int n){return (x+step+n)%n;}
     void config(Pointer* PC,float X,float Y,int Vertical=0,int By=0)
@@ -437,6 +438,115 @@ void furnishings()
     hit(solarfront::go); assert(!e.active && p.Front==Pawn::Page::Equipment);
     g.plan(true);
     assert(editorBuild.zones==1 && editorBuild.items==2 && d.installed==7 && d.valid(editorBuild) && g.reviewOrder());
+}
+void furnitureTurns()
+{
+    using namespace EKeys;
+    for(int style:{0,1,2,3,4})
+    {
+        begin(style); hit(hp::tab(3));
+        const auto furnished=d;
+        hit(hp::object(4,true));
+        assert(d.apps.size()==furnished.apps.size()+1 && d.apps.back().kind==solar::wardrobeKind);
+        const auto placed=d;
+        hit(hp::prop(3),1);
+        assert(d.apps.back().turn==(placed.apps.back().turn+1)%4 && d.valid(editorBuild));
+        hit(hp::undo); assert(d==placed);
+        hit(hp::undo); assert(d==furnished);
+        if(style==2)
+        {
+            e.tools.furniturePage=2;
+            hit(hp::object(5,true));
+            const auto bed=d.apps.back();
+            assert(bed.kind==solar::singleBedKind);
+            hit(hp::turn);
+            assert(d.apps.back().turn==(bed.turn+1)%4 && d.valid(editorBuild));
+            hit(hp::undo); assert(d.apps.back()==bed);
+        }
+    }
+    begin(0); hit(hp::tab(3));
+    d.walls.clear(); d.apps.resize(solar::roomDefaults);
+    assert(d.valid(editorBuild) && !e.floor);
+    auto& t=e.tools;
+    const auto arrows=hp::prop(3);
+    hit(hp::object(4,true));
+    assert(t.selected==solar::roomDefaults && d.apps.back().kind==solar::wardrobeKind);
+    hit(hp::input(2)); type({Four,Comma,Four,Five,Enter});
+    hit(hp::input(1)); type({Two,Comma,One,Enter});
+    const auto initial=d;
+    const auto cabinet=d.apps.back();
+    assert(cabinet.x==solar::apartment::front+210. && cabinet.y==445.-d.half());
+    assert(cabinet.turn==0 && cabinet.dy()==80. && cabinet.dx()==40.);
+    assert(std::any_of(ui.controls.begin(),ui.controls.end(),[&](hp::Button b)
+        { return b.hit(arrows.x+15,arrows.mid()) || b.hit(arrows.x+arrows.w-15,arrows.mid()); }));
+    hit(arrows,-1);
+    const auto left=d;
+    assert(d.apps.back().turn==3 && d.apps.back().dx()==80. && d.apps.back().dy()==40.);
+    hit(hp::undo); assert(d==initial);
+    hit(hp::redo); assert(d==left);
+    hit(arrows,1); assert(d==initial);
+    hit(hp::turn); assert(d.apps.back().turn==1);
+    type({R}); assert(d.apps.back().turn==2);
+    hit(arrows,1); assert(d==left);
+    type({R}); assert(d==initial);
+    hit(hp::input(1)); type({Four,Comma,Four,Five,Enter});
+    hit(hp::input(2)); type({Two,Comma,One,Enter});
+    assert(d.apps.back().x==solar::apartment::front+445. && d.apps.back().y==210.-d.half());
+    const auto reversed=d;
+    hit(arrows,1); assert(d.apps.back().turn==1);
+    hit(arrows,-1); assert(d==reversed);
+
+    // At the exterior wall, the cabinet moves inward by exactly 40 cm.
+    auto tight=cabinet;
+    tight.x=solar::apartment::front+40.; tight.y=-220.;
+    assert(d.put(editorBuild,t.selected,tight));
+    const auto edge=d;
+    hit(arrows,1);
+    assert(d.valid(editorBuild) && d.apps.back().x==tight.x+40. && d.apps.back().turn==1);
+    hit(hp::undo); assert(d==edge);
+    // A partition creates a pocket too shallow to turn. A free spot on
+    // the other side must not steal the selected object or alter history.
+    assert(d.setWall(editorBuild,-1,{tight.floor,tight.x+80.,tight.y,320.,false,0.}));
+    const auto pocket=d;
+    const auto past=t.past.size(),future=t.future.size();
+    hit(arrows,-1); hit(hp::turn); type({R});
+    assert(d==pocket && t.past.size()==past && t.future.size()==future && p.NoticeTime>0.f);
+    assert(d.removeWall(0) && d.remove(t.selected)); t.selected=-1;
+
+    // R while the pointer is held changes the ghost, not the saved house.
+    const solar::FloorDrawing map(d);
+    const auto row=hp::object(4,true);
+    const auto x=map.px(-125.),y=map.py(260.);
+    const auto empty=d;
+    input(row.center(),row.mid(),LeftMouseButton);
+    input(x,y,None,true); input(x,y,R,true);
+    assert(t.app.turn==1 && t.valid && d==empty);
+    input(x,y,None);
+    assert(d.apps.back().turn==1 && d.valid(editorBuild));
+    const auto placed=d;
+    input(x,y,LeftMouseButton); input(x,y,R,true);
+    assert(t.app.turn==2 && t.valid && d==placed);
+    input(x,y,None);
+    assert(d.apps.back().turn==2);
+    hit(hp::undo); assert(d==placed);
+    hit(hp::undo); assert(d==empty);
+    hit(hp::redo); assert(d==placed);
+    hit(hp::remove);
+    for(int page=0;page<solar::furniturePages;++page)
+    {
+        for(int i=0;i<solar::furnitureRows;++i)
+        {
+            hit(hp::object(i,true));
+            const auto before=d.apps.back();
+            assert(before.kind==solar::roomKindAt(page,i,true));
+            hit(arrows,1); assert(d.apps.back().turn==(before.turn+1)%4 && d.valid(editorBuild));
+            hit(arrows,-1); assert(d.apps.back()==before);
+            hit(hp::remove);
+        }
+        hit(hp::category,1);
+    }
+    std::printf("Furniture OK: %d catalogue models, five furnished houses, 160 x 80 at 210/445 and 445/210 cm, arrows, button, R, drag, edge, blocked pocket, undo/redo\n",
+                solar::furnitureKinds);
 }
 // Inspect the same cutaway geometry used by the 3D preview. A door
 // threshold should never bridge the two highlighted wall caps.
@@ -816,6 +926,7 @@ int main()
     connection();
     roofDimensions();
     roofAndColour(); rooms(); furnishings();
+    furnitureTurns();
     doorOpening(); doorClearance(); planNavigation();
     linkedShell();
     floorSize();

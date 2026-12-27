@@ -1,5 +1,5 @@
 import {site,mod,device} from './rules.js'
-import {steps} from './purchase.js'
+import {steps,branchName} from './purchase.js'
 import handles from './shop-handles.json' with {type:'json'}
 import {meterFor,meters} from './smart-meter.js'
 import {pdfDocument,wrap} from './report-pdf.js'
@@ -63,11 +63,15 @@ const line=(label,cents,qty=1,unit='',included='')=>({label,cents,qty,unit,inclu
 function orderRows(q){
  if(q.items)return steps.map((name,i)=>({name,rows:q.items.filter(x=>x.group===i).map(x=>{
   const sku=x.sku&&!x.label.includes(x.sku)?' · Art. '+x.sku:''
-  return line(x.label+sku+(x.estimated?' · geschätzt':''),x.cents,x.qty,x.measure,x.meter?'inklusive':x.cents===0?'im Set':'')
+  return line(x.label+sku+(x.branch?' (+ und −)':'')+(x.estimated?' · geschätzt':''),x.cents,x.qty,x.measure,x.meter?'inklusive':x.cents===0?'im Set':'')
  })})).filter(s=>s.rows.length)
  const rows=[]
  if(q.kind==='tigo')rows.push(line(q.name,q.cents,q.qty))
  for(const part of q.parts||[]){
+  if(part.branch){
+   rows.push(line(branchName(part.branch)+' (+ und −)',part.price,part.qty))
+   continue
+  }
   const many=q.kind==='panel'&&!part.name.includes(' + ')&&part.name.match(/^(\d+) × (.+)$/)
   if(many){rows.push(line(many[2],part.price,Number(many[1])));continue}
   const same=rows.find(x=>x.label===part.name&&x.cents===part.price*x.qty)

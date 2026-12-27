@@ -11,7 +11,8 @@ function audioRow({key,label}){
   '<output aria-hidden="true"></output></label>'
 }
 function displayRow({key,label,options}){
- return '<div class="mp-video"><span id="mp-title-'+key+'">'+label+'</span>'+
+ const dimensions=key==='resolution'?'<small data-buffer-size translate="no"></small>':''
+ return '<div class="mp-video"><span id="mp-title-'+key+'"><span>'+label+'</span>'+dimensions+'</span>'+
   '<div class="mp-picks" role="radiogroup" aria-labelledby="mp-title-'+key+'">'+
   options.map(({value,label})=>'<label><input type="radio" name="'+key+'" value="'+value+'"><span>'+label+'</span></label>').join('')+
   '</div></div>'
@@ -39,6 +40,13 @@ export function bindSettings({pause,resume,preview}){
   for(const {key,value} of displayOptions()){
    for(const input of panel.querySelectorAll('input[name="'+key+'"]'))input.checked=input.value===value
   }
+  // Show the actual 3D allocation, including automatic scaling and hard
+  // device limits. A multi-camera lab shares a single drawing surface.
+  const canvas=document.querySelector('dialog[open] .v-grid canvas.v-image')||
+   (document.body.dataset.screen!=='home'&&document.getElementById('world'))
+  const gl=canvas?.dataset?.quality&&canvas.dataset.quality!=='plan'&&canvas.getContext('webgl2')
+  const size=panel.querySelector('[data-buffer-size]')
+  size.textContent=gl&&gl.drawingBufferWidth>1?' '+gl.drawingBufferWidth+' × '+gl.drawingBufferHeight+' px':''
  }
  function status(message=''){
   const field=panel.querySelector('[role=status]')
@@ -62,7 +70,7 @@ export function bindSettings({pause,resume,preview}){
      <p>Mini Power · New Power GmbH<br>Aschauer Straße 32, 81549 München, Deutschland<br>Geschäftsführer Yun Zhou</p>
      <p>Amtsgericht München · HRB 229456<br>USt-IdNr. DE310927020</p>
      <p>info@miniminipower.com · +49 89 940056911</p></section>
-   </div><div class="mp-settings-actions"><div translate="no">Mini Power · 1.000</div><button type="button" data-settings-close>${icon(Check)}Verstanden</button></div></div>`
+   </div><div class="mp-settings-actions"><div translate="no">Mini Power · 1.001</div><button type="button" data-settings-close>${icon(Check)}Verstanden</button></div></div>`
   if(panel.open)panel.querySelector('[data-settings-close]').focus()
  }
  function open(showInfo=false){
@@ -122,6 +130,9 @@ export function bindSettings({pause,resume,preview}){
   }else if(['master','effects'].includes(el.dataset.audio))preview()
  })
  window.addEventListener('mp-audio-change',()=>{if(panel.open&&!info)syncAudio()})
+ window.addEventListener('resize',()=>{if(panel.open&&!info)requestAnimationFrame(()=>{
+  if(panel.open&&!info)syncDisplay()
+ })})
  // Capture F10 before the room editor, the phone and the lab. Stop
  // game shortcuts while still letting the browser drive sliders and Tab.
  window.addEventListener('keydown',e=>{

@@ -1,5 +1,6 @@
 #include "../Source/Solarwerk/SolarReport.h"
 #include "../Source/Solarwerk/SolarModel.h"
+#include "../Source/Solarwerk/SolarTestBench.h"
 #include "../Source/Solarwerk/SolarPdf.inl"
 #include <cassert>
 #include <cstdio>
@@ -141,6 +142,59 @@ void hardware()
     const auto bytes=longList.find('\n',first)-first;
     assert(bytes>14000 && bytes<=16000 && bytes%4==0);
 }
+void branchPrices(int initial)
+{
+    Game g;
+    Life h;
+    g.cfg={Site::Tile,0,4,initial};
+    g.budgetCents=g.balanceCents=baseBudget;
+    g.plan(true);
+    assert(g.reviewOrder() && g.approveOrder());
+    g.stage=Stage::Work;
+    g.step=Step::Finish;
+    h.begin(g.cfg,g.settledPolicy,2027,3,1,7.25);
+    h.running=false;
+    h.setInvestment(g.receipt.total,0);
+    assert(g.beginUpgrade());
+    auto expand=[&](int panels,int two,int three,const Text& rates)
+    {
+        const auto before=g.balanceCents,spent=g.upgrade.spentCents;
+        assert(g.setPanelQuantity(panels) && g.confirmPanelPlan());
+        const int index=g.upgradeCount()-1;
+        const auto q=g.upgradeOffer(index);
+        assert(q.addPanel() && q.y2==two && q.y3==three && q.yCents==990*two+1490*three);
+        Build next;
+        assert(g.previewUpgrade(q,next));
+        double length=0.;
+        const auto wire=retrofit::panelWiring(g.cfg,next,length);
+        const auto expected=q.panelCents+q.mountingCents+q.freightCents+wire+990*two+1490*three;
+        assert(q.dueCents==expected && q.priceCents==expected && q.cableCents==wire+q.yCents);
+        const auto list=report::materials(g,h,index);
+        const auto planned=list.find("Geplante Erweiterung");
+        assert(planned!=Text::npos);
+        const auto detail=list.substr(planned);
+        assert((detail.find("Y-Stecker 2 auf 1")!=Text::npos)==bool(two));
+        assert((detail.find("Y-Stecker 3 auf 1")!=Text::npos)==bool(three));
+        if(two){contains(detail,"9,90 €");contains(detail,report::paper::num(two*9.90)+" €");}
+        if(three){contains(detail,"14,90 €");contains(detail,report::paper::num(three*14.90)+" €");}
+        contains(detail,report::paper::num(expected*.01)+" €");
+        const auto reportData=report::pdf(g,h);
+        contains(reportData,"Y-Paare (+/-) "+rates+"   "+report::paper::num(q.yCents*.01)+" €");
+        contains(reportData,report::paper::num(expected*.01)+" €");
+        auto lab=std::make_unique<TestBench>();
+        assert(lab->openUpgrade(g,h,6,index) && lab->upgradeCents()==expected);
+        assert(g.balanceCents==before && g.upgrade.spentCents==spent);
+        assert(g.orderUpgrade(index) && !g.orderUpgrade(index));
+        for(int n=0;n<70 && g.upgrade.phase!=UpgradePhase::Done;++n) assert(g.nextUpgrade(h));
+        assert(g.upgrade.phase==UpgradePhase::Done && g.nextUpgrade(h));
+        assert(g.balanceCents==before-expected && g.upgrade.spentCents==spent+expected);
+        assert(g.upgrade.history.back()==q && g.cfg.count==q.panels+panels);
+        std::printf("PASS Y %d -> %d: pairs %d/%d, Y %d cents, quote/PDF/comparison/payment %d cents.\n",
+            q.panels,g.cfg.count,two,three,q.yCents,expected);
+    };
+    if(initial==4){expand(4,4,0,"4 × 2 auf 1");expand(4,0,4,"4 × 3 auf 1");}
+    else expand(3,1,1,"1 × 2 auf 1 + 1 × 3 auf 1");
+}
 void optimizer()
 {
     Fixture f(8,10,Site::Flat);
@@ -191,6 +245,8 @@ int main()
     assert(report::paper::quoteComment("AB")=="%MPQUOTE1:QUI=\n");
     assert(report::paper::quoteComment("€")=="%MPQUOTE1:4oKs\n");
     hardware();
+    branchPrices(4);
+    branchPrices(6);
     optimizer();
     huawei();
     assert(documents==12);

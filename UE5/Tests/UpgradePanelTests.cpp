@@ -366,6 +366,7 @@ int ordinaryCount(const solar::Game& g)
     for(int j=i;j<n;++j) assert(g.upgradeOffer(j).acStore==j-i);
     return i;
 }
+void compareQuote(const ASolarPawn& p,int cents);
 void complete(ASolarPawn& p,int index,bool keyboard=false)
 {
     auto& g=p.Session;
@@ -438,6 +439,11 @@ void complete(ASolarPawn& p,int index,bool keyboard=false)
         {
             assert(shopping.has(yPairs) && shopping.has(solarui::Euros(q.yCents)));
             assert(shopping.has(solarbranch::notice(q.y3>0)) && !shopping.has(L"Im Spiel ausreichend"));
+            const auto term=[](int n,int cents){return FString::Printf(L"%d × ",n)+solarui::Euros(cents);};
+            const auto rates=q.y2 && q.y3?term(q.y2,990)+L"   +   "+term(q.y3,1490):
+                q.y2?term(q.y2,990):term(q.y3,1490);
+            assert(shopping.has(rates));
+            compareQuote(p,q.dueCents);
         }
         assert(!shopping.has(L"Altgerät   ·   50 %"));
     }
@@ -459,6 +465,7 @@ void complete(ASolarPawn& p,int index,bool keyboard=false)
         assert(handle(p,0.,false,0,0,false,false,0,false,1));
         assert(g.panelQuantity()==q.quantity && g.upgradeOffer(index)==q && p.UpgradeConfirm);
         assert(screen(p).has(solarui::Euros(q.mountingCents)));
+        if(branches) assert(screen(p).has(yPairs) && screen(p).has(solarui::Euros(q.yCents)));
     }
     press(p,action);
     assert(!p.UpgradeConfirm && g.balanceCents==start);
@@ -776,6 +783,16 @@ void branchOrders()
         complete(p,g.upgradeCount()-1,true);
         assert(g.cfg.branchPairs(2)==4);
         if(id==2) continue;
+        auto full=p;
+        auto& next=full.Session;
+        assert(next.setPanelQuantity(4));
+        const auto all=next.panelOffer(4);
+        assert(all.y2==0 && all.y3==4 && all.yCents==5960);
+        const int before=next.balanceCents;
+        complete(full,next.upgradeCount()-1);
+        assert(next.cfg.count==12 && !next.cfg.branchPairs(2) && next.cfg.branchPairs(3)==4);
+        assert(next.balanceCents==before-all.dueCents && next.upgrade.history.size()==2);
+        assert(next.upgrade.history[0].yCents==3960 && next.upgrade.history[1].yCents==5960);
         const auto q=g.panelOffer(1);
         assert(!q.y2 && q.y3==1 && q.yCents==solar::yPairCents(3));
         complete(p,g.upgradeCount()-1,true);
@@ -786,7 +803,7 @@ void branchOrders()
     auto& g=mixed.Session;
     assert(g.setPanelQuantity(3) && g.panelOffer(3).y2==1 && g.panelOffer(3).y3==1);
     complete(mixed,g.upgradeCount()-1);
-    std::puts("Y-Stecker panel OK: 4 to 8, 8 to 9, mixed 6 to 9");
+    std::puts("Y-Stecker panel OK: 4 to 8, 8 to 9, 8 to 12, mixed 6 to 9; quote, comparison and payment");
 }
 void locationPlan()
 {
@@ -971,6 +988,12 @@ void compareQuote(const ASolarPawn& p,int cents)
     assert(d.valid && g.balanceCents==balance && p.Life.stored==stored);
     assert(review.controls.size()==2 && review.has(L"3D-Vergleich   ·   L"));
     assert(review.has(L"Jahresrendite gesamt") && review.has(L"Amortisation des Ausbaus"));
+    if(p.UpgradePlan==2)
+    {
+        const auto q=g.upgradeOffer(p.UpgradeChoice);
+        assert(review.has(L"Y-Paare (+ und −)")==bool(q.yCents));
+        if(q.yCents) assert(review.has(solarbranch::pairs(q.y2,q.y3)) && review.has(solarui::Euros(q.yCents)));
+    }
     assert(std::abs(d.cost-.01*cents)<.00001 && std::abs(d.net-(d.after-d.before-d.cost))<.00001);
     assert(std::abs(d.annual-d.planned.savings+d.prior.savings)<.00001);
     assert(std::abs(d.billDelta-d.billAfter+d.billBefore)<.00001);

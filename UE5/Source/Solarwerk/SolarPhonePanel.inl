@@ -507,7 +507,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
     {
         Round(95,146,411,161,16,White);
         Label(111,158,TEXT("ANLAGE"),15,Green,125);
-        Label(258,158,Cities[B.city],16,Muted,230);
+        Label(258,158,solarcity::name(B.city),16,Muted,230);
         Typeface(111,185,Units[B.unit],20,Deep,380,false,1);
         Label(111,220,FString::Printf(TEXT("%d %s   ·   %d Wp"),B.count,
             B.count==1?TEXT("Modul"):TEXT("Module"),B.count*B.watts()),18,Muted,374);

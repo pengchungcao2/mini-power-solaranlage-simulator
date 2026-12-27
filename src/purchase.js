@@ -69,6 +69,20 @@ export function branchPurchase(g,id,cablesAfter){
  }
  return items
 }
+// A reviewed expansion already includes these totals. Read its committed
+// rows, not today's prices or the stock after a later installation.
+export function branchSummary(id,offer){
+ if(offer?.kind!=='panel'||!offer.bankGroups||offer.branchVersion!==1||!Array.isArray(offer.parts))return []
+ const needs=branchNeeds(id,offer.cablesAfter),rows=[]
+ for(const branch of [2,3]){
+  if(!needs[branch])continue
+  const part=offer.parts.find(x=>x?.branch===branch)
+  const qty=part?.qty??0,cents=part?.price??0
+  if(!Number.isInteger(qty)||qty<0||qty>needs[branch]||!Number.isSafeInteger(cents)||cents<0)continue
+  rows.push({branch,qty,cents,reused:needs[branch]-qty})
+ }
+ return rows
+}
 // Mini Power snapshot in research/spielhaus-20261225/preise.json. The wall
 // kit has no confirmed retail price, so its comparable price is marked below.
 const pricing='2026-12-25-ac1'
@@ -245,7 +259,8 @@ export function pay(g){
 export function partsList(q,group){
  const rows=q.items.filter(x=>x.group===group).map(x=>{
   const qty=num(x.qty,x.qty%1?1:0)+(x.measure?' '+x.measure:' ×')
-  const unit=x.sku&&x.qty>1?' à '+euros(x.price):x.estimated?' · geschätzt':''
+  const unit=x.branch?' (+ und −) · Paar à '+euros(x.price)+' · geschätzt':
+   x.sku&&x.qty>1?' à '+euros(x.price):x.estimated?' · geschätzt':''
   const amount=x.meter?'inklusive':x.group===1&&x.cents===0?'im Set':euros(x.cents/100)
   return '<div><span>'+qty+' '+x.label+unit+'</span><b>'+amount+'</b></div>'
  })

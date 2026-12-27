@@ -85,7 +85,9 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         const auto& G=Session;
         const bool Top=!StartTime.open && AppView!=8 && AppView!=9;
         const bool Home=Top && G.step==solar::Step::Select && Front==Page::Home && !G.houseEdit.active;
-        const bool Bare=Top && !Paused && !RadioList && !G.editing && !G.phone && !G.houseEdit.active &&
+        // Location and equipment menus also carry Stage::Work. Their own
+        // back action (including the city picker) must receive Escape.
+        const bool Bare=Top && G.step!=solar::Step::Select && !Paused && !RadioList && !G.editing && !G.phone && !G.houseEdit.active &&
             !G.acView() && !G.cablePending() && !G.meterPending() && !G.linkView() && !G.detail &&
             !G.delivering() && !PlanHelp && ArrayReveal<=0. && !ParkDashboard() && AppView==0 &&
             (Life.active || (G.stage==solar::Stage::Work && !G.finished()));

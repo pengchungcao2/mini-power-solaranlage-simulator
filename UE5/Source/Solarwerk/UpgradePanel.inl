@@ -221,7 +221,15 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
                 Label(46,341,FString::Printf(TEXT("%d Mittel- und %d Endklemmen"),O.midClamps,O.endClamps),17,Soft,292);
             }
             Box(46,377,292,1,Edge);
-            Label(46,393,Branches?YPairs:FString(TEXT("DC-Kabel")),Branches?17.f:20.f,Snow,292);
+            Label(46,Branches?381.f:393.f,Branches?YPairs:FString(TEXT("DC-Kabel")),Branches?17.f:20.f,Snow,292);
+            if(Branches)
+            {
+                FString Rates;
+                if(O.y2) Rates=FString::Printf(TEXT("%d × "),O.y2)+Euros(solar::yPairCents(2));
+                if(O.y2 && O.y3) Rates+=TEXT("   +   ");
+                if(O.y3) Rates+=FString::Printf(TEXT("%d × "),O.y3)+Euros(solar::yPairCents(3));
+                Label(46,401,Rates,16,Mint,292);
+            }
             Label(46,420,FString(TEXT("Plus und Minus je   "))+Num(O.cableCm*.01,2)+TEXT(" m"),17,Mint,292);
             Label(46,444,FString(TEXT("Gesamtlänge   "))+Num(O.cableCm*.02,2)+TEXT(" m"),16,Soft,292);
             Box(46,466,292,1,Edge);

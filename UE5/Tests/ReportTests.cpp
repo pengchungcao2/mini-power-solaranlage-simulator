@@ -265,7 +265,8 @@ void trialWeather()
         // Independent pre-limit reference. This year includes 29 Feb 2028.
         double typical=0.;
         for(int m=0;m<12;++m)
-            typical+=energy::production(unlimited,m).kWh()*Life::monthLength(2028,m+1);
+            for(int d=1;d<=Life::monthLength(2028,m+1);++d)
+                typical+=energy::production(unlimited,m,nullptr,Sky::Typical,d).kWh();
         for(auto mode:{Sky::Typical,Sky::Sunny,Sky::Cloudy,Sky::Rain,Sky::Snow})
         {
             l.begin(g.cfg,g.settledPolicy,2027,6,30,11.25);
@@ -282,7 +283,8 @@ void trialWeather()
             // midway through a civil hour and expiring in the next month.
             if(mode!=Sky::Typical) for(int m:{5,6})
             {
-                const auto open=energy::production(unlimited,m),full=energy::production(unlimited,m,nullptr,mode);
+                const auto open=energy::production(unlimited,m,nullptr,Sky::Typical,m==5?30:1);
+                const auto full=energy::production(unlimited,m,nullptr,mode);
                 for(int q=m==5?58:0;q<(m==5?96:45);++q)
                 {
                     const int h=q/4;

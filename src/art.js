@@ -351,11 +351,11 @@ export async function atmosphere(scene){
   [roofCover,paintedRoof(roofCover,{roof},true)]
  ])
  const env=await new RGBELoader().loadAsync(sky);env.mapping=T.EquirectangularReflectionMapping;scene.environment=scene.background=env
- scene.backgroundRotation.y=scene.environmentRotation.y=2.28;scene.backgroundIntensity=.98;scene.environmentIntensity=.6
+ scene.backgroundRotation.y=scene.environmentRotation.y=2.28;scene.backgroundIntensity=.98;scene.environmentIntensity=.73
  scene.fog=new T.FogExp2(0xc0d4df,.014)
- const sun=new T.DirectionalLight(0xffefd7,2.65);sun.position.set(11,17,11);sun.target.position.set(0,2,0);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
- Object.assign(sun.shadow.camera,{left:-12,right:12,bottom:-12,top:12,near:1,far:48});sun.shadow.normalBias=.009;sun.shadow.bias=-.00012;sun.shadow.radius=2
- scene.add(sun,sun.target,new T.HemisphereLight(0xe1f0ff,0xd2c29f,.49))
+ const sun=new T.DirectionalLight(0xfff2df,3.15);sun.position.set(11,17,11);sun.target.position.set(0,2,0);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
+ Object.assign(sun.shadow.camera,{left:-12,right:12,bottom:-12,top:12,near:1,far:48});sun.shadow.normalBias=.006;sun.shadow.bias=-.00010;sun.shadow.radius=1.5
+ scene.add(sun,sun.target,new T.HemisphereLight(0xdaebff,0xd2c29f,.26))
  return sun
 }
 function tree(p,x,z,h,pine=false,variation=Math.floor(random()*6)){
@@ -422,26 +422,38 @@ function windowUnit(p,{x,y,w,h,pane=0,modern=false,blinds=0,shutter=false,transo
  box(t,0,0,-.038,w+.023,h+.024,.081,frame)
  box(t,0,0,.006,w-.079,h-.077,.017,rubber)
  box(t,0,0,.016,w-.126,h-.128,.017,windowGlass[pane])
+ // Butt the horizontal rails between the stiles. The oak shader cuts
+ // grain per board, so superimposed ends flicker even with one material.
+ const stile=.064,bead=.013,seal=.009,line=.004,groove=.035
+ const clear=w-2*stile,inner=h-2*stile,rebate=stile+bead
  for(const a of [-1,1]){
-  box(t,a*(w*.5-.031),0,.031,.064,h,.057,frame)
-  box(t,0,a*(h*.5-.03),.031,w,.064,.057,frame)
-  box(t,a*(w*.5-.071),0,.034,.013,h-.096,.019,frame)
-  box(t,0,a*(h*.5-.07),.034,w-.133,.013,.019,frame)
+  box(t,a*(w-stile)/2,0,.031,stile,h,.057,frame)
+  box(t,0,a*(h-stile)/2,.031,clear,stile,.057,frame)
+  box(t,a*(clear-bead)/2,0,.034,bead,inner,.019,frame)
+  box(t,0,a*(inner-bead)/2,.034,clear-2*bead,bead,.019,frame)
   // Stepped glass bead and the dark EPDM seal sit behind the sash face.
-  box(t,a*(w*.5-.081),0,.029,.009,h-.151,.008,rubber)
-  box(t,0,a*(h*.5-.081),.029,w-.153,.009,.008,rubber)
-  box(t,a*(w*.5-.035),0,.061,.004,h-.061,.004,slat)
-  box(t,0,a*(h*.5-.035),.061,w-.066,.004,.004,slat)
+  box(t,a*(w*.5-rebate-seal/2),0,.029,seal,h-2*rebate,.008,rubber)
+  box(t,0,a*(h*.5-rebate-seal/2),.029,w-2*(rebate+seal),seal,.008,rubber)
+  box(t,a*(w*.5-groove),0,.061,line,h-2*groove+line,line,slat)
+  box(t,0,a*(h*.5-groove),.061,w-2*groove-line,line,line,slat)
   if(!patio)box(t,a*(w*.5-.164),-h*.5+.026,.064,.043,.008,.012,modern?rubber:slat)
  }
- if(w>1.08){
-  box(t,0,0,.026,.097,h-.145,.011,rubber)
-  box(t,0,0,.033,.081,h-.107,.061,frame)
-  box(t,.015,0,.065,.006,h-.125,.003,modern?rubber:0xa3a5a0)
+ const mullion=w>1.08?.081:0
+ if(mullion){
+  box(t,0,0,.026,mullion+.016,h-2*(rebate+seal),.011,rubber)
+  box(t,0,0,.033,mullion,inner,.061,frame)
+  box(t,.015,0,.065,.006,inner,.003,modern?rubber:0xa3a5a0)
  }
  if(transom){
-  box(t,0,h*.224,.029,w-.145,.083,.01,rubber)
-  box(t,0,h*.224,.037,w-.095,.067,.054,frame)
+  // Keep the central upright continuous, including its narrow face strip.
+  // On a single light the transom still spans the whole opening.
+  const rail=(clear-mullion)/(mullion?2:1)
+  const gasket=mullion?mullion+.016:0
+  const span=(w-2*(rebate+seal)-gasket)/(mullion?2:1)
+  for(const side of mullion?[-1,1]:[0]){
+   box(t,side*(span+gasket)/2,h*.224,.029,span,.083,.01,rubber)
+   box(t,side*(rail+mullion)/2,h*.224,.037,rail,.067,.054,frame)
+  }
  }
  if(!patio){
   box(t,0,-h*.5+.005,.109,w+.079,.02,.294,zinc).rotation.x=.075
@@ -451,9 +463,10 @@ function windowUnit(p,{x,y,w,h,pane=0,modern=false,blinds=0,shutter=false,transo
  }
  if(!shutter){
   if(w<.8)return
-  for(const a of [-1,1])box(t,a*(w*.5-.019),0,.105,.032,h,.034,modern?darkSash:slat)
-  for(let i=0;i<blinds;i++)box(t,0,h*.5-.027-i*.046,.099,w-.049,.043,.017,slat)
-  if(blinds)box(t,0,h*.5-blinds*.046,.103,w-.042,.026,.027,iron)
+  // Leave the first 15 mm for the optional reveal liner, including the head.
+  for(const a of [-1,1])box(t,a*(w*.5-.031),-.0075,.09075,.032,h-.015,.0625,modern?darkSash:slat)
+  for(let i=0;i<blinds;i++)box(t,0,h*.5-.037-i*.046,.099,w-.094,.043,.017,slat)
+  if(blinds)box(t,0,h*.5-blinds*.046-.0255,.103,w-.094,.026,.027,iron)
   return
  }
  for(const a of [-1,1]){
@@ -671,16 +684,20 @@ function gardenPath(p,garden){
  grassyEdges(p,garden)
 }
 function flowerBox(p,x,y,w){
- const t=group(p,x,y,.156)
- box(t,0,.041,0,w,.153,.211,0x87432c)
- box(t,0,.105,0,w+.028,.035,.23,0xba6742)
- box(t,0,.121,0,w-.048,.014,.19,soil)
+ // The folded sill projects 106 mm beyond the wall. Keep the existing
+ // front edge and shorten the back of the trough to clear the drip lip.
+ const t=group(p,x,y,.19)
+ box(t,0,.026,0,w,.123,.152,0x87432c)
+ box(t,0,.105,0,w+.028,.035,.164,0xba6742)
+ box(t,0,.125,0,w-.048,.005,.13,soil)
  for(const a of [-1,1]){
-  box(t,a*w*.36,.013,.124,.026,.172,.022,iron)
-  box(t,a*w*.36,-.076,.007,.026,.025,.264,iron)
+  // Bend the straps up at the front. Their bases now meet both the
+  // underside of the trough and the masonry, without a gap.
+  box(t,a*w*.36,.02,.087,.026,.111,.022,iron)
+  box(t,a*w*.36,-.048,-.044,.026,.025,.298,iron)
  }
  for(let i=0;i<14;i++){
-  const dx=w*((i+.5)/14-.5),dy=.17+.065*sin(i*1.79+x),dz=.04+.082*cos(i+x)
+  const dx=w*((i+.5)/14-.5),dy=.17+.065*sin(i*1.79+x),dz=.009+.048*cos(i+x)
   obj(t,crown,dx,dy,dz,.285,.23,.27,greens[i%3]).rotation.y=i*1.97
   for(let j=0;j<4;j++){
    const bloom=obj(t,flower,dx+.052*sin(2*j),dy+.083+cos(j+i*.75)*.062,dz+.073+.035*sin(j),
@@ -1128,8 +1145,8 @@ function facadeDetails(parent,wx,eave,openings,style,finish){
    const t=y+h/2
    // A narrow pressed return closes the sash behind the reveal. It never
    // projects past the installation face or covers the glass.
-   for(const s of [-1,1])box(face,x+s*(w*.5-.007),y,-.064,.015,h,.073,lining)
-   box(face,x,t-.007,-.064,w,.015,.073,lining)
+   for(const s of [-1,1])box(face,x+s*(w*.5-.0075),y,-.061,.015,h,.067,lining)
+   box(face,x,t-.0075,-.061,w-.03,.015,.067,lining)
    if(surround)continue
    if(frameHeader&&t+.17<eave){
     // Soldier course above masonry openings with recessed mortar joints.

@@ -2,6 +2,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "SolarRuntime.h"
 #include "SolarLabControls.h"
+#include "SolarRoomUI.h"
 #include "SolarEconomics.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -87,6 +88,7 @@ void ASolarPawn::OpenTestBench()
 
 void ASolarPawn::CloseLab()
 {
+    LabLoads.close();
     ACLane=-1;
     TestBench.cancelAC();
     for(int I=0;I<3;++I)
@@ -106,6 +108,7 @@ void ASolarPawn::CloseLab()
 void ASolarPawn::UpdateLab(double Dt)
 {
     using solartestui::Point;
+    if(LabLoads.open() || CityChoice>=0) return;
     // Show the exact destination on the click frame, even at maximum speed.
     if(!StartTime.open && !LabJumped && ACLane<0) TestBench.tick(Dt);
     LabJumped=false;
@@ -143,7 +146,11 @@ void ASolarPawn::UpdateLab(double Dt)
         LabTrees->Additions(*Copy);
         LabSetup=false;
     }
-    Yard->TimeOfDay(*Copy,&Clock,false,LabDevice);
+    const auto Sky=Clock.weatherTest()==solar::energy::Irradiance::Typical?
+        solar::energy::visualWeather(Base.city,Clock.month-1,Clock.day):Clock.weatherTest();
+    Yard->TimeOfDay(*Copy,&Clock,false,LabDevice,
+        Sky==solar::energy::Irradiance::Rain?1.f:0.f,Sky==solar::energy::Irradiance::Snow?1.f:0.f,
+        Sky==solar::energy::Irradiance::Cloudy?1.f:0.f);
     // Off-screen comparison cameras do not receive the main viewport's sky bounce.
     if(!LabFill)
     {
@@ -292,10 +299,51 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
     const bool Pointed=solarrun::Pointer(PC,X,Y);
     const bool Click=Pointed && Press(EKeys::LeftMouseButton);
     auto On=[&](solarfront::Rect R){return Click && R.hit(X,Y);};
+    if(LabLoads.open())
+    {
+        if(Press(EKeys::Escape) || Press(EKeys::BackSpace) || On(loadCancel))
+        { LabLoads.close(); LabJumped=true; return; }
+        if(Press(EKeys::Enter) || On(loadApply))
+        {
+            if(TestBench.setLoads(LabLoads.rows)) LabLight=-999;
+            LabLoads.close();
+            LabJumped=true;
+            return;
+        }
+        if(On(loadReset)) { LabLoads.show(TestBench,true); return; }
+        if(On(loadPrev) || Press(EKeys::PageUp) || Press(EKeys::MouseScrollUp)) LabLoads.turn(-1);
+        if(On(loadNext) || Press(EKeys::PageDown) || Press(EKeys::MouseScrollDown)) LabLoads.turn(1);
+        if(!Click) return;
+        for(int I=0;I<LabLoads.pages();++I)
+            if(On(loadPage(I))) { LabLoads.page=I; return; }
+        const bool Precise=PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl);
+        const bool Hour=PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+        for(int LoadRow=0;LoadRow<=Schedule::pageSize;++LoadRow)
+        {
+            for(int M=-1;M<=1;++M) if(On(loadMode(LoadRow,M))) { LabLoads.mode(LoadRow,M); return; }
+            for(int Field=0;Field<3;++Field)
+                for(int Dir:{-1,1})
+                    if(On(loadStep(LoadRow,Field,Dir)))
+                    { LabLoads.adjust(LoadRow,Field,Dir*(Precise?1:Hour?60:15)); return; }
+        }
+        return;
+    }
     if(Press(EKeys::Escape) || Press(EKeys::BackSpace) || Press(EKeys::L) || On(leave))
     { CloseLab(); return; }
     if(On(start) || Press(EKeys::D)) { OpenStartTime(); return; }
     const bool Pair=TestBench.upgradeView();
+    if(!Pair && On(city))
+    {
+        LabDrag=-1;
+        CityChoice=solarcity::first(TestBench.city());
+        return;
+    }
+    if(!Pair && On(household))
+    {
+        LabDrag=-1;
+        LabLoads.show(TestBench);
+        return;
+    }
     if(!Pair && On(advanced)) { LabDrag=-1; LabAdvanced=!LabAdvanced; return; }
     if(Pair && On(origin))
     {
@@ -332,17 +380,16 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
     if(TestBench.demo)
     {
         const int Delta=int(Press(EKeys::Up) || On(more))-int(Press(EKeys::Down) || On(less));
-        const bool CityNext=On(city);
-        if(Delta || CityNext)
+        if(Delta)
         {
             const int Count=FMath::Clamp(TestBench.panels()+Delta,1,40);
-            const int Region=(TestBench.city()+int(CityNext))%3;
-            if(Count!=TestBench.panels() || CityNext)
+            const int Region=TestBench.city();
+            if(Count!=TestBench.panels())
             {
                 const int Y0=TestBench.year(),M0=TestBench.month(),D0=TestBench.day();
                 const double H0=TestBench.hour();
                 TestBench.open(Session.cfg,Session.settledPolicy,Life,true,TestBench.previousView,Count,Region,
-                               TestBench.days,TestBench.practice());
+                               TestBench.days,TestBench.practice(),true);
                 TestBench.restart(Y0,M0,D0,H0);
                 LabPrice=solar::economics::estimate(TestBench.originalSetup());
                 LabSetup=true;
@@ -443,7 +490,6 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
     const auto& Test=PlayerView.TestBench;
     const bool Pair=Test.upgradeView();
     const auto& Clock=Test.live();
-    constexpr const TCHAR* Cities[]={TEXT("München"),TEXT("Berlin"),TEXT("Hamburg")};
     constexpr const TCHAR* Ranges[]={TEXT("1 Tag"),TEXT("7 Tage"),TEXT("30 Tage"),TEXT("1 Jahr")};
     const auto Background=rgb(0x091d2c),Surface=rgb(0x102a3e),Grid=rgb(0x85b9eb);
     const auto Border=rgb(0x365568),KeyColor=rgb(0x153347),Selected=rgb(0x23506b);
@@ -470,6 +516,11 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         Typeface(R.center(),R.mid()-10,Title,19,Active?Snow:Soft,R.w-10,true,1);
     };
     Round(0,0,1440,810,0,Background);
+    if(PlayerView.LabLoads.open())
+    {
+#include "SolarLabSchedulePanel.inl"
+        return;
+    }
     Round(0,0,1440,52,0,rgb(0x0e283a));
     Box(0,51,1440,1,Border);
     Frame(leave,KeyColor,20);
@@ -479,7 +530,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
     if(Pair)
     {
         Label(395,16,FString::Printf(TEXT("%s   ·   %s   ·   Gleicher Haushalt   ·   Vorschau ohne Kauf"),
-            Cities[Test.city()],Sites[int(Test.site())]),19,Soft,804);
+            *solarcity::name(Test.city()),Sites[int(Test.site())]),19,Soft,804);
         Button(origin,TEXT("Zum Angebot"));
     }
     else
@@ -489,11 +540,15 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             Label(258,16,FString::Printf(TEXT("%s   ·   %s kWp"),Sites[int(Test.site())],*Num(Test.watts()*.001,2)),19,Soft,430);
             Button(less,TEXT("−"));
             Label(803,15,FString::Printf(TEXT("%d %s"),Test.panels(),Test.panels()==1?TEXT("Modul"):TEXT("Module")),20,Snow,107,true);
-            Button(more,TEXT("+")); Button(city,FString(Cities[Test.city()])+TEXT("   >"));
+            Button(more,TEXT("+"));
         }
-        else Label(258,16,FString::Printf(TEXT("%s   ·   %d %s   ·   %s kWp   ·   %s   ·   %s"),
+        else Label(258,16,FString::Printf(TEXT("%s   ·   %d %s   ·   %s kWp   ·   %s"),
             *DeviceName(Test.originalSetup()),Test.panels(),Test.panels()==1?TEXT("Modul"):TEXT("Module"),
-            *Num(Test.watts()*.001,2),Cities[Test.city()],Sites[int(Test.site())]),19,Soft,Expanded?775:965);
+            *Num(Test.watts()*.001,2),Sites[int(Test.site())]),19,Soft,643);
+        Frame(city,KeyColor);
+        Hover(city.x,city.y,city.w,city.h,7);
+        Typeface(city.x+9,city.mid()-10,solarcity::name(Test.city()),19,Snow,city.w-31,false,1);
+        Arrow(city.x+city.w-12,city.mid(),6,Mint);
         if(Expanded)
         {
             Button(storageCase,Test.practice()?TEXT("Speicher: Praxis"):TEXT("Speicher: Standard"),Test.practice());
@@ -561,8 +616,13 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
     Tab(device,TEXT("Technik"),PlayerView.LabDevice && !PlayerView.LabStats);
     Tab(stats,TEXT("Bilanz"),PlayerView.LabStats);
     Tab(home,PlayerView.LabStats?TEXT("Jahresvergleich"):TEXT("Zentrieren"),false);
-    if(Expanded || Pair)
+    if(Pair)
         Label(967,166,TEXT("Ab ")+Stamp(Test.year(),Test.month(),Test.day(),Test.hour()),18,Soft,242);
+    else
+    {
+        Button(household,TEXT("Geräte und E-Auto"),Test.loadsChanged());
+        if(Expanded) Label(201,112,TEXT("Ab ")+Stamp(Test.year(),Test.month(),Test.day(),Test.hour()),17,Soft,310);
+    }
     const double Top=Test.peak();
     const bool Year=Test.days==365 && Test.intervals()==1 && Test.finished();
     const auto& Original=Test.originalSetup();
@@ -591,7 +651,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         const auto R=view(Col);
         const auto Accent=Col==0?rgb(0x70d7ff):Col==1?rgb(0xffbf43):rgb(0x6ce7b9);
         Warning|=(C.unit==4 || C.unit==16) && C.stations==1 && B.count>8;
-        SxtParallel|=B.sunEnergyXT() && B.groupedPV();
+        SxtParallel|=B.sunEnergyXT();
         Storage|=C.wh>0;
         const int Saved=FMath::RoundToInt(C.saved*100.);
         const int Delta=Saved-FMath::RoundToInt(Test.columns[0].saved*100.);
@@ -882,7 +942,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         Typeface(X+360,750,Compared,19,Snow,164,true,1);
     }
     if(SxtParallel)
-        Label(720,785,TEXT("Nur Simulation   ·   SunEnergyXT 500 begrenzt auf 4 × 625 W. Parallelanschluss kann die Stromgrenze überschreiten."),19,rgb(0xffc15e),1390,true);
+        Label(720,785,TEXT("SunEnergyXT 500 / Pro · Simulation mit 2.500 W gesamt. Gerät je Eingang 625 W, 22 A, max. 25 A Kurzschlussstrom."),19,rgb(0xffc15e),1390,true);
     else if(Warning)
         Label(720,785,TEXT("Nur Simulation   ·   3 Module je Eingang können die Stromgrenze überschreiten. Nicht nachbauen!"),20,rgb(0xffc15e),1390,true);
     else if(Pair)

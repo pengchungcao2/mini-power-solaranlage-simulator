@@ -736,25 +736,9 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             // positions and number of battery rows in the trial catalogue.
             const bool Deye=IsTrial("sunm80g4"), Neo=IsTrial("neo800mx"), EZ=IsTrial("ez1m");
             if(!Deye && !Neo && !EZ && !IsTrial("evt800b"))return;
-            const int Strip=EZ?0x409ed2:Deye?0xf8982a:Neo?0x87c650:0x54b8bf;
-            const char* Title=EZ?"EZ1 M":Deye?"DEYE":Neo?"NEO 800":"EVT 800";
-            const double FrontX=15.-TD;
-            const double OffsetY=Deye?3.425:0.,CoverW=TW-2.*OffsetY;
-            const double CoverH=Neo?20.9:EZ?17.7:Deye?TH:16.3;
-            Cap(15.-TD*.5,OffsetY,44.,TD,CoverW,CoverH,1.1,Deye?0x919599:0x232e36);
-            if(Deye) Cap(13.,-10.6,47.,3.7,6.85,10.,.57,Seal);
-            else for(double SideSign:{-1.,1.})
-                Block(14.55,SideSign*7.7,44.+TH*.5-2.6,.78,4.,5.2,Carbon);
-            if(Neo || Deye)
-                for(int J=-8;J<=8;++J)
-                    Block(FrontX-.18,OffsetY+J*(CoverW-3.)/16.,44.,.4,.28,CoverH-.7,Deye?Pearl:Steel);
-            Cap(FrontX-.44,OffsetY,44.,.57,CoverW-5.,Neo?5.4:7.3,.91,Carbon);
-            Block(FrontX-.76,OffsetY,46.6,.1,CoverW-6.,.32,Strip);
-            Mark(Title,FrontX-.83,OffsetY,43.6,1.44,0.,White);
-            Disk(FrontX-.79,TW*.5-3.4,43.6,.23,.74,Light);
+            #include "SolarTrialMicro.inl"
             for(double Sign:{-1.,1.})
             {
-                for(double DirZ:{-1.,1.}) Pin(FrontX-.36,OffsetY+Sign*(CoverW*.5-1.42),44.+DirZ*(CoverH*.5-1.28),.75);
                 const double Side=Sign*TW*.5;
                 for(double Z:{40.9,45.1})
                 {
@@ -812,15 +796,26 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             }
         }
         if(!Ready)return;
+        // Both European SUN2000 fronts use a small central dark window.
+        // The narrow status strip sits below the silver emblem, not in
+        // three large portholes across the cover. Keep power on the badge.
+        auto SunWindow=[&](double X,double W,double H){
+            Cap(X+.056,0.,33.,.19,W+.36,H+.36,H*.49,0xabadb1);
+            Cap(X,0.,33.,.21,W,H,H*.49,0x242529);
+            for(int Ray=-3;Ray<=3;++Ray){
+                const double U=Ray/3.;
+                Beam(At(X-.13,U*.42,32.91),At(X-.13,U*1.28,34.87-U*U*1.16),.29,Pearl,true);
+            }
+            Mark("HUAWEI",X-.18,0.,32.22,.62,0.,Pearl);
+            Block(X-.13,0.,33.-H*.5+.28,.12,3.04,.27,Light);
+        };
         if(Map0){
             // SUN2000-5/6/8/10/12K-MAP0. Bracket to face 130 mm.
             // The two DC pairs leave underneath and rise behind the case.
             Case(-.54,0.,33.,8.81,47.7,44.8,2.9,0x93989b);
             Cap(-5.41,0.,33.,5.18,49.,46.,3.31,0xe9ebed);
             Cap(-8.04,0.,33.,.16,47.1,44.1,3.42,0xf2f2f2);
-            Cap(-8.16,0.,33.,.21,14.5,5.7,2.79,Ink);
-            Mark("HUAWEI",-8.39,0.,33.36,.96,0.,Pearl);
-            Block(-8.35,0.,30.85,.13,2.8,.26,Light);
+            SunWindow(-8.16,14.5,5.7);
             for(int N=-15;N<=15;N++)Block(3.83,1.28*N,32.65,2.31,.32,38.5,Steel);
             for(double K:{-1.,1.}){
                 Block(4.41,14.3*K,33.,1.18,3.12,43.,Alloy);
@@ -853,13 +848,8 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         }
         Cap(-9.45,0.,33.,6.9,54.6,46.,3.47,Shell);
         Cap(-12.9,0.,33.,.47,52.6,44.1,2.95,0xf1f0eb);
-        Cap(-13.22,0.,35.16,.52,23.5,4.68,2.15,Ink);
-        Mark("HUAWEI",-13.26,0.,47.8,1.67,0.,Steel);
-        for(int J=-1;J<=1;++J){
-            Disk(-13.53,J*5.31,35.28,.17,.93,Ready?Mint:Steel);
-            Block(-13.56,J*5.31,34.01,.22,1.86,.13,Trim);
-        }
-        Mark("SUN2000",-13.25,0.,16.8,1.18,0.,SlateGrey);
+        SunWindow(-13.19,14.9,6.1);
+        Mark("15K",-13.26,19.1,14.1,.84,0.,Steel);
         for(int J=0;J<4;++J){
             const double Y=(J-1.5)*7.47;
             Beam(At(-1.,Y,55.78),At(-1.,Y,57.7),2.34,Seal,true);
@@ -902,16 +892,20 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         Cap(-9.85,Mid,33.3,4.,53.9,56.,5.3,Pearl);
         Cap(-10.,Mid,17.35,4.,53.91,24.15,5.31,Silver);
         Block(-10.,Mid,25.9,4.14,53.91,7.2,Silver);
-        Cap(-11.98,Mid,43.72,.38,50.9,32.2,5.31,0xe9ebe9);
+        Cap(-11.98,Mid,44.67,.38,50.9,30.30,5.31,0xe9ebe9);
         Block(-11.97,Mid,31.28,.45,50.89,3.54,0xe9ebe9);
         Block(-11.89,Mid,29.52,.68,53.6,.14,Steel);
-        Mark("HOYMILES",-12.28,Mid,54.2,1.35,0.,Blue);
-        Disk(-12.15,Mid,40.,.24,10.3,Alloy);
-        Disk(-12.38,Mid,40.,.15,9.91,Light);
-        Disk(-12.52,Mid,40.,.14,9.12,Pearl);
-        for(int J=0;J<5;J++){
-            const double A=2.*PI*J/5.;
-            Disk(-12.66,Mid+2.9*FMath::Sin(A),40.+2.9*FMath::Cos(A),.08,.82,Light);
+        // The circular H is above a separate, recessed status panel on
+        // the HIT-L-G3. The lower cover and the rack sockets stay in place.
+        Disk(-12.13,Mid,50.4,.19,7.15,Alloy);
+        Disk(-12.30,Mid,50.4,.13,6.67,0xe9ebe9);
+        Mark("H",-12.55,Mid,50.4,3.59,0.,Steel);
+        Cap(-12.18,Mid,40.31,.23,10.71,5.54,.63,0xd3d7d9);
+        Cap(-12.29,Mid+.47,40.98,.18,6.85,2.49,.46,Screen);
+        Block(-12.4,Mid+.47,41.28,.11,4.93,.19,Light);
+        for(int J=-1;J<=1;++J){
+            Block(-12.31,Mid-4.1,40.31+J*1.29,.17,1.17,.23,Blue);
+            Disk(-12.38,Mid+.47+J*1.69,38.85,.11,.73,J?Alloy:Light);
         }
         constexpr const char* Ratings[]={"HIT 10L","HIT 12L","HIT 15L","HIT 20L"};
         Mark(Ratings[(Id-8)%4],-12.14,Mid,11.,1.16,0.,Steel);
@@ -1182,22 +1176,25 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         // illustrated in rack coordinates, shared by the hands and leads.
         constexpr double FaceX=-5.15,Half=11.35;
         Cap(-2.825,0.,43.7,4.65,22.7,13.2,.72,0xb6bcbf);
-        Cap(FaceX+.07,3.8,43.7,.28,14.67,12.82,.64,0xd7dada);
-        for(int J=0;J<11;++J)
-            Block(FaceX-.145,-10.51+J*.625,43.7,.41,.26,11.86,0x939b9f);
+        // EU 600X front: two aluminium fields with a narrow darker
+        // division, a small inspection lens at left and the red wordmark.
+        Cap(FaceX+.04,4.47,43.7,.26,13.27,12.92,.48,0xd8dbdb);
+        Cap(FaceX+.04,-7.2,43.7,.26,7.89,12.92,.48,0xc0c5c6);
+        Block(FaceX-.04,-2.72,43.7,.24,1.08,13.18,0x878d91);
+        for(double K:{-1.,1.})Block(FaceX-.15,-2.72+K*.46,43.7,.1,.11,13.,0xadb3b5);
         for(double S:{-1.,1.})
         {
             if(!Sample)Block(8.02,S*7.31,44.,17.08,1.56,2.1,Iron);
-            Block(-.81,S*7.31,51.25,.48,1.68,3.77,Steel);
-            Block(-.81,S*4.97,51.23,.48,1.22,3.8,Steel);
-            Block(-.81,S*6.09,53.01,.48,2.54,.63,Steel);
+            Block(-.81,S*7.31,51.25,.48,1.68,3.77,Carbon);
+            Block(-.81,S*4.97,51.23,.48,1.22,3.8,Carbon);
+            Block(-.81,S*6.09,53.01,.48,2.54,.63,Carbon);
             for(double T:{-1.,1.})Pin(FaceX-.12,S*10.83,43.7+T*5.98,.49);
         }
-        Block(-.81,0.,52.83,.48,10.33,1.,Steel);
-        Mark("NEP",FaceX-.15,3.68,44.54,2.14,0.,0xac2726);
-        Mark("BDM 600X",FaceX-.14,3.68,41.96,.89,0.,0x40474a);
-        Disk(FaceX-.1,3.72,47.41,.10,.73,Seal);
-        Disk(FaceX-.19,3.72,47.41,.09,.43,Light);
+        Block(-.81,0.,52.83,.48,10.33,1.,Carbon);
+        Mark("NEP",FaceX-.23,4.37,43.7,2.96,0.,0xac2726);
+        Disk(FaceX-.07,-8.29,43.7,.12,1.14,Seal);
+        Disk(FaceX-.18,-8.29,43.7,.1,.69,Light);
+        Mark("BDM 600X",FaceX-.14,4.37,39.38,.67,0.,0x60676a);
         for(int J=0;J<Channels;++J)
         {
             const solar::routing::HMSTail Jack{Id,J,0.};

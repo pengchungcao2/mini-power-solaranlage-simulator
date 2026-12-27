@@ -3,7 +3,7 @@ import {pdfDocument,wrap} from './report-pdf.js'
 import {operationEconomics,comparisonEconomics} from './economics.js'
 import {retrofitOptions,tigoQuote} from './retrofit.js'
 import {appliances,operationYear,operationYearDays} from './operation.js'
-import {CITIES} from './energy.js'
+import {weatherSite,weatherSource,siteCoordinates} from './weather-site-ui.js'
 import {GAME_PV_FACTOR} from './yield-factor.js'
 import {site,mod,device,retrofitCapacity,initialHubs} from './rules.js'
 import {acStorage} from './ac-retrofit.js'
@@ -171,7 +171,7 @@ function overview(r,s,e,cap,rate,days){
 }
 
 function projectionPage(r,g,value,days){
- const station=CITIES.find(c=>c.id===g.plan.city)
+ const station=weatherSite(g.plan.city)
  const {rect,text,path}=r
  r.start('Jahresprognose',days+' Tage ab Modellstart   ·   Aktuelle Anlage und heutige Geräteeinstellungen   ·   Monatswerte in kWh')
  if(!value){r.note('Mit den verfügbaren Angaben lässt sich keine Jahresprognose berechnen.');return}
@@ -211,9 +211,9 @@ function projectionPage(r,g,value,days){
  r.table(['Monat','Erzeugt','Bedarf','Vermieden','Netzbezug','Einspeisung','Ersparnis'],
   [54,67,65,75,78,82,94],[...months.map((m,i)=>row(names[i],m,m.saved)),row('Jahr',{ac,load,used,grid,feed},annual)],[1,2,3,4,5,6],0,!!value.kwh)
  r.note('Deckung des Strombedarfs   '+pct(used,load)+'   ·   Netzstrom ohne Anlage   '+euros(load*rate)+'   ·   Mit Anlage   '+euros(grid*rate))
- const weather={clear:'klar',cloudy:'bewölkt',rain:'Regen (bewölkt)',snow:'leichte Schneedecke',normal:'Klimamittel'}[value.weather]??na
+ const weather={clear:'klar',cloudy:'bewölkt',rain:'Regen (bewölkt)',snow:'leichte Schneedecke',normal:'Auto'}[value.weather]??na
  const battery=value.kwh?(fmt(value.kwh,'kWh',3)+' Speicher'+(value.mode==='direct'?' (inaktiv)':' mit '+pct(value.reserve,1)+' Reserve')):'ohne Speicher'
- r.note('DWD 2005-2024, Station '+(station?.station??na)+'   ·   Wetter im Spiel   '+weather+'   ·   AC-Limit   '+fmt(value.watts,'W',0))
+ r.note(weatherSource({city:g.plan.city,weather:value.weather})+' · '+siteCoordinates(station)+' · '+weather+'   ·   AC-Limit   '+fmt(value.watts,'W',0))
  r.note(battery+'   ·   Grundlast '+fmt(value.demand,'kWh je 365 Tage',0)+' plus Geräte   ·   '+fmt(rate,'€/kWh',4))
  r.note('PV-Faktor '+num(GAME_PV_FACTOR,3)+' für neue Erträge. Monatswerte erst nach der Summe gerundet. Frühere Zählerstände bleiben erhalten.'+
   (g.plan.acStorage?' Nur AC-Überschuss lädt den Speicher. Entladestrom zählt zum Eigenverbrauch.':
@@ -842,7 +842,7 @@ export function operationReport(g){
  const s=g.operation,e=operationEconomics(g)
  if(!s||!e)throw new Error('Betriebsdaten fehlen')
  const rate=g.settings?.rate??g.plan.rate,cap=retrofitCapacity(g)
- const city=CITIES.find(c=>c.id===g.plan.city)?.name??na
+ const city=weatherSite(g.plan.city).name
  const report=reportLayout(city,stamp(s))
  const days=e.projection?.days??operationYearDays({...s,...s.start})
  overview(report,s,e,cap,rate,days)

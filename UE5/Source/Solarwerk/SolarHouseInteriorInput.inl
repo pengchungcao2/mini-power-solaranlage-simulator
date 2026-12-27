@@ -259,7 +259,11 @@ if(Tapped(hp::transfer))
         return;
     }
 }
-else if(Rotate) Appliance.turn=(Appliance.turn+1)%4;
+else if(Rotate || (Appliance.furniture() && Secondary))
+{
+    Appliance.turn=Cycle(Appliance.turn,Rotate?1:Secondary,4);
+    Editor.fitTurn(B,Index,Appliance);
+}
 else if(Amount && !Appliance.furniture())
     Appliance.watts=std::clamp(Appliance.watts+Amount*(Precise?1:10),1,solar::maxDeviceWatts);
 else if(Secondary && !Appliance.furniture()) Appliance.mode=Cycle(Appliance.mode+1,Secondary,3)-1;

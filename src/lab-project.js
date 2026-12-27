@@ -12,7 +12,7 @@ import {retrofitSpent} from './retrofit.js'
 import {installedMeter} from './smart-meter.js'
 import {groupOffer,materialOffer} from './lab-fleet.js'
 import {normalizeSpatial,spatialFromGame,surveyedRuns} from './lab-spatial.js'
-import {observedWeather} from './lab-weather.js'
+import {observedWeatherFor} from './lab-weather.js'
 import {normalizeEV} from './ev-charge.js'
 import {normalizeMeter} from './lab-profiles.js'
 import {normalizeStudy,studyLimits} from './lab-variation.js'
@@ -182,14 +182,15 @@ export function normalize(raw,catalog){
    loads:Array.isArray(h.loads)?[...new Set(h.loads.filter(i=>homeIndices.has(i)).map(i=>homeIndices.get(i)))]:home.flatMap((a,i)=>a.on&&(a.type==='fridge'||a.type==='tv')?[i]:[])}
  const picks=[...new Set(list(raw.picks,4).filter(id=>typeof id==='string'&&/^\d{7,18}$/.test(id)&&!commercialVariant(id)))]
  const title=clean(raw.name)
+ const city=choice(raw.city,CITIES.map(s=>s.id),'munich')
  return {version,backup,picks,...normalizeMeter(raw),cursor:{...(raw.cursor?.live===true?{live:true}:{}),day:Math.floor(num(raw.cursor?.day,0,364,165)),step:Math.floor(num(raw.cursor?.step,0,287,144)),tempo:choice(raw.cursor?.tempo,labSpeeds,3600)},flush:raw.flush===true,name:title&&!commercialTitle(title)?title:'Meine Anlage',site:choice(raw.site,siteKeys,'balcony'),
-   origin:choice(raw.origin,['UE5','Spiel','Test'],'Test'),city:choice(raw.city,CITIES.map(s=>s.id),'munich'),
+   origin:choice(raw.origin,['UE5','Spiel','Test'],'Test'),city,
    ...(raw.storageMode==='direct'?{storageMode:'direct'}:{}),
-   weather:choice(raw.weather,['normal','clear','cloudy','rain','snow',...observedWeather.map(a=>a[0])],'normal'),incident:choice(raw.incident,['none','snow','outage','wifi','heat','shade'],'none'),
+   weather:choice(raw.weather,['normal','clear','cloudy','rain','snow',...observedWeatherFor(city).map(a=>a[0])],'normal'),incident:choice(raw.incident,['none','snow','outage','wifi','heat','shade'],'none'),
    dev,...(ac?{acStorage:ac.id}:{}),ev:normalizeEV(raw.ev),meter:clean(raw.meter),spent:num(raw.spent,0,1e6),...inputs,panels,home,scenery,rigs,...(spatial?{spatial}:{})}
 }
 export function defaultLab(catalog){
- return normalize({version,name:'Balkon · München',panels:[zero,zero],home:['fridge','tv','dish'].map(loadItem),dev:'hms'},catalog)
+ return normalize({version,name:'Balkon',panels:[zero,zero],home:['fridge','tv','dish'].map(loadItem),dev:'hms'},catalog)
 }
 // In the three live lanes a storage trial always starts with PV alone in
 // A. Switch the matched pairs in B/C rather than silently dropping a fifth

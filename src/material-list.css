@@ -1,3 +1,5 @@
+#ui .landing .mp-motto{display:block;color:#c5edfa;font-size:clamp(12px,1.58dvh,15px);line-height:1.32;margin:6px 0;max-width:100%;text-shadow:0 1px 5px #05131e}
+@media (max-height:540px){#ui .landing .mp-motto{display:none}}
 #ui .mp-home-links,#ui .mp-supplier{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 #ui .mp-home-links{max-width:min(88vw,620px);margin-top:8px}
 #ui .mp-supplier :is(a,button),#ui .mp-materials :is(a,button){

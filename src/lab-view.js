@@ -6,7 +6,8 @@ import {CITIES} from './energy.js'
 import {site} from './rules.js'
 import {meters,meterOptions,meterMatch} from './smart-meter.js'
 import {estimatedRows,surveyedRuns} from './lab-spatial.js'
-import {observedWeather,observationInfo} from './lab-weather.js'
+import {siteSelect,sitePicker,weatherSource} from './weather-site-ui.js'
+import {observedWeatherFor,observationInfo} from './lab-weather.js'
 import {profileOptions,reading,totalWh} from './lab-profiles.js'
 import {limits,dailyWh,labSpeeds} from './lab-project.js'
 import {furniture,applianceGroups} from './room-plan.js'
@@ -170,7 +171,7 @@ export function overview(s){
  metricRow('Daten zum Speicher',r=>r.rig.has?button('source:'+runs.indexOf(r),r.rig.aux?'DC + AC · Modell':r.rig.cycle.mode,'l-small'):'–')
  const plot=heading('Monatsverlauf',choose('metric',metric,optMetric,'Monatswert'))+'<div class="l-plot">'+annualChart(runs,metric)+'</div>'+
  '<details data-group="monthTable"><summary>Monatstabelle</summary>'+table([optMetric.find(a=>a[0]===metric)[1],...runs.map((r,i)=>badge(i))],month.map((v,j)=>row(v,runs.map(r=>n(r.months?.[j]?.[metric],2)))).join(''))+'</details>'
- const same=(mods?'<div class="v-diff">'+p.rigs.map((r,j)=>r.study?button('study:'+j,letter(j)+' · Anpassungen','l-small'):'').join('')+'<span>Abweichungen vom Ausgangssystem</span></div>':'')+'<div class="l-common"><span>'+(mods?'Ausgangssystem · ':'')+esc(city(p).name)+' · '+(observationInfo(p)?'DWD '+p.weather.slice(3)+' · ':'')+p.panels.length+' Module · '+n(p.panels.reduce((v,a)=>v+a.wp,0)/1000,2)+' kWp</span><span>'+n(p.limit)+' W Limit · '+n(p.rate*100,2)+' ct/kWh</span></div>'
+ const same=(mods?'<div class="v-diff">'+p.rigs.map((r,j)=>r.study?button('study:'+j,letter(j)+' · Anpassungen','l-small'):'').join('')+'<span>Abweichungen vom Ausgangssystem</span></div>':'')+'<div class="l-common"><span>'+(mods?'Ausgangssystem · ':'')+esc(city(p).name)+' · '+weatherSource(p)+' · '+p.panels.length+' Module · '+n(p.panels.reduce((v,a)=>v+a.wp,0)/1000,2)+' kWp</span><span>'+n(p.limit)+' W Limit · '+n(p.rate*100,2)+' ct/kWh</span></div>'
  return lead+insight+same+supplierLinks+(drop>.05?warning('Maximaler modellierter Spannungsabfall '+n(drop*100,1)+' %. Strangspannung und einfache Kabellänge prüfen.'):'')+
  (runs.some(r=>r.year&&r.rig.has&&(!r.rig.cycle.measured||r.rig.aux&&!r.rig.aux.cycle.measured))?note('Mindestens eine Batterie wird mit Eingabe oder Annahme gerechnet. Unter „Messdaten“ stehen Lastpunkte und Quellen.'):'')+
  plot+'<div id="l-extremes">'+yearComparison(s)+'</div><div class="l-links">'+button('tab:7','Praxisfragen')+button('tab:8','Stromausfall testen')+button('tab:9','Sortiment vergleichen')+'</div>'+heading('Energiebilanz',button('csv','CSV exportieren'))+table(heads,rows)+
@@ -245,8 +246,8 @@ export function conditions(s){
  const measured=surveyedRuns(p.spatial,p.panels.length)
  const placement=x=>areas?' · '+site(x.site??p.site).name+(x.tilt!=null?' · '+n(x.tilt,1)+'°':''):''
  const top=heading('Standort und Dach',button('tab:0','Vergleichen','l-primary'))+
- grid(selection('city','Wetterstation',p.city,CITIES.map(c=>[c.id,c.name+' · '+c.station]))+
- selection('weather','Wetter',p.weather,[['normal','Auto · typisches Jahr'],['clear','Sonnig'],['cloudy','Bewölkt'],['rain','Regen · wie bewölkt'],['snow','Schnee · bewölkt mit leichter Schneedecke (−15 %)'],...observedWeather])+
+ grid(field('city','Standort',siteSelect(p.city,'data-k="city"'))+
+ selection('weather','Wetter',p.weather,[['normal','Auto'],['clear','Sonnig'],['cloudy','Bewölkt'],['rain','Regen · wie bewölkt'],['snow','Schnee · bewölkt mit leichter Schneedecke (−15 %)'],...observedWeatherFor(p.city)])+sitePicker(p)+
  number('count','Anzahl Module',p.panels.length,1,48)+number('wp','Alle Module (Wp)',mixed?'':p.panels[0].wp,1,1500,mixed?'Gemischt':'')+
  param(p,'azimuth','Azimut ab Süd (°)')+param(p,'tilt',areas?'Neigung · '+site(p.site).name+' (°)':'Neigung (°)')+param(p,'spread','Versatz Ost/West (±°)')+param(p,'limit','Gesamtes AC-Limit (W)'))+
   note('Ost −90°, Süd 0°, West +90°. Der Versatz dreht abwechselnd nach Ost und West, zusätzlich zur Richtung jedes Moduls.'+
@@ -333,7 +334,8 @@ export function evidenceView(s){
  '<p>Je Modell, Pfad und Last wird pro Redaktion höchstens ein Wert verwendet. Jede Redaktion erhält gleiches Gewicht. Reserven, Temperaturen und Messgeräte können abweichen. Die Spanne beschreibt nur die vorhandenen Messungen.</p>'+
  '<p>Ein Video oder Forumsbeitrag ohne nachvollziehbaren Messweg liefert eine Beobachtung. Eine Entladung in kWh ist kein Ladezyklus. Unbestätigte Messwerte und Spitzenwirkungsgrade gehen nicht in das Mittel ein.</p>'+
  '<p>Die Regelung folgt idealisiert dem Verbrauch. Ein Gerät ohne passende Zählersteuerung kann davon abweichen. Das Modell verteilt einen gemessenen Rundlauf rechnerisch auf Laden und Entladen. Dadurch bleibt der gemessene Gesamtwert erhalten. Der tatsächliche Ladezustand kann davon abweichen. Die direkte Umwandlung verwendet bei fehlendem Test einen dokumentierten EU-Wert oder die unter „Standort“ gewählte Annahme.</p>'+
- '<p>Für ein typisches Jahr dienen DWD-Stationsdaten 2005–2024. Je Monat werden trübe, mittlere und sonnige Tage gleichmäßig angeordnet. Bei „Messjahr“ zählen stattdessen stündliche Strahlung und Lufttemperatur der gewählten Station in der beobachteten Reihenfolge. Die 5-Minuten-Leistung ist interpoliert. Haushalt und Wetter sind voneinander unabhängige Beispiele. Einstrahlung nach Hay–Davies, Modultemperatur nach Faiman und Leistung nach Huld. Die Leitungsverluste verwenden I²R für Hin- und Rückleiter bei 20 °C. Querschnitte außer 4 und 6 mm² sind angenähert.</p>'+
+ (weatherSource(s.p).startsWith('DWD')?'<p>Für ein typisches Jahr dienen DWD-Stationsdaten 2005–2024. Je Monat werden trübe, mittlere und sonnige Tage gleichmäßig angeordnet. Bei „Messjahr“ zählen stattdessen stündliche Strahlung und Lufttemperatur der gewählten Station in der beobachteten Reihenfolge. Die 5-Minuten-Leistung ist interpoliert. Haushalt und Wetter sind voneinander unabhängige Beispiele.</p>':'<p>Die Tagesmittel stammen aus NASA POWER (2021–2025). Sie zeigen einen modellierten Jahresverlauf.</p><p>Die fünfminütigen Leistungswerte sind modelliert. Wetter und Haushalt sind voneinander unabhängige Beispiele.</p>')+
+ '<p>Einstrahlung nach Hay–Davies, Modultemperatur nach Faiman und Leistung nach Huld. Die Leitungsverluste verwenden I²R für Hin- und Rückleiter bei 20 °C. Querschnitte außer 4 und 6 mm² sind angenähert.</p>'+
  '<p>Alle Varianten starten ohne nutzbare Ladung und rechnen über 365 Tage in 5-Minuten-Schritten. Kein Laden aus dem Netz. Die Reserve bleibt gesperrt. Die Batterie deckt den Bedarf mit der angeforderten Leistung bis zur Entladegrenze. Der Netzbezug füllt die Lücke. Der Test berechnet neu mit eigener Verlustrechnung. Das vereinfachte Spiel und die reale Anlage können abweichen.</p>'+
  note('Katalogstand '+esc(catalog.updated)+' · '+catalog.batteries.length+' Speicher · '+catalog.inverters.length+' Wechselrichtervarianten. Keine Zusage zu Ertrag, Einsparung oder Kompatibilität.')+
  '<div class="l-links">'+catalog.sources.map(a=>anchor(a.title,a.url)).join('')+'</div>'+
@@ -626,6 +628,7 @@ export function batchView(s){
 }
 
 export function yearComparison(s){
+ if(observedWeatherFor(s.p.city).length!==3)return ''
  const data=s.weatherCheck
  const ctl=button('weatherRepeat','Drei Wetterjahre testen','l-small')
  if(!data)return ctl

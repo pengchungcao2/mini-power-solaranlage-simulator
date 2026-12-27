@@ -180,6 +180,15 @@ function freeSpot(d,item,bounds){
  const all=[0,0,d.width,d.depth]
  return (bounds&&nearest(d.home,item,bounds))||nearest(d.home,item,all)
 }
+// A turn in the planner must still land on the 5 cm grid. Keep the old
+// pivot inside the result so a blocked item cannot jump across a wall.
+export function turnInPlan(d,item,delta){
+ const next={...item,turn:(item.turn+delta+4)%4}
+ if(!placementIssue(d.home,next))return next
+ const [w,h]=size(next)
+ const spot=nearest(d.home,next,[0,0,d.width,d.depth])
+ return spot&&abs(item.x-spot.x)<=w/2&&abs(item.z-spot.z)<=h/2?spot:next
+}
 function fitRoom(d,item,room){
  const bounds=room&&!room.parts?room.bounds:[0,0,d.width,d.depth]
  return nearest(d.home,item,bounds,room)

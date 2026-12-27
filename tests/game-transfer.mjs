@@ -5,6 +5,7 @@ import {maxSaveBytes,saveFile,readSaveFile} from '../src/game-transfer.js'
 import {config,defaultPlan,free} from '../src/rules.js'
 import {ensure,fitQuantity} from '../src/layout.js'
 import {newOperation,liveMeter} from '../src/operation.js'
+import {dayModel} from '../src/energy.js'
 import {weatherPreview,visualWeather} from '../src/weather-view.js'
 import {weatherTrial} from '../src/weather-scenarios.js'
 import {readPeriod} from '../src/operation-today.js'
@@ -149,8 +150,12 @@ test('a late tenth slot keeps the measured trial but restores the actual sky and
  for(const restored of [resumed,renamed.game,file.game]){
   assert.deepEqual(restored.operation,s)
   assert.equal(weatherTrial(restored.operation),undefined)
-  assert.deepEqual(view.read(restored.operation),visualWeather(restored.operation))
-  assert.notEqual(liveMeter(c,restored.operation).read().net.pv,meter.read().net.pv)
+  assert.deepEqual(view.read(restored.operation,c.city),visualWeather(restored.operation,'auto',c.city))
+  // Twelve modules can hit the same AC ceiling under both skies.
+  // Check the restored curve before clipping against the dated reference.
+  const normal=liveMeter(c,restored.operation).read().sample
+  assert.deepEqual(normal,dayModel(c,s.month,s.date).at(s.minute))
+  assert.notDeepEqual(normal.panels,meter.read().sample.panels)
  }
  // Even the compact form cannot fit into a completely full store.
  quota=size()

@@ -275,18 +275,22 @@ bool Replacement(const ASolarPawn& Pawn)
     Part(Lever,{3.,5.8,3.8},Live?Mint:Gold,Q);
     if(S==Stage::Isolate || (S==Stage::Test && Task))Grip(Lever,-1);
     const bool Sensor=B.solixMeter() || B.dtsuMeter();
-    if(Sensor && S>=Stage::Place){
+    if((Sensor || NamedMeter(B)) && S>=Stage::Place){
         // The backplate meets the post. A 35 mm rail sits inside the
         // recess of the same housing that was shown during inspection.
         Part(At(3.65,-36.,54.),{5.,12.5,11.1},0xe3e6e9,Q);
-        Part(At(.85,-36.,54.),{.6,11.6,3.46},Zinc,Q);
-        for(double K:{-1.,1.}) Part(At(.72,-36.,54.+1.56*K),{.36,11.6,.24},Alloy,Q);
+        if(!ExternalReader(B.meterId) && B.meterId!=solar::meterchoice::Id::Shelly50){
+            Part(At(.85,-36.,54.),{.6,11.6,3.46},Zinc,Q);
+            for(double K:{-1.,1.}) Part(At(.72,-36.,54.+1.56*K),{.36,11.6,.24},Alloy,Q);
+        }
     }
     if(S>Stage::Place || (S==Stage::Place && Task)){
         const double Slide=S==Stage::Place && Task==1?1.-Move:0.;
         const auto Meter=At(-.4-26.*Slide,-36.,54.+9.*Slide);
         if(Sensor)
             MeterAssembly(Meter+F*1.55,Q*FQuat(FVector::RightVector,-.5*UE_PI),B.solixMeter(),true,Live);
+        else if(NamedMeter(B))
+            MeterFace(Meter+F*1.55,Q*FQuat(FVector::RightVector,-.5*UE_PI),B.meterId,Live);
         else{
             Part(Meter,{9.3,12.5,11.1},White,Q);
             Part(Meter-F*4.85+Up,{.51,9.,4.6},Graphite,Q);

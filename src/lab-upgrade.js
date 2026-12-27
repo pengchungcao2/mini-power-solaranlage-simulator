@@ -29,15 +29,22 @@ export function upgradeOverview(live){
  const fmt=n=>decimals.format(n)+' %'
  const from=live.start,stamp=[from.date,from.month,from.year].join('.')
  const ac=live.operating&&acStorage(live.lanes[1]?.run.rig.acStorage)
+ const branchRows=(live.upgrade?.branches??[]).map(({branch,qty,cents,reused})=>{
+  const label=' × <span>Y-Stecker</span> '+branch+'→1 · <span>Paar (+ und −)</span>'
+  return (qty?'<p><span>davon</span> '+qty+label+' · <span>Paar à '+cash(cents/qty/100)+'</span> = '+cash(cents/100)+'</p>':'')+
+   (reused?'<p><span>Bestand</span> · '+reused+label+' · '+cash(0)+'</p>':'')
+ }).join('')
  return '<section class="lv-returns" aria-label="Wirtschaftlichkeit ab '+stamp+'">'+
   item('Investition für den Ausbau',cash(r.cost))+
   item('Mehrersparnis im 1. Jahr',signed(r.delta)+' €',delta)+
   item('Rückfluss pro Jahr',r.rate==null?'–':fmt(r.rate),delta)+
   item('Amortisation',r.payback!=null?decimals.format(r.payback)+' J.':r.cost>0?'Nicht erreicht':'–')+
   item('Renditeänderung gesamt',r.change==null?'–':signed(r.change)+' %-Pkt.',r.change>0?'plus':r.change<0?'minus':'')+
-  '</section><details class="lv-method"><summary>Jahresrechnung ab '+stamp+' · Schätzung</summary>'+
+  '</section><details class="lv-method"><summary>Jahresrechnung ab '+stamp+' · Schätzung</summary>'+branchRows+
   '<p>Stromkostenersparnis vor und nach dem Ausbau in den ersten zwölf Monaten bei gleichem Wetter, Verbrauchsprofil und Strompreis. '+cash(r.savings[0])+' → '+cash(r.savings[1])+
   '. Nach Abzug der Erweiterung bleiben im ersten Jahr '+cash(r.firstYear)+'.</p>'+
+  (r.gridKWh?'<p><b>Netzbezug</b> '+r.gridKWh.map(x=>decimals.format(x)+' kWh').join(' → ')+
+   '</p><p>Mehr Speicher spart nur dann Stromkosten, wenn Überschüsse später Netzstrom ersetzen.</p>':'')+
   (ac?'<p>Der Mikro-Wechselrichter bleibt in Betrieb. Nur überschüssiger Wechselstrom lädt den Speicher. '+
    'AC-Rundlauf '+(ac.cycle*100).toLocaleString('de-DE')+' %'+(ac.testWatts?' bei '+ac.testWatts+' W':'')+
    ' · <a target="_blank" rel="noopener noreferrer" href="'+ac.url+'">'+ac.source+' ↗</a>. Entladestrom zählt nur zum Eigenverbrauch.</p>':'')+

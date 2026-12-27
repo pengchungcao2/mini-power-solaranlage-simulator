@@ -13,14 +13,17 @@ namespace solar
 inline double parkPotential(const Build& b,int month)
 {
     if(!b.park() || month<0 || month>=12 || b.count<1 || b.count>energy::maxPanels ||
-       b.city<0 || b.city>=int(std::size(weather::sites))) return 0.;
+       b.city<0 || b.city>=weather::cityCount) return 0.;
     auto reference=b.spec();
     reference.acLimitW=500.*reference.count; // 300 kW / 600 modules
     reference.storageWh=reference.batteryLimitW=0.;
     reference.inputLimitW=reference.strings=0;
     reference.optimized=0;
-    const auto sample=energy::production(reference,month);
-    return sample.kWh()*weather::days[month]*(4./reference.count);
+    const energy::MonthShape shape(reference,month);
+    double monthly=0.;
+    for(int d=1;d<=weather::days[month];++d)
+        monthly+=energy::production(reference,month,nullptr,energy::Irradiance::Typical,d,&shape).kWh();
+    return monthly*(4./reference.count);
 }
 
 struct Farm

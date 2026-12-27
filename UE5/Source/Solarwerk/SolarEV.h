@@ -128,6 +128,15 @@ struct ElectricVehicle
         const double room=targetKWh()-stored;
         const double cap=cfg.maxW();
         if(!home || outage || room<=1.e-10 || cap<cfg.minW()) return;
+        // A comparison can restrict plug-in hours without moving a trip
+        // or turning a discounted tariff into an all-day rate.
+        const double fromHour=plugFrom/60.,toHour=plugTo/60.;
+        if(plugFrom!=plugTo)
+        {
+            split(fromHour);
+            split(toHour);
+            if(!(fromHour<toHour ? hour>=fromHour && hour<toHour : hour>=fromHour || hour<toHour)) return;
+        }
         if(cfg.mode==EVMode::Cheap)
         {
             const double from=cfg.cheapFrom/60., to=cfg.cheapTo/60.;
@@ -146,7 +155,23 @@ struct ElectricVehicle
             // reached at full power. Recompute at every household change.
             int ahead=0;
             while((week+ahead)%7>=cfg.days || (ahead==0 && hour>=leave)) ++ahead;
-            const double left=ahead*24.+leave-hour;
+            const double deadline=ahead*24.+leave;
+            double left=deadline-hour;
+            if(plugFrom!=plugTo)
+            {
+                // Reserve mode may wait for surplus only if enough eligible
+                // charging time remains before the next departure.
+                left=0.;
+                for(int offset=0;offset<=ahead;++offset)
+                {
+                    const double dayStart=offset*24.;
+                    const auto overlap=[&](double a,double b){
+                        return std::max(0.,std::min(deadline,dayStart+b)-std::max(hour,dayStart+a));
+                    };
+                    left+=fromHour<toHour ? overlap(fromHour,toHour) :
+                        overlap(0.,toHour)+overlap(fromHour,24.);
+                }
+            }
             const double slack=left-acWh/cap;
             if(slack>1.e-9 && pv<cap)
             {
@@ -177,6 +202,9 @@ struct ElectricVehicle
     }
 private:
     friend struct ArchiveAccess;
+    friend struct TestBench;
+    // Trial-only daily window. Equal endpoints leave ordinary play unchanged.
+    int plugFrom=0,plugTo=0;
     bool initialized=false;
     int lastTrip=-1;
     double nextBoundary=24.;

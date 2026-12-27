@@ -203,9 +203,11 @@ export function separateSolix(game,all,result,fits,blocks,intersects,nearby,ac,d
    let next
    // Route the low section under the runners first. A longer approach
    // leaves space for a crossing before the nearest foot.
-   for(const reach of dense?[.87,1.42,.51]:[.87]){
-    const join=end.clone().addScaledVector(o.d,reach)
-    const bottom=detour(join,end,close,budget-start.distanceTo(join),peers,dense)
+   for(const reach of dense?[.87,1.42,.51,0]:[.87]){
+    // On a diagonal all three intermediate stations can fall inside
+    // feet. Also allow a single continuous search from the panel.
+    const join=reach?end.clone().addScaledVector(o.d,reach):end
+    const bottom=reach?detour(join,end,close,budget-start.distanceTo(join),peers,dense):[end]
     if(!bottom)continue
     let length=0
     for(let i=1;i<bottom.length;i++)length+=bottom[i-1].distanceTo(bottom[i])
@@ -257,6 +259,25 @@ export function separateSolix(game,all,result,fits,blocks,intersects,nearby,ac,d
  // Mixed strings have more slack on their direct leads. Put these
  // outside the shorter tee outlets so each pair can rise independently.
  const mixed={...level,slots:[[.028,.175,.115],[0,.175,.055],[.028,.075,.080],[0,0,.055]]}
+ // When the array faces the broad side, the upper leads have room
+ // to start climbing sooner. Move the risers towards the arriving
+ // leads in order of socket height and try alternating rails as well.
+ function risers(depths,offsets,heights=[.15,.095,.075,.075]){
+  return attempt({...level,slots:depths.map((z,i)=>[offsets[i],dir*z,heights[i]])})
+ }
+ function diagonal(){
+  const rail=[.028,.028,.028,.028],split=[.028,0,.028,0],steps=[.18,.12,.06,0]
+  // On deep racks the AC return can cut across the four approaches
+  // at floor level. A bank along the outside edge leaves it intact.
+  const deep=rack.depth>.33&&dir>0
+  const tall=[.17,.155,.13,.08]
+  return (deep&&links.every(l=>l.path.outlet)&&risers([.21,.18,.14,.08],[0,.01,.02,.028],tall))||
+   risers(steps,rail,[.17,.155,.10,.08])||risers(steps,split)||
+   (deep&&risers([.18,.205,.23,.255],[0,-.03,-.06,-.09],tall))||
+   risers([.20,.155,.11,.09],split)||risers([.20,.155,.11,.09],rail)||
+   risers([.18,.13,.095,.07],split)||risers([.18,.13,.095,.07],rail)||
+   risers([.15,.12,.09,.06],[0,.01,.02,.028])||risers([.18,.13,.095,.07],[0,.01,.02,.028])
+ }
  const lowStack=all.length===12&&rack.height<.40
  const primary=across?front:side
  const final=(lowStack&&(attempt(level)||axis.dot(rack.facing)>0&&attempt(forward)))||
@@ -266,7 +287,8 @@ export function separateSolix(game,all,result,fits,blocks,intersects,nearby,ac,d
   (all.length>links.length&&(attempt(back)||attempt(folded)))||
   (all.length===12&&across&&(flush(0)||flush(.025)))||
   (links.some(l=>l.path.outlet)&&links.some(l=>!l.path.outlet)&&attempt(mixed))||
-  (rack.pvRight&&attempt({...low,off:.055,shift:.100}))
+  (rack.pvRight&&attempt({...low,off:.055,shift:.100}))||
+  (links.length===4&&game.loc===3&&diagonal())
 
  // fits caches the paid pair's geometry. Restore the earlier accepted
  // mesh on a failed group, never commit only part of the fan.

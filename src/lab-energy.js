@@ -10,6 +10,7 @@ import {map0Device} from './huawei-map0.js'
 import {makeEV,normalizeEV} from './ev-charge.js'
 import {GAME_PV_FACTOR} from './yield-factor.js'
 import {lightSnowLoss} from './weather-scenarios.js'
+import {weatherKind} from './weather-history.js'
 import {inputWatts,comparisonInput} from './bank-spec.js'
 
 // W over five minutes -> kWh. At a time boundary the household profile is
@@ -101,13 +102,12 @@ export function generate(p,inputLimitW=inputWatts(p.dev)){
  let d=0
  for(let m=0;m<12;m++){
   const groups=calendar[m],days=daysInMonth(m)
-  // 17 is coprime to 28, 30 and 31. Every project sees exactly the
-  // same number and order of each class, before clipping and storage.
+  // Both NASA normals and DWD years have one row per day. An explicit
+  // weather scenario uses the selected single curve for the entire month.
   for(let j=0;j<days;j++){
-   let n=observations?j:(j*17+13)%days
-   const day=groups.find(g=>(n-=g.days)<0)
+   const day=groups.length===1?groups[0]:groups[j]
    const demand=meter?load.map((value,k)=>value+4*meter[d*96+Math.floor(k/3)]):load
-   series.push({...day,load:demand,m,date:j+1,d:d++})
+   series.push({...day,load:demand,m,date:j+1,d:d++,weather:weatherKind(p.city,m,j+1,p.weather)})
   }
  }
  return {field,series,largestDrop}
@@ -133,9 +133,12 @@ export function runDay(p,rig,day,start,capture=false,auxStart=0,car=null,evSoc=0
  const auxLimit=(aux?.usable||0)+auxFloor,mainLimit=usable-(aux?.usable||0)+mainFloor
  const etaAC=aux?max(aux.cycle.peak,Math.sqrt(aux.cycle.at(min(ac,800)))):1
  let secondary=auxStart,stored=start-auxStart,empty=0,full=0,peakStored=start
- for(let t=Math.floor(firstMinute/5);t<288;t++){
+ const slices=day.slices
+ const first=slices?slices.findIndex(s=>s.begin===firstMinute):Math.floor(firstMinute/5)
+ for(let j=first;j<(slices?.length??288);j++){
+  const slice=slices?.[j],t=slice?.step??j
   // A live comparison may start partway through the first metering bin.
-  const fraction=Math.min(1,t+1-firstMinute/5),dt=fraction/12000
+  const fraction=slice?(slice.end-slice.begin)/5:Math.min(1,t+1-firstMinute/5),dt=fraction/12000
   const h=t/12,cut=p.incident==='outage'&&m===10&&date===15&&h>=18&&h<22
   // The chosen snow scenario already includes light cover. On a day
   // with heavier snow, apply only the difference to that coverage.
@@ -144,7 +147,7 @@ export function runDay(p,rig,day,start,capture=false,auxStart=0,car=null,evSoc=0
     p.incident==='heat'&&m===6&&date>=10&&date<15&&h>=11&&h<16?.75:
     p.incident==='shade'&&m>=3&&m<=8&&h>=16?.55:1
   const after=gross[t]*factor, cable=wire[t]*factor*factor
-  const pv=after-cable, demand=load[t]
+  const pv=after-cable, demand=slice?max(0,load[t]+slice.adjust):load[t]
   // Grid-tied system: no island function assumed, no phantom export during a power cut.
   const allowed=cut?0:min(pv,pvMax)
   let eta=direct.at(min(allowed,ac))
@@ -178,7 +181,7 @@ export function runDay(p,rig,day,start,capture=false,auxStart=0,car=null,evSoc=0
   const selfIdle=min(standby,available), surplus=available-selfIdle
   // The wallbox gets only real AC surplus after home loads, storage and
   // standby. Its remaining demand is supplied directly from the grid.
-  const ev=car?.step(day.d??index,t,evSoc,surplus,cut,fraction)
+  const ev=car?.step(day.d??index,t,evSoc,surplus,cut,fraction,slice?(slice.begin-t*5)/5:undefined)
   const evPV=ev?.pv??0,exportable=surplus-evPV
   // An early finish can cause import, then export, within a single bin.
   // Apply the export ceiling to each portion, not the five-minute average.
@@ -210,8 +213,8 @@ export function runDay(p,rig,day,start,capture=false,auxStart=0,car=null,evSoc=0
   stored=max(0,min(mainLimit,stored+(input*etaIn-output/etaOut)*dt))
   if(aux)secondary=max(0,min(auxLimit,secondary+(ain*etaAC-aout/aeta)*dt))
   peakStored=max(peakStored,stored+secondary)
-  if(usable>0&&stored<=mainFloor+1e-8&&secondary<=auxFloor+1e-8)empty++
-  if(usable>0&&stored+secondary>=usable+refill-1e-8)full++
+  if(usable>0&&stored<=mainFloor+1e-8&&secondary<=auxFloor+1e-8)empty+=fraction
+  if(usable>0&&stored+secondary>=usable+refill-1e-8)full+=fraction
   const totalLoad=demand+(ev?.w??0)
   e.solar+=gross[t]*dt;e.load+=totalLoad*dt;e.wire+=cable*dt;e.derate+=(gross[t]-after+scenarioLoss)*dt
   e.clipped+=discarded*dt;e.converter+=conversion*dt;e.direct+=(own+evPV)*dt;e.charge+=(input+ain)*dt;e.out+=(output+aout)*dt
@@ -232,7 +235,7 @@ export function runDay(p,rig,day,start,capture=false,auxStart=0,car=null,evSoc=0
   // Cheaper charging by itself must not be reported as a PV saving.
   e.euros+=e.evPv*(car.rate-p.rate)
  }
- return {e,data,peakStored,empty:empty/12,full:full/12,start,end:stored+secondary,auxStart,secondary,m,date}
+ return {e,data,peakStored,empty:empty/12,full:full/12,start,end:stored+secondary,auxStart,secondary,m,date,weather:day.weather}
 }
 export const residual=e=>e.solar+e.grid+e.short-e.load-e.idle-e.feed-e.wire-e.clipped-e.converter-e.derate-e.loss-e.change
 export function trial(p,rig,weather){

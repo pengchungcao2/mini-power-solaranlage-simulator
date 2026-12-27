@@ -111,9 +111,14 @@ static void weatherAndYears()
     for(int m=0;m<12;++m)
     {
         samples[m]=parkPotential(b,m);
-        nearValue(samples[m],energy::production(panel,m).kWh()*weather::days[m]);
+        double monthly=0.;
+        for(int d=1;d<=weather::days[m];++d)
+        {
+            monthly+=energy::production(panel,m,nullptr,energy::Irradiance::Typical,d).kWh();
+            residential+=energy::production(b.spec(),m,nullptr,energy::Irradiance::Typical,d).kWh();
+        }
+        nearValue(samples[m],monthly);
         year+=samples[m];
-        residential+=energy::production(b.spec(),m).kWh()*weather::days[m];
         settle(f,samples[m],450);
     }
     assert(year>residential && f.month==12 && !f.can(1) && !f.can(2));

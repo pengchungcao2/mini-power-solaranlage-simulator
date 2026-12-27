@@ -460,6 +460,14 @@ export function retrofitOrder(g,id,review=null){
  if(choice.kind==='ac'&&review&&(review.dev!==choice.dev||review.acStorage!==choice.acStorage||review.wh!==choice.wh))return false
  if(choice.installedAt&&review&&!sameAnchor(choice.installedAt,review.installedAt))return false
  if(choice.meterRequired||review&&['id','cents','left','quantity','extraPack','extraPacks','meterId'].some(k=>choice[k]!==review[k]))return false
+ if(review&&choice.kind==='panel'&&choice.branchVersion){
+  // A stale comparison can have the same grand total but different wiring
+  // or a different number of positive/negative Y pairs.
+  if(review.branchVersion!==choice.branchVersion||!Array.isArray(review.cablesAfter)||
+     review.cablesAfter.length!==choice.cablesAfter.length||choice.cablesAfter.some((v,i)=>v!==review.cablesAfter[i])||
+     !Array.isArray(review.parts)||review.parts.length!==choice.parts.length||
+     choice.parts.some((p,i)=>['branch','qty','name','price'].some(k=>review.parts[i]?.[k]!==p[k])))return false
+ }
  const r=g.retrofit??={v:1,history:[],order:null}
  if(r.history.length>=maxOrders)return false
  r.order={...choice,phase:'unread',progress:0,connected:0}

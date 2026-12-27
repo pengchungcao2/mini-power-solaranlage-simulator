@@ -56,9 +56,17 @@ void Book::alternatives()
         }
         if(q.addPanel())
         {
-            if(g.panelPlanConfirmed()) push(to_string(q.quantity)+" × "+modules[q.panel],
-                Text(locations[int(q.site)])+"   /   inklusive Montageset und Lieferung",
-                cache.upgrade(g,g.settledPolicy,l,q));
+            if(!g.panelPlanConfirmed()) continue;
+            Text details=Text(locations[int(q.site)])+"   /   inklusive Montageset und Lieferung";
+            if(q.yCents)
+            {
+                details+="   /   Y-Paare (+/-) ";
+                if(q.y2) details+=to_string(q.y2)+" × 2 auf 1";
+                if(q.y2 && q.y3) details+=" + ";
+                if(q.y3) details+=to_string(q.y3)+" × 3 auf 1";
+                details+="   "+cash(q.yCents);
+            }
+            push(to_string(q.quantity)+" × "+modules[q.panel],details,cache.upgrade(g,g.settledPolicy,l,q));
             continue;
         }
         const Text packs=to_string(q.newPacks())+" × "+q.packName();

@@ -267,18 +267,25 @@ function zendure(s,key,w,h,d){
   for(const n of twice)s.box(n*(x+.009),baseH-.023,.006,.02,.014,d*.29,green,.002)
   s.box(0,baseH*.5,z+.0002,w-.02,.0015,.0006,0x697280)
  }
- s.plate(0,cy,z+.0005,w*.288,band*.416,band*.21,0x78797e,0,'body')
- s.plate(0,cy,z+.0009,w*.28,band*.398,band*.21,boot)
- for(let j=-2;j<=2;j++)s.box(j*.004,cy,z+.0013,.0027,.008,.00045,0xffffff,0,'led')
+ const hyper=key==='hyper2000'
+ if(hyper){
+  s.plate(0,h-.008,z+.0005,w-.019,.004,.0015,coal)
+  s.plate(0,.009,z+.0008,w*.64,.017,.008,coal)
+  s.plate(0,.006,z+.0012,w*.596,.009,.004,0xffffff,0,'led')
+ }else{
+  s.plate(0,cy,z+.0005,w*.288,band*.416,band*.21,0x78797e,0,'body')
+  s.plate(0,cy,z+.0009,w*.28,band*.398,band*.21,boot)
+  for(let j=-2;j<=2;j++)s.box(j*.004,cy,z+.0013,.0027,.008,.00045,0xffffff,0,'led')
+ }
  for(const n of twice){
-  s.pin(n*w*.091,cy,z+.0012,.0019,.00045,0xf8ffff,'z','led')
+  if(!hyper)s.pin(n*w*.091,cy,z+.0012,.0019,.00045,0xf8ffff,'z','led')
   for(let j=0;j<4;j++)s.box(n*(w*.464-.004*j),h+.0003,.012,.0009,.0006,d*.763,0x7d7e81)
  }
  s.pin(x*.655,cy,z,.010,.005,metal)
  s.pin(x*.655,cy,z+.0032,.007,.002,0xd1d2d3)
  if(key!=='sf2400ac'&&key!=='sf800pro2')s.pin(-w*.351,h+.006,-d*.308,.0047,.026,ink,'y')
- s.label('ZENDURE',-w*.313,cy,z+.0007,w*.232,.021,'#4e545e')
- if(!head)s.label(key.replace(/^sf/,'SolarFlow ').replace('acplus',' AC+').replace('mix',' Mix').replace('pro',' Pro').toUpperCase(),
+ s.label('ZENDURE',-w*.313,cy,z+.0007,w*.232,hyper?.015:.021,hyper?'#edeff1':'#4e545e')
+ if(!head)s.label(key.replace(/^sf/,'SolarFlow ').replace('acplus',' AC+').replace('mix',' Mix').replace('pro2',' Pro 2').replace('pro',' Pro').replace('plus',' Plus').toUpperCase(),
    0,h*.108,z+.0007,w*.50,.016,'#f1f3f5')
  if(tall){
   for(const n of twice)for(const j of twice)s.pin(n*w*.355,-.018,j*d*.34,.025,.02,ink,'x')
@@ -438,7 +445,7 @@ function eco(s,key,w,h,d){
 }
 
 function expansion(s,key,w,h,d){
- if(key==='ab1000'||key==='ab2000')return abClassic(s,key,w,h,d)
+ if(key==='ab1000'||key==='ab2000'||key==='ab2000s')return abClassic(s,key,w,h,d)
  if(key==='stream5000ext')return eco(s,key,w,h-.002,d)
  const bp=key.startsWith('bp'),ab=key.startsWith('ab'),hb=key==='hb4020s'
  const c=bp?0x6c7076:ab?0x9da2ac:hb?0x9daab1:0xe1e3e5
@@ -586,6 +593,29 @@ function cabinet(s,key,spec,w,h,d){
   s.display(x,y,z+.0019,w*.113,.022)
   s.box(x,y-h*.11,z+.002,w*.073,.002,.001,0xffffff,0,'led')
   s.label(brand,0,h*.112,z+.001,w*.277,.017)
+ }else if(key.startsWith('fla48')||key.startsWith('flb48')||key==='sef5proc'||key==='luxe48100lg04'){
+  // Catalogue fronts 66–75 and 79. The inset, decal and seams identify
+  // the family. Cabinet dimensions for unmeasured packs are illustrative.
+  const deye=key==='sef5proc',corner=key.startsWith('flb'),plain=key==='fla48280eu'||key==='luxe48100lg04'
+  if(corner){
+   s.facet([w*.258,h*.995,z+.0004],[w*.491,h*.875,z+.0004],[w*.491,h*.995,z+.0004],[w*.258,h*.995,z+.0004],0xa0a5aa)
+   s.plate(-w*.383,h*.842,z+.0008,w*.041,h*.153,.011,coal)
+   s.box(-w*.383,h*.846,z+.003,w*.009,h*.077,.0015,0xffffff,0,'led')
+  }else if(plain){
+   s.plate(0,h*.895,z+.0008,w*.77,.004,.001,0xbec1c4,0,'body')
+   s.box(w*.36,h*.897,z+.003,w*.041,.003,.0015,0xffffff,0,'led')
+  }else{
+   const y=h*(deye?.708:.771),r=w*(deye?.132:.152)
+   s.pin(0,y,z+.001,r,.002,0x1a1b1f,'z','glass',48)
+   if(key==='fla48460tg2eu'){
+    s.facet([-r*.945,y-r*.31,z+.0019],[0,y-r*1.94,z+.0019],[r*.945,y-r*.31,z+.0019],[0,y,z+.0019],0x1a1b1f)
+    s.pin(0,y-r*1.58,z+.001,.026,.002,0x1a1b1f,'z','glass',28)
+   }
+   s.label(deye?'Deye':'Felicity',0,y+r*.48,z+.0026,r*.92,r*.29,'#c7c9c9')
+   s.plate(0,y-r*.075,z+.0025,r*.661,r*.465,.006,0x43575b)
+   s.box(0,y-r*.073,z+.003,w*.057,.005,.0015,0xffffff,0,'led')
+  }
+  if(!deye)s.label('Felicity',w*(corner?.217:-.306),h*(corner?.919:.937),z+.001,w*.207,h*.034,'#b06933')
  }else if(key.startsWith('venus')&&key.endsWith('ext')){
   s.label('MARSTEK',0,h*.178,z+.001,w*.205,.016)
  }else if(marstek){
@@ -733,27 +763,63 @@ function micro(s,{id,mppt,brand,omitLeads,inspection}){
  const slim=!!mppt&&mppt===1,hf=id==='hf800wb',hms=id.startsWith('hms')
  const eco=id==='stream800'
  const six=id==='hmt22506t',mit=id.startsWith('mit')
- const [w,h,d]=hf?[.213,.1825,.0365]:
+ const fixture=hf?[.213,.1825,.0365]:
   six?[.33,.25,.037]:id.startsWith('hmt')?[.326,.222,.0406]:mit?[.395,.308,.06]:
   id==='hm1500'?[.28,.176,.033]:id==='evt2000se'?[.30,.1995,.041]:
   slim?[.182,.164,.03]:big?[.331,.218,.0406]:[.261,.18,.0351]
  const pale=hf||eco||(hms&&!big&&id.endsWith('wb'))
  const wb=['hms8002wb','hms16004wb','hms20004wb'].includes(id)
- const z=d/2,bh=h*.796,x=w/2
+ // HM-600 manual p.21, EVT1000-B sheet p.2 (catalogue URLs), A5143
+ // manual p.5 https://www.top-photovoltaik.at/wp-content/uploads/2024/02/Anker-SOLIX-MI80-Mikrowechselrichter-Bedienungsanleitung.pdf
+ // Total depth includes the rear rail and raised front lens (6.5 mm each).
+ const measured={hm600:[.250,.170,.028],evt1000b:[.264,.194,.0355],mi80:[.263,.218,.0365]}[id]
+ const [w,h,d]=measured||fixture
+ const z=(d-(measured?.013:0))/2,bh=h*.796
  if(wb)hmsBody(s,id,w,h,d,inspection)
  else{
   const colour=pale?0xb7bdc2:0x242629
   s.box(0,bh/2,0,w,bh,2*z,colour,.007)
   s.box(0,bh/2,-z+.002,w-.008,bh-.009,.017,ink,.005)
+  if(id==='hm600'&&!omitLeads)for(const side of twice){
+   // Strain relief fills the gap to the original harness datum.
+   for(const a of twice)s.pin(side*.128,fixture[1]*.796*.146+a*.0055,0,.0036,.007,ink,'x')
+   if(side<0)s.pin(side*.128,fixture[1]*.796*.813,0,.006,.007,ink,'x')
+  }
   // Slots and open handle in the folded mounting plate.
-  const bar=eco||hf?0xb0b6bc:ink
-  s.box(0,h-.006,-z,w*.50,.012,.006,bar,.002)
+  // Catalogue pictures 169–171. Separate silver rail, twin ears and
+  // tapered MI80 bridge, retaining the existing lead envelope.
+  const hm=id==='hm600',evt=id==='evt1000b',mi=id==='mi80'
+  const bar=eco||hf||hm||evt?0xb0b6bc:ink
+  if(hm)s.box(0,h*.876,-z,w*.958,h*.155,.006,bar,.001)
+  else if(mi){
+   s.box(0,h*.955,-z,w*.563,h*.09,.006,bar,.001)
+   s.box(0,h*.815,-z,w*.665,h*.06,.006,bar,.001)
+  }else if(!evt)s.box(0,h-.006,-z,w*.50,.012,.006,bar,.002)
   for(const n of twice){
-   s.box(w*.21*n,h*.878,-z,w*.047,h*.198,.006,bar,.001)
-   s.box(w*.333*n,h*.888,-z,w*.062,h*.216,.006,bar,.001)
-   s.box(w*.27*n,bh+.006,-z,w*.088,.018,.006,bar)
+   if(evt){
+    const tx=n*w*.224
+    s.box(tx,h*.884,-z,w*.298,h*.232,.006,bar,.002)
+    s.pin(tx-n*w*.058,h*.913,-z+.0034,.009,.001,0x73797e)
+    s.pin(tx-n*w*.058,h*.913,-z+.004,.005,.001,0xcacdd0)
+    s.box(tx+n*w*.101,h*.955,-z+.0031,.006,h*.09,.0005,metal)
+   }else if(mi){
+    s.box(n*w*.274,h*.877,-z,w*.095,h*.116,.006,bar,.002)
+    const shoulder=[[.238,.786],[.388,.786],[.276,1],[.238,1]]
+    if(n===-1)shoulder.reverse()
+    s.facet(...shoulder.map(([x,y])=>[n*x*w,y*h,-z+.0033]),0x343638)
+    s.plate(n*w*.144,h*.956,-z+.0035,w*.067,.005,.002,0x060708)
+    s.box(n*w*.417,bh*.465,0,w*.166,bh*.527,z*2+.001,0x36393b,.01)
+   }else if(hm){
+    const tx=n*w*.355
+    s.plate(tx,h*.89,-z+.0036,.013,.024,.006,0x72787d)
+    s.box(tx,h*.938,-z+.0032,.007,.012,.0006,0x72787d)
+   }else{
+    s.box(w*.21*n,h*.878,-z,w*.047,h*.198,.006,bar,.001)
+    s.box(w*.333*n,h*.888,-z,w*.062,h*.216,.006,bar,.001)
+    s.box(w*.27*n,bh+.006,-z,w*.088,.018,.006,bar)
+   }
    for(let j=0;j<4;j++){
-    const sx=n*(x-.008),sy=bh*(.064+j*.29)
+    const sx=n*(w/2-.008),sy=bh*(.064+j*.29)
     s.pin(sx,sy,z,.0026,.002,pale?metal:rim,'z','body',8)
    }
   }
@@ -764,7 +830,19 @@ function micro(s,{id,mppt,brand,omitLeads,inspection}){
     else s.box(0,(.046+h0*.908)*bh,front,w*.925,.0027,.0065,0x34363a)
    }
   }
-  if(!pale||eco)ribs(22,z+.002)
+  if(hm||evt||mi){
+   const y=bh*(evt?.265:mi?.456:.248)
+   if(hm){
+    for(let n=0;n<3;n++)s.box(0,bh-.006-n*.004,z+.001,w*.925,.0017,.002,0x35373a)
+    s.box(0,h-.005,-z,w*.945,.01,.006,bar,.001)
+   }
+   s.plate(0,bh*.5,z+.001,w*(mi?.742:.923),bh*.865,.006,mi?0x36383a:0x28282a,0,'body')
+   const plate=evt?.667:mi?.53:.334
+   s.plate(0,y,z+.0014,w*plate,bh*.262,.002,evt?0x101112:0x28292b,0,'body')
+   s.label(hm?'Hoymiles':evt?'Envertech':'ANKER SOLIX',0,y+.006,z+.002,w*plate*.591,.011,hm?'#939494':'#e4e6e8',0,0,{fit:true})
+   s.label(hm?'HM-600':evt?'EVT1000-B':'MI80',0,y-.006,z+.002,w*plate*.357,.009,'#a3a6a8',0,0,{fit:true})
+   s.pin(0,bh*.695,z+.003,.004,.006,0x131519)
+  }else if(!pale||eco)ribs(22,z+.002)
   if(pale&&!eco)ribs(19,-z-.004)
   if(hf){
    s.box(0,bh*.48,z+.001,w*.91,bh*.871,.016,0xaab0b5,.006)
@@ -777,10 +855,11 @@ function micro(s,{id,mppt,brand,omitLeads,inspection}){
   s.box(0,bh*.695,z+(hf?.0098:.006),w*.103,.0029,.001,0xffffff,0,'led')
  }
  if(omitLeads)return
+ const x=fixture[0]/2,leadHeight=fixture[1]*.796
  const ports=Math.max(1,Math.min(8,mppt||2))
  for(let i=0;i<ports;i++){
   const n=six||hf?-1:ports===1?1:i%2?1:-1
-  const y=bh*(.146+(six?.113*i:hf?.23*i:.143*Math.floor(i/2)))
+  const y=leadHeight*(.146+(six?.113*i:hf?.23*i:.143*Math.floor(i/2)))
   for(const sign of twice){
    const b=y+sign*.0055
    const len=.027+.011*Math.floor(i/2)+.005*sign
@@ -789,12 +868,18 @@ function micro(s,{id,mppt,brand,omitLeads,inspection}){
   }
  }
  const dir=wb||hms&&!big||six||hf||mit?1:-1
- s.pin(dir*(x+.021),bh*.813,0,.005,.046,boot,'x')
- s.jack(dir*(x+.043),bh*.813,0,dir,.0095,'ac')
+ s.pin(dir*(x+.021),leadHeight*.813,0,.005,.046,boot,'x')
+ s.jack(dir*(x+.043),leadHeight*.813,0,dir,.0095,'ac')
 }
 // Enclosure dimensions omit protruding leads and retaining plates.
 // Approximate examples stay within the same product family.
 function invBody({id,brand}){
+ // B × H × T. Cached manufacturer tables: research/labor27/allinv/localcache/
+ // trex10klp3g01.png and ivgm15klp3g1.png (printed H first).
+ // https://de.goodwe.com/Ftp/Downloads/Datasheet/DE/GW_ESA-5-30kW_Datasheet_EMEA-DE.pdf p.2
+ if(id==='trex10klp3g01')return [.475,.655,.266]
+ if(/^ivgm(15|20)klp3g1$/.test(id))return [.450,.750,.268]
+ if(/^gw(15|20)ketag20$/.test(id))return [.800,.340,.270]
  if(brand==='Huawei'){
   if(id.endsWith('h1'))return [1.048,.732,.395]
   if(id.endsWith('mg0'))return [1,.71,.395]
@@ -816,6 +901,106 @@ function invBody({id,brand}){
  if(brand==='Haier')return [.7,.30,.26]
  return [.476,.546,.212]
 }
+// The front window is not a two-line LCD. The small fan emblem above
+// the silk screen catches the light on the black glass (lab-photos 115–135).
+function huaweiBadge(s,x,y,z,scale=1){
+ const r=.009*scale
+ for(const sign of twice)for(let k=0;k<4;k++){
+  const ray=(t,a)=>[x+sign*t*r*Math.sin(a),y+t*r*Math.cos(a),z]
+  const a=.19+k*.36
+  const corners=[ray(.08,a-.105),ray(.84,a-.16),ray(1,a),ray(.82,a+.16)]
+  if(sign===1)corners.reverse()
+  s.facet(...corners,0xe4e5e6)
+ }
+ s.label('HUAWEI',x,y-r*.46,z+.00015,2.4*r,.59*r,'#eeefef',0,0,{fit:true})
+}
+// Product faces match the catalogue plates in lab-photos.json, 136–158.
+// The face and its controls stay inside the existing cover envelope. No
+// change to the terminal plane, rear fins or the mounting height.
+function inverterFace(s,i,w,h,front){
+ const {brand,id}=i
+ const text=(name,x,y,width,height,color='#25292c')=>
+  s.label(name,x*w,y*h,front+.0029,width*w,height*h,color,0,0,{fit:true})
+ const trim=(x,y,W,H,r,c,z=.001,f='glass')=>
+  s.plate(x*w,y*h,front+z,W*w,H*h,r,c,0,f)
+ const light=(x,y,W=.032,H=.005)=>s.box(x*w,y*h,front+.0028,W*w,H*h,.001,0xffffff,0,'led')
+ const dot=(x,y,r,c)=>s.pin(x*w,y*h,front+.0027,r,.0012,c,'z','body',16)
+ if(brand==='SolaX'){
+  const ultra=id.startsWith('x3ult')
+  text('SOLAX',0,.695,.197,.061)
+  text('P O W E R',0,.652,.127,.016,'#484b49')
+  trim(0,.27,ultra?.307:.228,ultra?.205:.253,.008,0x292b2d)
+  trim(-.011,.303,.108,.056,.003,0x87964e,.0016)
+  for(let n=0;n<3;n++)dot(.057,.318-.017*n,.0021,n?0x788786:0x84b249)
+  for(let n=0;n<4;n++)dot((n-1.5)*.045,.217,.006,0x626568)
+  light(-.01,.256,.024,.0025)
+ }else if(brand==='SMA'){
+  // Sunny Tripower Smart Energy has a circular inset and an SMA stripe.
+  for(const [r,c,t] of [[.252,0xdfdfe1,.0005],[.207,0xd4d8dc,.001],[.152,0x36393f,.0016]])
+   s.pin(0,h*.53,front+t,w*r,.0004,c,'z','body',48)
+  trim(0,.573,.119,.012,0,0xb22832,.002)
+  trim(0,.528,.119,.04,0,0x28517a,.002)
+  text('SMA',0,.529,.099,.034,'#f7f8ff')
+  for(const n of [-1,0,1])dot(n*.032,.46,.0038,0xb9c0c6)
+  light(0,.485,.027,.004)
+ }else if(brand==='Solinteg'){
+  const wide=id.startsWith('mht50')
+  trim(-.336,.838,.195,.065,.006,ink)
+  text('Solinteg',-.336,.837,.162,.042,'#ededec')
+  trim(0,.515,wide?.084:.143,wide?.394:.574,.011,0x161b1f)
+  trim(0,.571,.029,wide?.215:.303,.004,0x1e454f,.0016)
+  light(0,.57,.009,wide?.195:.282)
+  for(const n of [-1,0,1])dot(n*.027,.354,.003,0x838991)
+  if(wide)for(const n of twice)for(const j of [-1,0,1])
+   dot(n*.468,.5+j*.427,.0045,metal)
+ }else if(brand==='Sungrow'){
+  trim(0,.696,.111,.088,.003,0x151b21)
+  for(const n of [-1,0,1])dot(n*.024,.696,.0027,0xa9afb5)
+  light(0,.675,.029,.003)
+  text('SUNGROW',0,.187,.153,.026,'#8f959a')
+  for(const n of twice)for(const j of twice)dot(n*.455,.50+.448*j,.005,metal)
+ }else if(brand==='GoodWe'){
+  text('GoodWe',0,.706,.137,.03,'#a1a5a9')
+  for(let j=0;j<4;j++){
+   const x=(j-1.5)*.078
+   trim(x,.253,.023,.052,.005,0xc3c7c9,.001,'body')
+   light(x,.254,.005,.023)
+  }
+ }else if(brand==='FelicityESS'){
+  const isTrex=id.startsWith('trex')
+  text('FelicityESS',-.313,.9,.248,.041,'#bc6b30')
+  trim(0,isTrex?.554:.605,.464,.121,.046,0x1b1c20)
+  const y=isTrex?.554:.605
+  trim(0,y,.145,.071,.003,isTrex?0x91a59a:0x315e8b,.0016)
+  for(const n of twice)dot(n*.125,y,.008,0x64666a)
+  light(0,y-.045,.044,.002)
+  trim(0,.347,.987,.005,0,0x9ea3a7,.001,'body')
+ }else if(brand==='RCT Power'){
+  trim(0,.408,.44,.183,.008,0xb3b6b9,.001,'body')
+  trim(-.058,.416,.148,.072,.002,0x373d40,.0016)
+  text('RCT',.104,.438,.09,.028,'#313536')
+  text('POWER',.103,.409,.088,.015,'#9b3b3d')
+  light(-.061,.36,.038,.004)
+  for(const n of twice)for(const j of twice)dot(n*.451,.5+j*.455,.0045,metal)
+ }else if(brand==='Deye'){
+  trim(0,.494,.346,.212,.004,0x222529)
+  trim(0,.512,.167,.083,.002,0xabb9b8,.0016)
+  for(const n of [-1.5,-.5,.5,1.5])dot(n*.045,.586,.0037,0x9ea3a6)
+  for(const n of [-1,0,1])dot(n*.067,.428,.005,0x7d8489)
+  light(0,.462,.056,.004)
+  trim(0,.255,.95,.003,0,metal,.001,'body')
+ }else if(brand==='Haier'){
+  text('Haier',-.317,.738,.117,.053,'#94989e')
+  trim(.239,.613,.134,.076,.008,0x2d3034)
+  light(.239,.612,.029,.005)
+  for(const n of twice)for(let k=0;k<9;k++)
+   s.plate(n*(w*.5-.0007),h*.51,front-.033+(k-4)*.005,.006,h*.78,.002,0x989ea4,n,'body')
+ }else{
+  trim(0,.50,.31,.162,.006,coal)
+  text(brand,0,.817,.28,.05,'#53575c')
+  light(0,.48)
+ }
+}
 // SUN2000-5/6/8/10/12K-MAP0. Housing 490 x 460 x 130 mm including
 // the mounting bracket. The lower plugs project below the main cover.
 // https://solar.huawei.com/en/products/sun2000-5-12k-map0/specs/
@@ -826,7 +1011,7 @@ function mapInverter(s,i){
   s.box(0,h/2,z-.033,w,h,.066,0xe9ebed,.033)
   s.plate(0,h/2,z+.0004,w-.019,h-.019,.034,0xf2f2f2,0,'body')
   s.plate(0,h/2,z+.0009,.145,.057,.028,0x303236)
-  s.label('HUAWEI',0,h/2+.003,z+.0015,.048,.011,'#ecebee')
+  huaweiBadge(s,0,h/2-.002,z+.0015,1.55)
   s.plate(0,h/2-.022,z+.0015,.028,.0027,.001,0xffffff,0,'led')
   for(const k of twice){
    s.box(k*.143,h/2,-z+.006,.031,h-.030,.012,metal,.003,'alloy')
@@ -889,7 +1074,7 @@ export function inverterModel(s,i){
   }else if(huawei){
    const b=Math.min(.149,w*.263),y=h*.499
    s.plate(0,y,front+.001,b,.055,.028,0x26282a)
-   s.label('HUAWEI',0,y,front+.002,.066,.012)
+   huaweiBadge(s,0,y-.001,front+.002,1.37)
    s.box(0,y-.014,front+.002,.028,.0025,.001,0xffffff,0,'led')
   }else if(fro){
    const gen=i.id.startsWith('gen')
@@ -903,26 +1088,22 @@ export function inverterModel(s,i){
    s.label('FRONIUS',0,h*(gen?.222:.732),front+.003,.116,.017)
    s.pin(0,h*.331,front+.002,.004,.002,0xffffff,'z','led')
   }else{
-   const deye=brand==='Deye',haier=brand==='Haier'
-   const x=haier?w*.227:0,y=h*(haier?.57:deye?.444:.50)
-   const size=deye?.152:haier?.10:.16
-   s.plate(x,y,front+.001,size,deye?.155:haier?.034:.09,.006,coal)
-   s.box(x,y,front+.002,size*.423,deye?.048:.012,.001,deye?white:0xbad395)
-   s.box(x,y-.009,front+.0028,.041,.002,.001,0xffffff,0,'led')
-   if(deye)s.box(0,h*.255,front+.001,w*.926,.001,.001,metal)
-   if(!deye)s.label(brand,haier?-w*.304:0,h*(haier?.67:.817),front+.001,.145,.028,'#53575c')
+   inverterFace(s,i,w,h,front)
   }
   if(screws)for(const n of twice)for(const j of [-1,0,1])s.pin(n*w*.459,h*(.50+j*.437),front+.001,.006,.003,metal)
   s.offset(0,h*.063,-z-.019,()=>s.fins(w*.826,h*.874,.022,30,coal))
+  // These five lab variants previously used a generic cover. Keep the
+  // existing harness datum independent of the corrected enclosure width.
+  const rail=/^(trex10klp3g01|ivgm(15|20)klp3g1|gw(15|20)ketag20)$/.test(i.id)?.476:w
   const n=Math.max(Math.min(i.mppt||2,6),1)
   for(let j=0;j<n;j++)for(const p of twice){
-   const x=-w*.32+w*.46*((j+.5)/n)+p*.012
+   const x=-rail*.32+rail*.46*((j+.5)/n)+p*.012
    s.pin(x,-.013,.018,.009,.043,boot,'y')
    s.pin(x,-.029,.018,.007,.013,ink,'y')
    s.anchor('pv',x,-.035,.018)
   }
-  s.pin(w*.301,-.023,.018,.021,.063,ink,'y')
-  s.pin(w*.301,-.046,.018,.016,.024,boot,'y')
-  s.anchor('ac',w*.301,-.058,.018)
+  s.pin(rail*.301,-.023,.018,.021,.063,ink,'y')
+  s.pin(rail*.301,-.046,.018,.016,.024,boot,'y')
+  s.anchor('ac',rail*.301,-.058,.018)
  })
 }

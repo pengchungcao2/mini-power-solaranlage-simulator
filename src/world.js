@@ -104,7 +104,7 @@ export function makeWorld(canvas){
  const lastConflict=new WeakMap()
  let reportConflict
  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
- renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.07
+ renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.AgXToneMapping;renderer.toneMappingExposure=1.21
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.038,240)
  scene.background=new T.Color(0x9fcee0);scene.add(camera)
@@ -112,6 +112,10 @@ export function makeWorld(canvas){
  const reflect=mirrorPass(renderer,scene,camera),reflectFront=mirrorPass(renderer,scene,camera,street)
  const contacts=photoContact(renderer,scene,camera)
  let still=null
+ function releaseOptics(){
+  clearTimeout(still)
+  contacts.release();reflect(null,true);reflectFront(null,true)
+ }
  let optics=null
  let sun,clock,stageCode='home',pose=V(),target=V(),look=V(),camPos=V(),tr=0,rotX=0,rotY=0,zoom=1,keys={},tap=null,built=[],mask=null,config=null,rail=null
  let panX=0,panY=0,width=1,height=1,game=null,home=true,viewH=0,viewV=0,shiftX=0,shiftY=0,fp=false,override=false,selectDot=()=>{},demand=true,spotDefs=[],renderTick=0,fx=null
@@ -995,7 +999,7 @@ export function makeWorld(canvas){
   }
   clearTimeout(still)
   if(tap?.survey)tap=null
-  if(stageCode==='photo'&&g.phase!=='photo')contacts.release()
+  if(stageCode==='photo'&&g.phase!=='photo')releaseOptics()
   const wasDelivering=stageCode==='delivery'
   const upgrade=g.phase==='operation'&&g.retrofit?.order&&g.retrofit.order.phase!=='unread'
   const addingPV=upgrade&&g.retrofit.order.kind==='panel'
@@ -1719,6 +1723,10 @@ export function makeWorld(canvas){
   if(parkModel)parkModel.update(camera.position)
   camera.far=park?max(360,distance+Math.hypot(park.width,park.depth)+110):stageCode==='scenery'?max(240,distance+180):240
   camera.near=fp?.038:clamp(distance*.025,.038,min(max(.038,camera.position.y*.5),2))
+  // Portrait framing can put the lens beside a streetlight across the
+  // road. Clip the immediate foreground only for a distant house portrait.
+  if(stageCode==='photo'&&game.shot==='street'&&width<height)
+   camera.near=max(camera.near,clamp((distance-18)*.42,0,3.2))
   // Keep the house legible when portrait framing moves the camera two streets away.
   if(scene.fog)scene.fog.density=min(.014,.215/max(1,distance))+(clock?.mist||0)*min(1,14/max(1,distance))
   const atelierView=!!planning||!!fx?.retrofit||['delivery','photo','place','scenery','deviceXY','route','wirePlan','cableBench','check','fault'].includes(stageCode)||stageCode==='wire'&&(game.assemblyDevice||game.activeCable!=null||game.readyAC)||stageCode==='operation'&&game.operation.view==='inside'
@@ -1734,14 +1742,19 @@ export function makeWorld(canvas){
   atelier.visibility(look,spotDefs.map(x=>x.location),!!planning||!!fx?.retrofit||!!refreshRoom,fx?.lane?.concealed)
   indoorWork?.(camera.position,look)
   frameShadows()
+  // Use the sky probe while moving. Only a settled photo or an export
+  // warrants re-rendering the house for both mirror views and contact depth.
+  const detailed=stageCode==='photo'&&!renderer.economy&&!renderer.diagram
   reflectFront(null)
-  reflect(optics)
-  if(final&&stageCode==='photo'&&game.plan.id!=='park'&&game.shot!=='array')reflectFront(streetPlane)
+  reflect(final&&detailed?optics:null)
+  if(final&&detailed&&game.plan.id!=='park'&&game.shot!=='array')reflectFront(streetPlane)
   deviceDisplay?.(game.operation?.stored)
-  renderView(final)
-  if(stageCode==='photo'){
+  renderView(final&&detailed)
+  if(detailed){
    clearTimeout(still)
-   if(!final)still=setTimeout(()=>{if(stageCode==='photo'){demand=true;draw(0,true)}},155)
+   if(!final&&tr<=0&&!walkBlend)still=setTimeout(()=>{
+    if(stageCode==='photo'&&!demand){demand=true;draw(0,true)}
+   },215)
   }
   const visible=[]
   const compare=stageCode==='wirePlan'&&spotDefs.length?document.querySelector('#ui .dock')?.getBoundingClientRect():null
@@ -2014,6 +2027,7 @@ export function makeWorld(canvas){
  const controls={begin,move,release,scale,canPan}
  let resetPointers=gestures(canvas,controls)
  function replaceCanvas(next){
+  releaseOptics()
   if(canvas===next){resize();return}
   releaseBuffers(scene)
   resetPointers()

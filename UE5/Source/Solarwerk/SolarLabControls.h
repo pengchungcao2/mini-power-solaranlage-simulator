@@ -15,6 +15,19 @@ constexpr Rect start{25,118,157,33};
 constexpr Rect jumpButton(int I) { return {25.f+80.f*I,158,76,34}; }
 constexpr Rect system{523,158,89,34},device{617,158,91,34},stats{713,158,88,34},home{806,158,150,34};
 constexpr Rect origin{1225,158,190,34};
+constexpr Rect household{967,158,242,34};
+constexpr Rect loadPrev{1170,14,54,46},loadNext{1361,14,54,46};
+constexpr Rect loadReset{732,739,253,48},loadCancel{1003,739,183,48},loadApply{1200,739,215,48};
+constexpr Rect loadPage(int I){ return {25.f+56.f*I,739,49,48}; }
+constexpr float loadY(int Line){ return 110.f+54.f*Line; }
+constexpr Rect loadMode(int Line,int Mode)
+{
+    return {Mode<0?366.f:Mode==0?457.f:599.f,loadY(Line),Mode==0?136.f:85.f,44};
+}
+constexpr Rect loadStep(int Line,int Field,int Dir)
+{
+    return {717.f+238.f*Field+(Dir<0?0.f:176.f),loadY(Line),46,44};
+}
 constexpr float left(int Col) { return 24.f+468.f*Col; }
 constexpr Rect view(int Col){return {left(Col),204,456,251};}
 constexpr Rect pairView(int Col){return {39.f+708.f*Col,243,654,360};}
@@ -35,7 +48,12 @@ constexpr Rect mode(int Col){return {left(Col)+12,598,432,35};}
 constexpr bool before(Rect A,Rect B) { return A.x+A.w+4<=B.x; }
 constexpr bool above(Rect A,Rect B) { return A.y+A.h+4<=B.y; }
 static_assert(before(more,city) && before(city,storageCase) && before(storageCase,advanced) &&
-              before(system,device) && before(device,stats) && before(stats,home) && before(home,origin));
+              before(system,device) && before(device,stats) && before(stats,home) && before(home,household) && before(household,origin));
+static_assert(before(loadMode(0,-1),loadMode(0,0)) && before(loadMode(0,0),loadMode(0,1)) &&
+              before(loadMode(0,1),loadStep(0,0,-1)) && before(loadStep(0,0,1),loadStep(0,1,-1)) &&
+              above(loadMode(0,0),loadMode(1,0)) && above(loadPrev,loadStep(0,2,-1)) &&
+              loadStep(0,2,1).x+loadStep(0,2,1).w<=1415 && above(loadStep(9,2,1),loadApply) &&
+              before(loadPage(11),loadReset) && before(loadReset,loadCancel) && before(loadCancel,loadApply));
 static_assert(above(leave,period(0)) && before(period(3),play) && before(play,speed) && before(speed,finish) &&
               before(finish,reset) && above(reset,start) && above(start,jumpButton(0)) &&
               before(jumpButton(5),system) && above(origin,view(0)) && above(origin,pairView(1)));

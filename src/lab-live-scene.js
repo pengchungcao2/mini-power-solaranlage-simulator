@@ -2,7 +2,7 @@
 // surface. Only a hardware change needs to rebuild an estate.
 import * as T from 'three'
 import {settingsOpen} from './settings-session.js'
-import {sceneFor,getRenderer,disposeLabRenderer,initialCamera} from './lab-scene.js'
+import {sceneFor,getRenderer,disposeLabRenderer,parkLabRenderer,initialCamera} from './lab-scene.js'
 import {assemblyView} from '../web-trial-20261225/bench.js'
 import {releaseBuffers} from './context-loss.js'
 import {drawWeather} from './weather-canvas.js'
@@ -38,7 +38,7 @@ export function mountLiveScene(root,s,paintLive,fail,notice){
   gone=true;events.abort();observer?.disconnect();cancelAnimationFrame(raf)
   canvas.remove();cache.clear()
   scenes.forEach(o=>o.dispose())
-  gl?.renderLists.dispose()
+  parkLabRenderer(gl)
  }
  function layout(){
   const area=deck.getBoundingClientRect()
@@ -64,7 +64,8 @@ export function mountLiveScene(root,s,paintLive,fail,notice){
   assemblyView(target,T,q.scene,q.eye)
   if(a.view!=='home'){
    const {p,frame}=live.lanes[i],wx=weatherFrame(p,frame,a.weatherFX)
-   drawWeather(target,wx.fall?(wx.snow?'snow':'rain'):p.weather,time,wx.fall)
+   const sky=a.weatherFX&&a.weatherFX!=='auto'?a.weatherFX:frame.weather??p.weather
+   drawWeather(target,wx.fall?(wx.snow?'snow':'rain'):sky,time,wx.fall)
   }
   ctx.drawImage(target.canvas,x,y,w,h)
  }
@@ -80,7 +81,7 @@ export function mountLiveScene(root,s,paintLive,fail,notice){
    const tile=tiles[i],{x,y,w,h}=tile
    if(w<2||h<2)continue
    q.update(live,a,time)
-   animate=q.orient(a,w/h,time,dirty)||animate
+   animate=q.orient(a,w/h,time)||animate
    if(gl){
     gl.setViewport(x,height-y-h,w,h);gl.setScissor(x,height-y-h,w,h)
     gl.render(q.scene,q.eye)

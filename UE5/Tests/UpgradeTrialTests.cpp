@@ -83,7 +83,9 @@ struct Trial
         assert(!bench.cycle(1,1) && !bench.policy(0) && !bench.restore(1) && !bench.setBattery(1,1,1));
         assert(!bench.requestAC(0,400) && !bench.requestAC(1,900) && !bench.pendingAC() && !bench.signAC(1,900));
         bench.togglePractice();
-        assert(!bench.practice() && bench.horizon()==366.*24.);
+        // The March cases include 29 February 2028. The January case
+        // completes a 365-day year before that leap day.
+        assert(!bench.practice() && bench.horizon()==(home.month==1?365.:366.)*24.);
         annual();
         assert(!bench.openUpgrade(g,home,0,-1) && !bench.openUpgrade(g,home,0,-1,g.cfg.count));
         annual();
@@ -254,6 +256,39 @@ void packs()
     assert(t.bench.setup(1).peerPacks==4 && t.bench.setup(1).peer==2 && t.bench.setup(1).dock==0);
     assert(!t.g.cfg.paired() && t.bench.setup(1).stationCount()==2);
 }
+
+void berlinExpansion()
+{
+    // Both systems start empty. The old monthly-average day only released
+    // the extra usable capacity once between spring and autumn.
+    Trial t(4,8,Site::Flat);
+    auto& g=t.g;
+    g.cfg.city=1;
+    g.settledPolicy=Policy::Self;
+    t.home.begin(g.cfg,g.settledPolicy,2027,1,1,9.);
+    const int offer=t.find(4,1);
+    assert(offer>=0);
+    t.compare(offer);
+    const auto& a=t.bench.columns[0];
+    const auto& b=t.bench.columns[1];
+    assert(a.ac==800 && b.ac==800 && a.wh==5024 && b.wh==7712 && !a.startWh && !b.startWh);
+    assert(std::abs(a.demand-3200.)<1.e-6 && std::abs(a.demand-b.demand)<1.e-6);
+    assert(t.bench.setup(0).spec().dcChargeW==t.bench.setup(1).spec().dcChargeW);
+    // At 10% reserve, only 90% of added nameplate energy can be
+    // delivered in one cycle, before the one-way discharge loss.
+    const double cycle=(b.wh-a.wh)*.001*.9*Life::efficiency;
+    assert(b.discharge-a.discharge>cycle);
+    assert(std::abs((b.used-a.used)*Life::tariff-(b.saved-a.saved))<1.e-7);
+    const auto improvement=b.saved-a.saved;
+    auto& load=t.home.apps[t.home.installed++];
+    load=Life::Appliance(0);
+    load.start=22;load.end=6;load.startMinute=load.endMinute=0;load.watts=300;
+    t.home.advance(g.cfg,g.settledPolicy,0.);
+    t.compare(offer);
+    assert(std::abs(t.bench.columns[0].demand-4076.)<1.e-6);
+    assert(t.expected.annual>improvement);
+    std::printf("Berlin 8 x 500 Wp BP2700: %.4f EUR extra saved, with 300 W overnight %.4f EUR\n",improvement,t.expected.annual);
+}
 }
 
 int main()
@@ -263,5 +298,6 @@ int main()
     panels();
     tigo();
     packs();
+    berlinExpansion();
     std::puts("Upgrade trial: all prices, annual savings, geometry, controls and original ledgers agree.");
 }

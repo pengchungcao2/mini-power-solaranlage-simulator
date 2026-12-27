@@ -532,9 +532,8 @@ void Book::cabling()
 
 }
 
-// DWD supplies horizontal irradiance, not a sensor on a tilted module.
-// Integrate the same three classes and local clock bins as production().
-// Raw is downstream of string/input losses, upstream of the AC cap.
+// Use the same calendar days, local hour bins and weather experiment
+// as Life. Compare with the same DC input limits and unlimited AC.
 struct SunTotals
 {
     double horizontal=0.,aboveAC=0.;
@@ -542,40 +541,53 @@ struct SunTotals
     {
         const int month=clock.month-1;
         const auto& climate=weather::sites[spec.city].months[month];
-        const double q=double(climate.days/4)/climate.days;
-        const double weight[]={q,1.-2.*q,q};
-        const double start=clock.hour,trial=std::min(hours,clock.weatherHours());
+        const energy::MonthShape shape(spec,month);
         const int chosen=clock.weatherTest()==energy::Irradiance::Sunny?2:0;
-        const energy::Sky sky(spec.city,month);
-        energy::Raw raw;
-        energy::production(spec,month,&raw);
-        for(int k=0;k<18;++k)
+        double trial=clock.weatherHours();
+        auto unlimited=spec;
+        unlimited.acLimitW=1.e6;
+        auto part=[&](int date,double from,double to)
         {
-            // production() distributes each solar sample across two civil
-            // hours. Integrate both shares up to the exact trial expiry.
-            const double local=k+3.+sky.offset;
-            const int first=int(local);
-            const double split=local-first;
-            auto integrated=[first,split](double h)
+            if(to<=from) return;
+            const int c=date?0:chosen;
+            const energy::Sky sky(spec.city,month,date);
+            const auto mode=date?energy::Irradiance::Typical:clock.weatherTest();
+            const int d=date?date:clock.day;
+            const auto capped=energy::production(spec,month,nullptr,mode,d,date?&shape:nullptr);
+            const auto open=energy::production(unlimited,month,nullptr,mode,d,date?&shape:nullptr);
+            // Both curves are integrated Wh. Partial hours only have
+            // output between sunrise and sunset. This includes clipping
+            // of any energy that cannot fit into a short polar day.
+            const double noon=12.+sky.offset,half=sky.halfDay();
+            for(int h=0;h<24;++h)
             {
-                const double days=std::floor(h/24.);
-                const double t=h-days*24.-first;
-                return days+(1.-split)*std::clamp(t,0.,1.)+split*std::clamp(t-1.,0.,1.);
-            };
-            const double boundary=integrated(start+trial);
-            const double selected=boundary-integrated(start);
-            const double regular=integrated(start+hours)-boundary;
-            for(int c=0;c<3;++c)
-            {
-                const double automatic=regular*weight[c],overrideHours=c==chosen?selected:0.;
-                horizontal+=climate.sun[c][0][k]*(automatic+overrideHours)*.001;
-                double watts=0.;
-                for(int i=0;i<spec.count;++i) watts+=raw.outputW[c][i][k];
-                // Snow on the glass affects output, not station irradiance.
-                // This excess can still be captured by a DC-coupled battery.
-                aboveAC+=std::max(0.,watts-spec.acLimitW)*energy::yieldFactor*.001*
-                         (automatic+overrideHours*(1.-clock.snowLoss()));
+                const double start=std::max(double(h),noon-half),end=std::min(h+1.,noon+half);
+                if(end<=start) continue;
+                const double fraction=std::max(0.,std::min(to,end)-std::max(from,start))/(end-start);
+                aboveAC+=(open.h[h].pv-capped.h[h].pv)*fraction*.001*(date?1.:1.-clock.snowLoss());
             }
+            for(int k=0;k<18;++k)
+            {
+                const double local=k+3.+sky.offset;
+                const int first=int(std::floor(local));
+                const double split=local-first;
+                auto overlap=[from,to](int slot)
+                {
+                    slot=std::clamp(slot,0,23);
+                    return std::max(0.,std::min(to,slot+1.)-std::max(from,double(slot)));
+                };
+                const double weight=((1.-split)*overlap(first)+split*overlap(first+1))*.001;
+                horizontal+=weight*(date?shape.radiation(date,k).ghi:climate.sun[c][0][k]);
+            }
+        };
+        for(int d=clock.day;hours>1.e-9 && d<=Life::monthLength(clock.year,clock.month);++d)
+        {
+            const double start=d==clock.day?clock.hour:0.;
+            const double span=std::min(hours,24.-start),overrideHours=std::min(span,trial);
+            part(0,start,start+overrideHours);
+            part(d,start+overrideHours,start+span);
+            trial-=overrideHours;
+            hours-=span;
         }
     }
 };
@@ -659,9 +671,10 @@ void Book::outlook()
     bill(49,"Stromkosten ohne PV",sim->total.gridCost()+sim->total.euro());
     bill(218,"Stromkosten mit PV",sim->total.gridCost());
     bill(390,"Jährliche Ersparnis",sim->total.euro());
-    const auto& station=weather::sites[b.city];
-    p.text(38,707,"Sonne    /    Horizontale Globalstrahlung in kWh/m²    /    DWD 2005-2024    /    Station "+num(station.latitude,4)+
-        "° N, "+num(station.longitude,4)+"° O",9.5,519,slate);
+    const double lat=weather::latitudes[b.city],lon=weather::longitudes[b.city];
+    const Text source=l.weatherHours()>0. && b.city<3?" + DWD 2005-2024 (Test)":"";
+    p.text(38,707,"Sonne / Horizontale Globalstrahlung in kWh/m² / NASA POWER 2021-2025 Tagesmittel"+source+
+        " / "+num(std::abs(lat),4)+(lat<0.?"° S, ":"° N, ")+num(std::abs(lon),4)+(lon<0.?"° W":"° O"),9.5,519,slate);
     // Show losses and delivered kWh on the same yield basis as the web forecast.
     const double captured=withoutDC?std::max(0.,sim->total.pv-withoutDC->total.pv):0.;
     const double clipped=std::max(0.,sun.aboveAC-captured);

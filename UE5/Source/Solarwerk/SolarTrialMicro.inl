@@ -1,0 +1,94 @@
+// Trial microinverters in rack centimetres. The rear plane is X=15.
+// Keep the original side plugs in DeviceBody independent of the covers.
+{
+    const double FrontX=15.-TD;
+    const double CX=Deye?3.425:0.,CoverW=TW-2.*CX;
+    const double CoverH=Deye?TH:Neo?20.9:EZ?17.7:16.3;
+    const double Shoulder=44.+CoverH*.5;
+    const double Relief=Deye?1.58:Neo?.84:.68;
+    Cap(15.-(TD-Relief)*.5,CX,44.,TD-Relief,CoverW,CoverH,.87,Deye?0x919599:Carbon);
+    auto Eye=[&](double Y,double Z,double Size){
+        Disk(FrontX+.06,Y,Z,.12,Size,Seal);
+        Disk(FrontX-.05,Y,Z,.053,Size*.49,Light);
+    };
+    // Two folded ears with an open centre. Height includes the ears on
+    // all but the Q0, for which Deye specifies the casing dimensions.
+    auto Ear=[&](double Y,double W,double H,int Tone){
+        for(double K:{-1.,1.})Block(14.63,Y+K*W*.372,Shoulder+H*.5-.25,.71,W*.256,H+.5,Tone);
+        Block(14.62,Y,Shoulder+H-.44,.72,W*.58,.88,Tone);
+        Block(14.62,Y,Shoulder+.34,.72,W*.58,.68,Tone);
+    };
+    if(Deye){
+        // SUN-M80G4-EU-Q0. The relay is a separate black housing. The
+        // main casting is aluminium throughout, with uninterrupted fins.
+        Ear(CX,5.6,1.8,Iron);
+        for(int J=-9;J<=9;++J)
+            Block(FrontX+.82,CX+1.03*J,44.,1.64,.18,18.75,0xd3d5d6);
+        for(double S:{-1.,1.}){
+            for(int J=-8;J<=8;++J)
+                Block(FrontX+.96,CX+S*9.91,44.+J*1.01,1.42,1.29,.17,0xbec4c7);
+            for(double K:{-1.,1.})Pin(FrontX+.21,CX+S*9.91,44.+K*8.02,.52);
+        }
+        Block(FrontX+.88,CX,52.3,1.5,18.95,.16,Steel);
+        Cap(13.,-10.6,47.,3.7,6.85,10.,.57,Seal);
+        Cap(11.15,-10.6,47.,.28,5.91,7.44,.34,0x292c2e);
+        Block(13.,-12.47,41.54,2.52,3.11,2.54,Seal);
+        for(double S:{-1.,1.}) {
+            Block(11.91,-7.2,47.+S*2.15,1.22,1.95,.82,Iron);
+            Pin(11.27,-7.2,47.+S*2.15,.62);
+        }
+        Mark("DEYE",10.93,-10.6,47.,1.03,0.,Pearl);
+        Disk(FrontX+Relief,-3.18,48.4,Relief,.94,Alloy);
+        Eye(-3.18,48.4,.74);
+    }else{
+        const double EarY=Neo?7.1:EZ?9.:8.6;
+        for(double S:{-1.,1.}){
+            Ear(S*EarY,Neo?5.6:EZ?4.2:7.3,TH-CoverH,Seal);
+            for(int J=-1;J<=1;++J)
+                Pin(FrontX+Relief,S*(TW*.5-.7),44.+J*(CoverH*.5-1.42),.59);
+        }
+        if(!Neo)Block(14.63,0.,Shoulder+TH-CoverH-.43,.72,2.*EarY,.81,Seal);
+        if(Neo){
+            // Growatt NEO 800M-X EU. A tall central spine interrupts the
+            // two banks of vertical ribs. The round lens sits on the spine.
+            Cap(FrontX+.68,0.,44.,.4,25.5,19.6,.7,0x32383d);
+            for(double S:{-1.,1.}){
+                for(int J=0;J<8;++J)
+                    Block(FrontX+.27,S*(4.+1.19*J),44.,.54,.41,18.8-std::max(0,J-5)*.6,0x454b50);
+                Block(FrontX+.36,S*3.,44.,.35,.49,19.1,SlateGrey);
+            }
+            Cap(FrontX+.27,0.,44.,.55,4.8,19.3,.33,0x292f33);
+            Eye(0.,44.35,2.58);
+            Mark("GROWATT",FrontX-.055,0.,42.1,.68,0.,White);
+        }else if(EZ){
+            // APsystems EZ1-M. Bevelled shield and paired cast traces.
+            Cap(FrontX+.47,0.,44.,.51,23.7,15.8,.57,0x343b40);
+            Cap(FrontX+.13,0.,43.76,.29,18.6,12.5,2.16,0x23292e);
+            for(double S:{-1.,1.}){
+                for(int J=0;J<4;++J){
+                    Block(FrontX+.14,S*10.34,39.6+J*3.4,.19,2.69,.16,Steel);
+                    Disk(FrontX+.07,S*8.93,39.6+J*3.4,.12,.43,Steel);
+                }
+                for(double K:{-1.,1.})Block(FrontX,S*5.31,43.76+K*4.3,.13,3.8,.17,SlateGrey);
+            }
+            Mark("AP",FrontX-.13,-5.,44.,2.28,0.,0x89c541);
+            Mark("SYSTEMS",FrontX-.11,1.77,44.,1.41,0.,White);
+            Disk(FrontX+.26,7.5,50.43,.27,.87,Iron);
+            Eye(7.5,50.43,.73);
+        }else{
+            // Envertech EVT800-B. Stepped shield, six support bosses and
+            // a low centred indicator, with a vented rear plate.
+            Cap(FrontX+.44,0.,44.,.54,25.6,15.4,.46,0x30363c);
+            Cap(FrontX+.1,0.,44.,.23,18.8,13.6,.39,0x23282d);
+            Cap(FrontX+.13,0.,44.,.22,23.6,7.88,1.56,0x23282d);
+            for(double S:{-1.,1.}){
+                for(int J=-1;J<=1;++J)Disk(FrontX+.02,S*8.,44.+J*4.91,.16,.79,Iron);
+                for(int J=0;J<4;++J)Block(FrontX+.1,S*11.,37.62+J*.5,.21,2.1,.21,Iron);
+                for(int J=0;J<14;++J)Block(14.99,S*(1.5+J*.76),44.,.21,.25,14.5,Iron);
+            }
+            Mark("ENVERTECH",FrontX-.11,0.,45.1,1.34,0.,Pearl);
+            Block(FrontX-.05,0.,43.15,.09,5.31,.17,0x559ac3);
+            Eye(0.,39.05,.82);
+        }
+    }
+}

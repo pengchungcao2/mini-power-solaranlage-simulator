@@ -100,8 +100,9 @@ export function mirrorPass(renderer,scene,camera,surface=pv){
  let target
  const reflected=new T.PerspectiveCamera(),up=new T.Vector3(),forward=new T.Vector3()
  const clip=new T.Plane(),coeff=new T.Vector4(),q=new T.Vector4()
- return function render(plane){
+ return function render(plane,release=false){
   glassView.value=null;reflection.value=0
+  if(release){target?.dispose();target=null;return}
   if(!plane)return
   const dist=plane.distanceToPoint(camera.position)
   if(dist<.055)return

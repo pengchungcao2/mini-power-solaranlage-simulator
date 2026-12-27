@@ -31,7 +31,7 @@ export function playback(source,i,r){
    values.feed+=x.feed*kWh
    values.load+=x.load*kWh
    values.bill+=net*kWh
-   return {trace:x,netPerHour:net/1000,savedPerHour:benefit/1000,...values}
+   return {trace:x,weather:r.days[day].weather,netPerHour:net/1000,savedPerHour:benefit/1000,...values}
   })
   cache=day
  }
@@ -51,7 +51,8 @@ export function frameReader(p,interval=5){
  const a=p.azimuth*Math.PI/180, ca=Math.cos(a),sa=Math.sin(a)
  const home=(!reading(p)||p.addHome)?p.home:[]
  return function(day,minute,month,frame,perPanel){
-  const {up,south,west}=solarVector(p.city,month??new Date(Date.UTC(2023,0,day+1)).getUTCMonth(),minute+(interval===1?0:interval/2),observations?.[day])
+  const observation=observations?.[day]??(p.weather==='normal'?{normal:true,doy:day+1}:null)
+  const {up,south,west}=solarVector(p.city,month??new Date(Date.UTC(2023,0,day+1)).getUTCMonth(),minute+(interval===1?0:interval/2),observation)
   const sun={x:west*ca-south*sa,y:up,z:south*ca+west*sa,light:Math.min(1,Math.max(0,(up+.06)*2))}
   Object.assign(sun,daylight(p,day,minute,sun))
   if(!frame)return {minute,day,sun,trace:{},perPanel:[],activeLoads:[]}

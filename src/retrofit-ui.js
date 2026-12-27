@@ -3,8 +3,7 @@ import {device,mod,site,retrofitCapacity,bankLimit} from './rules.js'
 import {sxtWarning,isSXT} from './bank-spec.js'
 import {meterFor,meters,meterKey,meterOptions,meterMatch} from './smart-meter.js'
 import {acStation} from './ac-connection.js'
-import {branchNeeds} from './purchase.js'
-import {branchName} from './purchase.js'
+import {branchNeeds,branchName,branchSummary} from './purchase.js'
 import {threeWayWarning} from './lead-installation.js'
 import {MOUNTS} from './mounts.js'
 import {retrofitBudget,retrofitOptions,retrofitOrder,retrofitStep,retrofitParallel,retrofitTowers,startPanelPlan,panelQuote,swapQuote,beginSwapLocation,finishSwapLocation,tigoQuote,retrofitChoices} from './retrofit.js'
@@ -161,8 +160,12 @@ function describe(o){
 function items(g,o){
  const meter=o.meterId?meterFor(o.acStorage||o.dev,o.meterId,o.hub):o.kind==='swap'&&meterFor(o.dev)
  const lines=parts(o)
+ const reused=branchSummary(g.dev,o).filter(p=>p.reused>0).map(p=>row(
+  '<span data-rt-reused="'+p.reused+'">'+p.reused+' × <span>Y-Stecker</span> '+p.branch+'→1 · <span>Paar (+ und −)</span></span>'+
+  '<small>Bestand</small>',money(0))).join('')
  return lines.map((p,i)=>{
-  if(p.branch)return row(esc(p.name)+'<small>In der Kabelkiste · geschätzter Spielpreis</small>',money(p.price))
+  if(p.branch)return row(esc(p.qty)+' × <span>Y-Stecker</span> '+esc(p.branch)+'→1 · <span>Paar (+ und −)</span>'+
+   '<small>Paar à '+money(p.price/p.qty)+' · In der Kabelkiste · geschätzter Spielpreis</small>',money(p.price))
   if(o.quantity>1||o.extraPacks>1){
    const matches=lines.filter(x=>x.name===p.name&&x.price===p.price)
    if(matches[0]!==p)return ''
@@ -171,7 +174,7 @@ function items(g,o){
   const detail=o.kind==='panel'&&(i===1?mounts(g,o):i===2&&o.metres?cableRun(o):'')
   return row((detail?'<strong '+(i===1?'data-rt-mounts':'data-rt-cable')+'>'+detail+'</strong><small>'+esc(p.name)+'</small>':esc(p.name))+
    '<small>'+(p.estimated?'ca. ':'')+number.format(p.kg)+' kg mit Verpackung</small>',money(p.price))
- }).join('')+(meter?row(meter,'inklusive'):'')
+ }).join('')+reused+(meter?row(meter,'inklusive'):'')
 }
 function connections(o){
  if(o.cablesAfter){

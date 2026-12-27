@@ -38,7 +38,7 @@ export function setDisplayOption(key,value){
  return true
 }
 
-const limits=new WeakMap()
+const limits=new WeakMap(),buffers=new WeakMap()
 function hardware(gl){
  if(limits.has(gl))return limits.get(gl)
  let software=false
@@ -80,6 +80,7 @@ export function configureDisplay(r,view='world'){
  data.shadowSize=r.shadowSize
 }
 export function resizeDisplay(r,w,h){
+ if(!(w>0&&h>0))return
  const density=Math.min(r.maxDensity??1.15,Math.max(r.minDensity??0,globalThis.devicePixelRatio||1))
  const limit=Math.min(r.fixedResolution?Infinity:density,
   Math.sqrt(r.pixelBudget/(w*h)),(r.maxSide||Infinity)/Math.max(w,h))
@@ -94,7 +95,18 @@ export function resizeDisplay(r,w,h){
   a.w=w;a.h=h
  }
  const ratio=limit*(a?.fraction??1)
- if(r.setDrawingBufferSize)r.setDrawingBufferSize(w,h,ratio)
+ if(r.setDrawingBufferSize){
+  // Assigning either canvas dimension clears the backing store, even when
+  // it has not changed. ResizeObserver and settings previews can coincide.
+  const canvas=r.domElement,previous=buffers.get(canvas)
+  if(previous?.w===w&&previous.h===h&&previous.ratio===ratio&&
+     r.getPixelRatio?.()===ratio&&canvas.width===Math.floor(w*ratio)&&canvas.height===Math.floor(h*ratio)){
+   r.setViewport(0,0,w,h)
+   return
+  }
+  r.setDrawingBufferSize(w,h,ratio)
+  buffers.set(canvas,{w,h,ratio})
+ }
  else{r.setPixelRatio(ratio);r.setSize(w,h,false)}
 }
 // Sample only frames the 3D view actually draws. Discard gaps from tabs,
@@ -118,13 +130,14 @@ export function sampleDisplay(r,now){
 }
 export function displayShadow(light,r){
  const shadow=light?.shadow
- if(!shadow||r.diagram)return
- const size=r.shadowSize
+ if(!shadow)return
+ const size=r.diagram?0:r.shadowSize
  light.castShadow=!!size
- if(!size||shadow.mapSize.x!==size){
+ if(!size||shadow.mapSize.x!==size||shadow.mapSize.y!==size){
   shadow.map?.dispose()
   shadow.map=null
   if(size)shadow.mapSize.set(size,size)
   shadow.needsUpdate=true
  }
+ if(size&&!shadow.map)r.shadowMap.needsUpdate=true
 }
