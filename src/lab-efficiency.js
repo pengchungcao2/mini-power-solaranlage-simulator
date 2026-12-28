@@ -134,7 +134,10 @@ export function resolveRig(p,r,catalog){
  if(direct.mode==='Messpunkt')notices.push(direct.pts.length>1?'PV-Wirkungsgrad zwischen den gemessenen AC-Lastpunkten linear geschätzt. Außerhalb gilt der nächste Randwert.':'Ein einzelner AC-Lastpunkt gilt für alle Leistungen. Teillast kann abweichen.')
  if(direct.mode==='Hersteller · EU')notices.push('Gewichteter EU-Wert als Näherung. Die tatsächliche Effizienz hängt von der Last ab.')
  const fallback=(expansion?b.usable||b.nominal:cap)*500
- const chargeLimit=ch||fallback,dischargeLimit=Math.min(p.limit,dis||fallback,route==='dc'?ac:Infinity)
+ // Manual discharge and saved studies cannot grant the E2700 Pro a
+ // higher AC rating. Only a signed live comparison can lift this cap.
+ const outputLimit=route==='dc'?ac:b?.id==='sb3pro'?b.acOut:Infinity
+ const chargeLimit=ch||fallback,dischargeLimit=Math.min(p.limit,dis||fallback,outputLimit)
  if(has&&(!ch||!dis))notices.push('Fehlende Leistungswerte mit 0,5 C geschätzt. Unter Variante ändern.')
  if(has&&!cycle.measured&&!r.manual)notices.push('Für diesen Ladeweg fehlt ein passender Zyklustest. Es gilt die einstellbare Annahme.')
  if(has&&cycle.measured&&cycle.pts.length===1)notices.push('Nur ein Lastpunkt oder ein gemischter Test. Der Wirkungsgrad bleibt über die Last konstant.')

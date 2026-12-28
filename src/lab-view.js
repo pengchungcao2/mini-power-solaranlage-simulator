@@ -1,3 +1,4 @@
+import {sb3ComparisonWatts} from './bank-spec.js'
 import {fieldRows} from './lab-field.js'
 import {sourceText} from './languages.js'
 import {supplierLinks} from './material-list.js'
@@ -223,7 +224,7 @@ export function systems(s){
  const amount=j&&cost>0&&!v.extra&&!v.expansion?'<div class="l-line">'+button('useprice',n(cost,2)+' € für das Grundangebot ansetzen','l-small',r.capacity?'disabled':'')+'</div>':''
  const fieldAuto=(k,label,max,value)=>number(t+k,label,r[k]||'',k==='manual'?1:0,max,value||'Automatisch')
  const overrides=v.has?grid(fieldAuto('capacity','Gesamtkapazität (kWh)',500,v.cap?n(v.cap,3):'Offen')+
- fieldAuto('charge','Max. laden (W)',500000,n(v.chargeLimit))+fieldAuto('discharge','Max. abgeben (W)',500000,n(v.dischargeLimit))+
+ fieldAuto('charge','Max. laden (W)',500000,n(v.chargeLimit))+fieldAuto('discharge','Max. abgeben (W)',v.b?.id==='sb3pro'?sb3ComparisonWatts:500000,n(v.dischargeLimit))+
  fieldAuto('manual','Gesamtwirkungsgrad (%)',100,'Aus Daten')+
  selection('rig.margin','Messwert pro Lastpunkt',r.margin,[[0,'Mittelwert'],[-1,'Unterer Wert'],[1,'Oberer Wert']]))+
  note('Leere Felder folgen den Daten. Eine eigene Gesamtkapazität vor Reserve ersetzt die Auswahl des Zusatzakkus.'):''

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import catalog from '../src/lab-home-catalog.js'
-import {defaultLab,newRig} from '../src/lab-project.js'
+import {resolveScenario} from '../src/lab-fleet.js'
+import {defaultLab,newRig,normalize} from '../src/lab-project.js'
 import {createLiveCompare} from '../src/lab-live-compare.js'
 import {acFileText} from '../src/lab-ac.js'
 
@@ -45,21 +46,24 @@ for(const mode of ['standalone','operating'])test('AC changes replay only the se
  assert.deepEqual({p,game},original)
 })
 
-for(const origin of ['Labor','Spiel'])test('E2700 Pro · one signed 1500 W comparison without BP2700 · '+origin,()=>{
+for(const origin of ['Labor','Spiel'])test('E2700 Pro · one signed 1200 W comparison without BP2700 · '+origin,()=>{
  const p={...source(),origin,dev:'solix',limit:1500,storageMode:'auto',rigs:[rig('sb3pro')]}
  p.panels.length=8
  const game={operation:{calendar:'civil',year:2027,month:5,date:21,minute:0,stored:2.688}}
  const l=createLiveCompare(p,catalog,game),[a,b,c]=l.lanes
- assert.equal(c.acMax,1500)
+ assert.equal(c.acMax,1200)
  assert.equal(c.acWatts,800)
- assert.equal(l.ac.request(2,1501),null)
- const draft=l.ac.request(2,1500)
- assert.equal(l.ac.apply(2,1500,draft),false)
+ for(const w of [1201,1500]){
+  assert.equal(l.ac.request(2,w),null)
+  assert.equal(l.ac.apply(2,w),false)
+ }
+ const draft=l.ac.request(2,1200)
+ assert.equal(l.ac.apply(2,1200,draft),false)
  assert.equal(c.run.rig.dischargeLimit,800)
- assert.ok(l.ac.apply(2,1500,l.ac.sign(draft)))
- assert.ok(l.ac.apply(1,1200,sign(l,1,1200)))
- assert.deepEqual(l.lanes.map(x=>x.run.rig.ac),[800,1200,1500])
- assert.deepEqual(l.lanes.map(x=>x.frame.trace.out),[800,1200,1500])
+ assert.ok(l.ac.apply(2,1200,l.ac.sign(draft)))
+ assert.ok(l.ac.apply(1,1000,sign(l,1,1000)))
+ assert.deepEqual(l.lanes.map(x=>x.run.rig.ac),[800,1000,1200])
+ assert.deepEqual(l.lanes.map(x=>x.frame.trace.out),[800,1000,1200])
  l.tick(.5)
  assert.ok(a.euros<b.euros&&b.euros<c.euros&&c.frame.grid<b.frame.grid)
  l.setStart(2027,6,21,720)
@@ -67,23 +71,63 @@ for(const origin of ['Labor','Spiel'])test('E2700 Pro · one signed 1500 W compa
  assert.equal(c.run.rig.b.acOut,800)
  assert.equal(c.run.rig.b.dcDischarge,1200)
  assert.equal(c.run.rig.chargeLimit,1800)
+ const previous=l.ac.current(2)
  assert.ok(l.change(2,'pack','bp2700:1'))
  assert.equal(l.ac.current(2),undefined)
  assert.equal(c.acWatts,800)
- assert.equal(c.acMax,1500)
- assert.ok(l.ac.apply(2,1500,sign(l,2,1500)))
- assert.equal(c.run.rig.dischargeLimit,1500)
+ assert.equal(c.acMax,1200)
+ assert.equal(l.ac.request(2,1500),null)
+ assert.equal(l.ac.apply(2,1200,previous),false)
+ assert.ok(l.ac.apply(2,1200,sign(l,2,1200)))
+ assert.equal(c.run.rig.dischargeLimit,1200)
 })
 
 test('E2700 Pro · a separate PV inverter and custom discharge setting keep their own limits',()=>{
  const p={...source(),rigs:[{...rig('sb3pro'),route:'ac'},{...rig('sb3pro'),discharge:600}]}
  const l=createLiveCompare(p,catalog,null,true),[ac,dc]=l.lanes
- for(const i of [0,1])assert.ok(l.ac.apply(i,1500,sign(l,i,1500)))
+ for(const i of [0,1])assert.ok(l.ac.apply(i,1200,sign(l,i,1200)))
  assert.equal(ac.run.rig.ac,800)
- assert.equal(ac.run.rig.acMeterLimit,1500)
- assert.equal(ac.run.rig.dischargeLimit,1500)
- assert.equal(dc.run.rig.ac,1500)
+ assert.equal(ac.run.rig.acMeterLimit,1200)
+ assert.equal(ac.run.rig.dischargeLimit,1200)
+ assert.equal(dc.run.rig.ac,1200)
  assert.equal(dc.run.rig.dischargeLimit,600)
+})
+
+test('E2700 Pro · stale manual discharge and study limits never act as approval',()=>{
+ const old={...rig('sb3pro'),route:'ac',study:{limit:1500},discharge:1500}
+ const p={...source(),origin:'Spiel',limit:1500,rigs:[old,{...old,pack:'bp2700:1'},{...rig('sb4pro'),discharge:1500}]}
+ const restored=normalize(p,catalog)
+ assert.deepEqual(restored.rigs.map(r=>r.discharge),[1200,1200,1500])
+ assert.equal(resolveScenario(p,old,catalog).dischargeLimit,800)
+ const l=createLiveCompare(restored,catalog,null,true)
+ for(const i of [0,1]){
+  const lane=l.lanes[i]
+  assert.equal(lane.acWatts,800)
+  assert.equal(lane.run.rig.dischargeLimit,800)
+  assert.equal(l.ac.request(i,1500),null)
+  assert.ok(l.ac.apply(i,1200,sign(l,i,1200)))
+  assert.equal(lane.run.rig.dischargeLimit,1200)
+  assert.equal(lane.run.rig.ac,800)
+ }
+ assert.equal(old.discharge,1500)
+ const hosted={...rig('bp2700'),host:'sb3pro',route:'ac',discharge:1500}
+ const [lane]=createLiveCompare({...p,rigs:[hosted]},catalog,{}).lanes
+ assert.equal(lane.acWatts,800)
+ assert.equal(lane.acMax,1200)
+})
+
+test('E2700 Pro · independent PV inverter and two-head Power Dock retain their ratings',()=>{
+ const p={...source(),rigs:[{...newRig('hms20004wb','sb3pro'),route:'ac',discharge:1500},
+  {...rig('sb3pro'),group:'51166714659163'}]}
+ const l=createLiveCompare(p,catalog,null,true),[ac,dock]=l.lanes
+ assert.equal(ac.acMax,2000)
+ assert.ok(l.ac.apply(0,2000,sign(l,0,2000)))
+ assert.equal(ac.run.rig.ac,2000)
+ assert.equal(ac.run.rig.dischargeLimit,1200)
+ assert.equal(dock.acMax,2400)
+ assert.ok(l.ac.apply(1,2400,sign(l,1,2400)))
+ assert.equal(dock.run.rig.ac,2400)
+ assert.equal(dock.run.rig.dischargeLimit,2400)
 })
 
 test('Only an exact, current, NPC-signed game file can authorize a new value above 800 W',()=>{

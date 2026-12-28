@@ -1,4 +1,6 @@
 import {solarbankMax} from './solarbank-max-spec.js'
+// Signed single-unit game comparison. A BP2700 adds capacity only.
+export const sb3ComparisonWatts=1200
 // Four parallel MPPT inputs, except AE111 with three series inputs.
 // SunEnergyXT 500 · https://www.sunenergyxt.com/details-500-series
 // Two-module groups are a game scenario, not an electrical approval.

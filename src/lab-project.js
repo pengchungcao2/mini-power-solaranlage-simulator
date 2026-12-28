@@ -1,7 +1,7 @@
 // Portable test bench. Only numeric geometry, model IDs and appliance settings
 // cross the boundary. Importing an experiment cannot overwrite a game save.
 import {furniture,makeItem,watts} from './room-plan.js'
-import {kitsFor} from './lab-offers.js'
+import {detailsOf,kitsFor} from './lab-offers.js'
 import {expansionOf,towerPlan} from './lab-expansion.js'
 import {commercialStorage,commercialVariant,commercialTitle,passForModel,lockedStorage} from './lab-home-catalog.js'
 import {labPass} from './lab-unlocks.js'
@@ -17,7 +17,7 @@ import {normalizeEV} from './ev-charge.js'
 import {normalizeMeter} from './lab-profiles.js'
 import {normalizeStudy,studyLimits} from './lab-variation.js'
 import {CITIES,bankInputs} from './energy.js'
-import {maxBranches,isSXT} from './bank-spec.js'
+import {maxBranches,isSXT,sb3ComparisonWatts} from './bank-spec.js'
 import {maxArray,maxStrings} from './solarbank-max-spec.js'
 import {appliances,operatingReserve} from './operation.js'
 export const version='solar-lab/1'
@@ -156,9 +156,10 @@ export function normalize(raw,catalog){
    const original=asBuilt({spatial,dev},{...x,capacity},catalog)
    const edited=x.towerPacks!=null&&towerPlan(original||groupOffer(group,x.bat),x.towerPacks,catalog)
    if(x.towerPacks!=null&&(!edited||x.pack))throw Error('Ungültige Verteilung der Zusatzakkus auf die Geräte.')
+   const singleSB3=!group&&!original?.multi&&detailsOf(x,catalog).b?.id==='sb3pro'
    return {inv:x.inv,bat:x.bat,...(x.pack?{pack:x.pack}:{}),...(activePair||original?{installed:true}:{}),...normalizeStudy(x.study,{panels:raw.panels,home},limits,homeIndices),...(group?{group}:{}),...offer,kit,host:batteries.has(x.host)?x.host:'',route:choice(x.route,['ac','dc','auto'],'auto'),capacity,
     ...(edited?.changed?{towerPacks:edited.towers.map(t=>t.packs)}:{}),
-    charge:num(x.charge,0,500000),discharge:num(x.discharge,0,500000),price:Number.isFinite(x.price)?num(x.price,0,999999):null,
+    charge:num(x.charge,0,500000),discharge:num(x.discharge,0,singleSB3?sb3ComparisonWatts:500000),price:Number.isFinite(x.price)?num(x.price,0,999999):null,
     manual:x.manual?num(x.manual,1,100):0,margin:num(x.margin,-1,1)}
  })
  const inputs=Object.fromEntries(Object.entries(defaults).map(([k,d])=>[k,num(raw[k],...limits[k],d)]))

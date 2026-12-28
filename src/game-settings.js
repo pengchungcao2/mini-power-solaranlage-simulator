@@ -70,7 +70,7 @@ export function bindSettings({pause,resume,preview}){
      <p>Mini Power · New Power GmbH<br>Aschauer Straße 32, 81549 München, Deutschland<br>Geschäftsführer Yun Zhou</p>
      <p>Amtsgericht München · HRB 229456<br>USt-IdNr. DE310927020</p>
      <p>info@miniminipower.com · +49 89 940056911</p></section>
-   </div><div class="mp-settings-actions"><div translate="no">Mini Power · 1.006</div><button type="button" data-settings-close>${icon(Check)}Verstanden</button></div></div>`
+   </div><div class="mp-settings-actions"><div translate="no">Mini Power · 1.007</div><button type="button" data-settings-close>${icon(Check)}Verstanden</button></div></div>`
   if(panel.open)panel.querySelector('[data-settings-close]').focus()
  }
  function open(showInfo=false){

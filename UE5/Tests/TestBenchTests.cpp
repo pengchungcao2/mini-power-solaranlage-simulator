@@ -724,19 +724,19 @@ static void e2700Comparison()
         t.open(b,mode,home,false,0,2,0,1);
         t.advance(.5);
         const auto& a=t.columns[0]; const auto& c=t.columns[2];
-        assert(c.unit==2 && !c.extraPacks && c.ac==800 && t.acMaximum(2)==1500);
-        assert(!t.requestAC(2,1600) && t.requestAC(2,1500));
-        assert(c.ac==800 && near(c.saved,a.saved) && !t.signAC(2,1200));
-        assert(t.signAC(2,1500) && c.ac==1500 && t.live(2).gridBatteryW()==1500.);
+        assert(c.unit==2 && !c.extraPacks && c.ac==800 && t.acMaximum(2)==1200);
+        assert(!t.requestAC(2,1500) && !t.requestAC(2,1300) && t.requestAC(2,1200));
+        assert(c.ac==800 && near(c.saved,a.saved) && !t.signAC(2,1500));
+        assert(t.signAC(2,1200) && c.ac==1200 && t.live(2).gridBatteryW()==1200.);
         assert(t.live(2).backupW()==1200. && t.setup(2).installedACW()==800.);
-        assert(t.requestAC(1,1200) && t.signAC(1,1200));
+        assert(t.requestAC(1,1000) && t.signAC(1,1000));
         const auto& mid=t.columns[1];
         assert(a.ac==800 && a.saved<mid.saved && mid.saved<c.saved && c.imported<mid.imported);
-        if(night) assert(near(a.discharge,.4) && near(mid.discharge,.6) && near(c.discharge,.75));
+        if(night) assert(near(a.discharge,.4) && near(mid.discharge,.5) && near(c.discharge,.6));
         else assert(a.pv<mid.pv && mid.pv<c.pv);
         balance(t);
-        assert(t.setBattery(2,1,1) && c.ac==800 && !t.signedAC(2) && t.acMaximum(2)==1500);
-        assert(t.requestAC(2,1500) && t.signAC(2,1500) && t.restore(2) && c.ac==800);
+        assert(t.setBattery(2,1,1) && c.ac==800 && !t.signedAC(2) && t.acMaximum(2)==1200);
+        assert(!t.requestAC(2,1500) && t.requestAC(2,1200) && t.signAC(2,1200) && t.restore(2) && c.ac==800);
         assert(b.acLimitW()==800. && home.currentBuild(b) && b.spec().batteryLimitW==0.);
     }
 }

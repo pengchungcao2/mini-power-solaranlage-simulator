@@ -507,8 +507,13 @@ struct Build
         if(solarbankMax()) return maxbank::acW;
         return huawei()?15000.:stringInverter()?ac[(unit-8)%4]:800.;
     }
-    double acLimitW() const { return comparisonAC.watts?comparisonAC.watts:installedACW(); }
+    static constexpr int e2700MaxACW=1200;
     bool singleE2700() const { return unit==2 && !paired() && !labModel(); }
+    double acLimitW() const
+    {
+        if(singleE2700() && comparisonAC.watts>e2700MaxACW) return installedACW();
+        return comparisonAC.watts?comparisonAC.watts:installedACW();
+    }
     double pvLimitW() const
     {
         if(const auto* model=labModel();model && model->coupling!=1) return model->pv;
@@ -794,11 +799,10 @@ struct Build
         }
         // Same DC routes as the comparison catalogue. Independent heads
         // add charging hardware. Passive expansion packs only add Wh.
-        if(singleE2700() && comparisonAC.watts>800)
+        if(singleE2700() && values.acLimitW>800)
         {
-            // Only a signed comparison can exceed the installed AC rating.
-            // Bypass the generic 0.5 C estimate (1344 W without a BP2700).
-            values.batteryLimitW=comparisonAC.watts;
+            // Expansion packs add capacity, not grid output.
+            values.batteryLimitW=values.acLimitW;
             values.backupLimitW=1200.; // Separate off-grid socket.
         }
         for(int s=0;s<stationCount();++s)

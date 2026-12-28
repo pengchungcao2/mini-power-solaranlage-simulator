@@ -3,6 +3,7 @@ import {generate,runDay,netBill} from './lab-energy.js'
 import {newRig,homeRig,labSpeeds as speeds} from './lab-project.js'
 import {commercialStorage,lockedStorage,storageHint,passForModel} from './lab-home-catalog.js'
 import {projectFor} from './lab-variation.js'
+import {detailsOf} from './lab-offers.js'
 import {resolveScenario} from './lab-fleet.js'
 import {packMenu,withPack} from './lab-expansion.js'
 import {frameReader} from './lab-playback.js'
@@ -139,7 +140,7 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
  const bases=projects.map(p=>structuredClone(p.rigs[0]))
  // An existing installation keeps its commissioned rating. Limits from
  // another study or a re-edited comparison cannot import an NPC signature.
- if(!upgrade)for(const p of projects)if(p.limit>800&&(useVariants||!game||p.origin!=='Spiel'||p.rigs[0].study?.limit||p.acStorage==='sbmaxac'||p.rigs[0].bat==='sb3pro')){
+ if(!upgrade)for(const p of projects)if(p.limit>800&&(useVariants||!game||p.origin!=='Spiel'||p.rigs[0].study?.limit||p.acStorage==='sbmaxac'||detailsOf(p.rigs[0],catalog).b?.id==='sb3pro')){
   p.limit=800
   p.rigs[0].study={...p.rigs[0].study,limit:p.limit}
  }

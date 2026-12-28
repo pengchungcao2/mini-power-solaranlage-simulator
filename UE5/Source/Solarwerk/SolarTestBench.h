@@ -182,7 +182,7 @@ struct TestBench
         // does not multiply the number of grid connections.
         if(b.solarbankMaxACStore()) return b.nep()?int(b.installedACW()):maxACDedicatedW;
         if(const auto* model=b.labModel();model && model->coupling!=1) return model->ac;
-        if(b.singleE2700()) return 1500; // In-game scenario only, with or without a BP2700.
+        if(b.singleE2700()) return Build::e2700MaxACW;
         switch(b.unit)
         {
             case 1: return 1600;
@@ -203,7 +203,7 @@ struct TestBench
     void cancelAC() { requestedColumn=-1; requestedWatts=0; }
     bool signedAC(int col) const
     {
-        return valid(col) && setup(col).comparisonAC.watts>acStandard;
+        return valid(col) && setup(col).comparisonAC.watts>acStandard && setup(col).acLimitW()>acStandard;
     }
     bool installedAC(int col) const
     {

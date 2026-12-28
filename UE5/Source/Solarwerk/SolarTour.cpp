@@ -1408,26 +1408,32 @@ void ASolarPawn::TickTour(APlayerController* PC)
         Trial(-320,solartestui::control(2,1,0));
         Trial(-305,solartestui::control(1,1,1));
         Check(-297,TestBench.days==365 && TestBench.columns[1].wh>2688 && TestBench.columns[2].wh==5024 && TestBench.columns[0].wh==0,TEXT("trio-swap"));
+        const bool CheckE2700=ACExercise && FParse::Param(FCommandLine::Get(),TEXT("SolarE2700Test"));
+        if(CheckE2700) Trial(-282,solartestui::control(2,1,0));
         if(ACFrame>=0 && ACFrame<=220)
         {
             auto When=[&](int Offset){return A+Offset-ACFrame;};
             const auto& TrialC=TestBench.columns[2];
+            const int ExpectedMax=CheckE2700?1200:2500;
+            if(CheckE2700) Trial(When(1),solartestui::control(2,-1,0));
+            Check(When(9),TestBench.acMaximum(2)==ExpectedMax && (!CheckE2700 ||
+                (TrialC.unit==2 && !TrialC.extraPacks)),TEXT("ac-device-maximum"));
             const bool Peers=AppView==8 && TestBench.columns[0].ac==800 && TestBench.columns[1].ac==800;
             Click(When(12),1334,230);
             Check(When(21),Peers && ACLane==2 && ACStage==0 && ACDraft==800,TEXT("ac-open"));
             Click(When(31),865,365);
-            Check(When(41),Peers && ACDraft==2500 && TrialC.ac==800,TEXT("ac-draft"));
+            Check(When(41),Peers && ACDraft==ExpectedMax && TrialC.ac==800,TEXT("ac-draft"));
             Click(When(54),890,575);
             Check(When(65),Peers && ACLane==2 && ACStage==1 && TrialC.ac==800 &&
                 !TestBench.signedAC(2),TEXT("ac-unsigned"));
             Click(When(78),890,575);
-            Check(When(88),Peers && ACLane==2 && ACStage==2 && TrialC.ac==2500 &&
+            Check(When(88),Peers && ACLane==2 && ACStage==2 && TrialC.ac==ExpectedMax &&
                 TestBench.signedAC(2),TEXT("ac-signed"));
             Click(When(98),890,575);
-            Check(When(108),Peers && ACLane<0 && TrialC.ac==2500,TEXT("ac-signed-close"));
+            Check(When(108),Peers && ACLane<0 && TrialC.ac==ExpectedMax,TEXT("ac-signed-close"));
             Click(When(119),1334,230);
             Click(When(134),560,365);
-            Check(When(141),Peers && ACLane==2 && ACDraft==400 && TrialC.ac==2500,TEXT("ac-lower-draft"));
+            Check(When(141),Peers && ACLane==2 && ACDraft==400 && TrialC.ac==ExpectedMax,TEXT("ac-lower-draft"));
             Click(When(149),890,575);
             Check(When(173),Peers && ACLane<0 && TrialC.ac==400 && !TestBench.signedAC(2),TEXT("ac-lowered"));
             Click(When(178),1334,230);

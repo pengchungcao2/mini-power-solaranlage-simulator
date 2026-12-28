@@ -1,3 +1,4 @@
+import {sb3ComparisonWatts} from './bank-spec.js'
 import {resolveScenario} from './lab-fleet.js'
 
 export function liveRating(p,r,catalog,v,approvedWatts){
@@ -13,13 +14,13 @@ export function liveRating(p,r,catalog,v,approvedWatts){
  }
  const full=resolveScenario({...p,limit:500000},r,catalog)
  let pv=full.ac,discharge=full.dischargeLimit
- // E2700 Pro: 1500 W is a single-unit game scenario, not a catalogue
- // rating. Keep the Power Dock model and separate PV inverter unchanged.
+ // The signed E2700 Pro comparison leaves the catalogue rating, Power
+ // Dock model and any separate PV inverter unchanged.
  if(full.b?.id==='sb3pro'&&!full.fleet){
-  const max=1500
+  const max=sb3ComparisonWatts
   if(full.integrated)pv=max
   discharge=Math.min(max,r.discharge||max)
-  if(approvedWatts===p.limit&&approvedWatts>800){
+  if(approvedWatts===p.limit&&approvedWatts>800&&approvedWatts<=Math.max(pv,discharge)){
    if(full.integrated)v.ac=Math.min(p.limit,pv)
    v.dischargeLimit=Math.min(p.limit,discharge)
   }
