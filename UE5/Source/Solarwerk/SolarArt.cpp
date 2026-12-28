@@ -313,11 +313,15 @@ void ASolarSet::SeeThrough(bool Open)
     if(Dome) Dome->SetVisibility(!Open && (!WasReview || Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0))));
     for(auto& Pair:Batches) if(Pair.Value) Pair.Value->SetVisibility(!Open);
 }
+FRotator ASolarSet::SolarDirection() const
+{
+    return Sun?(-Sun->GetForwardVector()).Rotation():FRotator::ZeroRotator;
+}
 solar::YardLight ASolarSet::LightLevel() const
 {
     if(!Sun || !Moon || !Ambient) return {};
     // Do not let the exposure meter cancel the selected artistic light gains.
-    return {Sun->Intensity/solarlook::Scene.SunGain+Moon->Intensity,Ambient->Intensity/solarlook::Scene.SkyGain};
+    return {(solarlook::Scene.SunGain>0.f?Sun->Intensity/solarlook::Scene.SunGain:0.f)+Moon->Intensity,(solarlook::Scene.SkyGain>0.f?Ambient->Intensity/solarlook::Scene.SkyGain:0.f)};
 }
 void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool InteriorShot,bool ServiceScene,
                           float Rain,float Flakes,float Overcast)

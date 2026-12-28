@@ -251,15 +251,15 @@ inline FLinearColor rgb(int Hex,float Alpha=1.f)
     Value.A=Alpha;
     return Value;
 }
-inline const auto Ink=rgb(0x071824,.967f);
-inline const auto Panel=rgb(0x102d43,.98f);
-inline const auto Sub=rgb(0x173d56,.98f);
-inline const auto Edge=rgb(0x86bed5,.34f);
-inline const auto Teal=rgb(0x005d82,.985f);
-inline const auto Snow=rgb(0xf4fbff);
-inline const auto Soft=rgb(0xbad6e6);
-inline const auto CoinGold=rgb(0xffc653);
-inline const auto Gold=rgb(0x00a9ed);
-inline const auto Mint=rgb(0x81ddff);
-inline const auto Dim=rgb(0x07111c,.68f);
+inline auto Ink=rgb(0x071824,.967f);
+inline auto Panel=rgb(0x102d43,.98f);
+inline auto Sub=rgb(0x173d56,.98f);
+inline auto Edge=rgb(0x86bed5,.34f);
+inline auto Teal=rgb(0x005d82,.985f);
+inline auto Snow=rgb(0xf4fbff);
+inline auto Soft=rgb(0xbad6e6);
+inline auto CoinGold=rgb(0xffc653);
+inline auto Gold=rgb(0x00a9ed);
+inline auto Mint=rgb(0x81ddff);
+inline auto Dim=rgb(0x07111c,.68f);
 }

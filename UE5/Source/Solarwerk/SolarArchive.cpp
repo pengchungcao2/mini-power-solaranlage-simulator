@@ -998,6 +998,45 @@ bool replaceChecked(const Path& dest,const Bytes* expected,const Bytes& next)
     return false;
 }
 
+// Windows' ordinary rename refuses to replace even a delete-sharing
+// reader's file. Keep that reader on the old image, while publishing the
+// displaced primary under the backup name. Explicitly require delete
+// sharing first so an exclusive reader still forces the normal rollback.
+bool publishBackup(const Path& pending,const Path& backup,bool replace)
+{
+#ifdef _WIN32
+    if(replace)
+    {
+        // UE targets an older NTDDI than the standalone test. The Win32
+        // class number is stable even when the SDK hides the RS1 names.
+        constexpr auto renameEx=static_cast<FILE_INFO_BY_HANDLE_CLASS>(22);
+#if NTDDI_VERSION >= NTDDI_WIN10_RS1
+        static_assert(renameEx==FileRenameInfoEx);
+#endif
+        std::error_code error;
+        const auto name=fs::absolute(backup,error).native();
+        if(error) return false;
+        const auto bytes=name.size()*sizeof(wchar_t);
+        std::vector<unsigned char> storage(sizeof(FILE_RENAME_INFO)+bytes);
+        auto* info=reinterpret_cast<FILE_RENAME_INFO*>(storage.data());
+        info->Flags=FILE_RENAME_FLAG_REPLACE_IF_EXISTS|FILE_RENAME_FLAG_POSIX_SEMANTICS;
+        info->FileNameLength=static_cast<DWORD>(bytes);
+        std::memcpy(info->FileName,name.data(),bytes);
+        const auto guard=CreateFileW(backup.c_str(),DELETE,FILE_SHARE_READ|FILE_SHARE_DELETE,
+                                     nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(guard==INVALID_HANDLE_VALUE) return false;
+        const auto source=CreateFileW(pending.c_str(),DELETE,FILE_SHARE_READ|FILE_SHARE_DELETE,
+                                      nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        const bool ok=source!=INVALID_HANDLE_VALUE &&
+            SetFileInformationByHandle(source,renameEx,info,static_cast<DWORD>(storage.size()));
+        if(source!=INVALID_HANDLE_VALUE) CloseHandle(source);
+        CloseHandle(guard);
+        return ok;
+    }
+#endif
+    return publish(pending,backup,replace);
+}
+
 // Keep the existing .bak untouched until the new primary is in place.
 // The displaced primary stays on disk throughout, including on a failed
 // rotation. Never reuse a pending copy left by an interrupted operation.
@@ -1018,7 +1057,7 @@ bool replaceAndRotate(const Path& temp,const Path& dest,const Path& backup,
     if(!swapped && fs::equivalent(dest,pending,error)) fs::remove(pending,error);
 #endif
     if(swapped && matchesFile(pending,&previous) && matchesFile(dest,&next) &&
-       matchesFile(backup,recovery) && publish(pending,backup,recovery!=nullptr)) return true;
+       matchesFile(backup,recovery) && publishBackup(pending,backup,recovery!=nullptr)) return true;
 
     // ReplaceFileW can leave the old file under the pending name even on
     // failure. Restore by rename only, never by rewriting bytes on a full disk.
