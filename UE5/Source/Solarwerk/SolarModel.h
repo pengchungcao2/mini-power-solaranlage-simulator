@@ -559,7 +559,7 @@ struct Game
         {
             const bool previous=cfg.legacyEquipment;
             cfg.legacyEquipment=false;
-            if(!cfg.layoutOK() || cfg.wireLength()<0.)
+            if(!cfg.layoutOK() || cfg.wireLength()<0. || inputConflict())
             {
                 cfg.legacyEquipment=previous;
                 return false;
@@ -667,9 +667,11 @@ struct Game
         editing=true;
         original=cfg;
     }
+    bool inputConflict() const { return !cfg.park() && pvplan::plan(cfg).unsafe(); }
+    energy::InputYear inputYear() const { return energy::inputYear(cfg.spec(),cfg.column(finished()?settledPolicy:meter.policy)); }
     bool reviewOrder()
     {
-        if(stage!=Stage::BuildPlan || !editing || paid) return false;
+        if(stage!=Stage::BuildPlan || !editing || paid || inputConflict()) return false;
         const auto estimate=quote(cfg,budgetCents);
         if(!estimate.valid()) return false;
         receipt=estimate;
@@ -689,7 +691,7 @@ struct Game
     }
     bool approveOrder()
     {
-        if(stage!=Stage::Order || paid || !receipt.affordable() || balanceCents!=receipt.start ||
+        if(stage!=Stage::Order || paid || inputConflict() || !receipt.affordable() || balanceCents!=receipt.start ||
            receipt.start!=budgetCents || receipt.hasMeter()!=cfg.needsMeter() || receipt.meterLan!=cfg.meterLan ||
            receipt.unit!=cfg.unit || receipt.panel!=cfg.panel ||
            cfg.site!=original.site || cfg.count!=original.count || installationChanged()) return false;

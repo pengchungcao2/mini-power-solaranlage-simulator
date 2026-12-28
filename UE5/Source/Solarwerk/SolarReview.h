@@ -104,6 +104,7 @@ struct Review
             for(int i=0;i<panelCount;++i)
             {
                 setup.watts=nameplate[i];
+                if(setup.tracked()) setup.inputs.moduleIndex=i;
                 estimate[i].update(setup,shapes);
                 energy::Raw raw;
                 days[i]=energy::production(setup,month,&raw,energy::Irradiance::Typical,0,

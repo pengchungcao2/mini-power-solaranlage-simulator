@@ -1,6 +1,7 @@
 #pragma once
 #include "UpgradeInput.inl"
 #include "SolarBranchText.inl"
+#include "SolarPVStatus.h"
 
 void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
 {
@@ -181,15 +182,18 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             Label(46,598,TEXT("Modul wählen und auf die"),17,Soft,292);
             Label(46,622,TEXT("gewünschte Position klicken."),17,Soft,292);
             auto Preview=B;
+            FString PanelInfo=name(O);
             if(solar::retrofit::panelPreview(Preview,O))
             {
                 const int Index=O.panels+Slot;
+                const auto Inputs=solar::pvplan::plan(Preview);
+                if(!Preview.park()) PanelInfo=solarpvtext::Detail(Inputs,solarpvtext::Focus(Inputs,Index));
                 const auto Anchor=Preview.panelAnchor(Index);
                 Label(46,658,FString(Preview.panelVertical(Index)?TEXT("Z "):TEXT("X "))+Num(Anchor.u*.01,2)+
                     TEXT(" m   Y ")+Num(Anchor.v*.01,2)+TEXT(" m   ")+FString::FromInt(Preview.angle(Index))+TEXT("°"),16,Snow,292);
             }
             Label(1040,189,TEXT("Module platzieren"),24,Snow,352);
-            Label(1040,219,name(O),19,Mint,352);
+            Label(1040,219,PanelInfo,19,Mint,352);
             quantity();
             Label(1040,301,FString::Printf(TEXT("Modul %d   ·   Pfeile bewegen um 5 cm"),Slot+1),17,Snow,352);
             option(shiftUp,Site!=solar::Site::Balcony,TEXT("↑"));

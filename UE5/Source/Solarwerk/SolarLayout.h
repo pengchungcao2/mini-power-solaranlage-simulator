@@ -843,7 +843,7 @@ struct Build
         if(stringInverter() && count>4)
         {
             values.strings=strings();
-            if(solarbankMax() && count<=energy::maxPanels)
+            if(count<=energy::maxPanels && values.strings>0)
                 for(int i=0;i<count;++i)
                     values.seriesSlot[i]=static_cast<unsigned char>(1+std::clamp(lines[i].port,0,count-1));
             if(tigoLayoutOK(*this)) values.optimized=tigoMask;
@@ -896,6 +896,7 @@ struct Build
             }
         }
         values.storage=storagecycle::forBuild(*this);
+        if(!park()) values.inputs=pvplan::plan(*this);
         return values;
     }
     int column(Policy mode) const

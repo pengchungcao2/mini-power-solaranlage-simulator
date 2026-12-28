@@ -122,6 +122,11 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     Chip(reset.x,reset.y,reset.w,reset.h,TEXT("Standardwerte"),false,P.SettingsRow==6);
     LanguageChip(languageButton,S.language,P.SettingsRow==7);
     Chip(done.x,done.y,done.w,done.h,TEXT("Fertig"),true,P.SettingsRow==8);
-    Label(720,713,P.SettingsWriteFailed?TEXT("Speichern fehlgeschlagen"):S.quality==4 && !S.scale?TEXT("3D dynamisch · Menüs in voller Auflösung"):TEXT("Menüs bleiben in voller Auflösung."),
+    const TCHAR* ThermalHint=P.ReportWrite?TEXT("Akku-Temperaturmodell nach PDF-Ausgabe ändern"):
+        solar::storagecycle::temperatureEnabled()?TEXT("[T/Klick] Akku-Temperaturmodell an (Sitzung)"):
+                                                 TEXT("[T/Klick] Akku-Temperaturmodell aus (Sitzung)");
+    const TCHAR* FooterHint=P.SettingsWriteFailed?TEXT("Speichern fehlgeschlagen"):
+        S.quality==4 && !S.scale?TEXT("3D dynamisch · Menüs in voller Auflösung"):TEXT("Menüs bleiben in voller Auflösung.");
+    Label(720,713,FString(FooterHint)+TEXT(" · ")+ThermalHint,
         17,P.SettingsWriteFailed?Warn:Soft,826,true);
 }

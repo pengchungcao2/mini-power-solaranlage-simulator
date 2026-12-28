@@ -8,6 +8,7 @@
 #include "SolarClimate.h"
 #include "SolarCalendar.h"
 #include "SolarStorageCycle.h"
+#include "SolarPVPlan.h"
 
 // Native equivalent of src/energy.js. The annual household account and live
 // clock use the same local daily records. Manual trials and representative
@@ -65,21 +66,34 @@ struct ArraySpec
     // household model. Neither the annual profile nor AC dispatch uses it.
     double backupLimitW=0.;
     storagecycle::Profile storage{};
-    void applyStrings(double* power) const
+    pvplan::Plan inputs{};
+    bool applyLimits=true;
+    bool tracked() const { return inputs.groups && inputs.count==count; }
+    bool perInput() const { return applyLimits && (tracked() || inputLimitW); }
+    void applyStrings(double* power) const { applyStrings(power,optimized); }
+    void applyStrings(double* power,unsigned long long mask) const
     {
         if(!strings || count>maxPanels) return;
-        if(!seriesSlot[0]) { seriesPower(power,count,strings,optimized); return; }
+        if(!seriesSlot[0]) { seriesPower(power,count,strings,mask); return; }
         double ordered[maxPanels]{};
+        unsigned long long orderedMask=0;
         for(int i=0;i<count;++i)
         {
             if(seriesSlot[i]<1 || seriesSlot[i]>count) return;
             ordered[seriesSlot[i]-1]=power[i];
+            if(mask&(1ULL<<i)) orderedMask|=1ULL<<(seriesSlot[i]-1);
         }
-        seriesPower(ordered,count,strings,0); // MAX has no optimizers
+        seriesPower(ordered,count,strings,orderedMask);
         for(int i=0;i<count;++i) power[i]=ordered[seriesSlot[i]-1];
     }
     void capInputs(double* power) const
     {
+        if(!applyLimits) return;
+        if(tracked())
+        {
+            inputs.apply(power,count,conversion);
+            return;
+        }
         if(!inputLimitW || count>12) return;
         // SunEnergyXT 500/Pro: hypothetical aggregate clipping for the
         // four-input comparison. This is not a per-connector rating.
@@ -102,7 +116,7 @@ struct ArraySpec
     int inclination(int i) const { return panelTilt[i] ? panelTilt[i] : tilt; }
     bool operator==(const ArraySpec& b) const
     {
-        if(city!=b.city || tilt!=b.tilt || watts!=b.watts || count!=b.count ||
+        if(inputs!=b.inputs || applyLimits!=b.applyLimits || city!=b.city || tilt!=b.tilt || watts!=b.watts || count!=b.count ||
            acLimitW!=b.acLimitW || storageWh!=b.storageWh || strings!=b.strings ||
            storage!=b.storage || optimized!=b.optimized || inputLimitW!=b.inputLimitW || conversion!=b.conversion || batteryLeg!=b.batteryLeg ||
            batteryLimitW!=b.batteryLimitW || dcInputW!=b.dcInputW || dcChargeW!=b.dcChargeW || acChargeW!=b.acChargeW ||
@@ -154,7 +168,8 @@ struct Sky
                 std::sin(lat)*line-std::cos(lat)*std::sin(decl), std::cos(decl)*std::sin(ha)};
     }
 };
-inline double available(double ghi,double dhi,double up,double incidence,double cTilt,double ambient,int wp,double cover=0.,double conversion=.86)
+inline double available(double ghi,double dhi,double up,double incidence,double cTilt,double ambient,int wp,double cover=0.,double conversion=.86,
+                        stringcheck::Module panel={},double* cell=nullptr)
 {
     if(ghi<=0.) return 0.;
     if(up<directUp) dhi=ghi;
@@ -167,6 +182,15 @@ inline double available(double ghi,double dhi,double up,double incidence,double 
         if(g<=0.) return 0.;
         const double t=ambient+g/(26.9+6.2*1.5)-25.;
         const double l=std::log(g/1000.);
+        // A measured power coefficient replaces the generic temperature term.
+        // Keep the low-light response and the pre-existing conversion exactly once.
+        if(panel.pmax==wp && panel.pmaxPerK!=0.)
+        {
+            const double temp=panel.noct>0.?stringcheck::cellTemperature(ambient,g,panel.noct):25.+t;
+            if(cell && panel.noct>0.) *cell=temp;
+            const double atSTC=stringcheck::modulePower(panel,g,temp);
+            return std::max(0.,atSTC-wp*g/1000.*(.006756*l+.016444*l*l))*conversion;
+        }
         const double relative=1.-.006756*l-.016444*l*l-t*(.003015+.000045*l+.000043*l*l);
         return wp*g/1000.*std::max(0.,relative)*conversion;
     };
@@ -175,6 +199,7 @@ inline double available(double ghi,double dhi,double up,double incidence,double 
     const double light=.97*((beam+dhi*anisotropy)*rb+dhi*(1.-anisotropy)*sky+.2*ghi*(1.-sky));
     const double full=power(light);
     if(cover<=0. || beam*rb<=0.) return full;
+    cell=nullptr; // temperature of the illuminated module, not the diffuse-only remainder
     const double diffuse=power(light-.97*beam*rb);
     return full-std::min(1.,cover)*std::max(0.,full-diffuse);
 }
@@ -353,7 +378,7 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
     if(raw) raw->day=daily?date:0;
     double samples[maxPanels][18];
     std::vector<SampleRow> unoptimized;
-    if(daily && b.strings && b.optimized && !b.seriesSlot[0]) unoptimized.resize(b.count);
+    if(daily && b.strings && b.optimized) unoptimized.resize(b.count);
     Day out;
     out.acLimitW=b.acLimitW;
     out.storageWh=b.storageWh;
@@ -364,6 +389,7 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
     for(int h=0;h<24;++h)
         out.celsius[h]=mean+(met.maximum-met.mean)*std::cos((h+.5-sky.offset-14.)*15.*degree);
     out.acChargeW=b.acChargeW;
+    const auto panel=pvdata::module(b.inputs.moduleIndex);
     out.dcChargeW=b.dcChargeW;
     for(int k=0;k<18;++k)
     {
@@ -375,31 +401,32 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
         for(int c=0;c<(daily?1:3);++c)
         {
             const auto light=daily?shape.radiation(date,k):Radiation{met.sun[c][0][k],met.sun[c][1][k]};
-            double watts[maxPanels]{},total=0.;
+            double watts[maxPanels]{},cell[maxPanels]{},total=0.;
             for(int j=0;j<b.count;++j)
             {
-                if(shape.repeat[j] && shape.cover[k][j]==shape.cover[k][j-1]) watts[j]=watts[j-1];
+                if(shape.repeat[j] && shape.cover[k][j]==shape.cover[k][j-1]) { watts[j]=watts[j-1]; cell[j]=cell[j-1]; }
                 else if(!polarNight)
                 {
                     const double hit=sun.up*shape.tiltCos[j]+sun.south*shape.south[j]+sun.west*shape.west[j];
-                    watts[j]=available(light.ghi,light.dhi,sun.up,hit,shape.tiltCos[j],ambient,b.watts,shape.cover[k][j],b.conversion);
+                    watts[j]=available(light.ghi,light.dhi,sun.up,hit,shape.tiltCos[j],ambient,b.watts,shape.cover[k][j],b.conversion,panel,&cell[j]);
                 }
             }
+            if(b.applyLimits && b.tracked()) b.inputs.window(watts,cell);
             // Only fitted optimizers need a second, bare-string reference.
             if(!unoptimized.empty())
             {
                 double bare[maxPanels];
                 std::copy_n(watts,b.count,bare);
-                seriesPower(bare,b.count,b.strings,0);
+                b.applyStrings(bare,0);
                 for(int j=0;j<b.count;++j) unoptimized[j][k]=bare[j];
             }
             b.applyStrings(watts);
             // The dated path clips each MPPT once, after interpolation in
             // meterDay. Clipping the knots as well loses energy near the limit.
+            if(raw) for(int j=0;j<b.count;++j) raw->outputW[c][j][k]=watts[j];
             if(!daily) b.capInputs(watts);
             for(int j=0;j<b.count;++j)
             {
-                if(raw) raw->outputW[c][j][k]=watts[j];
                 if(daily) samples[j][k]=watts[j];
                 total+=watts[j];
             }
@@ -488,6 +515,8 @@ inline double dispatch(Day& day,int q)
     return dispatchRows<1>(day.h,q,day.acChargeW>0.?day.batteryLimitW:day.acLimitW,
         day.storageWh,day.batteryLimitW,day.dcChargeW,day.batteryLeg,day.acChargeW,day.storage,day.celsius);
 }
+
+#include "SolarPVYear.inl"
 
 struct Annual
 {

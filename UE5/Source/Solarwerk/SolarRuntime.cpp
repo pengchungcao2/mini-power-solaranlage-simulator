@@ -1414,6 +1414,20 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
         const bool Planning=G.stage==solar::Stage::BuildPlan;
         PlanHelp=false;
         if(Planning && Press(EKeys::BackSpace)) { ResetMenu(); Front=Page::Equipment; Row=5; return; }
+        // Use the existing notice channel. Never block cancellation, a
+        // known unsafe arrangement cannot advance to an order or be kept.
+        const bool Validate=Planning || Press(EKeys::Enter);
+        const auto Routes=Validate && !B.park()?solar::pvplan::plan(B):solar::pvplan::Plan{};
+        if(Routes.unsafe())
+        {
+            for(int I=0;I<Routes.groups;++I)
+            {
+                const auto Reason=Routes.reason(I);
+                if(Reason=="voltage") { Message(TEXT("Nicht zulässig. Leerlaufspannung bei Kälte zu hoch. Kürzere Strings wählen.")); return; }
+                if(Reason=="shortCircuit") { Message(TEXT("Nicht zulässig. Kurzschlussstrom zu hoch. Parallelzweige auf getrennte MPPT verteilen.")); return; }
+                if(Reason=="unequalStrings" || Reason=="wiring") { Message(TEXT("Nicht zulässig. Belegung und Stringlängen am MPPT prüfen.")); return; }
+            }
+        }
         if(Planning?!G.reviewOrder():!G.commit(Press(EKeys::Enter)))
         {
             Message(!B.layoutOK()?TEXT("Abstand, Fenster und Flächenrand prüfen."):
@@ -1422,6 +1436,11 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
         }
         Dragging=Nudging=false;
         NoticeTime=0.f;
+        if(Validate && !B.park())
+        {
+            if(Routes.unknown()) Message(TEXT("MPPT-Prüfung unvollständig. Fehlende Daten bestätigen lassen."));
+            else if(Routes.limited()) Message(TEXT("MPPT-Eingang begrenzt. Strom, Spannung und Leistung prüfen."));
+        }
         if(Planning) { OrderDetail=-1; return; }
         Inspect=G.finished() && !G.phone;
         Focus();

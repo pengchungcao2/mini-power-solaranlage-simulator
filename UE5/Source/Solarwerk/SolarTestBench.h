@@ -521,6 +521,8 @@ public:
         return !paused;
     }
     bool practice() const { return practiceMode; }
+    // Replay the same comparison interval without changing its clock or inputs.
+    void refreshStorageTemperature() { if(count) replay(); }
     void togglePractice()
     {
         if(!count || upgradeView()) return;
