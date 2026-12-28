@@ -1,3 +1,4 @@
+#include <memory>
 #include "../Source/Solarwerk/SolarInstallView.h"
 #include "../Source/Solarwerk/SolarEconomics.h"
 #include "../Source/Solarwerk/SolarFreightRoute.h"
@@ -59,7 +60,13 @@ struct Rect
 }
 namespace solarui
 {
-constexpr int Sub=1,Ink=2,Mint=3,Gold=4,Snow=5,Soft=6,Edge=7,Panel=8,Teal=9,Warn=10;
+constexpr int Sub=1,Ink=2,Mint=3,Gold=4,Soft=6,Edge=7,Panel=8,Teal=9,Warn=10,OnAccent=11,Chalk=12;
+struct MockTextColor
+{
+    float R=.08f,G=.14f,B=.18f;
+    constexpr operator int() const { return 5; }
+};
+constexpr MockTextColor Snow{};
 int rgb(int color) {return color;}
 FString Num(double n,int digits) {return FString::Printf(digits?L"%.1f":L"%.0f",n);}
 FString Euros(int c) {return FString::Printf(L"%.2f €",c*.01);}
@@ -124,7 +131,7 @@ struct ASolarHUD
     void Round(float x,float y,float w,float h,float,int) {bounds({x,y,w,h});}
     void Line(float x,float y,float u,float v,float width,int)
         {assert(width>0. && x>=0 && u>=0 && y>=0 && v>=0 && x<1440 && u<1440 && y<810 && v<810);}
-    void Typeface(float x,float y,const FString& text,float h,int c,float w,bool center,int)
+    void Typeface(float x,float y,const FString& text,float h,int c,float w,bool center,int=0)
         {Label(x,y,text,h,c,w,center);}
     void Hover(float x,float y,float w,float h)
     {
@@ -265,7 +272,8 @@ void connectNew()
     using namespace solar;
     for(int k=0;k<6;++k)
     {
-        ASolarPawn p;
+        auto pOwner=std::make_unique<ASolarPawn>();
+        auto& p=*pOwner;
         auto& g=p.Session;
         g.cfg=k<2?Build{Site::Garden,0,k?2:0,2}:k==2?Build{Site::Park,0,1,4}:
             k==3?Build{Site::Garden,0,18,4}:Build{Site::Tile,0,k==4?8:21,14};
@@ -367,7 +375,7 @@ int ordinaryCount(const solar::Game& g)
     return i;
 }
 void compareQuote(const ASolarPawn& p,int cents);
-void complete(ASolarPawn& p,int index,bool keyboard=false)
+void complete(ASolarPawn& p,int index,bool keyboard=false,bool expectRefusal=false)
 {
     auto& g=p.Session;
     auto& u=g.upgrade;
@@ -481,6 +489,21 @@ void complete(ASolarPawn& p,int index,bool keyboard=false)
         enter(p);
     }
     else {press(p,action);press(p,pay);}
+    if(expectRefusal)
+    {
+        assert(q.addPanel() && g.cfg.count==q.panels && p.UpgradeError && !p.UpgradeConfirm);
+        assert(g.balanceCents==start && u.phase==Stage::Idle && u.orders==orders);
+        assert(int(u.history.size())==orders && g.upgradeOffer(index)==q);
+        auto next=g.cfg;
+        assert(solar::retrofit::prepare(next,q));
+        const auto connections=solar::pvplan::plan(next);
+        assert(connections.unsafe());
+        bool reason=false;
+        for(int i=0;i<connections.groups;++i)
+            reason|=connections.reason(i)==(next.huawei()?"unequalStrings":"shortCircuit");
+        assert(reason);
+        return;
+    }
     assert(g.balanceCents==start-q.dueCents && u.offer==q && u.phase==Stage::Mail && u.orders==orders+1);
     assert(screen(p).has(L"1 neu"));
     if(q.addAC()) assert(screen(p).has(L"AC-Speicher mit Smart Meter") && !screen(p).has(L"Altgerät abnehmen"));
@@ -536,7 +559,7 @@ void complete(ASolarPawn& p,int index,bool keyboard=false)
     animate(p,keyboard);
     if(q.addAC())
     {
-        assert(u.phase==Stage::Place && screen(p).has(L"Smart Meter") && q.connections()==1);
+        assert(u.phase==Stage::Place && screen(p).has(L"Zählerschrank") && q.connections()==1);
         animate(p,keyboard);
         assert(u.phase==Stage::Reconnect && screen(p).has(L"Eigener AC-Anschluss"));
     }
@@ -571,7 +594,8 @@ void complete(ASolarPawn& p,int index,bool keyboard=false)
             assert(g.cfg.count==q.panels && u.orders==orders+1 && g.balanceCents==start-q.dueCents);
         }
         if(q.pair()) assert(screen(p).has(FString::Printf(L"Gerät %d koppeln",q.newDock()?i+1:q.station+1)));
-        if(q.expansion()) assert(screen(p).has(FString(q.newPacks()>1?L"Zusatzakkus mit ":L"Zusatzakku mit ")+target+L" verbinden"));
+        if(q.extendAC()) assert(screen(p).has(L"Eigener AC-Anschluss"));
+        else if(q.expansion()) assert(screen(p).has(FString(q.newPacks()>1?L"Zusatzakkus mit ":L"Zusatzakku mit ")+target+L" verbinden"));
         animate(p,keyboard);
     }
     assert(u.phase==Stage::Test && g.cfg.storage()==q.beforeWh);
@@ -625,7 +649,8 @@ int storageChoices(const solar::Game& g)
 }
 void addModules()
 {
-    ASolarPawn p;
+    auto pOwner=std::make_unique<ASolarPawn>();
+    auto& p=*pOwner;
     prepare(p,2);
     auto& g=p.Session;
     const auto& b=g.cfg;
@@ -664,13 +689,13 @@ void addModules()
     // stays visible even if the remaining balance is one cent too low.
     for(int model:{1,2})
     {
-        p=ASolarPawn{};
+        p=std::move(*std::make_unique<ASolarPawn>());
         prepare(p,1,solar::baseBudget,2,model);
         const auto q=g.upgradeOffer(ordinaryCount(g)-1);
         assert(q.addPanel() && q.watts==(model==1?480:450));
         const int funds=g.receipt.total+q.dueCents-1;
         append();
-        p=ASolarPawn{};
+        p=std::move(*std::make_unique<ASolarPawn>());
         prepare(p,1,funds,2,model);
         press(p,product(ordinaryCount(g)-1));
         reviewPlan(p);
@@ -678,17 +703,17 @@ void addModules()
         enter(p);
         assert(!p.UpgradeConfirm && !g.upgrade.orders && b.count==2);
     }
-    p=ASolarPawn{};
+    p=std::move(*std::make_unique<ASolarPawn>());
     prepare(p,0,solar::baseBudget,1,3,solar::Site::Fence);
     append();
     assert(b.watts()==250 && screen(p).has(L"Alle PV-Plätze belegt"));
-    p=ASolarPawn{};
+    p=std::move(*std::make_unique<ASolarPawn>());
     prepare(p,8,solar::baseBudget,5);
     append();
     assert(b.stringInverter() && b.count==6);
     for(int unit:{2,4,16,18,19})
     {
-        p=ASolarPawn{};
+        p=std::move(*std::make_unique<ASolarPawn>());
         prepare(p,unit,solar::baseBudget,4);
         append();
         assert(b.count==5 && b.originalSmallLot && b.unit==unit);
@@ -698,10 +723,16 @@ void addModules()
     }
     for(int unit:{20,21})
     {
-        p=ASolarPawn{};
+        p=std::move(*std::make_unique<ASolarPawn>());
         prepare(p,unit,solar::baseBudget,30,0,solar::Site::Flat);
-        append();
-        assert(b.count==31 && b.huawei() && b.count*b.watts()>b.acLimitW());
+        // 31 panels cannot form two equal-length pairs on an MB0.
+        complete(p,ordinaryCount(g)-1,true,true);
+        assert(b.count==30 && !g.upgrade.orders);
+        p=std::move(*std::make_unique<ASolarPawn>());
+        prepare(p,unit,solar::baseBudget,30,0,solar::Site::Flat);
+        assert(g.setPanelQuantity(2));
+        complete(p,ordinaryCount(g)-1,true);
+        assert(b.count==32 && b.huawei() && b.count*b.watts()>b.acLimitW());
     }
     std::printf("PV panel OK: 7 rows, 4 module models, 3 stations, string inverter, budget and site limits\n");
 }
@@ -712,7 +743,8 @@ void batchOrders()
     {assert(handle(p,0.,false,0,0,false,false,0,false,delta));};
     for(auto site:{Site::Flat,Site::Tile})
     {
-        ASolarPawn base;
+        auto baseOwner=std::make_unique<ASolarPawn>();
+        auto& base=*baseOwner;
         prepare(base,15,solar::baseBudget,10,0,site);
         assert(base.Session.panelLimit()==8 && base.Session.upgradeCount()==1);
         for(int count=1;count<=8;++count)
@@ -748,12 +780,13 @@ void batchOrders()
             assert(g.panelQuantity()==1);
         }
     }
-    ASolarPawn p;
+    auto pOwner=std::make_unique<ASolarPawn>();
+    auto& p=*pOwner;
     prepare(p,1);
     auto& g=p.Session;
     assert(g.panelLimit()==2);
     const int funds=g.receipt.total+g.panelOffer(2).dueCents-1;
-    p=ASolarPawn{};
+    p=std::move(*std::make_unique<ASolarPawn>());
     prepare(p,1,funds);
     const int panelIndex=ordinaryCount(g)-1;
     press(p,product(panelIndex));
@@ -776,7 +809,8 @@ void branchOrders()
 {
     for(int id:{2,4,16})
     {
-        ASolarPawn p;
+        auto pOwner=std::make_unique<ASolarPawn>();
+        auto& p=*pOwner;
         prepare(p,id,solar::baseBudget,4,0,solar::Site::Tile);
         auto& g=p.Session;
         assert(g.setPanelQuantity(4) && g.panelOffer(4).y2==4 && !g.panelOffer(4).y3);
@@ -789,26 +823,29 @@ void branchOrders()
         const auto all=next.panelOffer(4);
         assert(all.y2==0 && all.y3==4 && all.yCents==5960);
         const int before=next.balanceCents;
-        complete(full,next.upgradeCount()-1);
-        assert(next.cfg.count==12 && !next.cfg.branchPairs(2) && next.cfg.branchPairs(3)==4);
-        assert(next.balanceCents==before-all.dueCents && next.upgrade.history.size()==2);
-        assert(next.upgrade.history[0].yCents==3960 && next.upgrade.history[1].yCents==5960);
+        complete(full,next.upgradeCount()-1,false,true);
+        assert(next.cfg.count==8 && next.cfg.branchPairs(2)==4 && !next.cfg.branchPairs(3));
+        assert(next.balanceCents==before && next.upgrade.history.size()==1);
+        assert(next.upgrade.history[0].yCents==3960);
         const auto q=g.panelOffer(1);
         assert(!q.y2 && q.y3==1 && q.yCents==solar::yPairCents(3));
-        complete(p,g.upgradeCount()-1,true);
-        assert(g.cfg.branchPairs(2)==3 && g.cfg.branchPairs(3)==1);
+        complete(p,g.upgradeCount()-1,true,true);
+        assert(g.cfg.branchPairs(2)==4 && !g.cfg.branchPairs(3));
     }
-    ASolarPawn mixed;
+    auto mixedOwner=std::make_unique<ASolarPawn>();
+    auto& mixed=*mixedOwner;
     prepare(mixed,4,solar::baseBudget,6,0,solar::Site::Tile);
     auto& g=mixed.Session;
     assert(g.setPanelQuantity(3) && g.panelOffer(3).y2==1 && g.panelOffer(3).y3==1);
-    complete(mixed,g.upgradeCount()-1);
-    std::puts("Y-Stecker panel OK: 4 to 8, 8 to 9, 8 to 12, mixed 6 to 9; quote, comparison and payment");
+    complete(mixed,g.upgradeCount()-1,false,true);
+    assert(g.cfg.count==6 && !g.upgrade.orders);
+    std::puts("Y-Stecker panel OK: 4 to 8 paid, short-circuit risk blocks 8 to 9, 8 to 12 and 6 to 9.");
 }
 void locationPlan()
 {
     using solar::Site;
-    ASolarPawn p;
+    auto pOwner=std::make_unique<ASolarPawn>();
+    auto& p=*pOwner;
     prepare(p,1,solar::baseBudget,2,0,Site::Tile);
     auto& g=p.Session;
     const int initial=g.balanceCents;
@@ -861,7 +898,8 @@ void locationPlan()
 }
 int threeStations(int first,int second,int third)
 {
-    ASolarPawn p;
+    auto pOwner=std::make_unique<ASolarPawn>();
+    auto& p=*pOwner;
     prepare(p,first,solar::baseBudget,3);
     auto& g=p.Session;
     const auto& b=g.cfg;
@@ -923,7 +961,8 @@ int threeStations(int first,int second,int third)
 void replacementPlan()
 {
     using solar::Face;
-    ASolarPawn p;
+    auto pOwner=std::make_unique<ASolarPawn>();
+    auto& p=*pOwner;
     prepare(p,0);
     auto& g=p.Session;
     const auto original=g.cfg.unitAnchor();
@@ -963,7 +1002,8 @@ void replacementPlan()
     assert(g.cfg.unitAnchor().face==Face::EG && g.balanceCents==initial-proposal.dueCents);
     assert(std::abs(g.cfg.unitAnchor().u-proposal.targetU)<.01 && std::abs(g.cfg.unitAnchor().v-proposal.targetV)<.01);
 
-    ASolarPawn tenant;
+    auto tenantOwner=std::make_unique<ASolarPawn>();
+    auto& tenant=*tenantOwner;
     prepare(tenant,0,solar::baseBudget,2,0,solar::Site::Balcony);
     press(tenant,placement::open);
     assert(screen(tenant).has(L"Balkon"));
@@ -1012,7 +1052,8 @@ void batteryBundles()
     // corresponding single invoice through the full installation sequence.
     for(int mode=0;mode<4;++mode)
     {
-        ASolarPawn p;
+        auto pOwner=std::make_unique<ASolarPawn>();
+        auto& p=*pOwner;
         const int unit=mode==0?0:mode==3?16:2;
         prepare(p,unit,solar::baseBudget,2);
         auto& g=p.Session;
@@ -1040,13 +1081,14 @@ void batteryBundles()
         assert(g.cfg.stationPacks(offer.station)==quantity && g.cfg.stationPack(offer.station)==type);
         assert(g.balanceCents==balance-offer.dueCents && g.upgrade.history.size()==1 && g.upgrade.history.back()==offer);
     }
-    ASolarPawn p;
+    auto pOwner=std::make_unique<ASolarPawn>();
+    auto& p=*pOwner;
     prepare(p,8,solar::baseBudget,10,0,solar::Site::Flat);
     p.UpgradePlan=catalog::tigo;
     const auto t=p.Session.tigoQuote(p.Life,0);
     assert(t.ready());
     compareQuote(p,t.priceCents);
-    p=ASolarPawn{};
+    p=std::move(*std::make_unique<ASolarPawn>());
     prepare(p,2);
     const int pv=first(p.Session,2);
     assert(pv>=0);
@@ -1061,7 +1103,8 @@ void acStorage()
 {
     for(int id=0;id<solar::acStoreCount;++id)
     {
-        ASolarPawn p;
+        auto pOwner=std::make_unique<ASolarPawn>();
+        auto& p=*pOwner;
         const int unit=id==0?1:id==1?18:19;
         prepare(p,unit,solar::baseBudget,4);
         auto& g=p.Session;
@@ -1128,7 +1171,8 @@ void acStorage()
             assert(screen(p).has(L"Max AC   ·   1 × BP7000"));
         }
     }
-    ASolarPawn blocked;
+    auto blockedOwner=std::make_unique<ASolarPawn>();
+    auto& blocked=*blockedOwner;
     prepare(blocked,0);
     auto& g=blocked.Session;
     const int first=catalog::first(g,1),balance=g.balanceCents;
@@ -1138,7 +1182,8 @@ void acStorage()
     assert(screen(blocked).has(L"Kein Platz neben dem Wechselrichter."));
     enter(blocked);
     assert(!blocked.UpgradeConfirm && !g.orderUpgrade(first,&blocked.Life) && g.balanceCents==balance);
-    ASolarPawn low;
+    auto lowOwner=std::make_unique<ASolarPawn>();
+    auto& low=*lowOwner;
     prepare(low,0,g.receipt.total+solar::acStores[0].cents-1);
     catalog::select(low,catalog::first(low.Session,1));
     assert(screen(low).has(L"Guthaben reicht nicht") && screen(low).has(solarui::Euros(1)));
@@ -1148,7 +1193,8 @@ void acStorage()
 }
 void limits()
 {
-    ASolarPawn p;
+    auto pOwner=std::make_unique<ASolarPawn>();
+    auto& p=*pOwner;
     prepare(p,0);
     assert(screen(p).has(L"Alle PV-Eingänge belegt"));
     const int n=p.Session.upgradeCount();
@@ -1158,7 +1204,8 @@ void limits()
     assert(!handle(p,.1,true,720,420,false,false,0));
     escape(p);
     assert(!p.AppView && !handle(p,.1,false,0,0,true,false,0));
-    ASolarPawn low;
+    auto lowOwner=std::make_unique<ASolarPawn>();
+    auto& low=*lowOwner;
     prepare(low,0,p.Session.receipt.total);
     assert(!low.Session.balanceCents && screen(low).has(L"Guthaben reicht nicht"));
     enter(low);
@@ -1179,7 +1226,8 @@ void limits()
         assert(!fresh.UpgradeConfirm && !fresh.Session.upgrade.orders);
     }
     assert(found);
-    ASolarPawn blocked;
+    auto blockedOwner=std::make_unique<ASolarPawn>();
+    auto& blocked=*blockedOwner;
     prepare(blocked,0);
     enter(blocked);
     enter(blocked);
@@ -1208,14 +1256,16 @@ int main()
     int swaps=0,packs=0,pairs=0,panels=0,pallets=0,parcels=0,ac=0;
     for(int unit:{0,1,2,3,4,5,6,7,16,17})
     {
-        ASolarPawn base;
+        auto baseOwner=std::make_unique<ASolarPawn>();
+        auto& base=*baseOwner;
         prepare(base,unit);
         const int n=base.Session.upgradeCount();
         const int ordinary=ordinaryCount(base.Session);
         assert(screen(base).sidebarControls()==ordinary+2+int(base.Session.upgradeOffer(0).includesMeter()));
         for(int i=0;i<n;++i)
         {
-            ASolarPawn p=base;
+            auto pOwner=std::make_unique<ASolarPawn>(base);
+            auto& p=*pOwner;
             auto q=p.Session.upgradeOffer(i);
             ++(q.addAC()?ac:q.addPanel()?panels:q.pair()?pairs:q.expansion()?packs:swaps);
             ++(q.pallet()?pallets:parcels);

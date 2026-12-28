@@ -500,6 +500,7 @@ void mixedTiltChecks()
     assert(live.total.pv==prior.pv && live.total.module[0]==prior.module[0] &&
            live.total.module[1]==prior.module[1] && live.total.module[2]==0.);
     layout.panelTilt[1]=30;
+    layout.inputs=b.spec().inputs;
     // At 13:00 this empty DC pack can take the entire surplus. Compare
     // against each module before the 800 W household AC ceiling.
     layout.acLimitW=3600.;
@@ -620,27 +621,42 @@ void energyChecks()
     r.display(g.cfg,g.meter);
     for(int j=0;j<4;++j)
     {
-        assert(std::abs(r.estimate[j].total-pv[j])<eps);
         auto oldSpec=r.estimate[j].spec;
+        assert(oldSpec.inputs.moduleIndex==j);
         oldSpec.storage={};
+        oldSpec.inputs={};
         energy::Annual before;
         before.update(oldSpec);
+        assert(std::abs(before.total-pv[j])<eps);
+        energy::Raw legacySamples;
+        const auto legacyDay=energy::production(oldSpec,r.month,&legacySamples);
+        energy::Daylight old;
+        old.build(oldSpec,r.month,legacySamples);
+        assert(std::abs(old.wattHours(old.ac,0.,24.)*.001-day[j])<eps);
+        assert(std::abs(old.at(old.ac,r.hour)-live[j])<eps);
+        if(j==0) for(int k=0;k<4;++k) assert(std::abs(old.at(old.panels[k],r.hour)-single[k])<eps);
+        assert(std::abs(old.wattHours(old.ac,18.75,14.5)*.001-overnight[j])<eps);
+        if(!j)
+        {
+            assert(std::abs(legacyDay.h[9].pv-607.9814657304)<eps);
+            assert(std::abs(legacyDay.h[17].pv-509.6364158448)<eps);
+        }
         assert(std::abs(before.generated(1)-generated[j])<eps && std::abs(before.usedKWh[1]-used[j])<eps);
         referenceYear[j]=solarbankReference(r.estimate[j].spec);
         assert(std::abs(r.estimate[j].generated(1)-referenceYear[j].generated)<eps);
         assert(std::abs(r.estimate[j].usedKWh[1]-referenceYear[j].used)<eps);
-        assert(std::abs(r.windowWh[j]*.001-day[j])<eps);
-        assert(std::abs(r.now[j]-live[j])<eps && std::abs(r.module[j]-single[j])<eps);
+        const auto& clock=r.curves[j];
+        assert(std::abs(r.windowWh[j]-clock.wattHours(clock.ac,0.,24.))<eps);
+        assert(std::abs(r.now[j]-clock.at(clock.ac,r.hour))<eps);
+        assert(std::abs(r.module[j]-r.curves[0].at(r.curves[0].panels[j],r.hour))<eps);
         assert(r.estimate[j].spec.count==4 && r.estimate[j].spec.watts==Review::nameplate[j]);
     }
     assert(std::abs(g.year()-referenceYear[0].generated)<eps && std::abs(g.usedYear()-referenceYear[0].used)<eps);
-    assert(std::abs(r.days[0].h[9].pv-607.9814657304)<eps);
-    assert(std::abs(r.days[0].h[17].pv-509.6364158448)<eps);
     assert(r.days[0].h[9].module[0]>r.days[0].h[9].module[1]);
     assert(r.days[0].h[17].module[0]<r.days[0].h[17].module[1]);
     r.start=75; r.end=37; // 18:45 to 09:15
     r.display(g.cfg,g.meter);
-    for(int j=0;j<4;++j) assert(std::abs(r.windowWh[j]*.001-overnight[j])<eps);
+    for(int j=0;j<4;++j) assert(std::abs(r.windowWh[j]-r.curves[j].wattHours(r.curves[j].ac,18.75,14.5))<eps);
     r.hour=22.; r.mark(true);
     r.scrub(16); r.mark(false);
     assert(r.length()==4. && r.hour==22. && r.running);
@@ -798,8 +814,14 @@ int main()
         Game ref;
         ref.cfg.site=Site::Tile;
         ref.cfg.city=i;
-        assert(std::abs(ref.year()-referencePV[i])<.1);
-        assert(wholeEuros(ref.usedYear())==referenceCredit[i]);
+        auto legacy=ref.cfg.spec();
+        legacy.inputs={};
+        energy::Annual prior;
+        prior.update(legacy);
+        assert(std::abs(prior.total-referencePV[i])<.1);
+        assert(wholeEuros(prior.usedKWh[0])==referenceCredit[i]);
+        assert(ref.year()==ref.cfg.forecast().total && ref.year()>0.);
+        assert(ref.usedYear()==ref.cfg.forecast().usedKWh[0]);
     }
     for(int scene=0;scene<levelCount;++scene)
         for(int panel=0;panel<3;++panel)

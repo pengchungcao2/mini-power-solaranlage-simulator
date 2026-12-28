@@ -1,5 +1,6 @@
 #include "../Source/Solarwerk/SolarReport.h"
 #include "../Source/Solarwerk/SolarModel.h"
+#include "PVLegacyCases.h"
 #include "../Source/Solarwerk/SolarTestBench.h"
 #include "../Source/Solarwerk/SolarPdf.inl"
 #include <cassert>
@@ -184,7 +185,9 @@ void branchPrices(int initial)
         auto lab=std::make_unique<TestBench>();
         assert(lab->openUpgrade(g,h,6,index) && lab->upgradeCents()==expected);
         assert(g.balanceCents==before && g.upgrade.spentCents==spent);
-        assert(g.orderUpgrade(index) && !g.orderUpgrade(index));
+        if(three) pvlegacy::mailOld(g,index);
+        else assert(g.orderUpgrade(index));
+        assert(!g.orderUpgrade(index));
         for(int n=0;n<70 && g.upgrade.phase!=UpgradePhase::Done;++n) assert(g.nextUpgrade(h));
         assert(g.upgrade.phase==UpgradePhase::Done && g.nextUpgrade(h));
         assert(g.balanceCents==before-expected && g.upgrade.spentCents==spent+expected);

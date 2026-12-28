@@ -1,5 +1,6 @@
 #include "../Source/Solarwerk/SolarReport.h"
 #include "../Source/Solarwerk/SolarModel.h"
+#include "PVLegacyCases.h"
 #include "../Source/Solarwerk/SolarPdf.inl"
 #include <cassert>
 #include <cstdio>
@@ -31,7 +32,12 @@ void start(Game& g,Life& l,int unit,int panels,int heading=0,Site site=Site::Til
         g.cfg.addBend(0);
         assert(g.cfg.lines[0].bends==1 && g.cfg.wireLength()>0.);
     }
-    assert(g.reviewOrder() && g.approveOrder());
+    if(pvlegacy::overCurrent(g.cfg))
+    {
+        pvlegacy::reviewOld(g);
+        pvlegacy::deliverOld(g);
+    }
+    else assert(g.reviewOrder() && g.approveOrder());
     g.tick(freightSeconds);
     for(int i=0;i<4;++i) { assert(g.openBox()); g.tick(boxSeconds); }
     assert(g.beginInstallation());
