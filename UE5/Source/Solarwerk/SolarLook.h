@@ -11,6 +11,8 @@ struct FProfile
 #undef TUNE
 
     float HudCut=0.f, HudFontScale=.636f, NoticeSeconds=2.25f, BannerSeconds=2.35f;
+    // Scenery around the village: 0 as built, 1 Lindenallee, 2 Streuobstwiese.
+    int32 Surroundings=0;
     const TCHAR* HudFonts[3]={TEXT("Solarwerk/Fonts/Manrope-SemiBold.ttf"),
         TEXT("Solarwerk/Fonts/Manrope-ExtraBold.ttf"),TEXT("Solarwerk/Fonts/BarlowCondensed-BoldItalic.ttf")};
     int32 HudFaces[3]={0,1,2};

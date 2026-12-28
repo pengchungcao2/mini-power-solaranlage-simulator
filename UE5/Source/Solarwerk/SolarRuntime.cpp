@@ -180,6 +180,7 @@ void ASolarPawn::BeginPlay()
 {
     Super::BeginPlay();
     solarlook::SelectStyle();
+    solarlook::SelectSurroundings();
     ConfigureSolarLighting();
 #if !UE_BUILD_SHIPPING
     if(FParse::Param(FCommandLine::Get(),TEXT("SolarExposureCheck")))

@@ -1406,6 +1406,99 @@
             }
     }
 
+    // The street lime (models 106 and 107) is authored for 13 to 17 m, with
+    // finer shoots than the garden trees. Without the import the upright
+    // garden maple stands in, so a partial build never shows a bare row.
+    void Linde(double X,double Y,double Height,int Seed)
+    {
+        using namespace solarpaint;
+        if(!HasLeafCards || !HasModel(106) || !HasModel(107))
+        {
+            Tree(X,Y,Height,false,Seed);
+            return;
+        }
+        FRandomStream R(Seed);
+        const FVector Root(X,Y,-1.);
+        const double Phase=R.FRand()*6.283185;
+        const auto Heading=FRotator(0.,Phase/solar::rad,0.).Quaternion();
+        const FVector Scale=FVector(R.FRandRange(.94f,1.06f),R.FRandRange(.94f,1.06f),1.)*(Height/600.);
+        Model(106,Root,Heading,Scale,0xd9dfe1);
+        Model(107,Root,Heading,Scale,Seed%3?0xe9f6dc:0xd8f2ff);
+        TreeGround(R,Root,Height,Phase);
+    }
+
+    // Two selectable surroundings on top of the village (solarlook::Scene.
+    // Surroundings). Scenery only: nothing here is a planner object or
+    // enters the yield model, and all of it leaves with the neighbourhood.
+    // Lindenallee: old limes behind both garden fences along the street.
+    // Streuobstwiese: standard fruit trees in tall grass on the open margins.
+    void Surroundings(const solar::Build& B,bool Pair)
+    {
+        using namespace solarpaint;
+        const int Kind=solarlook::Scene.Surroundings;
+        if(!Kind || B.customEnvironment) return;
+        FRandomStream R(88417);
+        // Front walks cross both garden edges 287 cm beside each house.
+        const double FarWalks[]={-3273.,-1433.,229.,1977.,4037.};
+        const double NearWalks[]={-3533.,-1778.,Pair?3107.:2377.,4167.};
+        auto Clear=[](double Y,const double* Walks,int Count)
+        {
+            for(int I=0;I<Count;++I)
+                if(std::abs(Y-Walks[I])<230.) Y=Walks[I]+(Y<Walks[I]?-230.:230.);
+            return Y;
+        };
+        if(Kind==1)
+        {
+            int Seed=8100;
+            for(double At=-4275.;At<=4275.;At+=950.)
+            {
+                // Far side. Keep the camera arc opposite the worksite, the
+                // existing bedded maple and the four lamp columns free.
+                double Y=Clear(At+R.FRandRange(-45.f,45.f),FarWalks,5);
+                bool Lamp=false;
+                for(const double L:LaneLightY) Lamp|=std::abs(Y-L)<210.;
+                if(!(Y>-1650. && Y<-450.) && !Lamp)
+                    Linde(-1795.+R.FRandRange(-14.f,14.f),Y,R.FRandRange(1380.f,1620.f),Seed);
+                ++Seed;
+                // House side. Stop well short of the player's plot, also
+                // where the second half of a duplex widens it.
+                Y=Clear(At+475.+R.FRandRange(-45.f,45.f),NearWalks,4);
+                if(Y<-1500. || Y>(Pair?2600.:1500.))
+                    if(Y<4500.) Linde(-690.+R.FRandRange(-12.f,12.f),Y,R.FRandRange(1340.f,1580.f),Seed);
+                ++Seed;
+            }
+            return;
+        }
+        // Rows on the level margins behind both rows of houses. Skip the
+        // field shrubs at every 17.1 m and the tall trees already there.
+        const FVector2D Taken[]={{-3201.,720.},{-3351.,-2680.},{3649.,-972.},{3536.,2667.},{4208.,-1184.},{4112.,1383.}};
+        int Seed=8300;
+        for(const double X:{-3980.,-3560.,3820.})
+            for(double At=-4180.;At<=4180.;At+=880.)
+            {
+                const double Y=At+(X==-3560.?440.:0.)+R.FRandRange(-60.f,60.f);
+                const double U=X+R.FRandRange(-55.f,55.f);
+                ++Seed;
+                if(std::abs(Y)>4300.) continue;
+                bool Free=true;
+                for(const auto& T:Taken) Free&=FVector2D::Distance(T,FVector2D(U,Y))>560.;
+                if(X==-3980. && std::abs(std::fmod(std::abs(Y)+855.,1710.)-855.)<330.) Free=false;
+                if(!Free) continue;
+                Tree(U,Y,R.FRandRange(430.f,540.f),false,Seed*3);
+                // Uncut grass under and between the crowns.
+                if(!HasModel(97)) continue;
+                for(int K=0;K<5;++K)
+                {
+                    const double A=K*1.2566+R.FRandRange(-.4f,.4f);
+                    const double D=R.FRandRange(150.f,410.f);
+                    Model(97,FVector(U+D*std::cos(A),Y+D*std::sin(A),-1.),
+                        FRotator(0.,R.FRandRange(0.f,360.f),0.).Quaternion(),
+                        FVector(R.FRandRange(1.5f,2.1f),R.FRandRange(1.5f,2.1f),R.FRandRange(1.2f,1.7f)),
+                        K%3?0xf3dfac:0xe6f0c0);
+                }
+            }
+    }
+
     void Landscape(const solar::Build& B)
     {
         using namespace solarpaint;
@@ -1430,6 +1523,7 @@
                 PlantedVerges(B,FenceX);
                 Lawns(B);
                 OrchardEnds();
+                Surroundings(B,Pair);
             }
         }
 

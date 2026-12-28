@@ -116,3 +116,14 @@
 第四轮默认值：采用 W3Weich 的 ShadowGamma 1.22、ShadowLocal 0.75；ExposureEV −0.25；新增 `HighlightLocal`（乘在局部曝光的高光反差上，默认 0.90）压白墙；SunGain 0.72 → 0.70、SunWidth 1.60 → 1.585，只为落在调色工具的滑杆步长上。三方案对比的补光乘数封顶 1.10。对比页三列的小字颜色加深；带浅色文字的风格（Klassik）在对比页自动用回深色底。历史预设 W1、W2、W3 和 Klassik 写全了数值，不再随默认值漂移。
 
 界面（第五轮，店主要求"所有界面都改成浅色、白色和蓝色"）：城市选择、存档、升级对比、开始时间对话框、送货手机画面、户型图和插座位置图都从深色底改成浅色，去掉了 `FDarkSurface`。现在只有 Solar-App 手机画面还通过它使用自己的配色。都没编译过；这几页此前没有截图机位，需要补拍。长期规范见 [RULES.md](RULES.md)。
+
+## 两种可选环境（2026-12-29）
+
+店主定的最终方案：客户可以在两种环境里选，**Lindenallee（椴树林荫道）** 和 **Streuobstwiese（果园草甸）**。目标图在 [umwelt/](umwelt/)（离线渲染，不是引擎实拍）。
+
+引擎里的第一版：
+
+- 开关：命令行 `-SolarUmgebung=Lindenallee` 或 `-SolarUmgebung=Streuobstwiese`，或 Game.ini 的 `[Solarwerk] Umgebung=`。不写就是现在的村庄。只是布景，不进存档，不进发电模型。客户用的选择界面下一步做。
+- `SolarNature.inl::Surroundings()`：林荫道在街道两侧花园篱笆后各种一排 13.4–16.2 m 的椴树，间距 9.5 m，避开入户小路、路灯、玩家地块和对面的镜头位；果园草甸在两排房子背后的平地上种三行果树，树下放高草。玩家自己改过环境（`customEnvironment`）时不加。
+- 新模型 106 / 107 `TreeLinde`：`Tools/MakeTrees.py` 生成，按 15 m 设计，枝干 32 根、细枝更密，放大 2.5 倍后叶片大小仍然正常。原有 60–69 的树逐字节不变。需要在 Windows 上跑一次模型导入（`SolarModels -OnlyModel=tree`）才有 `SM_Work_106/107`；没导入时 `Linde()` 会退回用原来的直立枫树，不会出现光秃的树干。
+- 待验证：位置是照代码里的坐标推出来的，没有在引擎里看过；帧时和实例数没有量过。
