@@ -1,4 +1,5 @@
 #include "../Source/Solarwerk/SolarModel.h"
+#include "PVLegacyCases.h"
 #include <cassert>
 #include <cstdio>
 
@@ -49,7 +50,12 @@ struct Live
                 g.cfg.mount=mount;
                 assert(g.cfg.layoutOK() && g.cfg.acLeadsFit(g.cfg.outletAnchor()));
             }
-            assert(g.reviewOrder() && g.approveOrder());
+            if(pvlegacy::overCurrent(g.cfg))
+            {
+                pvlegacy::reviewOld(g);
+                pvlegacy::deliverOld(g);
+            }
+            else assert(g.reviewOrder() && g.approveOrder());
             g.stage=Stage::Work; // skip original delivery and installation
         }
         g.step=Step::Finish;
@@ -105,7 +111,12 @@ struct Live
             assert(!g.orderUpgrade(index) && n==u.orders);
             assert(g.confirmPanelPlan() && g.panelPlanConfirmed());
         }
-        assert(g.orderUpgrade(index) && u.offer==q && u.phase==Phase::Mail);
+        if(q.addPanel() && initial.panel==0 && !initial.directStations && initial.stationCount()==1 &&
+           ((Sun500::supports(unit) && initial.count+q.quantity>4) ||
+            ((unit==4 || unit==16) && initial.count+q.quantity>8)))
+            pvlegacy::mailOld(g,index);
+        else assert(g.orderUpgrade(index));
+        assert(u.offer==q && u.phase==Phase::Mail);
         assert(!g.editPanelPlan() && !g.movePanel(0,0.,1.));
         assert(!g.setPanelQuantity(1));
         assert(g.beginUpgrade() && !g.orderUpgrade(index));
@@ -305,9 +316,12 @@ void packs()
         assert(l.find(unit,pack)<0);
         const double original=l.h.stored;
         const auto start=l.h.total;
+        const double accepted=l.h.acceptedWh, withdrawn=l.h.withdrawnWh;
         l.h.advance(g.cfg,Policy::Self,48.);
         const auto& t=l.h.total;
-        nearValue(l.h.stored,original+1000.*((t.charge-start.charge)*.95-(t.discharge-start.discharge)/.95));
+        nearValue(l.h.stored,original+(l.h.acceptedWh-accepted)-(l.h.withdrawnWh-withdrawn));
+        assert(l.h.acceptedWh-accepted<=1000.*(t.charge-start.charge)+1.e-7);
+        assert(l.h.withdrawnWh-withdrawn+1.e-7>=1000.*(t.discharge-start.discharge));
         nearValue(t.load,t.gridIn+t.used+t.unmet);
         nearValue(t.pv+t.discharge,t.used+t.charge+t.gridOut);
         if(zendure)
@@ -563,6 +577,14 @@ void panels()
     // socket free. Do not duplicate its neighbour or rewrite existing leads.
     l.begin(2,2);
     g.cfg.switchPort(0,3);
+    // The test changes a commissioned lead directly. Refresh the household
+    // as a real wiring commit does before ordering the next panel.
+    assert(!l.h.currentBuild(g.cfg));
+    const auto recorded=l.h.total.pv;
+    l.h.applyEnvironment(g.cfg);
+    assert(l.h.currentBuild(g.cfg) && l.h.total.pv==recorded);
+    const auto route=g.cfg.spec().inputs;
+    assert(route.tracker(route.channel[0])==3);
     g.refreshPanelOffer();
     assert(g.upgradeOffer(l.panelIndex()).linePort==0);
     l.complete(l.panelIndex());
@@ -753,6 +775,15 @@ void groupedPanels()
     for(int unit:{20,21})
     {
         l.begin(unit,32,false,baseBudget,Site::Flat);
+        // 33 panels produce four strings. No pairing can put equal
+        // lengths on both trackers. Reject before charging the customer.
+        const int funds=g.balanceCents;
+        assert(g.setPanelQuantity(1) && g.confirmPanelPlan());
+        auto bad=b;
+        assert(retrofit::prepare(bad,g.panelOffer(1)));
+        assert(pvplan::plan(bad).unsafe() && !g.orderUpgrade(0));
+        assert(g.balanceCents==funds && !g.upgrade.orders && b.count==32);
+        assert(g.editPanelPlan());
         assert(b.huawei() && b.acLimitW()==15000. && b.pvLimitW()==22500.);
         assert(g.upgradeCount()==1 && g.panelLimit()==8 && g.setPanelQuantity(8));
         assert(g.panelOffer(8).spareWp==2500 && g.panelOffer(8).spareInputs==0);

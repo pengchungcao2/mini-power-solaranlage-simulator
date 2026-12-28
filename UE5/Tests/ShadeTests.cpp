@@ -46,8 +46,30 @@ int main()
     {
         const int n=id==2?8:12;
         Build setup{Site::Tile,0,id,n};
-        const auto spec=setup.spec();
-        assert(!spec.strings && spec.inputLimitW==(id==2?900:1250));
+        const auto tracked=setup.spec();
+        assert(tracked.tracked() && tracked.inputs.unsafe()==(n>8));
+        // Jolywood 500 STC Vmp=33.50 V. Per tracker limits are 900 W /
+        // 32 A for Solarbank 3, 1250 W / 36 A for Solarbank 4 and
+        // 1250 W / 32 A for STREAM 5000. The sample already includes
+        // the array conversion. A weak input must not donate its headroom.
+        const double ceiling=(id==2?900.:(id==4?36.:32.)*33.50)*tracked.conversion;
+        for(bool partlyShaded:{false,true})
+        {
+            double sample[12]{},total=0.;
+            for(int i=0;i<n;++i) sample[i]=partlyShaded && !(i%4)?100.:500.;
+            tracked.capInputs(sample);
+            for(int i=0;i<n;++i)
+            {
+                const double expected=partlyShaded && !(i%4)?100.:ceiling/(n/4);
+                assert(std::abs(sample[i]-expected)<1.e-7);
+                total+=sample[i];
+            }
+            assert(std::abs(total-(partlyShaded?3.*ceiling+100.*n/4.:4.*ceiling))<1.e-7);
+        }
+        // Keep the untracked power-only model as a separate regression.
+        auto spec=tracked;
+        spec.inputs={};
+        assert(!spec.tracked() && !spec.strings && spec.inputLimitW==(id==2?900:1250));
         double p[12]{},watts=0.;
         for(int i=0;i<n;++i)p[i]=i%4?500.:100.;
         spec.capInputs(p);
@@ -82,6 +104,32 @@ int main()
     assert(output(1)==output(0));
     assert(std::abs(output(16)-3090.)<1.e-7);
     assert(output(31)==output(16));
+    // HIT now follows the cable slots too. Move the weak module from
+    // slot 0 to slot 6. Its optimizer must follow it onto the second run.
+    {
+        Build swapped{Site::Flat,0,8,12};
+        swapped.switchPort(0,6);
+        swapped.pose[0].yaw=30;
+        assert(tigoMaskFor(swapped,0)==0xf81ULL);
+        swapped.tigoMask=1;
+        assert(!tigoLayoutOK(swapped));
+        swapped.pose[0].yaw=0;
+        assert(tigoLayoutOK(swapped));
+        const auto crossed=swapped.spec();
+        assert(crossed.seriesSlot[0]==7 && crossed.seriesSlot[6]==1 && crossed.optimized==1);
+        for(bool fitted:{false,true})
+        {
+            double sample[12]{};
+            std::fill_n(sample,12,500.);
+            sample[0]=100.;
+            if(fitted) crossed.applyStrings(sample);
+            else crossed.applyStrings(sample,0);
+            double second=sample[0];
+            for(int i=1;i<=6;++i) assert(sample[i]==500.);
+            for(int i=7;i<12;++i) second+=sample[i];
+            assert(std::abs(second-(fitted?2590.:2550.))<1.e-7);
+        }
+    }
     Build b{Site::Garden,0,8,6};
     assert(tigoMaskFor(b,0)==1ULL);
     b.pose[1].yaw=30;

@@ -1224,6 +1224,11 @@ inline bool Game::orderUpgrade(int indexOfOffer,const Life* household)
     auto next=cfg;
     if(q.addPanel() && (!panelPlanConfirmed() || !retrofit::verifyPanel(cfg,q))) return false;
     if(!q.valid() || q.locked || q.dueCents>balanceCents || !retrofit::prepare(next,q,household)) return false;
+    if(!next.park())
+    {
+        const auto proposed=pvplan::plan(next);
+        if(proposed!=pvplan::plan(cfg) && proposed.unsafe()) return false;
+    }
     balanceCents-=q.dueCents;
     upgrade.spentCents+=q.dueCents;
     ++upgrade.orders;

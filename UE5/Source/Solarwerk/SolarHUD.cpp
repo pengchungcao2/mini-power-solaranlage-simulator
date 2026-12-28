@@ -2,7 +2,13 @@
 #include "SolarLook.h"
 #include "SolarEconomics.h"
 #include "SolarReadings.h"
-namespace solarreturns { const solar::economics::Report* PlanningYear(const ASolarPawn& Pawn); }
+#include "SolarFront.h"
+#include "SolarPVStatus.h"
+namespace solarreturns
+{
+const solar::economics::Report* PlanningYear(const ASolarPawn& Pawn);
+const solar::economics::Report* PlanningYear(const ASolarPawn& Pawn,const solar::energy::InputYear*& Loss);
+}
 #include "SolarRoomUI.h"
 #include "SolarExterior.h"
 #include "SolarInteriorFinish.h"
@@ -1015,8 +1021,10 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     const bool Device=I==B.count && !G.landscaping;
     const auto Total=B.wireLength();
     const bool Ready=B.layoutOK();
+    const auto PVInputs=B.park()?solar::pvplan::Plan{}:solar::pvplan::plan(B);
+    const bool InputBlocked=PVInputs.unsafe();
     const bool ACReachable=B.park() || (G.stage!=solar::Stage::BuildPlan && !G.editedAC()) || B.acLeadsFit(B.outletAnchor());
-    const bool Valid=Ready && Total>=0. && ACReachable;
+    const bool Valid=Ready && Total>=0. && ACReachable && !InputBlocked;
     auto* PC=GetOwningPlayerController();
     if(!PC) return;
     auto Screen=[&](solar::V V)
@@ -1245,9 +1253,16 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         Left=B.ballast()?TEXT("− 15° drehen"):TEXT("Links anlegen");
         Right=B.ballast()?TEXT("+ 15° drehen"):TEXT("Rechts anlegen");
     }
-    Label(57,330,G.wiring && B.branchCount(G.leadPort(I))>1?
-          FString::Printf(TEXT("%s   ·   %d/3 Wegpunkte"),WireOwner==I?TEXT("Hauptleitung"):TEXT("Zum Y-Paar"),B.lines[I].bends):
-          Device?*DeviceName(B):G.landscaping?TEXT("Objekt wählen"):Modules[B.panel],17,Soft,340);
+    FString Part=Device?DeviceName(B):FString(G.landscaping?TEXT("Objekt wählen"):Modules[B.panel]);
+    if(!B.park() && !Device && !G.landscaping && I>=0 && I<B.count)
+    {
+        const int Group=solarpvtext::Focus(PVInputs,I);
+        if(G.wiring || InputBlocked || PVInputs.limited() || PVInputs.unknown())
+            Part=solarpvtext::Detail(PVInputs,Group);
+    }
+    if(G.wiring && B.branchCount(G.leadPort(I))>1)
+        Part=FString::Printf(TEXT("%s %d/3 · "),WireOwner==I?TEXT("Hauptleitung"):TEXT("Zum Y"),B.lines[I].bends)+Part;
+    Label(57,330,Part,17,Soft,340);
     Button(minus,TEXT("")); Button(plus,TEXT(""));
     Arrow(minus.center(),minus.mid(),7.4f,Snow,true); Arrow(plus.center(),plus.mid(),7.4f,Snow);
     Typeface(226,360,Name,27,Snow,239,true,1);
@@ -1272,6 +1287,11 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     }
     else if(!Ready) Status=TEXT("Abstand und Fläche prüfen");
     else if(Total<0.) Status=TEXT("Leitung blockiert");
+    else if(InputBlocked)
+    {
+        const int Group=solarpvtext::Focus(PVInputs);
+        Status=solarpvtext::Input(PVInputs,Group)+TEXT(" · ")+solarpvtext::Advice(PVInputs,Group);
+    }
     else if(!Draft && G.editedAC())
     {
 #include "SolarACLeadLabel.inl"
@@ -1286,15 +1306,22 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     else
     {
         Status=Num(Total*.01,2)+TEXT(" m Kabel");
-        const auto* Year=B.park()?nullptr:solarreturns::PlanningYear(PlayerView);
-        if(Year || B.park()) Status+=TEXT("   ·   ca. ")+Num(Year?Year->generated:G.year(),0)+TEXT(" kWh/Jahr");
+        const solar::energy::InputYear* Loss=nullptr;
+        const auto* Year=B.park()?nullptr:solarreturns::PlanningYear(PlayerView,Loss);
+        if(Loss && Loss->discourage())
+            Status=TEXT("Nicht empfohlen · ")+solarpvtext::Loss(*Loss);
+        else if(Loss && G.wiring && (PVInputs.limited() || Loss->lost()>.001))
+            Status+=TEXT(" · ")+solarpvtext::Loss(*Loss);
+        else if(Year || B.park()) Status+=TEXT("   ·   ca. ")+Num(Year?Year->generated:G.year(),0)+TEXT(" kWh/Jahr");
     }
     Box(56,550,341,1,Edge);
     if(!Valid) Round(total.x,total.y,total.w,total.h,9,rgb(0x482d29));
     Typeface(total.center(),total.mid()-11,Status,22,Valid?Mint:Warn,329,true,1);
     Round(order.x,order.y,order.w,order.h,10,Valid?Gold:Sub);
     if(Valid && !PlayerView.PlanHelp) Hover(order.x,order.y,order.w,order.h,10);
-    Typeface(order.x+15,order.mid()-12,Draft?TEXT("Material prüfen"):TEXT("Änderungen übernehmen"),22,Valid?OnAccent:Soft,268,false,1);
+    const auto Action=InputBlocked?FString(TEXT("Anschluss nicht zulässig")):
+        FString(Draft?TEXT("Material prüfen"):TEXT("Änderungen übernehmen"));
+    Typeface(order.x+15,order.mid()-12,Action,22,Valid?OnAccent:Soft,268,false,1);
     Arrow(order.x+order.w-25,order.mid(),8,Valid?OnAccent:Soft);
     if(!PlayerView.PlanHelp) Hover(revise.x,revise.y,revise.w,revise.h,6);
     Arrow(revise.x+24,revise.mid(),7,Soft,true);

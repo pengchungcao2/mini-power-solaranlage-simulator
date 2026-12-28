@@ -1,5 +1,6 @@
 #include "../Source/Solarwerk/SolarArchive.h"
 #include "../Source/Solarwerk/SolarModel.h"
+#include "PVLegacyCases.h"
 #include "../Source/Solarwerk/SolarPhoneControls.h"
 #include "../Source/Solarwerk/SolarEconomics.h"
 #include "../Source/Solarwerk/SolarTestBench.h"
@@ -117,7 +118,12 @@ struct HomeState
             at.v=from.y+acRouteCm-std::abs(from.x-to.x)-std::abs(from.z-to.z);
             assert(g.cfg.setOutlet(at) && std::abs(g.cfg.acDistance(at)-acRouteCm)<1.e-7);
         }
-        assert(g.reviewOrder() && g.approveOrder());
+        if(pvlegacy::overCurrent(g.cfg))
+        {
+            pvlegacy::reviewOld(g);
+            pvlegacy::deliverOld(g);
+        }
+        else assert(g.reviewOrder() && g.approveOrder());
         g.tick(freightSeconds);
         for(int i=0;i<4;++i){ assert(g.openBox()); g.tick(boxSeconds); }
         assert(g.beginInstallation());
@@ -155,7 +161,10 @@ struct HomeState
         }
         assert(choice>=0);
         if(unit<0) assert(g.confirmPanelPlan());
-        assert(g.orderUpgrade(choice) && !archive::canSave(g,l));
+        if(unit<0 && g.cfg.unit==16 && g.cfg.count==8 && g.cfg.panel==0)
+            pvlegacy::mailOld(g,choice);
+        else assert(g.orderUpgrade(choice));
+        assert(!archive::canSave(g,l));
         for(int k=0;k<60 && g.upgrade.phase!=UpgradePhase::Done;++k)
             assert(g.nextUpgrade(l));
         assert(g.upgrade.phase==UpgradePhase::Done && archive::canSave(g,l));
@@ -1604,9 +1613,38 @@ void integratedStorage(const fs::path& dir)
         assert(b.g.cfg.unit==unit && b.g.receipt.total==g.receipt.total);
         if(setup.sunEnergyXT())
         {
-            const auto spec=g.cfg.spec();
-            assert(spec.inputLimitW==625 && spec.dcInputW==2500.);
+            const auto rated=g.cfg.spec();
+            assert(rated.inputLimitW==625 && rated.dcInputW==2500.);
+            assert(rated.tracked() && rated.inputs.unsafe()==(panels>4));
+            assert(b.g.cfg.spec().inputs==rated.inputs);
             double power[12]{};
+            std::fill_n(power,panels,500.);
+            rated.capInputs(power);
+            const double perInput=625.*rated.conversion;
+            for(int i=0;i<panels;++i)
+            {
+                const int ways=g.cfg.branchCount(g.cfg.inputFor(i));
+                const double expected=ways==2?perInput/2.:500.;
+                assert(std::abs(power[i]-expected)<1.e-8);
+            }
+            if(panels>=5)
+            {
+                // Saturate one input only, leaving the total below 2500 W.
+                const int lead=g.cfg.branchLead(0);
+                assert(lead>=0 && g.cfg.branchCount(0)==2);
+                std::fill_n(power,panels,100.);
+                power[lead]=800.;
+                rated.capInputs(power);
+                for(int i=0;i<panels;++i)
+                {
+                    const double expected=g.cfg.inputFor(i)?100.:perInput*(i==lead?8.:1.)/9.;
+                    assert(std::abs(power[i]-expected)<1.e-8);
+                }
+            }
+            // Pre-MPPT control retains the old aggregate-clipping assertions.
+            auto spec=rated;
+            spec.inputs={};
+            assert(!spec.tracked());
             std::fill_n(power,panels,500.);
             spec.capInputs(power);
             double total=0.;

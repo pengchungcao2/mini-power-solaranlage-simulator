@@ -94,7 +94,7 @@ inline void meterDay(Day& day,const ArraySpec& spec,const Sky& sky,const double 
     for(int j=0;j<spec.count;++j)
         if(curve[j]==next)
             panelCurve(samples[j],rise,set,steps,spacing,profiles.data()+(next++)*(steps+1),unoptimized,j);
-    const bool uniform=count==1 && !spec.inputLimitW;
+    const bool uniform=count==1 && !spec.perInput();
     double power[maxPanels]{};
     for(int i=1;i<steps;++i)
     {
