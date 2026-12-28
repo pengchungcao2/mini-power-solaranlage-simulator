@@ -19,11 +19,15 @@ struct TestBench
         Source source=Standard;
         double roundTrip=Life::efficiency*Life::efficiency;
         const char* reference="";
+        bool calibrated=false;
         double oneWay() const { return source==Standard?Life::efficiency:std::sqrt(roundTrip); }
     };
     static StorageCycle measuredCycle(const Build& b)
     {
         using Cycle=StorageCycle;
+        const auto profile=storagecycle::forBuild(b);
+        if(profile.count) return {Cycle::LabReference,storagecycle::roundTrip(profile,500.),
+                                  profile.path==storagecycle::Path::AC?"AC":"PV",true};
         if(b.hasACStore())
         {
             constexpr Cycle::Source lab[]={Cycle::ComputerBildAC,Cycle::EnergienerdsAC,Cycle::TechtestAC,Cycle::EnergienerdsAC};
@@ -362,6 +366,7 @@ private:
         // Only the test interval appears on the meters. Preserve civil
         // time, simulation day index, private timers and charge in both stores.
         baseline.total={};
+        baseline.acceptedWh=baseline.withdrawnWh=0.;
         baseline.today={};
         baseline.recent={};
         std::fill_n(baseline.removedCount,roomKinds,0);
@@ -516,6 +521,8 @@ public:
         return !paused;
     }
     bool practice() const { return practiceMode; }
+    // Replay the same comparison interval without changing its clock or inputs.
+    void refreshStorageTemperature() { if(count) replay(); }
     void togglePractice()
     {
         if(!count || upgradeView()) return;
@@ -930,7 +937,7 @@ private:
             out.wh=int(t.system.storage());
             out.ac=int(t.system.acLimitW());
             out.policy=t.mode;
-            if((practiceMode || t.system.hasACStore()) && out.wh) out.cycle=measuredCycle(t.system);
+            if((practiceMode || t.system.hasACStore() || storagecycle::forBuild(t.system).count) && out.wh) out.cycle=measuredCycle(t.system);
             // Do not fill an added battery or keep more than would fit.
             out.startWh=t.home.stored=std::clamp(t.home.stored,0.,double(out.wh));
             t.home.advance(t.system,t.mode,0.);

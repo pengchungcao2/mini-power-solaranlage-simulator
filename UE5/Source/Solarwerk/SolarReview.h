@@ -42,7 +42,7 @@ struct Review
             minutes[i].captureW=curve.wattHours(curve.dc,i/60.,1./60.)*60.;
         }
         const auto& spec=estimate[model].spec;
-        energy::dispatchRows<60>(minutes.data(),q,spec.busLimitW(),spec.storageWh,spec.batteryLimitW,spec.dcChargeW,spec.batteryLeg,spec.acChargeW);
+        energy::dispatchRows<60>(minutes.data(),q,spec.busLimitW(),spec.storageWh,spec.batteryLimitW,spec.dcChargeW,spec.batteryLeg,spec.acChargeW,spec.storage,days[model].celsius);
         ledger.assign(1441,Today{});
         ledger[0].stored=minutes.back().stored;
         for(int i=0;i<1440;++i)
@@ -104,6 +104,7 @@ struct Review
             for(int i=0;i<panelCount;++i)
             {
                 setup.watts=nameplate[i];
+                if(setup.tracked()) setup.inputs.moduleIndex=i;
                 estimate[i].update(setup,shapes);
                 energy::Raw raw;
                 days[i]=energy::production(setup,month,&raw,energy::Irradiance::Typical,0,
