@@ -190,7 +190,11 @@
                 Mark("S O L I X",Front+1.3-7.05/Upper,0.,TopZ-4.7,1.,1.5/Upper,Pearl);
                 Mark(AC2?"SOLARBANK 2 AC":"SOLARBANK 2 PRO",Front+1.34-1.5*2.4/Crease,0.,Lower+2.4,.66,-1.5/Crease,Pearl);
                 for(int J=-17;J<=17;J++)Block(Back+.36,J*1.2,TopZ-Rise*.5,.92,.32,Rise-.9,Steel);
-                for(int J=0;J<TrialModel->inputs;J++)SidePair(J,8.3,-Edge-.18,TopZ-3.4-5.*J,1.3,.9);
+                for(int J=0;J<TrialModel->inputs;J++)
+                {
+                    const double Drop=AC2 ? 7.2*(J+1) : 3.4+5.*J;
+                    SidePair(J,8.3,-Edge-.18,TopZ-Drop,1.3,.9);
+                }
                 SideAC(8.3,Edge,TopZ-6.9,false);
                 SideAC(8.3,Edge,Lower+8.5,true);
             }

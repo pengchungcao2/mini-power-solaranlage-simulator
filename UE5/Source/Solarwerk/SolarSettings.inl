@@ -65,7 +65,12 @@ bool ASolarPawn::SavePreferences()
 bool ASolarPawn::SettingsInput(APlayerController* PC)
 {
     using namespace solarsettings;
-    if(GraphicsProfile) GraphicsProfile->Sample(!SettingsOpen && !Paused && (Session.step!=solar::Step::Select || AppView==8));
+    if(GraphicsProfile)
+    {
+        const bool MovingTruck=Session.stage==solar::Stage::Delivery && Session.freightT<.33;
+        GraphicsProfile->Sample(!SettingsOpen && !Paused && (Session.step!=solar::Step::Select || AppView==8),
+                                Session.stage==solar::Stage::Order || MovingTruck);
+    }
     if(GraphicsProfile && GraphicsProfile->CheckFrames>0 && --GraphicsProfile->CheckFrames==0)
         FSolarGraphics::Report(EcoGraphics()?TEXT("Sparsam"):Names[Settings.quality],TEXT("settled"));
     auto Press=[&](FKey K){return PC->WasInputKeyJustPressed(K);};

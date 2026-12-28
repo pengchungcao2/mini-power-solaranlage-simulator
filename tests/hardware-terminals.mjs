@@ -11,8 +11,8 @@ const catalog=JSON.parse(readFileSync(new URL('../src/lab-catalog.json',import.m
 function inspect(id,battery=false){
  const product=(battery?catalog.batteries:catalog.inverters).find(item=>item.id===id)
  assert.ok(product,id)
- const s=workshop(id),pin=[],jack=[]
- for(const [key,calls] of Object.entries({pin,jack})){
+ const s=workshop(id),pin=[],jack=[],box=[]
+ for(const [key,calls] of Object.entries({pin,jack,box})){
   const draw=s[key]
   s[key]=(...args)=>{calls.push(args);return draw(...args)}
  }
@@ -22,7 +22,7 @@ function inspect(id,battery=false){
   const {size,ports}=s.finish({id}).userData
   const mm=[size.x,size.y,size.z].map(x=>Math.round(x*1000))
   assert.ok(mm.every(x=>Number.isFinite(x)&&x>0),id)
-  return {pin,jack,mm,ports}
+  return {pin,jack,box,mm,ports}
  }finally{s.dispose()}
 }
 function clear(id,collars){
@@ -78,4 +78,62 @@ for(const [id,...mm] of [
 ])test(id+' W/H/D in mm',()=>{
  assert.deepEqual(batteryCase(id).map(v=>Math.round(v*1000)),mm)
  assert.deepEqual(inspect(id,true).mm,mm)
+})
+
+// Compare the casting, not the height including its hanger and cables.
+for(const [id,width,height] of [
+ ['hm600',250,170],['hm1500',280,176],['hms3501t',164,182],
+ ['hms8002t',261,180],['hmt16004t',326,222],['hmt22506t',330,250],
+ ['mit40008t',395.5,261.5],['hf800wb',213,182.5]
+])test(id+' case excluding its mounting ears',()=>{
+ const {box}=inspect(id)
+ assert.ok(box.some(b=>Math.abs(b[3]*1000-width)<.01&&Math.abs(b[4]*1000-height)<.01),id)
+})
+
+for(const [id,count] of [['stream800',2],['mi80',2],['evt2000se',4]])
+ test(id+' downward-facing collars and side grid lead',()=>{
+  const {pin,jack,ports}=inspect(id)
+  const tips=pin.filter(p=>p[1]<0&&p[6]==='y'&&p[3]===.009)
+  assert.equal(tips.length,count*2)
+  assert.equal(new Set(tips.map(p=>p[0])).size,count*2)
+  assert.equal(jack.filter(p=>p[5]==='ac').length,1)
+  assert.ok(ports.ac&&ports.pv)
+ })
+
+for(const [id,n] of [
+ ['verto15',4],['verto30',8],['verto25plus',6],['sun10lp3',4],
+ ['sun20lp3',4],['sh10tv11',3],['ivgm15klp3g1',4],['x3ult30afci',6],
+ ['mht50k100',8],['x3hyb10g4',3],['gen246plussc',3]
+])test(id+' number of physical PV pairs',()=>{
+ const points=inspect(id).pin.filter(p=>p[1]<0&&p[6]==='y'&&p[3]===.009)
+ assert.equal(points.length,n*2)
+ for(let i=0;i<points.length;i++)for(let j=0;j<i;j++)
+  assert.ok(Math.hypot(points[i][0]-points[j][0],points[i][2]-points[j][2])>=.018,id)
+})
+
+test('SE-F5 Pro-C has twin positive and twin negative posts and three data sockets',()=>{
+ const {pin,box}=inspect('sef5proc',true)
+ const posts=pin.filter(p=>p[3]===.009&&p[4]===.013&&p[6]==='y')
+ assert.equal(posts.length,4)
+ for(const side of [-1,1]){
+  const pair=posts.filter(p=>Math.sign(p[0]-.116)===side)
+  assert.deepEqual(pair.map(p=>p[2]).sort((a,b)=>a-b),[-.014,.014])
+  for(const p of pair)assert.equal(p[5]===0xb33e30,side===-1)
+ }
+ assert.equal(box.filter(b=>b[0]<0&&b[3]===.013&&b[5]===.010).length,3)
+})
+
+test('Loose battery layers show the case rather than a duplicated controller',()=>{
+ const solax=inspect('tbhs51',true),growatt=inspect('apx50pb1',true)
+ assert.ok(Math.abs(solax.mm[1]-242)<=1)
+ assert.equal(batteryCase('tbhs51')[1],.168)
+ assert.ok(solax.box.some(b=>b[0]<0&&b[1]>.19&&b[2]<0))
+ assert.equal(growatt.pin.length,0)
+ assert.equal(growatt.box.filter(b=>b[3]===.002&&b[4]>.28).length,2)
+ const s=workshop('ths102')
+ try{
+  batteryModel(s,{key:'ths102',packs:['tbhs51','tbhs51'],spec:{}})
+  const {size}=s.finish({id:'ths102'}).userData
+  assert.ok(Math.abs(size.y-.621)<.001)
+ }finally{s.dispose()}
 })

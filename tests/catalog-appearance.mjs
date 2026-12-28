@@ -141,14 +141,12 @@ for(const [id,name] of Object.entries(meters)){
 // EcoFlow × Shelly is sold as a Pro 3EM. The hardware really is shared.
 // Keep the raw cross-brand flag and distinguish documented matches in the report.
 const shellySets=new Set(['pro','pro400','pro63','efpro'])
-const noReference=new Set(['tracker','em50','hit','dual'])
 for(const r of rows.filter(x=>x.geometry)){
  const peers=rows.filter(x=>x!==r&&x.scope===r.scope&&x.geometry===r.geometry)
  r.same=peers.map(x=>x.id).join(' ')
  r.cross=peers.some(x=>x.brand!==r.brand)
  if(r.scope==='meter'){
-  if(noReference.has(r.id))r.flag='unverified-enclosure'
-  else if(r.cross&&shellySets.has(r.id)&&peers.every(p=>shellySets.has(p.id)))r.linked='Shelly Pro 3EM'
+  if(r.cross&&shellySets.has(r.id)&&peers.every(p=>shellySets.has(p.id)))r.linked='Shelly Pro 3EM'
  }
  if(r.scope==='lab'&&r.cross)errors.push([r.id,'cross-brand clone',r.same])
 }
@@ -174,7 +172,8 @@ for(const [id,w,h,d] of [
  verify(r,r,[w,h+58,d+27.3],r.brand)
 }
 for(const [id,w,h,d,brand,model] of [
- ['hm600',250,170,28,'Hoymiles','HM-600'],['evt1000b',264,194,35.5,'Envertech','EVT1000-B'],
+ // HM-600 p. 7 overall with mounting rail. The case itself is 170 mm high.
+ ['hm600',250,222,28,'Hoymiles','HM-600'],['evt1000b',264,194,35.5,'Envertech','EVT1000-B'],
  ['mi80',263,218,36.5,'ANKER SOLIX','MI80']
 ]){
  const s=workshop(id)
@@ -189,24 +188,34 @@ for(const [id,w,h,d,label] of [
  ['pro63',19,94,69,'Pro 3EM-3CT63'],['ir',35,35,22,'EcoTracker IR'],['ep1',50,53,22,'EcoTracker P1'],
  ['gen2',19,105,66.7,'ANKER'],['dtsu',72,100,65.5,'DTSU666-H'],
  ['anker',35,95,70,'ANKER SOLIX'],['ct',36.5,91,64,'ZENDURE'],['satellite',140,77,35,'SuperCharged'],
- ['hmeter',19,94.5,68.5,'Hoymiles'],['ef',66,90,36,'EF-EM-P3-120'],['efpro',19,94,69,'EcoFlow × Shelly'],
+ // H×D×W for EF-EM-P3-120 per the front and end elevations on manual p.3.
+ ['hmeter',19,94.5,68.5,'Hoymiles'],['ef',36,90,66,'EF-EM-P3-120'],['efpro',19,94,69,'EcoFlow × Shelly'],
+ ['tracker',37,55,22,'everHome / EcoTracker'],['dual',20,90,66,'ECOFLOW'],
+ ['hit',18,108.2,70,'Hoymiles'],['em50',19,94,69,'Shelly / Pro EM-50'],
  ['efp1',43.4,92,20,'ECOFLOW'],['wizard',46,88,15,'HomeWizard'],['tibber',36,100,29,'tibber'],
  ['p1',37,98.47,26,'ZENDURE / P1'],['d0',37,98.47,26,'ZENDURE / D0'],
  ['yds',72,101,66,'YDS60-C24'],['dtsu71',72,100,66,'DTSU71'],['dhsu',72,99.3,66,'DHSU1079-CT']
 ]){
  const r=rows.find(x=>x.scope==='meter'&&x.id===id)
- verify(r,r,[w,h,d],label)
+ // Zendure lists the reader case and excludes the captive optical head
+ // or RJ12 cable. Measure the actual case mesh and the full folded set.
+ if(id==='d0'||id==='p1'){
+  const model=inspectionMeter(r.name)
+  const shell=model.children.find(m=>m.name.endsWith(' / reader-shell'))
+  const mm=shell&&new Box3().setFromObject(shell).getSize(new Vector3()).toArray().map(x=>x*1000)
+  verify(r,{...r,mm:mm?.join('×')},[w,h,d],label)
+  const [ww,hh,dd]=r.mm.split('×').map(Number)
+  if(ww<(id==='d0'?63:50)||ww>72||hh<102||hh>110||dd!==26)
+   errors.push([id,'folded lead envelope',r.mm])
+ }else verify(r,r,[w,h,d],label)
 }
 for(const r of rows.filter(x=>x.scope==='meter')){
  const m=inspectionMeter(r.name)
  if(m.name!==r.name||m.userData.id!==r.kind||Object.keys(m.userData.ports).length||m.children.length>4)
   errors.push([r.id,'meter identity, delivery groups or ports changed'])
- if(!noReference.has(r.id)&&!checks.some(c=>c.id===r.id))
-  errors.push([r.id,'missing meter reference or explicit exception'])
+ if(!checks.some(c=>c.id===r.id))errors.push([r.id,'missing meter reference'])
  if(shellySets.has(r.id)&&r.same.split(' ').length!==shellySets.size-1)
   errors.push([r.id,'co-branded housing missing'])
- if(noReference.has(r.id)&&r.labels.replaceAll(' / ',' ')!==r.name)
-  errors.push([r.id,'generic schematic missing the selected product name'])
 }
 // Exercise the meter tray across seat sizes and both inspection views.
 // Satellite Monitor CT is a Hyper 2000 lab accessory, not a game order.
@@ -252,7 +261,8 @@ for(const id of Object.keys(meters))if(id!=='satellite'&&!inspected.has(id))erro
 if(prior)globalThis.document=prior
 else delete globalThis.document
 const summary={shipments,referenceChecks:{total:checks.length,passed:checks.filter(c=>c.ok).length,
- meters:Object.keys(meters).length-noReference.size,unverifiedMeters:[...noReference],coBranded:[...shellySets]}}
+ meters:checks.filter(c=>Object.hasOwn(meters,c.id)).length,
+ unverifiedMeters:Object.keys(meters).filter(id=>!checks.some(c=>c.id===id)),coBranded:[...shellySets]}}
 for(const [scope,set] of Object.entries(Object.groupBy(rows,r=>r.scope))){
  const actual=set.filter(x=>x.check==='ok')
  summary[scope]={rows:set.length,valid:actual.length,shapes:new Set(actual.map(x=>x.geometry)).size,

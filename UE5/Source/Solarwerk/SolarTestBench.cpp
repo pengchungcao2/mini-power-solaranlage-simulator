@@ -235,12 +235,11 @@ void ASolarPawn::UpdateLab(double Dt)
         if(LabDevice)
         {
             double Height=B.stringInverter()?117.:B.storage()>0.?78.:69.;
-            constexpr double Pitch[]={18.8,21.75,31.,17.55,31.4,51.9};
             for(int N=0;N<B.stationCount();++N)
             {
                 const int Pack=B.stationPack(N);
                 if(Pack>=0 && Pack<solar::storagePackCount)
-                    Height=FMath::Max(Height,78.+Pitch[Pack]*B.stationPacks(N));
+                    Height=FMath::Max(Height,78.+solar::packPitch(Pack)*B.stationPacks(N));
             }
             if(B.luna())Height=FMath::Max(78.,B.lunaHeight()+8.);
             const double Bank=B.stationOffset(B.luna()?1:B.stationCount()-1);

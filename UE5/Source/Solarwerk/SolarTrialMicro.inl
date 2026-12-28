@@ -71,8 +71,12 @@
                 }
                 for(double K:{-1.,1.})Block(FrontX,S*5.31,43.76+K*4.3,.13,3.8,.17,SlateGrey);
             }
-            Mark("AP",FrontX-.13,-5.,44.,2.28,0.,0x89c541);
-            Mark("SYSTEMS",FrontX-.11,1.77,44.,1.41,0.,White);
+            // EMEA EZ1-M: blue face label, white manufacturer and series.
+            Cap(FrontX-.092,0.,43.76,.18,17.42,8.48,.57,0x294a9e);
+            Mark("APSYSTEMS",FrontX-.27,0.,46.32,.81,0.,White);
+            Mark("MICRO",FrontX-.27,-4.24,44.11,.79,0.,White);
+            Mark("SERIES",FrontX-.27,-4.24,42.56,1.12,0.,White);
+            Mark("EZ1",FrontX-.31,4.23,43.32,2.24,0.,White);
             Disk(FrontX+.26,7.5,50.43,.27,.87,Iron);
             Eye(7.5,50.43,.73);
         }else{
@@ -86,9 +90,15 @@
                 for(int J=0;J<4;++J)Block(FrontX+.1,S*11.,37.62+J*.5,.21,2.1,.21,Iron);
                 for(int J=0;J<14;++J)Block(14.99,S*(1.5+J*.76),44.,.21,.25,14.5,Iron);
             }
-            Mark("ENVERTECH",FrontX-.11,0.,45.1,1.34,0.,Pearl);
-            Block(FrontX-.05,0.,43.15,.09,5.31,.17,0x559ac3);
-            Eye(0.,39.05,.82);
+            Block(FrontX-.08,0.,41.14,.14,15.92,4.91,Seal);
+            Mark("ENVERTECH",FrontX-.22,0.,42.23,.84,0.,Pearl);
+            for(int J=0;J<3;++J)Block(FrontX-.18,-2.14,41.-J*.57,.09,8.-J*.62,.18,Steel);
+            Eye(0.,45.08,.82);
+            // Side DC pairs remain in DeviceBody. The AC cable exits low on
+            // the right, with a separate horizontal antenna above both pairs.
+            Beam(At(13.,TW*.5,38.39),At(13.,TW*.5+7.,38.39),1.08,Seal,true);
+            Beam(At(13.,TW*.5+7.,38.39),At(13.,TW*.5+11.1,38.39),2.37,Carbon,true);
+            Beam(At(13.,TW*.5,48.39),At(13.,TW*.5+9.3,48.39),.72,Carbon,true);
         }
     }
 }

@@ -3,7 +3,7 @@ import {device} from './rules.js'
 // applies to one system, never to every device from the same manufacturer.
 export const meters={
  gen2:'Anker SOLIX Smart Meter Gen 2',anker:'Anker SOLIX Smart Meter',
- pro:'Shelly Pro 3EM',shelly:'Shelly 3EM',pro400:'Shelly Pro 3EM-400',pro63:'Shelly Pro 3EM-3CT63',em50:'Shelly EM-50',
+ pro:'Shelly Pro 3EM',shelly:'Shelly 3EM',pro400:'Shelly Pro 3EM-400',pro63:'Shelly Pro 3EM-3CT63',em50:'Shelly Pro EM-50',
  ir:'everHome EcoTracker IR',tracker:'everHome EcoTracker',ep1:'everHome EcoTracker P1',
  ct:'Zendure Smart Meter 3CT',d0:'Zendure Smart Meter D0',p1:'Zendure Smart Meter P1',satellite:'Zendure Satellite Monitor CT',
  hmeter:'Hoymiles HMeter-CT-T120-RW',hit:'Hoymiles HIT · Set-Zähler + CT',
@@ -62,7 +62,8 @@ export function meterMatch(id,key,hub){
  if(options===hi)notes.push(key==='hmeter'?'Mit S-Miles Home im selben Heimnetz koppeln.':'Erst in der Hersteller-App koppeln, dann im selben WLAN mit S-Miles Home verbinden.')
  if(options===stream5&&['pro','shelly','tibber'].includes(key))notes.push('Online-Verbindung nötig. Keine lokale Steuerung.'+(key==='pro'?' Nur SPEM-003CEBEU120 oder SPEM-003CEBEU.':''))
  if(id==='msa2'&&key==='tracker')notes.push('Gleiches WLAN. Kommunikation V01.04.01, Wechselrichter V1.04.01, App ab V1.5.0.')
- if(key==='hit')notes.push('Mitgelieferter RS485-Zähler mit Stromwandlern. Modellnummer offen.')
+ // HIT-(5–20)L-G3 manual, p.43. Both supplied variants have the same model name.
+ if(key==='hit')notes.push('Hoymiles Meter-1T-G3 · RS485')
  if(map.includes(key))notes.push('RS485 · Ausführung durch den Fachbetrieb prüfen lassen.')
  return {status:'compatible',note:notes.join(' ')}
 }
@@ -74,7 +75,9 @@ export function resetMeter(plan,id){
  if(!meterKey(id,plan.meterId))delete plan.meterId
  plan.meterLan=false
 }
-export const meterIdOf=label=>Object.keys(meters).find(k=>meters[k]===label)
+// Earlier paid receipts retain the shorter SunEnergyXT compatibility-list
+// spelling. Recognize it during inspection without rewriting the receipt.
+export const meterIdOf=label=>label==='Shelly EM-50'?'em50':Object.keys(meters).find(k=>meters[k]===label)
 
 // One visual identity for the inspected item and its commissioning diagram.
 export function meterFamily(label){

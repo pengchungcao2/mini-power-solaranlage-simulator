@@ -40,6 +40,27 @@ export function stopLift(){
  ++sequence
  if(lift){lift.stop();lift=null}
 }
+// A first AudioContext can block the main thread while the device opens.
+// Initialise the shared bus under the loading screen after a user action.
+// No source is started here. Muted sessions never acquire a device.
+export function prepareEffects(){
+ if(!audioLevel('effects')||!window.AudioContext)return
+ try{
+  if(!ctx){
+   const next=new AudioContext(),output=next.createGain()
+   output.gain.value=audioLevel('effects')
+   output.connect(next.destination)
+   ctx=next;bus=output
+  }
+  if(!buffer){
+   const binary=atob(recording.split(',')[1])
+   const bytes=new Uint8Array(binary.length)
+   for(let i=0;i<bytes.length;i++)bytes[i]=binary.charCodeAt(i)
+   buffer=ctx.decodeAudioData(bytes.buffer).catch(()=>{buffer=null;return null})
+  }
+  return buffer
+ }catch{return null}
+}
 export async function sound(kind){
  if(!audioLevel('effects')||!window.AudioContext||!Object.hasOwn(cues,kind))return
  const lifting=kind==='lift',now=performance.now()
@@ -53,18 +74,11 @@ export async function sound(kind){
  }
  const id=lifting?sequence:action
  try{
-  // Create and resume only in response to a game action. No autoplay
-  // during loading, settings restoration, or a muted session.
-  if(!ctx){
-   ctx=new AudioContext()
-   bus=ctx.createGain()
-   bus.gain.value=audioLevel('effects')
-   bus.connect(ctx.destination)
-  }
+  const pending=prepareEffects()
+  if(!pending)return
   if(ctx.state==='suspended')await ctx.resume()
-  buffer??=ctx.decodeAudioData(Uint8Array.from(atob(recording.split(',')[1]),c=>c.charCodeAt(0)).buffer)
-  const clip=await buffer
-  if(!audioLevel('effects')||id!==(lifting?sequence:action))return
+  const clip=await pending
+  if(!clip||!audioLevel('effects')||id!==(lifting?sequence:action))return
   const at=ctx.currentTime
   for(const [offset,len,volume,rate=1,delay=0] of cues[kind]){
    const source=ctx.createBufferSource(),gain=ctx.createGain()

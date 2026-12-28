@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,Vector3} from 'three'
+import {Box3,Raycaster,Vector3} from 'three'
 import {defaultPlan,device,PROJECTS} from '../src/rules.js'
 import {ensure,footprint} from '../src/layout.js'
 import {surfaces,defaultAnchor} from '../src/surfaces.js'
@@ -69,6 +69,24 @@ test('Pending purchases leave the installed equipment untouched. Dimensions matc
   assert.notEqual(a,b);assert.equal(a.children[0].geometry,b.children[0].geometry)
   near(new Box3().setFromObject(a).min.y,0)
   assert.equal(!!a.userData.ac,type!=='cable')
+ }
+})
+for(const [hub,count,w,h,d,pitch] of [
+ ['dock',5,.429,.345,.1745,.181],['gateway',4,.4189,.2537,.110,.214]
+])test(hub+' original control coordinates still hit each physical socket',()=>{
+ const group=retrofitHub(hub)
+ group.updateMatrixWorld(true)
+ const {size,ports}=group.userData
+ near(size.width,w+.002);near(size.height,h);near(size.depth,d+.036)
+ assert.equal(Object.keys(ports).length,count)
+ for(const [i,key] of ['left','grid','right','third','fourth'].slice(0,count).entries()){
+  const tip=new Vector3((i-(count-1)/2)*w*pitch,h*.246,(d+.036)/2)
+  same(new Vector3(...ports[key]),tip)
+  const origin=tip.clone().add(new Vector3(0,0,.03))
+  const ray=new Raycaster(origin,new Vector3(0,0,-1),0,.04)
+  const hit=ray.intersectObject(group,true)[0]
+  assert.ok(hit,key)
+  same(hit.point,tip)
  }
 })
 test('All installed towers fit their site after a reload without overwriting a saved custom location',t=>{

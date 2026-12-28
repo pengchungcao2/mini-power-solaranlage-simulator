@@ -279,7 +279,7 @@ bool Replacement(const ASolarPawn& Pawn)
         // The backplate meets the post. A 35 mm rail sits inside the
         // recess of the same housing that was shown during inspection.
         Part(At(3.65,-36.,54.),{5.,12.5,11.1},0xe3e6e9,Q);
-        if(!ExternalReader(B.meterId) && B.meterId!=solar::meterchoice::Id::Shelly50){
+        if(!ExternalReader(B.meterId)){
             Part(At(.85,-36.,54.),{.6,11.6,3.46},Zinc,Q);
             for(double K:{-1.,1.}) Part(At(.72,-36.,54.+1.56*K),{.36,11.6,.24},Alloy,Q);
         }

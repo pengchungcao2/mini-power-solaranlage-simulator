@@ -2,7 +2,7 @@
 // Never infer a real pack count from a hand-edited kWh field.
 import {workshop} from './lab-hardware-geometry.js'
 import {batteryModel, batteryWidth, inverterModel} from './lab-hardware-models.js'
-import {hmsIds,hmsLayout} from './hms-terminals.js'
+import {hmsLayout,hmsFamily} from './hms-terminals.js'
 import {hmsHarness} from './mc4.js'
 
 const kitExpansion={
@@ -123,7 +123,7 @@ export function makeLabHardware(v={}){
  const builtIn=v.integrated??(v.b?.kind==='integrated'&&v.route!=='ac')
  if(v.i?.id&&!builtIn){
   const inv=make('inverter')
-  const id=Object.keys(hmsIds).find(key=>hmsIds[key]===v.i.id)
+  const id=hmsFamily[v.i.id]
   inverterModel(inv,id?{...v.i,omitLeads:true,inspection:true}:v.i)
   inverter=inv.finish({id:v.i.id,units:{[v.i.id]:1}},!!id)
   if(id){

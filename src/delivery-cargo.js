@@ -565,7 +565,14 @@ export function freight(g,print){
  const items=g.receipt?.items||[],parts=[]
  function register(id,item,node,kind){parts.push({id,index:items.indexOf(item),node,kind})}
  const a=panels(models,card,print,film,register,items),b=accessories(g,card,print,d,register)
- const inspect=s=>{a.inspect(s,g.freightRow);b.inspect(s)}
+ // The vehicle and pallet transforms move independently of the lid animation.
+ // Avoid resetting every latch, lid, strap and terminal while the boxes stay shut.
+ let lastOpening,lastRow
+ const inspect=s=>{
+  if(s!==lastOpening||g.freightRow!==lastRow)a.inspect(s,g.freightRow)
+  if(s!==lastOpening)b.inspect(s)
+  lastOpening=s;lastRow=g.freightRow
+ }
  // Measure the actual goods once in their settled transforms. Empty flaps,
  // departing trucks and temporary lifting paths never affect a detail shot.
  const shape=(node,x,y,z)=>new T.Box3(V(-x/2,0,-z/2),V(x/2,y,z/2)).applyMatrix4(node.matrixWorld)

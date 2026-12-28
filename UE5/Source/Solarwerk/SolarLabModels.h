@@ -43,8 +43,9 @@ inline constexpr LabModel labModels[]={
     {"solmate3","EET SolMate 3",2560,800,0,0,45.,58.2,20.,0.,0.,0.,1},
     // Ruhmeshalle. Independent test points and their measurement boundaries
     // are recorded in the accompanying reference table. Zero means unknown.
-    {"sb2pro","Anker SOLIX Solarbank 2 E1600 Pro",1600,800,4,2400,46.,25.4,24.9,0.,0.,0.},
-    {"sb2ac","Anker SOLIX Solarbank 2 E1600 AC",1600,800,2,1200,46.,25.4,24.9,0.,0.,0.,0,78.39,"SMARTzone AC-AC"},
+    // A17C1 / A17C2, dimensioned views on p. 6 of each installation guide.
+    {"sb2pro","Anker SOLIX Solarbank 2 E1600 Pro",1600,800,4,2400,46.,24.9,25.4,0.,0.,0.},
+    {"sb2ac","Anker SOLIX Solarbank 2 E1600 AC",1600,800,2,1200,46.,24.9,25.4,0.,0.,0.,0,78.39,"SMARTzone AC-AC"},
     {"sb1","Anker SOLIX Solarbank E1600",1600,800,2,800,42.,24.,23.2,0.,0.,0.,2},
     {"hallhyper2000","Zendure Hyper 2000 + AB2000",1920,1200,2,1800,35.,37.6,20.2,0.,0.,0.,0,79.23,"SMARTzone AC-AC 400 W"},
     {"pvhub1200","Zendure SolarFlow PVHub 1200 + AB1000",960,1200,2,800,36.3,48.25,20.,0.,0.,0.,2,0.,"",800},

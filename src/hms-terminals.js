@@ -6,6 +6,8 @@
 import {Vector3} from 'three'
 const V=(...a)=>new Vector3(...a)
 export const hmsIds={hms:'hms8002wb',hms4:'hms16004wb',hms2000:'hms20004wb'}
+// WB variants share the mounting plate and lead layout within each chassis size.
+export const hmsFamily={hms8002wb:'hms',hms10002wb:'hms',hms16004wb:'hms4',hms18004wb:'hms4',hms20004wb:'hms2000'}
 export const pitch=.011
 export function hmsLayout({id,ports,innerTail},w,h){
  const bh=h

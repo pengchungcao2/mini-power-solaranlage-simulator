@@ -4,7 +4,10 @@ import {config,defaultPlan,device,free,reward} from '../src/rules.js'
 import {stringMap} from '../src/wiring.js'
 import {ensure,fitQuantity} from '../src/layout.js'
 import {quote,pay,partsList,restoreOffer,chooseMeter} from '../src/purchase.js'
-import {meterFor,installedMeter,meterOptions,meterMatch,meters} from '../src/smart-meter.js'
+import {meterFor,installedMeter,meterOptions,meterMatch,meters,meterIdOf,meterFamily} from '../src/smart-meter.js'
+import {languages,dictionary} from '../src/languages.js'
+import {readings} from '../src/locale-readings.js'
+import lexicon from '../src/lexicon.json' with {type:'json'}
 import {meterGuide,meterList} from '../web-trial-20261225/meter.js'
 import {newOperation,liveMeter} from '../src/operation.js'
 import {retrofitOrder,retrofitStep,restoreRetrofit} from '../src/retrofit.js'
@@ -13,6 +16,30 @@ import catalog from '../src/lab-catalog.json' with {type:'json'}
 
 const anker='Anker SOLIX Smart Meter Gen 2',hit='Hoymiles HIT · Set-Zähler + CT'
 const reopen=g=>JSON.parse(JSON.stringify(g))
+test('Exact HIT and Shelly models survive every locale, including commissioning and legacy receipts',()=>{
+ const label='Shelly Pro EM-50',model='Hoymiles Meter-1T-G3 · RS485'
+ for(const dev of ['sxt500','sxt500pro'])assert.equal(meterFor(dev,'em50'),label)
+ for(const dev of ['hit10','hit12b','hit15','hit20b'])assert.equal(meterMatch(dev,'hit').note,model)
+ const old='Shelly EM-50'
+ assert.equal(meterIdOf(old),'em50')
+ assert.equal(meterFamily(old),'Shelly')
+ const saved={dev:'sxt500',checked:true,receipt:{model:'sxt500',meterId:'em50',items:[{meter:true,label:old}]}}
+ assert.equal(installedMeter(saved),old)
+ assert.equal(meterIdOf(installedMeter(saved)),meterIdOf(label))
+ const guide=meterGuide({smartPage:2,receipt:{model:'hit10',meterId:'hit',items:[{meter:true,label:hit}]}},()=>'')
+ const simulation='Die Kopplung wird nur simuliert.'
+ assert.ok(guide.includes('>'+model+'</span> <span>'+simulation+'</span>'))
+ const captions=lexicon.find(r=>r[0]===simulation),sets=lexicon.find(r=>r[0]==='Set-Zähler + CT')
+ const d=dictionary(lexicon)
+ for(const [i,[code]] of languages.entries()){
+  d.use(code)
+  const local=s=>readings(d.translate(s),s,code)
+  assert.equal(local(model),model,code)
+  assert.equal(local(label),label,code)
+  assert.equal(local(hit),'Hoymiles HIT · '+sets[i],code)
+  assert.equal(local(simulation),captions[i],code)
+ }
+})
 const lab=g=>fromGame(g,config(g),catalog).meter
 function checkout(dev,count){
  const plan={...defaultPlan('garden'),count}

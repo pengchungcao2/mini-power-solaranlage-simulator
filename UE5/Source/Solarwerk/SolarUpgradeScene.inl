@@ -136,30 +136,78 @@ void UpgradeDock(FVector C,FQuat Q,int Dock,double Connected,bool On)
     using namespace solarpaint;
     auto At=[&](double X,double Y,double Z){return C+Q.RotateVector({X,Y,Z});};
     auto Plate=[&](double X,double Y,double Z,FVector Size,int Ink){Part(At(X,Y,Z),Size,Ink,Q);};
+    const auto F=Q.RotateVector(FVector::ForwardVector);
     if(Dock==2)
     {
-        Plate(0.,0.,0.,{5.,16.,6.},Graphite);
-        Plate(-2.6,0.,0.,{.4,8.,3.},Iron);
+        // STREAM Ultra parallel cable. Two right-angle couplers and a folded
+        // service loop, with both of the original mating points retained.
+        for(int I=0;I<2;++I){
+            const auto End=C+Q.RotateVector(UpgradePort(Dock,I));
+            const double Y=I?4.6:-4.6;
+            Beam(End,End+F*3.1,3.8,Graphite,true);
+            Beam(End+F*.37,End+F*1.12,4.1,Connected>=I+.99?UpgradeBand(I):Iron,true);
+            Beam(End+F*3.1,End+F*5.2,3.54,Dark,true);
+            Beam(At(.62,Y,0.),At(.62,Y,4.2),2.88,Graphite,true);
+            for(int J=0;J<3;++J)
+                Beam(At(.62,Y,3.7+.51*J),At(.62,Y,4.01+.51*J),2.21,Dark,true);
+            UpgradeLead(At(.62,Y,4.2),At(.62,Y,8.),At(4.,Y,9.),At(4.,Y,15.96),1.27,Graphite);
+        }
+        // 55.0 cm along the centreline between the two mating planes.
+        UpgradeLead(At(4.,-4.6,15.96),At(4.,-4.6,22.1),At(4.,4.6,22.1),At(4.,4.6,15.96),1.27,Graphite);
+        return;
     }
-    else
-    {
-        const int Tone=Dock==1?0x4a5055:0xd9d8d4;
-        Plate(0.,0.,0.,{12.,29.,31.},Tone);
-        Plate(0.,0.,0.,{11.98,33.,27.},Tone);
-        for(double Y:{-14.5,14.5})for(double Z:{-13.5,13.5})
-            Beam(At(-6.,Y,Z),At(6.,Y,Z),4.,Tone,true);
-        Plate(-6.15,0.,.5,{.5,29.,25.},Dock==1?Graphite:0xc2c3c0);
-        Plate(-6.52,0.,7.8,{.4,17.,1.4},On?Mint:Iron);
-        Plate(-6.54,0.,-4.9,{.42,26.,7.9},Dark);
-        for(int I=0;I<9;++I)Plate(0.,-9.6+I*2.4,15.46,{8.,.66,.25},Iron);
+    // AE100 Power Dock and STREAM Gateway. Keep the clickable port faces
+    // fixed, growing the deeper casting towards the supporting bracket.
+    const bool AE=Dock==0;
+    const double W=AE?42.9:41.89,H=AE?34.5:25.37,D=AE?17.45:11.;
+    const double X=-6.35+D*.5;
+    const int Tone=AE?0x303235:0x505153;
+    Plate(X,0.,0.,{D,W-3.6,H},Tone);
+    Plate(X,0.,0.,{D-.02,W,H-3.6},Tone);
+    for(double S:{-1.,1.}){
+        for(double T:{-1.,1.}){
+            const double Y=S*(W*.5-1.8),Z=T*(H*.5-1.8);
+            Beam(At(-6.33,Y,Z),At(-6.37+D,Y,Z),3.6,Tone,true);
+            Beam(At(-6.35,Y,Z),At(-6.49,Y,Z),.79,Iron,true);
+        }
+        if(AE){
+            Plate(X,S*W*.5,5.16,{11.13,.14,13.43},Graphite);
+            Beam(At(X,S*W*.5,5.16),At(X,S*(W*.5+.67),5.16),8.62,Dark,true);
+            Beam(At(X,S*(W*.5+.67),5.16),At(X,S*(W*.5+.99),5.16),7.52,
+                 S>0.?0x923629:0x264f74,true);
+        }
     }
-    const auto F=Q.RotateVector(FVector::ForwardVector);
+    if(AE){
+        Plate(-6.38,0.,7.53,{.18,W-2.13,18.05},0x9ea0a6);
+        DeviceLettering(At,"ANKER",-6.59,0.,9.2,1.83,0.,White);
+        DeviceLettering(At,"SOLIX",-6.55,0.,6.38,1.18,0.,White);
+        Plate(-6.38,0.,-9.08,{.18,W-2.13,15.1},Rim);
+        Beam(At(X,15.9,H*.5-.04),At(X,15.9,H*.5+2.01),5.07,Graphite,true);
+        for(int K=0;K<6;++K)Plate(-6.54,(K-2.5)*5.82,-13.66,{.2,1.89,.36},On?0x4ab9fc:Iron);
+    }else{
+        Plate(-6.38,0.,.5,{.18,W-1.42,H-2.13},0xbfc1c3);
+        DeviceLettering(At,"ECOFLOW",-6.55,-13.33,-9.41,.84,0.,Iron);
+        Beam(At(X,W*.5-.09,1.8),At(X,W*.5+1.54,1.8),3.61,Graphite,true);
+        Beam(At(X,W*.5+1.54,1.8),At(X,W*.5+1.83,1.8),3.36,Zinc,true);
+        for(double Y:{5.16,12.41}){
+            Beam(At(X,Y,-H*.5+.09),At(X,Y,-H*.5-2.91),4.13,Rim,true);
+            Beam(At(X,Y,-H*.5-2.91),At(X,Y,-H*.5-3.31),3.31,Graphite,true);
+        }
+    }
+    Plate(-6.51,0.,-4.9,{.24,W-3.2,6.17},Graphite);
+    // A separate grid socket, plus the capped fourth station on the AE100.
+    for(int I=0;I<(AE?2:1);++I){
+        const double Y=I?-16.4:16.4;
+        Beam(At(-6.61,Y,-4.9),At(-7.23,Y,-4.9),4.6,Rim,true);
+        Beam(At(-7.23,Y,-4.9),At(-7.7,Y,-4.9),3.89,I?Dark:0x297970,true);
+        DeviceLettering(At,I?"AC 4":"GRID",-6.54,Y,-.64,.73,0.,Dark);
+    }
     for(int I=0;I<solar::stationLimit(Dock);++I){
         const auto Port=UpgradePort(Dock,I);
         const auto End=C+Q.RotateVector(Port);
         Beam(End+F*1.35,End+F*.37,4.6,Rim,true);
         Beam(End+F*.37,End,3.8,Connected>=I+.99?UpgradeBand(I):0x10181e,true);
-        if(Dock!=2)Plate(-6.52,Port.Y,1.3,{.7,4.3,.51},UpgradeBand(I));
+        Plate(-6.52,Port.Y,1.3,{.7,4.3,.51},UpgradeBand(I));
     }
 }
 
@@ -193,8 +241,8 @@ void UpgradeCable(FVector Head,FQuat Q,int Unit,FVector Hub,int Dock,int Station
     }
     if(Eco)UpgradeLead(Exit,Exit+X*(Service?10.:3.),Turn+Z*4.,Turn,1.38,Graphite);
     else{
-        const auto Corner=Head+X*Run+Y*30.+Z*(FVector::DotProduct(Start-Head,Z)-2.);
-        UpgradeLead(Exit,Exit+Y*5.,Corner+Y*4.,Corner,1.38,Graphite);
+        const auto Corner=Head+X*Run+Y*28.7+Z*(FVector::DotProduct(Start-Head,Z)-2.);
+        UpgradeLead(Exit,Exit+X*4.,Corner-X*4.,Corner,1.38,Graphite);
         UpgradeLead(Corner,Corner-Y*9.,Turn+Z*5.,Turn,1.38,Graphite);
     }
     UpgradeDrop(Turn,Seat,Q,1.38,Graphite);
@@ -234,7 +282,8 @@ void UpgradePeer(const solar::Game& G,FQuat Q,double FirstBase,bool Ready)
     if(Dock!=2)
     {
         Part(At(Rear,Bridge,Z*.5),{4.,6.,Z},Iron,Q);
-        Part(At(Rear*.5+3.,Bridge,Z),{Rear-5.,7.,6.},Zinc,Q);
+        const double Back=Dock==0?11.1:4.65;
+        Part(At((Rear+Back)*.5,Bridge,Z),{Rear-Back,7.,6.},Zinc,Q);
         Part(At(Rear,Bridge,1.42),{7.,22.,2.84},Dark,Q);
     }
     UpgradeDock(Hub,Q,Dock,B.stationCount(),Ready);

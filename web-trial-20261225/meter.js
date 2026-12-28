@@ -101,7 +101,7 @@ export function meterGuide(g,B){
  const body=[
  'Die Fachkraft prüft Gerät und Messort. Der Smart Meter erfasst den Austausch mit dem Stromnetz. Der vorhandene Stromzähler bleibt bestehen.',
  'Nur die Elektrofachkraft montiert und prüft das Gerät. Nach ihrer Freigabe übernimmst du die App.',
- key?(pairing.note||'Vergleiche den Namen des Messgeräts mit der Bestellung.')+' Die Kopplung wird nur simuliert.':
+ key?'<span>'+(pairing.note||'Vergleiche den Namen des Messgeräts mit der Bestellung.')+'</span> <span>Die Kopplung wird nur simuliert.</span>':
  'Dieses ältere Spielmodell steuert den Wechselrichter nicht. Die Kopplung wird nur simuliert.',
  g.wrongReading?'Das Haus braucht 120 W mehr, als die Anlage liefert. Versuche es noch einmal.':'Die Anlage liefert 300 W. Das Haus braucht 420 W. Welche Leistung zeigt das Messgerät am Netzanschluss?'
  ]

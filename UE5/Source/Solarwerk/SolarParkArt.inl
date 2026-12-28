@@ -78,11 +78,11 @@ void ParkRack(FVector At,const solar::Build& B,const FQuat& Angle,int Detail)
             Plate(X,Y,1.92,L-2.8,W-2.8,.72,I%3?0x101a22:0x121c25);
             if(Detail>=3)
             {
-                const int CellRows=B.flex()?6:10;
+                const int CellRows=B.flex()?6:18,CellColumns=B.flex()?10:6;
                 for(int J=1;J<CellRows;++J)
                     Plate(X+(L-4.)*(double(J)/CellRows-.5),Y,2.38,J*2==CellRows?1.12:.45,W-4.,.27,0x405766);
-                for(int J=1;J<6;++J)
-                    Plate(X,Y+(W-4.)*(double(J)/6.-.5),2.43,L-4.,.44,.28,0x405766);
+                for(int J=1;J<CellColumns;++J)
+                    Plate(X,Y+(W-4.)*(double(J)/CellColumns-.5),2.43,L-4.,.44,.28,0x405766);
             }
         }
         const double Side=S*Span*.315;

@@ -1450,7 +1450,10 @@ public:
         // Full laminate below its lip. No hole, fastener or texture decal on the active area.
         const double Face=Flexible?.065:1.28;
         Plate(0,0,Face-(Flexible?.1:.16),H-.35,W-.35,Flexible?.19:.31,Encapsulant);
-        const int Rows=(B.panelSite(I)==solar::Site::Tile)?(Flexible?10:18):6, Cols=(B.panelSite(I)==solar::Site::Tile)?6:Flexible?10:18;
+        // The flexible panel uses six cells along the long axis and ten along the short one.
+        const bool Portrait=B.panelSite(I)==solar::Site::Tile;
+        const int LongCells=Flexible?6:18, ShortCells=Flexible?10:6;
+        const int Rows=Portrait?LongCells:ShortCells, Cols=Portrait?ShortCells:LongCells;
         const double Border=Flexible?2.45:1.45;
         const double DH=(H-2.*Border)/Rows,DW=(W-2.*Border)/Cols;
         for(int R=0;R<Rows;++R)
@@ -1495,18 +1498,41 @@ public:
         if(!Flexible)
         {
             Plate(0,0,Face-.43,H-1.2,W-1.2,.27,0x243443);
-            Plate(0,0,-.8,11.3,18.6,3.8,Dark);
-            Plate(0,0,-2.76,8.8,12.7,.16,Rubber);
-            Plate(-1.,0,-2.88,3.7,7.2,.05,White);
-            for(double S:{-1.,1.})
+            // Three split junction boxes straddle the half-cell boundary.
+            // Keep the outside cable takeoffs at the existing harness datum.
+            for(double S:{-1.,0.,1.})
             {
-                Beam(At(0.,S*9.3,-1.7),At(0.,S*12.7,-1.7),1.49,Rubber,true);
-                for(int N=0;N<5;++N) Plate(3.,S*(1.+N),-2.87,1.1,.42,.12,Iron);
+                const double T=S*7.7;
+                Plate(0,T,-.74,7.4,3.2,3.2,Dark);
+                Plate(0,T,-2.41,6.85,2.88,.18,Rubber);
+                Plate(-1.4,T,-2.54,2.65,1.84,.06,White);
+                for(int N=0;N<3;++N) Plate(1.9,T+(N-1)*.65,-2.54,1.24,.24,.08,Iron);
+                if(S!=0.) Beam(At(0.,S*9.3,-1.7),At(0.,S*12.7,-1.7),1.49,Rubber,true);
             }
         }
-        else if((B.panelSite(I)==solar::Site::Fence))
+        else
         {
-            for(int J=0;J<12;++J)
+            // The junction boxes and leads belong to the flexible laminate.
+            // Only the fence fasteners depend on the supporting structure.
+            const double Band=H*.5-3.7;
+            for(double S:{-1.,0.,1.}) Plate(Band,S*36.3,1.08,1.9,6.,1.8,Dark);
+            for(double S:{-1.,1.})
+            {
+                auto Point=[&](double X,double D){return At(Band-D,S*X,1.08);};
+                FVector Prev=Point(39.3,0.);
+                for(FVector2D P:{FVector2D(48.6,0.),FVector2D(51.8,1.1),FVector2D(52.3,3.6),
+                                  FVector2D(51.2,5.3),FVector2D(47.,5.7),FVector2D(26.8,5.7)})
+                {
+                    const FVector Next=Point(P.X,P.Y);
+                    Beam(Prev,Next,.6,Rubber,true);
+                    Prev=Next;
+                }
+                Beam(Prev,Point(21.7,5.7),1.44,Dark,true);
+                Beam(Point(23.5,5.7),Point(23.,5.7),1.52,S>0.?0xab4231:0x8597ae,true);
+                Beam(Point(21.7,5.7),Point(20.4,5.7),S>0.?.8:1.2,Rubber,true);
+            }
+            const int32 Ties=B.panelSite(I)==solar::Site::Fence ? 12 : 0;
+            for(int J=0;J<Ties;++J)
             {
                 const auto A=B.fixed(I,J,solar::Step::Clamp);
                 const auto Shift=A.pos-B.center(I);
@@ -1878,7 +1904,7 @@ public:
             const auto Gap=B.unitAt(0.,0.,Unplug)-B.unitAt(0.,0.,0.);
             for(int K=Line.size-2;K<Line.size;++K)Line.points[K]=Line.points[K]+Gap;
         }
-        if(B.unit==3 || B.sunEnergyXT() || B.unit==solar::Flow2400::id)
+        if(B.unit==3 || B.unit==5 || B.sunEnergyXT() || B.unit==solar::Flow2400::id)
             solar::routing::clearSidePosts(B,Line,I,UpgradeStack(B,0));
         if(Line.valid){
             ClearStorageWall(B,I,Line);

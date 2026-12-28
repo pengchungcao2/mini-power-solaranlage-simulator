@@ -1,9 +1,9 @@
-# Mini Power 网页私人预览 1.003
+# Mini Power 网页私人预览 1.004
 
 在游戏工程目录，用已有 Node 环境和本机的实时面板生成一个离线 HTML。必须提供绝对输出路径。已有普通文件会被拒绝覆盖。
 
 ```powershell
-node tools/local-preview/web.mjs (Join-Path $PWD 'tmp/web-director-1003/MiniPower-Private.html')
+node tools/local-preview/web.mjs (Join-Path $PWD 'tmp/web-director-1004/MiniPower-Private.html')
 ```
 
 生成时从用户目录下的 `.codex/skills/live-controls/assets/director.js` 读取面板。生成的私用文件包含面板，仅留在本机。普通发行入口保持独立。
@@ -17,4 +17,4 @@ node tools/local-preview/web.mjs (Join-Path $PWD 'tmp/web-director-1003/MiniPowe
 - 比较时保持同一视角。运行中的游戏时钟仍会前进，可以先用原游戏的暂停控制。雨雪速度为 0 时定格粒子。阴影、法线、反射等效果只在相应材质或光照可见且渲染器支持时生效。2D 降级画面无法呈现全部三维效果。
 - 预览天气只改变画面。没有调整真实发电、价格、商品、关卡和权限的预设。操作游戏时的进度保存到私用槽位，和普通版分开。
 
-本机预设键为 `live-controls/v1/mp-europa-1003-web-v1`。私用游戏数据键使用 `private-preview/mp-europa-1003-web-v1/` 前缀。调整或保存参数不会改写工程源码或正式发布文件。
+本机预设键为 `live-controls/v1/mp-europa-1004-web-v1`。私用游戏数据键使用 `private-preview/mp-europa-1004-web-v1/` 前缀。调整或保存参数不会改写工程源码或正式发布文件。

@@ -36,7 +36,7 @@ inline constexpr Entry choices[]={
     {Id::EcoShelly,"EcoFlow × Shelly Smart Meter",ecoflow},
     {Id::Wizard,"HomeWizard P1",stream},
     {Id::Tibber,"Tibber Pulse IR",stream},
-    {Id::Shelly50,"Shelly EM-50",sxt},
+    {Id::Shelly50,"Shelly Pro EM-50",sxt},
     {Id::TrackerP1,"everHome EcoTracker P1",sxt|z24},
     {Id::Shelly400,"Shelly Pro 3EM-400",z24},
     {Id::Shelly63,"Shelly Pro 3EM-3CT63",z24},
@@ -131,7 +131,7 @@ constexpr const char* note(int unit,int dock,Id id)
     if(unit==16 && compatibility(unit,dock,id)==Match::Conditional) return "Fernzugriff erforderlich. Keine lokale Steuerung.";
     if(unit==21) return "Der Huawei-Speicher wird mit DTSU666-H geliefert.";
     if(unit==20) return "DTSU71 und DHSU1079-CT: Firmware prüfen.";
-    if(family(unit)==hit) return "Set-Zähler mit CT. Weitere Modelle nicht bestätigt.";
+    if(family(unit)==hit) return "Hoymiles Meter-1T-G3 · RS485";
     if((unit==5 || unit==6) && id!=Id::HoyCT) return "Ein Zähler pro System. Gemeinsames WLAN nötig.";
     if(id==Id::ZenD0 || id==Id::ZenP1 || id==Id::TrackerP1)
         return "D0 und P1 sind nicht austauschbar. Anschluss prüfen.";

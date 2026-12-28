@@ -1033,7 +1033,8 @@ export function makeWorld(canvas){
   }
   fx?.truck?.dispose?.()
   const free=(!p.career||p.flow)&&!g.demo&&!['home','menu'].includes(ph)
-  const shape=[free,unloading,p.houseType,p.houseHeight,p.houseWidth,p.houseDepth,p.houseRoof,p.housePitch,p.facade,p.unitBalcony,!!p.houseDesign,
+  // Unloading only changes visibility below. Keep the house and staged parts alive.
+  const shape=[free,p.houseType,p.houseHeight,p.houseWidth,p.houseDepth,p.houseRoof,p.housePitch,p.facade,p.unitBalcony,!!p.houseDesign,
    p.street,p.id,JSON.stringify(p.houseDesign?.outlet??null),p.width,p.depth,p.tilt,p.count,p.model,...p.layout.map(x=>(x.site||p.id)+'/'+x.model)].join('|')
   if(config!==shape||g.recreate){create(p,free);config=shape;g.recreate=false}
   if(fx?.payout){
@@ -2061,7 +2062,8 @@ export function makeWorld(canvas){
    const {p,floor,index,viewport}=stage.userData.housePreview
    previewHouse(p,floor,index,viewport);return
   }
-  if(game&&!fp)setPhase(game,home?'menu':'play',true)
+  // resize() has already refit the truck and the inspection camera.
+  if(game&&!fp&&!(fx?.truck&&game.phase==='delivery'&&!home))setPhase(game,home?'menu':'play',true)
  })
  function surveyHint(anchor,caption){
   if(stageCode!=='deviceXY'||!game.scanFace||!spotDefs[0])return

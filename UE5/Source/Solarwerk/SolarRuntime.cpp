@@ -23,6 +23,8 @@
 #include "Misc/PackageName.h"
 #include "Async/Async.h"
 #include "HAL/IConsoleManager.h"
+#include "RHICommandList.h"
+#include "RenderingThread.h"
 #include "Misc/ScopeExit.h"
 #include "SolarFeedback.inl"
 #include "SolarRadio.inl"

@@ -407,7 +407,7 @@ inline SolixView solixView(const Build& b,int i,bool overview,bool inlet,double 
 // strip, entry bends and terminal identifiers on the original circuit.
 inline void clearSidePosts(const Build& b,Wire& wire,int i,double rise)
 {
-    const bool rail=b.unit==3 || b.unit==16;
+    const bool rail=b.unit==3 || b.unit==5 || b.unit==16;
     const bool hms=b.unit==6;
     // Harness ends at a shared Y tail one point earlier than a single
     // plug. Raise the wall entry, never the player's preceding waypoint.

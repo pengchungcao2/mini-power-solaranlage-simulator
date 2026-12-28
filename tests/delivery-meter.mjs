@@ -6,6 +6,8 @@ import {defaultPlan} from '../src/rules.js'
 import {ensure,fitQuantity} from '../src/layout.js'
 import {quote} from '../src/purchase.js'
 import {meterGuide} from '../web-trial-20261225/meter.js'
+import {inspectionMeter} from '../src/meter-model.js'
+import {meters} from '../src/smart-meter.js'
 
 const hooks=registerHooks({load(url,ctx,next){
  if(/\.(css|jpg|webp|png|hdr)$/.test(url))return {shortCircuit:true,format:'module',source:"export default ''"}
@@ -14,6 +16,20 @@ const hooks=registerHooks({load(url,ctx,next){
 const {freight}=await import('../src/delivery-cargo.js')
 const {inspectionFrame}=await import('../src/delivery.js')
 hooks.deregister()
+
+// Probe the merged, visible geometry in millimetres. Printed legends
+// and the order's logical connection count do not establish plug details.
+function surfaces(id){
+ const model=inspectionMeter(meters[id])
+ model.updateMatrixWorld(true)
+ const hit=(origin,direction)=>new Raycaster(origin,direction).intersectObject(model)
+  .find(p=>!p.object.material.userData.printedCase)?.point
+ return {
+  width:model.userData.size.x*1000,height:model.userData.size.y*1000,
+  front:(x,y)=>hit(new Vector3(x/1000,y/1000,1),new Vector3(0,0,-1))?.z*1000,
+  base:(x,z)=>hit(new Vector3(x/1000,-1,z/1000),new Vector3(0,1,0))?.y*1000
+ }
+}
 
 test('Receipt, meter body, inspection lens and commissioning use the same device',t=>{
  const gradient=()=>({addColorStop(){}})
@@ -116,6 +132,36 @@ test('Receipt, meter body, inspection lens and commissioning use the same device
     assert.ok(pair.position.y+pair.geometry.boundingBox.min.y>=.008)
     for(const other of pairs)if(other!==pair)assert.ok(!new Box3().setFromObject(pair).intersectsBox(new Box3().setFromObject(other)))
    }
+  }
+ }
+})
+
+test('Reader heads are round and each integral RJ12 plug exposes six separate contacts',()=>{
+ for(const id of ['efp1','wizard','p1']){
+  const {front,width,height}=surfaces(id)
+  if(id!=='p1'){
+   assert.ok(Number.isFinite(front(0,4)),id)
+   assert.ok(Number.isNaN(front(18,4)),id+' lower corner should clear the round case')
+  }
+  const x=id==='p1'?width/2-5.05:0,end=id==='p1'?height-98.47+69:height
+  for(let i=0;i<6;i++){
+   const at=x+(i-2.5)*1.25
+   const ridge=front(at,end-3.5)
+   for(const offset of [-.625,.625])assert.ok(ridge>front(at+offset,end-3.5)+.1,id+' contact '+i)
+  }
+ }
+})
+
+test('Zendure has two banks of three CT inputs and the Pro meters have an eight-contact jack',()=>{
+ const ct=surfaces('ct')
+ for(const [z,pitch] of [[-8,6.8],[5,8]]){
+  for(const x of [-pitch,0,pitch])assert.ok(ct.base(x,z)<ct.base(pitch/2,z)-.06,'CT at '+x+', '+z)
+ }
+ for(const id of ['pro','pro400','pro63','efpro','em50']){
+  const {base}=surfaces(id)
+  for(let i=0;i<8;i++){
+   const x=(i-3.5)*1.12
+   for(const offset of [-.56,.56])assert.ok(base(x,-10)+.04<base(x+offset,-10),id+' contact '+i)
   }
  }
 })

@@ -8,22 +8,26 @@ struct FSolarGraphics
         const TCHAR* Name;
         const TCHAR* Values[5];
         bool HigherIsCheaper=false;
+        const TCHAR* IntegratedAuto=nullptr;
     };
     static constexpr FLimit Limits[]={
         // Low is the existing Sparsam budget. Auto restores the platform baseline.
         {TEXT("r.ScreenPercentage"),{}},
         {TEXT("r.TSR.History.ScreenPercentage"),{TEXT("100"),TEXT("100"),TEXT("150"),nullptr,TEXT("200")}},
         {TEXT("r.ShadowQuality"),{TEXT("3"),TEXT("4"),TEXT("5"),nullptr,TEXT("5")}},
-        {TEXT("r.Shadow.CSM.MaxCascades"),{TEXT("1"),TEXT("2"),TEXT("3"),nullptr,TEXT("4")}},
+        {TEXT("r.Shadow.CSM.MaxCascades"),{TEXT("1"),TEXT("2"),TEXT("3"),nullptr,TEXT("4")},false,TEXT("2")},
+        {TEXT("r.Shadow.MaxCSMResolution"),{},false,TEXT("1024")},
         {TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"),{TEXT("0.5"),TEXT("0"),TEXT("-1"),nullptr,TEXT("-1.5")},true},
         {TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving"),{TEXT("0.5"),TEXT("0"),TEXT("-0.5"),nullptr,TEXT("-1.0")},true},
         {TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"),{TEXT("4"),TEXT("6"),TEXT("8"),nullptr,TEXT("12")}},
         {TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional"),{TEXT("2"),TEXT("3"),TEXT("4"),nullptr,TEXT("6")}},
-        {TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor"),{TEXT("32"),TEXT("32"),TEXT("16"),nullptr,TEXT("16")},true},
+        {TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor"),{TEXT("32"),TEXT("32"),TEXT("16"),nullptr,TEXT("16")},true,TEXT("32")},
+        {TEXT("r.Lumen.Reflections.DownsampleFactor"),{},true,TEXT("2")},
+        {TEXT("r.VolumetricFog.GridPixelSize"),{},true,TEXT("16")},
         {TEXT("r.Lumen.Reflections.Allow"),{TEXT("0"),TEXT("0"),TEXT("1"),nullptr,TEXT("1")}},
-        {TEXT("r.SSR.Quality"),{TEXT("1"),TEXT("2"),TEXT("3"),nullptr,TEXT("4")}},
+        {TEXT("r.SSR.Quality"),{TEXT("1"),TEXT("2"),TEXT("3"),nullptr,TEXT("4")},false,TEXT("3")},
         {TEXT("r.VolumetricFog"),{TEXT("0"),TEXT("0"),TEXT("1"),nullptr,TEXT("1")}},
-        {TEXT("r.BloomQuality"),{TEXT("3"),TEXT("4"),TEXT("5"),nullptr,TEXT("5")}}
+        {TEXT("r.BloomQuality"),{TEXT("3"),TEXT("4"),TEXT("5"),nullptr,TEXT("5")},false,TEXT("4")}
     };
     struct FChange
     {
@@ -36,6 +40,25 @@ struct FSolarGraphics
     const FName Tag=FName(TEXT("Solarwerk.Sparsam"));
     int CheckFrames=0;
     int32 AdaptivePct=0;
+    bool SharedMemory=false;
+    // Offscreen Slate renders to a texture, bypassing the normal D3D12
+    // swap chain's wait for the previous frame. Keep the CPU at most two
+    // submissions ahead here too. The game thread never polls or spins.
+    struct FFrameQueue { FGPUFenceRHIRef Previous; };
+    TSharedPtr<FFrameQueue,ESPMode::ThreadSafe> Offscreen;
+    void PaceOffscreen()
+    {
+        if(!Offscreen)return;
+        ENQUEUE_RENDER_COMMAND(SolarFrameBudget)(
+            [Queue=Offscreen](FRHICommandListImmediate& List)
+            {
+                auto Tail=RHICreateGPUFence(TEXT("SolarFrameEnd"));
+                List.WriteGPUFence(Tail);
+                if(Queue->Previous && !Queue->Previous->Poll())
+                    Queue->Previous->Wait(List,List.GetGPUMask());
+                Queue->Previous=MoveTemp(Tail);
+            });
+    }
     double LastFrame=0.;
     solarsettings::Cadence Cadence;
     // Keep virtual shadows and GI enabled in Ultra. When resolution alone
@@ -50,21 +73,25 @@ struct FSolarGraphics
             auto* Setting=IConsoleManager::Get().FindConsoleVariable(Entry.Name);
             if(!Setting || Setting->GetString()!=Entry.Applied ||
                PriorityOf(*Setting)!=(Entry.Tagged?ECVF_SetByTemp:Entry.Priority))continue;
-            const int32 Count=Target<=56?(Rays?6:4):(Rays?12:6);
+            const int32 Count=Target<=56?(Rays?6:4):SharedMemory?(Rays?8:4):(Rays?12:6);
             if(Setting->GetInt()==Count)continue;
             Setting->ReplaceCurrentPriorityAndTag(*FString::FromInt(Count));
             Entry.Applied=Setting->GetString();
             UE_LOG(LogTemp,Verbose,TEXT("SolarAdaptive %s=%s"),Entry.Name,*Entry.Applied);
         }
     }
-    void Sample(bool Active)
+    void Sample(bool Active,bool Approach)
     {
+        PaceOffscreen();
         if(!AdaptivePct || Changes.IsEmpty()) return;
         const double Now=FPlatformTime::Seconds();
         const double Ms=Active && LastFrame>0.?(Now-LastFrame)*1000.:0.;
         LastFrame=Active?Now:0.;
         static const auto* Cap=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
-        const int32 Target=Cadence.next(AdaptivePct,Ms,Cap?Cap->GetFloat():0.);
+        const int32 Next=Cadence.next(AdaptivePct,Ms,Cap?Cap->GetFloat():0.,SharedMemory);
+        // An idle arrival card predicts neither the cost of the approaching
+        // vehicle nor the first crew frame. Reserve headroom before motion.
+        const int32 Target=SharedMemory?FMath::Min(Next,Approach?60:74):Next;
         if(Target==AdaptivePct) return;
         FChange& Change=Changes[0];
         auto* Var=IConsoleManager::Get().FindConsoleVariable(Change.Name);
@@ -89,13 +116,17 @@ struct FSolarGraphics
     void Apply(const solarsettings::Preferences& Options)
     {
         const bool Adaptive=Options.quality==4 && !Options.scale;
-        const int32 Pct=Adaptive?80:Options.scale?solarsettings::Percent[Options.scale]:solarsettings::Preset[Options.quality];
+        SharedMemory=Adaptive && GRHIDeviceIsIntegrated;
+        if(FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) && GDynamicRHI && !GUsingNullRHI)
+            Offscreen=MakeShared<FFrameQueue,ESPMode::ThreadSafe>();
+        const int32 Pct=Adaptive?(SharedMemory?68:80):Options.scale?solarsettings::Percent[Options.scale]:solarsettings::Preset[Options.quality];
         const FString Scale=FString::FromInt(Pct);
         for(const auto& Rule:Limits)
         {
             const bool Primary=&Rule==Limits;
             // A 2x TSR history multiplies GPU memory even at a low internal scale.
-            const TCHAR* Value=Adaptive && &Rule==Limits+1?TEXT("100"):Primary?(Pct?*Scale:nullptr):Rule.Values[Options.quality];
+            const TCHAR* Value=SharedMemory && Rule.IntegratedAuto?Rule.IntegratedAuto:
+                Adaptive && &Rule==Limits+1?TEXT("100"):Primary?(Pct?*Scale:nullptr):Rule.Values[Options.quality];
             if(!Value) continue;
             auto* Var=IConsoleManager::Get().FindConsoleVariable(Rule.Name);
             if(!Var) continue;

@@ -301,6 +301,16 @@ test('An accessory opens with the main shipment and exposes only the purchased h
   assert.ok(lid.rotation.x<-2.5&&front.rotation.x>1.5&&tray().visible)
   const hardware=tray().children.filter(node=>node.userData.id===hub)
   assert.equal(hardware.length,hub==='cable'?2:1)
+  if(hub==='cable'){
+   const cord=tray().children.find(n=>n.geometry?.type==='TubeGeometry')
+   const {path}=cord.geometry.parameters
+   assert.ok(Math.abs(path.getLength()-.55)<.002)
+   for(const [i,plug] of hardware.entries()){
+    const ends=['left','right'].map(key=>vec().fromArray(plug.userData.ports[key]).applyMatrix4(plug.matrix))
+    near(path.getPoint(i).distanceTo(ends[0]),0)
+    assert.ok(Math.abs(ends[1].z)<Math.abs(ends[0].z),'collars face the centre of the tray')
+   }
+  }
   const contents=bounds(tray()),origin=add.getWorldPosition(vec())
   assert.ok(contents.max.y<origin.y+lid.position.y-.003)
   assert.ok(contents.min.z>origin.z+lid.position.z+.003&&contents.max.z<origin.z-lid.position.z-.003)

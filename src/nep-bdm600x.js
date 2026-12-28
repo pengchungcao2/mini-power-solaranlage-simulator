@@ -30,13 +30,10 @@ export function nepBody(s){
  s.label('BDM-600X',.044,.038,.0224,.057,.008,'#3f505b')
  s.pin(.089,.017,.022,.002,.001,0xffffff,'z','led')
  const {ac,port}=nepTerminals()
- // Each input has two individual lower glands and a pair of free ends.
- function tail(end,offset,pole){
-  const x=end.x+offset,y=h/2+end.y+pole*.011,z=end.z
-  const r=pole?.0031:.0048
-  s.pin(x,-.004,0,r+.0026,.013,boot,'y','body',8)
-  s.pin(x,-.009,0,r+.001,.005,gasket,'y')
-  s.lead([[x,-.01,0],[x,-.019,.005],[end.x,y,.017],[end.x,y,z-.025]],r)
+ // BDM-600X DE sheet p. 1. The four short PV connectors are on
+ // the right. Dress their leads back to the existing game targets.
+ function coupler(end,pole){
+  const y=h/2+end.y+pole*.011,z=end.z
   s.pin(end.x,y,z-.016,pole?.007:.011,.025,boot)
   s.pin(end.x,y,z-.021,pole?.008:.012,.008,gasket)
   if(pole)s.pin(end.x,y,z-.025,.0073,.003,pole>0?0xc44035:0x101419)
@@ -45,10 +42,34 @@ export function nepBody(s){
  }
  for(let i=0;i<2;i++){
   const p=port(i)
-  for(const pole of [-1,1])tail(p,pole*.009,pole)
+  for(const pole of [-1,1]){
+   const x=.047+.038*i-pole*.009,y=h/2+p.y+pole*.011,z=i?.019:0
+   s.pin(x,-.006,0,.0063,.015,boot,'y','body',8)
+   s.pin(x,-.013,0,.0056,.003,gasket,'y')
+   s.pin(x,-.015,0,.0048,.002,pole>0?0xc44035:boot,'y')
+   s.lead([[x,-.015,0],[x-.003,y,z],[p.x+.016,y,z],[p.x,y,z+.006],[p.x,y,p.z-.025]],.0031)
+   coupler(p,pole)
+  }
   s.anchor('pv'+i,p.x,p.y+h/2,p.z)
   if(!i)s.anchor('pv',p.x,p.y+h/2,p.z)
  }
- tail(ac,0,0)
+ // Two AC daisy-chain tails and the short antenna on the left. The
+ // unused end stays capped and does not become an extra click target.
+ for(const x of [-.103,-.084]){
+  s.pin(x,-.013,-.005,.0085,.031,boot,'y','body',10)
+  s.pin(x,-.027,-.005,.0064,.005,gasket,'y')
+ }
+ s.pin(-.057,-.019,-.016,.0073,.041,boot,'y')
+ s.pin(-.057,-.04,-.016,.0058,.004,gasket,'y')
+ // Turn toward the front before reaching the right edge. Allow for the
+ // swept jacket and the spline bulge within the 227 mm packing width.
+ s.lead([[-.103,-.028,-.005],[-.103,-.06,-.005],[-.077,-.078,-.007],[.055,-.078,-.007],
+  [.102,-.053,-.011],[.103,-.035,.028],[ac.x,h/2+ac.y,.027],[ac.x,h/2+ac.y,ac.z-.025]],.0048)
+ coupler(ac,0)
+ const spare=tip(-.035,-.126,.044)
+ s.lead([[-.084,-.028,-.005],[-.081,-.051,-.005],[-.062,-.06,-.005],
+  [spare.x,-.06,.002],[spare.x,-.06,spare.z-.025]],.0048)
+ coupler(spare,0)
+ s.pin(spare.x,-.06,spare.z+.002,.0104,.004,gasket)
  s.anchor('ac',ac.x,ac.y+h/2,ac.z)
 }

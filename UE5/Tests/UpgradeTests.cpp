@@ -1003,9 +1003,14 @@ void surroundings()
         h.applyEnvironment(b);
         const auto all=g.tigoQuote(h,0);
         assert(all.quantity==10 && all.priceCents==30900 && all.mask==1023ULL);
-        // A turned panel can receive another panel's shadow on a bare roof.
-        assert(all.shaded>=0. && all.shaded<=1.);
-        nearValue(all.shaded,shadeAt(b,0,h.month,h.hour));
+        // The turned panel is partially shaded on 5 June. The live quote
+        // uses the city and calendar day, whereas shadeAt(month, hour)
+        // uses the reference station at mid-month for the legacy charts.
+        // Rebuild the field independently from the edited panel layout.
+        assert(h.weatherTest()==energy::Irradiance::Typical && h.month==6 && h.day==5);
+        const energy::Sky liveSky(b.city,h.month-1,h.day);
+        assert(all.shaded>0. && all.shaded<1.);
+        nearValue(all.shaded,b.spec().shadows.beamCover(0,liveSky.at(h.hour)));
         assert(all.status==(shortage?TigoStatus::Funds:TigoStatus::Ready));
         auto planned=b;
         assert(g.previewTigo(all,planned) && planned.tigoMask==all.mask && !b.tigoMask);

@@ -79,7 +79,9 @@ struct Flow2400
 // placement checks use the pitch after the top connectors have nested.
 constexpr double packPitch(int pack)
 {
-    constexpr double heights[]={18.8,21.75,31.,17.55,31.4,51.9,Sun500::packHeight,Flow2400::packHeight};
+    // Installed rise in cm. AB2000L is 21.4 cm loose, including an
+    // estimated 1.3 cm connector that nests in the module above.
+    constexpr double heights[]={18.8,21.75,31.,20.1,27.5,51.9,Sun500::packHeight,Flow2400::packHeight};
     static_assert(int(sizeof(heights)/sizeof(heights[0]))==storagePackCount);
     return pack>=0 && pack<storagePackCount?heights[pack]:0.;
 }

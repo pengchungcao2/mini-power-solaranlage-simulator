@@ -101,7 +101,7 @@ function adapt(path){
   patch(/renderer.setPixelRatio\(.+?;renderer.setSize\(width,height,false\)/,"resizeDisplay(renderer,width,height);displayShadow(sun,renderer)")
   patch("if(canvas===next){resize();return}","if(canvas===next){houseResolution.reset();resize();return}")
   patch("if(snap||camPos.length()<.1)","if(snap||renderer.economy||matchMedia('(prefers-reduced-motion: reduce)').matches||camPos.length()<.1)")
-  patch("if(game&&!fp)setPhase(game,home?'menu':'play',true)","if(game&&!fp&&document.body.dataset.screen!=='home')setPhase(game,home?'menu':'play',true)")
+  patch("if(game&&!fp&&!(fx?.truck", "if(game&&!fp&&document.body.dataset.screen!=='home'&&!(fx?.truck")
   patch("return {ready,shipment", "return {ready,renderer,warm:()=>warmTrial(renderer,scene,camera),shipment")
   patch("landscape(scene);invalidate()", "displayShadow(sun,renderer);if(!renderer.diagram)landscape(scene);invalidate()")
  }

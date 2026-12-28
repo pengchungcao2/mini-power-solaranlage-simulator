@@ -370,14 +370,17 @@ function accessoryCarton(root,hub,extra,{w,h,d},handles,print){
    tray.name='Zubehör · Einlage'
    box(tray,0,.007,0,w-.017,.014,d-.013,0xe9e5d7)
    if(hub==='cable'){
-    // Ultra ships a short jumper, not a Gateway. Both connector barrels
-    // and the folded lead rest on the insert.
+    // Keep both STREAM elbows inside the insert, with a raised crossover
+    // in the 0.55 m loop. Match the wire ends to the actual strain reliefs.
     for(const s of sides){
      const plug=retrofitHub('cable')
-     plug.position.set(.079,.014,s*.056);tray.add(plug)
+     const [x,,z]=plug.userData.ports.left
+     plug.scale.z=-s
+     plug.position.set(.04-x,.014,s*(.056+z));tray.add(plug)
     }
-    line(tray,[V(.04,.023,-.056),V(-.059,.023,-.056),V(-.113,.023,0),
-     V(-.059,.023,.056),V(.04,.023,.056)],.009,rubber)
+    line(tray,[V(.04,.032,-.056),V(-.03,.023,-.056),V(-.074,.022,-.024),
+     V(-.054,.022,.031),V(-.013,.022,.034),V(.005,.022,-.003),V(-.03,.038,-.032),
+     V(-.081,.038,.010),V(-.062,.023,.056),V(.04,.032,.056)],.0058,rubber)
    }else{
     const device=retrofitHub(hub)
     device.position.y=.014

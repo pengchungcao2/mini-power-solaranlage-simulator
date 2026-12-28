@@ -75,11 +75,11 @@ function jackery(s,w,h,d){
   for(const a of twice)for(const y of [.034,.136])
    s.pin(dir*(x+.001),y,a*.101,.0025,.0015,iron,'x','body',8)
  }
- cover(s,-x,.084,.057,-1)
- socket(s,-x,.086,-.041,-1)
- for(const i of [0,1])pvSide(s,x,.084,.072-.04*i,i)
- s.pin(x+.004,.086,-.019,.016,.009,boot,'x')
- s.pin(x+.005,.086,-.075,.020,.011,graphite,'x')
+ cover(s,x,.084,.057,1)
+ socket(s,x,.086,-.041,1)
+ for(const i of [0,1])pvSide(s,-x,.054+.060*i,-.068,i)
+ s.pin(-x-.004,.086,-.019,.016,.009,boot,'x')
+ s.pin(-x-.005,.086,.075,.020,.011,graphite,'x')
  for(let i=0;i<34;i++)s.box((i-16.5)*.011,.16,-z-.002,.004,.142,.006,0xb9bec1)
  print(s,'Jackery',0,.149,z+.0007,.118,.043,'#eb631d')
  s.plate(0,.091,z+.0007,.134,.024,.012,0x202327)
@@ -111,7 +111,7 @@ function avocado(s,w,h,d){
   s.box(dir*(x+.001),.106,0,.006,.008,.140,iron,.002)
   s.plate(dir*(x+.0003),.181,0,.234,.076,.008,0x63696d,dir,'body')
  }
- for(let i=0;i<4;i++)pvSide(s,-x,.181,(i-1.5)*.049,i)
+ for(let i=0;i<4;i++)pvSide(s,-x,.104+.058*(i%2),-.09+.046*Math.floor(i/2),i)
  cover(s,x,.181,.067,1)
  socket(s,x,.181,-.012,1)
  s.pin(x+.003,.181,-.080,.015,.007,graphite,'x')
@@ -473,7 +473,7 @@ function e1600(s,w,h,d){
 // A17C1 / A17C2. The same pressed sides flank two distinct rear
 // connection strips. The AC main unit retains two direct PV pairs.
 // https://www.ankersolix.com/de/blogs/balkonkraftwerk-mit-speicher/solarbank2ac-ac-kopplung
-function e1600second(s,w,h,d,ac){
+function e1600second(s,w,h,d,ac,plus=false){
  const x=w/2,z=d/2,crease=h*.55,front=z-.015
  s.box(0,h/2,.006,w,h,d-.042,0x55575b,.005)
  s.box(0,h/2,-z+.025,w-.004,h-.002,.014,graphite,.003)
@@ -483,7 +483,7 @@ function e1600second(s,w,h,d,ac){
  const top=h-crease-.020,theta=-Math.atan2(.015,top)
  for(const [name,y,W,H] of [['ANKER',h-.029,.084,.026],['S O L I X',h-.047,.080,.016]])
   s.label(name,0,y,front+(h-y)*.015/top+.0008,W,H,'#f8f8f8',theta,0,{fit:true})
- s.label(ac?'SOLARBANK 2  AC':'SOLARBANK 2  PRO',0,.024,front+.024*.015/crease+.001,.089,.011,'#f1f3f5',Math.atan2(.015,crease),0,{fit:true})
+ s.label(ac?'SOLARBANK 2  AC':plus?'SOLARBANK 2  PLUS':'SOLARBANK 2  PRO',0,.024,front+.024*.015/crease+.001,.089,.011,'#f1f3f5',Math.atan2(.015,crease),0,{fit:true})
  s.plate(0,crease+.010,z+.0005,.233,.003,.001,0xffffff,0,'led')
  s.grip(w,h,d,h*.821,ink,.031)
  for(const a of twice){
@@ -492,14 +492,18 @@ function e1600second(s,w,h,d,ac){
   s.box(a*x,h/2,-.083,.004,h-.003,.071,graphite,.002)
   for(const v of [.011,h-.011])for(const u of [-.059,-.107])s.pin(a*(x+.0025),v,u,.0025,.002,rim,'x','body',8)
  }
- for(let j=0;j<(ac?2:4);j++){
-  const y=h-.034-j*.050
+ // A17C3 retains the lower mouldings but only the upper pairs are wired.
+ for(let j=0;j<(ac||plus?2:4);j++){
+  const y=h-(ac?.072*(j+1):.034+j*.050)
   for(const a of twice)s.pvJack(-x-.013,y+.009*a,-.083+.013*a,a,true)
   pvAnchor(s,j,-x-.013,y,-.083)
  }
  s.pin(-x-.003,.029,-.083,.005,.006,rim,'x','alloy',6)
  socket(s,x+.002,h-.069,-.083,1)
- cover(s,x+.006,.085,-.083,1)
+ if(plus){
+  for(const j of [2,3])for(const a of twice)
+   s.pin(-x-.0025,h-.034-j*.050+.009*a,-.083+.013*a,.009,.0015,iron,'x')
+ }else cover(s,x+.006,.085,-.083,1)
 }
 
 // AB1000, AB2000 and AB2000S have hinged metal handles, unlike the X and L.
@@ -585,6 +589,7 @@ function hyper(s,w,h,d){
 }
 export const advancedStorage={
  sb1:e1600,sb2pro:(s,w,h,d)=>e1600second(s,w,h,d,false),sb2ac:(s,w,h,d)=>e1600second(s,w,h,d,true),
+ sb2plus:(s,w,h,d)=>e1600second(s,w,h,d,false,true),
  hallhyper2000:hyper,
  solakonone:solakon,maxxicharge5v2:maxxi,solmate3:solmate,msa2,
  hp2000ultra:jackery,avocadoorbitm:avocado,conowcbe2000pro:cbe,
@@ -683,16 +688,13 @@ function ez1(s,omit){
   for(const y of [.059,.119])s.box(n*.103,y,.0188,.020,.001,.0013,0x606468)
   for(const m of twice)s.box(n*.053,.086+m*.043,.0196,.038,.0016,.0014,0x4a5155)
  }
- print(s,'AP',-.049,.090,.0196,.040,.030,'#89c541')
- print(s,'systems',.017,.090,.0196,.088,.022,'#f1f3f5')
- const arc=new Shape()
- arc.absarc(-.049,.090,.025,Math.PI*.45,Math.PI*1.6,false)
- arc.absarc(-.049,.090,.0228,Math.PI*1.6,Math.PI*.45,true);arc.closePath()
- s.casting(arc,.0188,.0008,0x89c541)
+ s.plate(0,.089,.0196,.065,.060,.004,0x106abb)
+ print(s,'EZ1',0,.096,.0205,.051,.022,'#f4fbff')
+ print(s,'APsystems',0,.075,.0205,.050,.009,'#f4fbff')
  indicator(s,.075,.153,.019,.004)
  if(!omit){
   pvPair(s,-.044,0,0,0,.026);pvPair(s,.044,0,0,1,.026)
-  acTail(s,-.103,0,0,-.013,.09)
+  terminal(s,-.1315,.136,-1,true)
  }
 }
 
@@ -762,11 +764,11 @@ function neo(s,omit){
  }
 }
 
-// Envertech EVT800 type B. Long opposite AC sockets and a vented rear plate.
+// Envertech EVT800 type B. Side PV leads and twin silver mounting ears.
 // https://cdn.envertec.com/attached/file/datasheet/de/EVT800/EVT800-B.pdf
 function envertech(s,omit){
  const h=.163,z=.01775
- rail(s,0,h-.006,-z,.252,.037,ink,[[-.111,.010],[-.061,.012],[0,.077],[.061,.012],[.111,.010]])
+ for(const n of twice)rail(s,n*.061,h-.005,-z,.078,.036,0xb7bdc2,[[n*.014,.015]])
  s.box(0,h/2,-.004,.264,h,.0275,ink,.009)
  s.box(0,h/2,.009,.256,.154,.009,graphite,.004)
  // Six distributed cast bosses support the raised front shield.
@@ -783,12 +785,18 @@ function envertech(s,omit){
   for(const y of [.032,.0815,.13])s.pin(n*.08,y,z,.004,.0015,iron)
   for(let i=0;i<4;i++)s.box(n*.11,.013+i*.005,.0145,.021,.0021,.002,iron)
  }
- print(s,'envertech',0,.092,z+.0008,.105,.023,'#e1e6e9')
- s.plate(0,.073,z+.001,.053,.0017,.0008,0x559ac3)
- indicator(s,0,.032,z+.001,.004)
+ s.plate(0,.046,z+.0008,.158,.044,.002,0x101112)
+ print(s,'Envertech',0,.052,z+.0016,.091,.012,'#e1e6e9')
+ print(s,'EVT800-B',0,.038,z+.0016,.055,.009,'#cbd2d5')
+ indicator(s,0,.115,z+.001,.004)
  if(!omit){
-  terminal(s,-.132,.124,-1,true);terminal(s,.132,.124,1,false)
-  pvPair(s,-.077,0,0,0,.030);pvPair(s,.077,0,0,1,.030)
+  for(const n of twice)for(const p of twice){
+   const y=.088+p*.014
+   s.pin(n*.149,y,0,.004,.036,boot,'x')
+   s.jack(n*.166,y,0,n,.0052,'pv')
+  }
+  terminal(s,.132,.033,1,true)
+  s.pin(.153,.14,0,.006,.043,boot,'x')
  }
 }
 export const advancedMicros={ez1m:ez1,sunm80g4:deye,neo800mx:neo,evt800b:envertech}

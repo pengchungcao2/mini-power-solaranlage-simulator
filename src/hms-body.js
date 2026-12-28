@@ -81,8 +81,8 @@ export function hmsBody(s,id,w,h,d,inspection=false){
  // In the comparison the bracket is against the wall, so present the
  // cooling face and identification plate towards the observer. The
  // commissioned cable coordinates and handedness stay unchanged.
- const wide=id!=='hms8002wb',side=wide||inspection?1:-1,z=d/2,base=side*(z-.0065)
- const model=wide?(id==='hms16004wb'?'HMS-1600-4WB':'HMS-2000-4WB'):'HMS-800-2WB'
+ const wide=id.endsWith('4wb'),side=wide||inspection?1:-1,z=d/2,base=side*(z-.0065)
+ const model='HMS-'+id.slice(3,-3)+'-'+id.slice(-3).toUpperCase()
  const casePart=(width,height,rad,back,thickness,color,finish)=>
   s.casting(rounded(new Shape(),0,h/2,width,height,rad),back,thickness,color,finish)
  bracket(s,w,h,d)

@@ -39,7 +39,7 @@ window.AudioContext=globalThis.AudioContext=class{
   }
  }
 }
-const {sound,stopLift}=await import('../src/sound-effects.js')
+const {sound,stopLift,prepareEffects}=await import('../src/sound-effects.js')
 const {setAudioOption,bindAudioMute,toggleEffectsMute}=await import('../src/audio-settings.js')
 const {editHome}=await import('../src/home-editor.js')
 hooks.deregister()
@@ -47,9 +47,14 @@ bindAudioMute({muted:false},()=>true)
 
 test('Muted startup never opens audio. Muting cancels pending decode even after unmute',async()=>{
  toggleEffectsMute()
+ assert.equal(prepareEffects(),undefined)
  await sound('unlock')
  assert.equal(device,undefined)
  toggleEffectsMute()
+ const ready=prepareEffects()
+ assert.ok(ready instanceof Promise)
+ assert.equal(prepareEffects(),ready)
+ assert.equal(starts.length,0)
  const pending=sound('unlock')
  toggleEffectsMute();toggleEffectsMute()
  decoded()

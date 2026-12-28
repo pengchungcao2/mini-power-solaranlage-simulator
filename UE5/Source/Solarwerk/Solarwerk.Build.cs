@@ -36,6 +36,6 @@ public class Solarwerk : ModuleRules
                     RuntimeDependencies.Add("$(ProjectDir)/Content/" + Path.GetFileName(Track), StagedFileType.NonUFS);
         }
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "ImageCore" });
-        PrivateDependencyModuleNames.AddRange(new[] { "SlateCore", "ApplicationCore", "RenderCore", "Json", "MeshDescription", "StaticMeshDescription" });
+        PrivateDependencyModuleNames.AddRange(new[] { "SlateCore", "ApplicationCore", "RenderCore", "RHI", "Json", "MeshDescription", "StaticMeshDescription" });
     }
 }

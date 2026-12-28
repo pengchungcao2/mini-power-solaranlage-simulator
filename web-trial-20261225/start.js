@@ -25,12 +25,13 @@ function tick(ms){
    progress(ms)
    const dt=Math.max(0,(ms-prevTime)/1000)
    tickArrayCut(dt)
-   if(g.phase==='delivery')shipTick(Math.min(.25,dt))
+   const renderDue=ms-lastDraw>=(w.renderer.economy?40:16)
+   if(g.phase==='delivery')shipTick(Math.min(.25,dt),renderDue)
    if(g.phase==='day')sunView.tick(Math.min(.5,dt))
    if(retrofitting())runUpgrade(Math.min(.25,dt))
    else if(g.phase==='operation')monitor.tick(Math.min(.5,dt))
    // Preserve elapsed time for interaction and simulation. Throttle only the renderer.
-   if(ms-lastDraw>=(w.renderer.economy?40:16)){
+   if(renderDue){
     w.draw(Math.min(.32,(ms-lastDraw)/1000))
     lastDraw=ms
    }
@@ -72,6 +73,7 @@ async function launchWorld(action){
  $('loadText').textContent='Baustelle wird vorbereitet …'
  try{
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  if(navigator.userActivation?.hasBeenActive)prepareEffects()
   w=makeWorld($('world'))
   /*controllers*/
   w.onDot(pickWorldDot)
@@ -94,7 +96,7 @@ async function launchWorld(action){
   try{route(action)}finally{launching=false}
   // The initial house and lighting are ready. Submit their shaders together
   // while the loading layer still owns the screen, before the first draw.
-  if(action==='free'){
+  if(action==='free'||g.phase==='delivery'||g.phase==='safety'||g.phase==='install'){
    busy=true
    try{await w.warm()}finally{busy=false}
   }

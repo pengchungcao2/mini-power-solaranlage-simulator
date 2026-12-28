@@ -259,7 +259,8 @@ void MeterAssembly(FVector Foot,FQuat Rotation,bool Gen2,bool Installed=false,bo
     if(Gen2){
         // No LCD. The middle nose carries a dark fascia, three unlit
         // status lenses and one round button. A brass antenna boss sits below.
-        Mold(0.,0.,.7,1.9,10.5,3.8,Shell);
+        // The small terminal reliefs stay inside the 105 mm rail envelope.
+        Mold(0.,0.,.7,1.9,10.43,3.8,Shell);
         Mold(0.,0.,4.5,1.9,10.37,.16,Cap);
         for(int S:{-1,1}){
             Mold(0.,S*3.59,4.66,1.61,2.77,.04,Shell);
@@ -282,8 +283,21 @@ void MeterAssembly(FVector Foot,FQuat Rotation,bool Gen2,bool Installed=false,bo
         Lens(0.,-3.15,4.7,.51,.048,Black);
         Lens(0.,-3.15,4.748,.435,.076,0xc79946);
         Lens(0.,-3.15,4.824,.149,.025,Black);
-        for(int I=0;I<3;++I)
-            Mold(0.,5.216,1.21+I*1.16,1.28,.05,.79,I==2?0x498152:Black);
+        // AE1X0311 three-phase overview, p.3. Top, from the rear:
+        // CT (PV/ESS), CT (GRID), RS485 A/B. Bottom: L1 L2 L3 N.
+        for(double Z:{1.12,2.54}){
+            Mold(0.,5.219,Z-.56,1.24,.035,1.12,Black);
+            for(double K:{-1.,1.})for(int J=-1;J<=1;++J)
+                Mold(J*.33,5.239,Z+K*.22-.048,.092,.012,.096,Alloy);
+        }
+        Mold(0.,5.22,3.38,1.18,.032,.82,Iron);
+        for(double K:{-1.,1.})Mold(0.,5.238,3.79+K*.19-.14,.78,.013,.28,Black);
+        Mold(0.,-5.211,.73,1.18,.036,2.96,Iron);
+        for(int J=0;J<4;++J){
+            const double Z=1.13+.72*J;
+            Mold(0.,-5.231,Z-.29,.86,.021,.58,Black);
+            Mold(0.,-5.243,Z-.083,.38,.012,.166,0xb89758);
+        }
     }else{
         // Closed terminal guards and the offset LCD above three blue keys.
         Mold(0.,0.,.7,7.2,10.,3.12,0xd3d5d4);
@@ -789,7 +803,8 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
                 continue;
             }
             if(I==1 && Kind==Supply::SmartMeter && NamedMeter(B)){
-                const double MeterScale=std::min({1.,(Slot.W-.72)/10.,(Slot.L-.72)/7.2});
+                const double MeterHeight=B.meterId==solar::meterchoice::Id::HitKit?10.82:10.;
+                const double MeterScale=std::min({1.,(Slot.W-.72)/MeterHeight,(Slot.L-.72)/7.2});
                 MeterFace(Pkg(A,C,Z-.015),Rot,B.meterId,false,MeterScale);
                 continue;
             }

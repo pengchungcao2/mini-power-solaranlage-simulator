@@ -72,7 +72,7 @@ import {bindSettings} from './game-settings.js'
 import {installLanguages,languagePicker,sourceText} from './languages.js'
 import {settingsButton,settingsOpen} from './settings-session.js'
 import {bindAudioMute,toggleEffectsMute} from './audio-settings.js'
-import {sound,stopLift} from './sound-effects.js'
+import {sound,stopLift,prepareEffects} from './sound-effects.js'
 import {Sun,ArrowRight,ArrowLeft,ChevronLeft,ChevronRight,ChevronUp,ChevronDown,Play,Store,Trophy,House,Volume2,VolumeX,Maximize,Minimize,HelpCircle,Rotate3d,Lock,Check,Coins,Footprints,Focus,Compass,X,ShieldCheck,ArrowUpFromLine,Mountain,Drill,Scan,BatteryCharging,Smartphone,ChartNoAxesColumn,MapPin,Move,SunMedium,Zap,PanelTop,Settings2,Wrench,Construction,CalendarDays,ArrowUpRight,Leaf,PlugZap,Wind,Menu,Pause,Trees,TreeDeciduous,TreePine,Factory,Copy,Trash2,Undo2,Repeat2,Route,Scissors,Map,Camera,Download,Link} from 'lucide'
 const icons={Sun,ArrowRight,ArrowLeft,ChevronLeft,ChevronRight,ChevronUp,ChevronDown,Play,Store,Trophy,House,Volume2,VolumeX,Maximize,Minimize,HelpCircle,Rotate3d,Lock,Check,Coins,Footprints,Focus,Compass,X,ShieldCheck,ArrowUpFromLine,Mountain,Drill,Scan,BatteryCharging,Smartphone,ChartNoAxesColumn,MapPin,Move,SunMedium,Zap,PanelTop,Settings2,Wrench,Construction,CalendarDays,ArrowUpRight,Leaf,PlugZap,Wind,Menu,Pause,Trees,TreeDeciduous,TreePine,Factory,Copy,Trash2,Undo2,Repeat2,Route,Scissors,Map,Camera,Download,Link}
 const svg=([tag,attrs,children=[]])=>'<'+tag+' '+Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')+'>'+children.map(svg).join('')+'</'+tag+'>'
@@ -1282,7 +1282,7 @@ function inspectManually(e){
  if(g.opening===4)render()
 }
 for(const name of ['pointerdown','wheel'])addEventListener(name,inspectManually,{capture:true,passive:true})
-function shipTick(dt){
+function shipTick(dt,renderDue=true){
  if(g.delay||dt<=0)return
  const t=g.arrival,n=g.openTarget,opening=g.opening
  if(reviewingDelivery()){
@@ -1301,7 +1301,9 @@ function shipTick(dt){
   const label=$('arrivalText'),title=studioUI.unloading(g.arrival)
   if(label&&sourceText(label)!==title)label.textContent=title
  }else g.opening=Math.min(n,opening+dt/(n===1?2.9:1.75))
- w.shipment(g.arrival,g.opening)
+ // Always advance simulation and checkpoint boundaries. Compute the pose only
+ // for a drawn frame or the endpoint that enables the next action.
+ if(renderDue||(t<1&&g.arrival===1)||(opening<n&&g.opening>=n))w.shipment(g.arrival,g.opening)
  if(t<1&&g.arrival===1)sound('brake')
  if((t<1&&g.arrival>=1)||(opening<n&&g.opening>=n)){render();checkpoint()}
  else if(Math.floor(g.arrival*8)!==Math.floor(t*8))checkpoint()

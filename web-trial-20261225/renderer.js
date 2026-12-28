@@ -47,6 +47,14 @@ function primeDelivery(r,T,scene,camera){
  rig.add(new T.InstancedMesh(geo,face,1),new T.InstancedMesh(geo,glass,1),
   new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,transparent:true})),
   new T.Mesh(geo,label),new T.Mesh(geo,new T.MeshStandardMaterial({map:label.map,transparent:true})))
+ // The first ballast placement uses two different bump shaders, and its
+ // placement markers draw with and without tone mapping. Link them while
+ // the receipt or delivery is on screen, even for a resumed shipment.
+ const bumpMap=new T.Texture()
+ rig.add(new T.Mesh(geo,new T.MeshStandardMaterial({bumpMap})),
+  new T.Mesh(geo,new T.MeshStandardMaterial({bumpMap,map:label.map})),
+  new T.Mesh(geo,new T.MeshBasicMaterial()),
+  new T.Mesh(geo,new T.MeshBasicMaterial({toneMapped:false})))
  r.compile(rig,camera,scene)
  r.getContext().flush()
  const pending=r.info.programs.filter(p=>!current.has(p))
@@ -144,13 +152,17 @@ export function trialRenderer(canvas,T,getState){
     }
     requestAnimationFrame(()=>setTimeout(advance,0))
    }
-   if(!['layout','device','order','dispatch'].includes(game.phase))return
+   if(!['layout','device','order','dispatch','delivery','safety'].includes(game.phase))return
    if(r.diagram||!r.extensions.has('KHR_parallel_shader_compile'))return
    const modes=prepared.get(r)??new Set()
    if(modes.has(r.shadowMap.enabled))return
    modes.add(r.shadowMap.enabled)
    prepared.set(r,modes)
-   requestAnimationFrame(()=>setTimeout(()=>{
+   // Restoring directly into unloading skips the receipt. Compile here,
+   // so launchWorld can wait for these programs before first presentation.
+   if(game.phase==='delivery'&&game.arrival===1){
+    if(!r.getContext().isContextLost())primeDelivery(r,T,scene,camera)
+   }else requestAnimationFrame(()=>setTimeout(()=>{
     if(active===r&&!r.getContext().isContextLost())primeDelivery(r,T,scene,camera)
    },0))
   },

@@ -140,6 +140,20 @@ function frame(g,a){
   }
  }
 }
+// RFMM10NH6: split face boxes and the two return loops in the top strip.
+// Each plug points back into the sheet, clear of the fastening slots.
+function flexLeads(g,a){
+ const y=a.h/2-.037,z=a.th/2+.009
+ for(const n of [-1,0,1])mould(g,n*.363,y,z,.060,.019,.018,.0025,casing)
+ for(const n of sides){
+  const at=(x,d)=>V(n*x,y-d,z)
+  const path=[at(.393,0),at(.486,0),at(.518,.011),at(.523,.036),at(.512,.053),at(.47,.057),at(.268,.057)]
+  mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(path),36,.003,8,false),rubber)
+  rod(g,at(.268,.057),at(.217,.057),.0072,casing)
+  rod(g,at(.235,.057),at(.23,.057),.0076,n>0?0xab4231:0x8597ae)
+  rod(g,at(.217,.057),at(.204,.057),n>0?.004:.006,seal)
+ }
+}
 function harness(g,a,portrait){
  const y0=.365,z=a.th/2-.005
  for(const k of [-1,0,1]){
@@ -197,6 +211,7 @@ export function panel(parent,a,portrait=false,cutaway=false){
    const pos=sheet.attributes.position,uv=sheet.attributes.uv
    for(let j=0;j<uv.count;j++)uv.setXY(j,pos.getX(j)/l+.5,pos.getY(j)/h+.5)
    mesh(g,sheet,laminate(a),0,0,-t/2)
+   flexLeads(g,a)
   }else{
    if(!cutaway)mesh(g,new T.PlaneGeometry(l-.004,h-.004),laminate(a),0,0,t/2)
    if(!cutaway)mesh(g,new T.PlaneGeometry(l-.004,h-.004),laminate(a,true),0,0,t/2-.005).rotation.y=PI
@@ -221,10 +236,87 @@ export function unpackedEquipment(p,d){
   return model
  })
 }
+// The saved routes end in front of the machine. Give the installation
+// its own clip-on junction rail, leaving the manufacturer's cover intact.
+// The loose unit in the inspection tray has neither the rail nor its tails.
+function junctionRail(g,d,body,{port,ac,width,front}){
+ const rail=group(g),left=port(0),bar=left.z-.024,high=left.y
+ rail.name='Installation · PV + AC'
+ const origin=name=>V(...body.userData.ports[name]).add(body.position)
+ const inlet=origin('pv'),grid=origin('ac')
+ const leads=[]
+ function lead(radius,points){
+  const path=new T.CurvePath()
+  let prev=points[0]
+  for(let i=1;i<points.length-1;i++){
+   const a=points[i-1],b=points[i],c=points[i+1]
+   const r=Math.min(.019,b.distanceTo(a)*.41,b.distanceTo(c)*.41)
+   const before=b.clone().lerp(a,r/a.distanceTo(b)),after=b.clone().lerp(c,r/c.distanceTo(b))
+   path.add(new T.LineCurve3(prev,before))
+   path.add(new T.QuadraticBezierCurve3(before,b,after))
+   prev=after
+  }
+  path.add(new T.LineCurve3(prev,points.at(-1)))
+  const geometry=new T.TubeGeometry(path,Math.max(28,Math.ceil(path.getLength()/.005)),radius,7,false)
+  mesh(rail,geometry,rubber)
+  leads.push(geometry)
+ }
+ // Side clips support the trunking. The back edge clears the fascia,
+ // including the battery tower below the HIT inverter.
+ const outer=width/2+.004
+ mould(rail,0,high,bar,2*outer,.026,.015,.003,anodised)
+ box(rail,0,high-.009,bar+.0075,2*outer,.002,.001,alloy)
+ for(const side of sides){
+  const x=side*outer
+  box(rail,x,high,(front-.035+bar)*.5,.008,.024,bar-front+.035,alloy)
+  box(rail,x-side*.006,high,front-.023,.006,.02,.02,rubber)
+  rod(rail,V(x,high,bar),V(x,high,bar+.009),.004,seal)
+ }
+ const joint=ac.z-.019,back=bar-.018
+ if(d.id==='hiX'){
+  // HB-4020-X overview §2.1: four pairs on the left, grid on the right.
+  for(let i=0;i<4;i++){
+   const x=inlet.x-.014-i*.003,join=V(x,inlet.y-.035,inlet.z+.004+i*.034)
+   for(const p of sides){
+    const tip=inlet.clone().add(V(0,p>0?.022:0,i*.034+(p>0?.008:0)))
+    lead(.0025,[tip,V(x,tip.y,tip.z),join])
+   }
+   post(rail,x,join.y+.009,join.z,.006,.024,seal)
+   const level=high+.019+i*.012,entry=-outer+.009+i*.012
+   lead(.0037,[join,V(x,level,join.z),V(x,level,bar),V(entry,level,bar),V(entry,high,bar)])
+  }
+  const x=grid.x+.014
+  lead(.0045,[grid,V(x,grid.y,grid.z),V(x,ac.y+.025,grid.z),V(x,ac.y,back),V(0,ac.y,back),V(0,ac.y,joint)])
+ }else{
+  // HIT-L-G3 §4.1: PV2 sits directly behind PV1. Offset the rear
+  // elbow to clear PV1. Keep all elbows above the support shelf.
+  const y=inlet.y+.005
+  for(const rear of [false,true]){
+   const t=inlet.z-(rear?.061:0),x=inlet.x-(rear?.037:0)
+   const start=V(inlet.x,y,t)
+   post(rail,inlet.x,y,t,.020,.010,seal)
+   lead(.004,[start,...(rear?[V(x,y,t)]:[]),V(x,y,bar),V(x,high,bar)])
+  }
+  post(rail,grid.x,y,grid.z,.020,.010,seal)
+  lead(.0045,[V(grid.x,y,grid.z),V(grid.x,y,back),V(grid.x,ac.y,back),V(0,ac.y,back),V(0,ac.y,joint)])
+ }
+ // The existing touch targets are the exposed ends of the couplers.
+ for(let j=0;j<=d.ports;j++){
+  const power=j===d.ports,tip=power?ac:port(j)
+  const at=z=>V(tip.x,tip.y,z),r=power?.011:.009
+  rod(rail,at(power?joint-.001:bar),at(tip.z-.002),r,seal)
+  rod(rail,at(tip.z-.009),at(tip.z-.006),r+.001,alloy)
+  rod(rail,at(tip.z-.002),at(tip.z-.0005),r,alloy)
+  rod(rail,at(tip.z-.0005),tip,r*.66,seal)
+ }
+ bake(rail)
+ for(const part of leads)part.dispose()
+}
 export function equipment(p,d){
  return copy(p,'device/'+d.id+'/'+(d.innerTail||0),()=>{
   const g=group()
-  const {width:w,height:h,front:f,depth:z,port,ac,battery}=housing(d)
+  const shape=housing(d)
+  const {width:w,height:h,front:f,depth:z,port,ac,battery}=shape
   if(d.id==='bdm600x'){
    g.name=d.name
    const shell=workshop(d.short)
@@ -243,11 +335,19 @@ export function equipment(p,d){
    hmsHarness(g,hmsLayout(d,w,h))
    return g
   }
-  const key={eco5:'stream5000',eco:'streamultra',solix:'sb3pro',solix4:'sb4pro',sxt500:'sxt500',
+  const key={hiX:'hb4020x',hiACbody:'hb4020ac',eco5:'stream5000',eco:'streamultra',solix:'sb3pro',solix4:'sb4pro',sxt500:'sxt500',
    sxt500pro:'sxt500pro',sf2400pro:'sf2400pro',zen:'sf800pro2'}[d.id]
   if(key){
    const shell=workshop(d.short)
    batteryModel(shell,{key,packs:[]})
+   if(key==='hb4020x'||key==='hb4020ac'){
+    const body=shell.finish({id:d.id,model:key},true)
+    body.position.y=-h*.5
+    g.add(body)
+    // On the AC kit all interactive plugs are on the paired HMS unit.
+    if(key==='hb4020x')junctionRail(g,d,body,shape)
+    return g
+   }
    const body=shell.finish({id:d.id})
    // workshop centres the entire mesh, including asymmetric connectors.
    // Re-centre on the case so the socket and the physical plug agree.
@@ -256,6 +356,20 @@ export function equipment(p,d){
    return g
   }
   const led=finish(0x71ddd1,{emissive:0x148883,roughness:.18})
+  if(/^hit(10|12|15|20)b?$/.test(d.id)){
+   const shell=workshop(d.short),model=d.id.replace(/b$/,'')
+   inverterModel(shell,{id:model,brand:'Hoymiles',kind:'hybrid'})
+   const inv=shell.finish({id:d.id,model},true)
+   inv.position.y=h/2-inv.userData.size.y
+   g.add(inv)
+   if(battery){
+    const bank=equipment(g,{...d,id:'hitPack',short:'Speicher',size:[.57,.55,.33]})
+    bank.position.y=-h/2+.281
+    for(const side of sides)box(g,side*.157,.27,-.128,.025,.708,.024,iron)
+   }
+   junctionRail(g,d,inv,shape)
+   return g
+  }
   if(d.brand==='Huawei'){
    const shell=workshop(d.short)
    const model=d.labInverter||'sun15mb0'
@@ -305,6 +419,7 @@ export function equipment(p,d){
     for(let i=0;i<14;i++)box(g,s*w/2,(-.30+i*.031)*h,0,.003,.0027,z*.55,dark)
     mould(g,s*w*.345,-h*.5,0,.072,.012,z*.84,.005,seal)
    }
+   if(d.id==='hitPack')return bake(g)
   }else{
    mould(g,0,0,0,w,h,z,.012,casing)
    mould(g,0,0,f-.003,w-.002,h-.002,.006,.003,anodised)

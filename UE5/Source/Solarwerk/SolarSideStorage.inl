@@ -6,18 +6,17 @@ if(ShowPack && solar::Sun500::supports(Id))
     constexpr int Enamel=0xdde0e1, Trim=0xb3bac0, Lid=0x1b1f26;
     const double Front=-SXT::depth*.5, Rear=SXT::depth*.5, Half=SXT::width*.5;
     const double Top=Base+SXT::height, Split=Base+18.1;
-    // The shallow aluminium enclosure sits in front of the deep, exposed
-    // black cooling comb. Its upper side cheeks flank the wider dark lid.
+    // Pale top and side panels wrap a single dark front, with an exposed
+    // black cooling comb at the rear.
     Case(Front+15.7,0.,Base+9.04,31.4,SXT::width,18.08,1.18,Enamel);
     Case(Front+15.7,0.,Split+5.23,31.38,SXT::width-.54,10.48,.93,0xd3d7da);
     Block(Front+15.7,0.,Split,31.1,SXT::width-.92,.19,Trim);
     Block(Rear-5.8,0.,Base+15.34,2.4,49.,29.6,Carbon);
     for(int K=-16;K<=16;++K)
         Block(Rear-2.45,K*1.43,Base+15.95,4.9,.35,27.92,Lid);
-    Case(-.3,0.,Top-1.10,SXT::depth-.64,SXT::width-.4,2.2,.62,Lid);
-    Block(-3.1,0.,Top-.013,25.,44.,.06,0x292c33);
-    // Single glass brow, power key, six status indicators and a segmented SOC gauge.
-    Cap(Front+.2,0.,Split+5.23,.57,50.4,10.21,.89,Screen);
+    Case(-.3,0.,Top-1.10,SXT::depth-.64,SXT::width-.4,2.2,.62,Enamel);
+    Block(-3.1,0.,Top-.013,25.,44.,.06,0xd1d6d8);
+    Cap(Front+.2,0.,Base+SXT::height*.5,.57,SXT::width-.42,SXT::height-.77,1.12,Screen);
     const double DisplayPlane=Front-.146;
     Disk(DisplayPlane,-18.52,Split+5.19,.18,2.36,Trim);
     Disk(DisplayPlane-.17,-18.52,Split+5.19,.12,1.82,Carbon);
@@ -28,13 +27,9 @@ if(ShowPack && solar::Sun500::supports(Id))
         Disk(DisplayPlane,Y,Split+6.46,.08,.51,Powered && K!=2?0x59d5ff:0x385265);
         Block(DisplayPlane-.024,Y,Split+5.47,.07,1.34,.14,Steel);
     }
-    for(int K=0;K<5;++K)
-        Block(DisplayPlane-.06,(K-2)*3.71,Split+3.98,.16,3.54,.41,Powered?0x43c3fb:0x344453);
-    Mark("SUNENERGYXT",Front-.09,-.45,Base+8.8,1.74,0.,0x424953);
-    if(Id==SXT::pro){
-        Cap(Front-.034,0.,Base+5.88,.17,10.6,2.13,.37,0x293740);
-        Mark("500 PRO",Front-.17,0.,Base+5.88,1.22,0.,White);
-    }else Mark("500",Front-.09,0.,Base+5.88,1.22,0.,Steel);
+    Block(DisplayPlane-.06,0.,Base+SXT::height*.5,.16,15.83,.48,Powered?0x43c3fb:0x344453);
+    Mark("SUNENERGYXT",DisplayPlane-.13,0.,Base+4.36,1.49,0.,Enamel);
+    Mark(Id==SXT::pro?"500 PRO":"500",DisplayPlane-.12,0.,Base+2.42,.83,0.,Trim);
     for(double Sign:{-1.,1.})
     {
         Block(-3.6,Sign*(Half+.03),Base+13.25,14.4,.15,3.68,0x5d6570);
