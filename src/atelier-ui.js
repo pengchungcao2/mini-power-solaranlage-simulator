@@ -1,6 +1,7 @@
 import {outletName} from './ac-outlet.js'
 import {sourceText} from './languages.js'
 import {routePrice} from './ac-preview.js'
+import {maxWarning} from './solarbank-max-spec.js'
 import {byID as $,device,mod,num,reward,config} from './rules.js'
 import {footprint,problems,regular} from './layout.js'
 import {uv,atGround,onRoof,canTurn,isWall,fixedAnchor} from './surfaces.js'
@@ -358,6 +359,7 @@ export function makeAtelierUI({current,w,B,I,H,go,ico,list,actionRow,points,phas
    const lines=stringRows(g.plan,g.dev)
    const actual=grouped?bankRows(state,g.cables):[]
    return H(grouped?'4 MPPT-Gruppen':'Strangplanung',n+' Module · '+(grouped?'Parallele Gruppen im Spiel':device(g.dev).short))+
+    (g.dev==='sbmax'?'<small class="branchWarning">'+maxWarning+'</small>':'')+
     lines.map(({first,last,label},i)=>{
      if(!grouped)return pair(label,g.cables[last]?'PV '+g.cables[last]+' · '+metres(state.dc.slice(first,last+1).reduce((a,b)=>a+b,0)):'offen')
      const row=actual.find(r=>r.port===i+1)

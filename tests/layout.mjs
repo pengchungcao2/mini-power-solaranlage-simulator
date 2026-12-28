@@ -233,3 +233,14 @@ test('Mixed panel headings feed one inverter and preserve hourly energy balances
   p.layout[3].yaw = -45
   assert.ok(assessment(g).annual > result.annual)
 })
+
+test('A centred run of flexible fence modules retains each 40 mm strap gap',()=>{
+  for(let count=2;count<=11;count++){
+    const p={...defaultPlan('fence'),width:14,model:'flex',count,scenery:[]}
+    const layout=regular(p)
+    assert.equal(problems(p,layout).msg,'')
+    for(let i=1;i<count;i++)near(layout[i].u-layout[i-1].u-mod('flex').l,.04)
+    layout[1].u-=.001
+    assert.match(problems(p,layout).msg,/Befestigungsbänder/)
+  }
+})

@@ -1,5 +1,6 @@
 #include "../Source/Solarwerk/SolarArchive.h"
 #include "../Source/Solarwerk/SolarEconomics.h"
+#include "../Source/Solarwerk/SolarTestBench.h"
 #include <cassert>
 #include <chrono>
 #include <cstdio>
@@ -16,7 +17,7 @@ struct ACFixture
     Life h;
     void start(int unit,int count,Site site=Site::Garden)
     {
-        g.cfg={site,1,unit,count};
+        g.cfg={site,unit==bdm600x?3:1,unit,count};
         g.plan(true);
         assert(g.cfg.unit==unit && g.cfg.count==count && g.reviewOrder() && g.approveOrder());
         g.stage=Stage::Work;
@@ -45,6 +46,78 @@ void samePV(const Build& a,const Build& b)
     }
 }
 
+void maxExpansion(const fs::path& dir,int unit)
+{
+    ACFixture x;
+    x.start(unit,unit==18?4:2,unit==bdm600x?Site::Fence:Site::Garden);
+    auto& g=x.g;
+    auto& home=x.h;
+    const auto bare=g.cfg;
+    const int choice=g.upgradeCount()-1, balance=g.balanceCents;
+    assert(choice>=0 && (!bare.nep() || choice==0));
+    assert(g.upgradePackLimit(choice,bp7000Pack)==5);
+    assert(!g.setUpgradePacks(choice,2,1) && !g.setUpgradePacks(choice,bp7000Pack,6));
+    assert(g.setUpgradePacks(choice,bp7000Pack,2));
+    const auto first=g.upgradeOffer(choice);
+    const int packCost=126634;
+    assert(first.addAC() && !first.extendAC() && first.acStore==solarbankMaxAC && first.extraPacks==2 &&
+           first.extraCents==2*packCost && first.dueCents==148900+2*packCost && first.afterWh==21000);
+    assert(first.commissionsMeter() && first.meterId==meterchoice::Id::Solix2 && first.pallet());
+    Build preview;
+    assert(g.acStoreFits(choice,&home) && g.previewUpgrade(first,preview));
+    assert(!g.cfg.hasACStore() && !g.cfg.storage() && g.balanceCents==balance);
+    const auto spec=preview.spec();
+    assert(!spec.dcInputW && !spec.dcChargeW && spec.acChargeW==3000. && spec.batteryLimitW==bare.installedACW());
+    assert(spec.acLimitW==bare.installedACW() && preview.stationWh(0)==0 && preview.storage()==21000.);
+    assert(preview.equipmentHeight(0)==bare.equipmentHeight(0) && preview.equipmentHeight(acrack::acTower)>90.);
+    assert(economics::equipmentCents(preview)-economics::equipmentCents(bare)==first.dueCents);
+    samePV(bare,preview);
+    assert(g.orderUpgrade(choice,&home));
+    while(g.upgrade.phase!=Phase::Done) assert(g.nextUpgrade(home));
+    assert(g.nextUpgrade(home) && g.cfg.storage()==21000. && g.cfg.packs==2);
+    TestBench bench;
+    bench.open(g.cfg,g.settledPolicy,home,false,0);
+    assert(bench.batteryPacks(1)==2 && bench.batteryPack(1)==bp7000Pack && bench.batteryLimit(1)==5);
+    assert(!bench.setBattery(1,2,1) && !bench.setBattery(1,bp7000Pack,6));
+    if(bare.nep()) assert(bench.acMaximum(1)==600 && !bench.requestAC(1,800));
+    else
+    {
+        assert(bench.acMaximum(1)==3500 && !bench.requestAC(1,3600));
+        assert(bench.requestAC(1,3500) && !bench.signedAC(1) && bench.setup(1).acLimitW()==800.);
+        assert(!bench.signAC(1,3300) && bench.signAC(1,3500));
+        const auto trial=bench.setup(1).spec();
+        assert(trial.busLimitW()==3500. && trial.acChargeW==3500. && trial.acLimitW==800.);
+        assert(trial.backupLimitW==3500.);
+    }
+    assert(bench.setBattery(1,bp7000Pack,5) && bench.setup(1).storage()==42000.);
+    assert(!bench.signedAC(1) && bench.setup(1).acLimitW()==bare.installedACW());
+    assert(bench.restore(1) && bench.setup(1).storage()==21000. && g.cfg.packs==2);
+    assert(g.upgradePackLimit(0,bp7000Pack)==3 && !g.setUpgradePacks(0,bp7000Pack,4));
+    assert(g.setUpgradePacks(0,bp7000Pack,3));
+    const auto extra=g.upgradeOffer(0);
+    assert(extra.extendAC() && !extra.addAC() && !extra.commissionsMeter() && extra.quantity==3 &&
+           extra.beforeWh==21000 && extra.afterWh==42000 && extra.dueCents==3*packCost);
+    assert(g.previewUpgrade(extra,preview) && g.orderUpgrade(0,&home));
+    while(g.upgrade.phase!=Phase::Done) assert(g.nextUpgrade(home));
+    assert(g.nextUpgrade(home) && g.cfg.packs==5 && g.cfg.storage()==42000.);
+    assert(g.cfg.meterId==first.meterId && g.cfg.acStoreOffset==first.acStoreOffset);
+    assert(g.balanceCents==balance-148900-5*packCost && g.upgrade.spentCents==148900+5*packCost);
+    for(int i=0;i<g.upgradeCount();++i) assert(g.upgradeOffer(i).addPanel());
+    samePV(bare,g.cfg);
+    const auto path=(dir/("max-"+std::to_string(unit)+".swa")).wstring();
+    assert(archive::save(path.c_str(),g,home));
+    ACFixture restored;
+    int award=0;
+    assert(archive::load(path.c_str(),restored.g,restored.h,award));
+    assert(restored.g.upgrade.history==g.upgrade.history && restored.g.cfg.storage()==42000.);
+    assert(restored.g.balanceCents==g.balanceCents && restored.h.currentBuild(restored.g.cfg));
+    assert(restored.h.backupW()==3500. && restored.h.gridBatteryW()==bare.installedACW());
+    samePV(bare,restored.g.cfg);
+    restored.g.cfg.packs=4;
+    assert(!archive::save(path.c_str(),restored.g,restored.h) && archive::available(path.c_str()));
+    std::printf("PASS Max AC, micro=%d, 2+3 BP7000, 42000 Wh, cost=%d, save/reload and comparison\n",unit,g.upgrade.spentCents);
+}
+
 void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::Garden)
 {
     ACFixture x;
@@ -55,12 +128,15 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     const auto invoice=g.receipt.total,initial=g.balanceCents;
     const auto path=(dir/("case-"+std::to_string(int(site))+"-"+std::to_string(unit)+"-"+std::to_string(id)+".swa")).wstring();
     const int choice=g.upgradeCount()-acStoreCount+id;
-    constexpr int cents[]={129900,54790,53500},wh[]={5024,2880,2400};
-    constexpr double factors[]={.80,.84,.845};
+    constexpr int cents[]={129900,54790,53500,148900},wh[]={5024,2880,2400,7000};
+    constexpr double factors[]={.80,.84,.845,.835};
+    static_assert(std::size(cents)==acStoreCount && std::size(wh)==acStoreCount && std::size(factors)==acStoreCount);
+    const bool maxAC=id==solarbankMaxAC;
     const bool named=unit==1 || unit==18;
     if(named) assert(g.switchUpgradeMeter(choice));
     const auto q=g.upgradeOffer(choice);
-    assert(q.meterId==(named?meterchoice::Id::ShellyPro:meterchoice::Id::Legacy));
+    assert(q.meterId==(maxAC?(named?meterchoice::next(solarbankMaxUnit,-1,meterchoice::Id::Solix2):meterchoice::Id::Solix2):
+        named?meterchoice::Id::ShellyPro:meterchoice::Id::Legacy));
     assert(q.valid() && q.addAC() && q.acStore==id && q.from==unit && q.unit==unit);
     assert(!q.includesMeter() && q.commissionsMeter() && !q.creditCents && !q.newPacks() && q.connections()==1);
     assert(!q.beforeWh && q.afterWh==wh[id] && q.priceCents==cents[id] && q.dueCents==cents[id]);
@@ -78,7 +154,7 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
         assert(delta.prior.pv==delta.planned.pv && delta.annual>0.);
     }
     auto bogus=q;
-    bogus.meterId=meterchoice::Id::Solix2;
+    bogus.meterId=maxAC?meterchoice::Id::ZenCT:meterchoice::Id::Solix2;
     assert(!bogus.valid() && !g.previewUpgrade(bogus,preview));
     bogus=q;
     bogus.priceCents=bogus.dueCents=1;
@@ -101,12 +177,16 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     assert(g.ac.seated() && !g.cfg.hasACStore());
     for(int i=0;i<110 && g.acUpgrade();++i) g.operateAC(1./60.,{},&l);
     assert(g.ac.tested() && g.upgrade.phase==Phase::Done && !l.isolated && !l.stored);
-    assert(g.smartPage==4 && !g.receipt.hasMeter() && g.cfg.meterLan==named && g.receipt.total==invoice);
+    assert(g.smartPage==4 && !g.receipt.hasMeter() && g.cfg.meterLan==(q.meterId==meterchoice::Id::ShellyPro) && g.receipt.total==invoice);
     assert(g.cfg.meterId==q.meterId && g.cfg.validMeter());
     assert(g.cfg.acStore==id && g.cfg.storage()==wh[id] && g.upgrade.history.size()==1);
     samePV(before,g.cfg);
     assert(g.links==g.routeCount() && g.linkedMask==(1ULL<<count)-1);
+    // At midday some vertical sites have no surplus in the daily series.
+    // Exercise a charged save at every location and leave the trial before saving.
+    if(site!=Site::Garden) assert(l.setWeatherTest(energy::Irradiance::Sunny));
     l.advance(g.cfg,g.settledPolicy,4.);
+    if(site!=Site::Garden) assert(l.setWeatherTest(energy::Irradiance::Typical));
     assert(l.stored>0. && archive::save(path.c_str(),g,l,123));
     // The existing grid-side inverter cannot supply the emergency circuit.
     // During a daytime grid failure only previously stored energy is usable.
@@ -130,7 +210,8 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     assert(saved.cfg.acStore==id && saved.cfg.storage()==wh[id] && loaded.h.stored==l.stored);
     samePV(before,saved.cfg);
     assert(saved.nextUpgrade(loaded.h) && !saved.orderUpgrade(choice,&loaded.h));
-    for(int i=0;i<saved.upgradeCount();++i) assert(saved.upgradeOffer(i).addPanel());
+    for(int i=0;i<saved.upgradeCount();++i)
+        assert(saved.upgradeOffer(i).addPanel() || (maxAC && saved.upgradeOffer(i).extendAC()));
     l.advance(g.cfg,g.settledPolicy,5.);
     loaded.h.advance(saved.cfg,saved.settledPolicy,5.);
     assert(l.stored==loaded.h.stored && l.total.gridIn==loaded.h.total.gridIn);
@@ -154,6 +235,7 @@ int main()
     using namespace solar;
     const auto dir=fs::temp_directory_path()/("SolarAC-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     assert(fs::create_directory(dir));
+    for(int id:{1,18,bdm600x}) maxExpansion(dir,id);
     for(int unit:{0,1,17,18,19})
         for(int id=0;id<acStoreCount;++id)
             addAndReload(dir,unit,unit>=18?4:2,id);
@@ -168,5 +250,5 @@ int main()
     integrated.start(2,2);
     for(int i=0;i<integrated.g.upgradeCount();++i) assert(!integrated.g.upgradeOffer(i).addAC());
     fs::remove_all(dir);
-    std::puts("ACStoreTests PASS: 20 purchases, AC self-tests, save/reload, PV retention and blackout cut-off");
+    std::puts("ACStoreTests PASS: 25 purchases, AC self-tests, save/reload, PV retention and blackout cut-off");
 }

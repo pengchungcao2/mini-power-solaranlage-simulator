@@ -6,7 +6,7 @@ import {firstConflict,heightRange,props,placementIssue} from './parcel.js'
 import {surfaces} from './surfaces.js'
 import {installedDevice,installedPose} from './retrofit-layout.js'
 import {acSurvey} from './lab-spatial.js'
-import {independentAC} from './retrofit-ac-layout.js'
+import {independentAC,acSite,sameACSite} from './retrofit-ac-layout.js'
 
 export function beginScenery(g){
  const s=g.operation,p=g.plan
@@ -16,6 +16,8 @@ export function beginScenery(g){
  const anchor=d&&g.loc!=null?installedPose(g,surfaces(p),d).anchor:null
  g.liveScenery={anchor,paused:s.paused,scenery:p.scenery??[],facade:p.facade,
   hadScenery:p.scenery!=null,enabled:p.liveScenery}
+ const bay=independentAC(p.acStorage)&&acSurvey(g)?.(p.acStorage)
+ if(bay)g.liveScenery.acAt=acSite(bay)
  s.paused=true
  p.scenery=g.liveScenery.scenery.map(c=>({...c}))
  p.liveScenery=true
@@ -51,7 +53,10 @@ export function finishScenery(g,apply=true){
  if(apply){
   if(p.scenery.length>36||!p.scenery.every(validObject)||firstConflict(p,footprint))return false
   if(before.anchor&&placementIssue(p,before.anchor,installedDevice(g),footprint))return false
-  if(independentAC(p.acStorage)&&!acSurvey(g)?.(p.acStorage))return false
+  if(independentAC(p.acStorage)){
+   const bay=acSurvey(g)?.(p.acStorage)
+   if(!bay||before.acAt&&!sameACSite(before.acAt,bay))return false
+  }
   if(JSON.stringify(before.scenery)!==JSON.stringify(p.scenery))rememberSurvey(g,before.scenery)
   if(g.result&&g.miss){
    delete g.result.shadeLoss

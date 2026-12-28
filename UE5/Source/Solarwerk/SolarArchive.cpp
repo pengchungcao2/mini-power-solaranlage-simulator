@@ -17,7 +17,6 @@ namespace solar
 {
 namespace archive
 {
-using Bytes=std::vector<std::uint8_t>;
 constexpr std::uint32_t magic=0x41574c53u; // SLWA
 constexpr std::uint32_t baseVersion=1,branchVersion=2,planningVersion=3,historyVersion=4,parallelVersion=5,designVersion=6;
 constexpr std::uint32_t reserveVersion=7,trendVersion=8,detailVersion=9,relocationVersion=10;
@@ -203,7 +202,11 @@ struct Stream
         if(relocationRecords)
         {
             (*this)(o.relocated);
-            if(o.relocated) (*this)(o.targetFace,o.targetU,o.targetV,o.acHalfMetres,o.acCents,o.newRuns);
+            if(o.relocated) (*this)(o.targetFace,o.targetU,o.targetV);
+            // Paid MAX extension leads share the existing cable detail
+            // fields. Legacy pack-only orders have no such record.
+            if(o.relocated || (o.maxExpansion() && o.cableCents))
+                (*this)(o.acHalfMetres,o.acCents,o.newRuns);
         }
         if(extraRecords) (*this)(o.extraPack,o.extraPacks,o.extraCents);
         if(acStoreRecords) (*this)(o.acStore,o.acStoreOffset);
@@ -420,15 +423,18 @@ bool validLayout(Build& b,bool allowLegacy)
         if(!within(d.variant,0,1000000) || !position || !d.sizeOK()) return false;
     }
     if(!b.design.valid(b) || (!b.park() && !retrofit::portsIntact(b)) || !tigoLayoutOK(b)) return false;
-    if(!b.layoutOK())
+    if(b.layoutOK())
     {
-        // Only a previously valid R33 installation can enter compatibility
-        // mode. Keep the original secondary station and wiring in that mode.
-        if(!allowLegacy) return false;
-        b.legacyEquipment=true;
-        if(!b.layoutOK(true)) return false;
+        if(b.wireLength()>0.) return true;
+        // A previously valid pinned lead could cross the new vertical
+        // footprint or a wall tie. Retain the old route until relocation.
+        if(!b.solarbankMax() || (!b.maxWallMount() && b.inclination(b.unitAnchor().face)==0.)) return false;
     }
-    return b.wireLength()>0.;
+    // Preserve previously paid positions and bends only when the old
+    // envelope AND cable path validate. New orders never use this path.
+    if(!allowLegacy) return false;
+    b.legacyEquipment=true;
+    return b.layoutOK(true) && b.wireLength()>0.;
 }
 
 bool validPurchases(const Game& g)
@@ -576,6 +582,10 @@ bool validPurchases(const Game& g)
                 acStore=o.acStore;
                 wh=acStores[acStore].wh;
             }
+            else if(o.extendAC())
+            {
+                if(acStore!=o.acStore || b.acStoreOffset!=o.acStoreOffset || unit!=q.unit) return false;
+            }
             else if(acStore!=-1) return false;
             else if(o.pair())
             {
@@ -598,7 +608,8 @@ bool validPurchases(const Game& g)
             {
                 const int id=o.newPack(),n=o.newPacks();
                 if(o.station>=stations || !within(id,0,storagePackCount-1) ||
-                   b.stationPack(o.station)!=id || packs[o.station]+n>stackLimit(o.unit,id) ||
+                   b.stationPack(o.station)!=id || packs[o.station]+n>
+                       (acStore!=-1?acStackLimit(acStore,id):stackLimit(o.unit,id)) ||
                    o.packCents()%n || (!o.expansion() && o.priceCents-o.dockCents-o.cableCents<=o.extraCents))
                     return false;
                 packs[o.station]+=n;
@@ -721,7 +732,7 @@ Bytes encode(const Game& g,const Life& l,int award)
         if(order.acStore!=-1 || order.acStoreOffset) out.acStoreRecords=true;
         if(order.meterId!=meterchoice::Id::Legacy) out.meterRecords=true;
         if(order.extraPack>=0 || (order.expansion() && order.quantity>1)) out.extraRecords=true;
-        if(order.relocated || out.extraRecords) out.relocationRecords=true;
+        if(order.relocated || (order.maxExpansion() && order.cableCents) || out.extraRecords) out.relocationRecords=true;
     }
     if(out.meterRecords) out.acStoreRecords=true;
     if(out.acStoreRecords) out.extraRecords=out.relocationRecords=true;
@@ -776,6 +787,7 @@ struct Snapshot
     Game g;
     Life l;
     int award=0;
+    unsigned revision=0;
     std::wstring title;
 };
 // A V11 envelope keeps the exact inner format intact. Renaming does not
@@ -821,6 +833,7 @@ std::unique_ptr<Snapshot> decode(Bytes& data,bool allowLegacy=true)
     if(id!=magic || (format<baseVersion || format>meterVersion) ||
        size!=data.size()-header || crc!=checksum(data)) return {};
     auto snapshot=std::make_unique<Snapshot>();
+    snapshot->revision=crc;
     if(format==titleVersion && !readTitle(in,format,snapshot->title)) return {};
     in.branchRecords=format>=branchVersion;
     in.planningRecords=format>=planningVersion;
@@ -914,15 +927,60 @@ bool available(const wchar_t* path)
     auto data=readFile(Path(path));
     return bool(decode(data));
 }
-bool inspect(const wchar_t* path,Details& info)
+static bool describe(Bytes& data,Details& info)
 {
-    if(!path || !*path) return false;
-    auto data=readFile(Path(path));
     auto snapshot=decode(data);
     if(!snapshot) return false;
     const auto& b=snapshot->g.cfg;
-    info={std::move(snapshot->title),checksum(data),b.count,b.watts()*b.count,snapshot->l.days+1,snapshot->l.total.pv};
+    info={std::move(snapshot->title),snapshot->revision,b.count,b.watts()*b.count,snapshot->l.days+1,snapshot->l.total.pv};
     return true;
+}
+bool inspect(const wchar_t* path,Details& info,Bytes* source)
+{
+    if(source) source->clear();
+    if(!path || !*path) return false;
+    auto data=readFile(Path(path));
+    if(!describe(data,info)) return false;
+    if(source) *source=std::move(data);
+    return true;
+}
+Selection inspectSlot(const wchar_t* path,const Selection& previous)
+{
+    if(!path || !*path) return {};
+    auto main=readFile(Path(path));
+    if(previous && !previous->backup && previous->source==main) return previous;
+    auto slot=std::make_shared<Slot>();
+    const bool rejected=previous && previous->backup && previous->rejectedMain==main;
+    if(!rejected && describe(main,slot->info))
+    {
+        slot->source=std::move(main);
+        return slot;
+    }
+    auto copy=readFile(Path(path).concat(L".bak"));
+    if(rejected && previous->source==copy) return previous;
+    if(!describe(copy,slot->info)) return {};
+    slot->backup=true;
+    slot->rejectedMain=std::move(main);
+    slot->source=std::move(copy);
+    return slot;
+}
+static Bytes readSelection(const wchar_t* path,const Selection& selected)
+{
+    auto data=readFile(Path(path));
+    if(!selected) return data;
+    if(selected->backup)
+    {
+        if(data!=selected->rejectedMain) return {};
+        data=readFile(Path(path).concat(L".bak"));
+    }
+    // Compare the entire selected version, including header, revision and
+    // title. The caller adopts these very bytes, never a later re-open.
+    if(data!=selected->source) return {};
+    return data;
+}
+bool currentSlot(const wchar_t* path,const Selection& selected)
+{
+    return path && *path && selected && !readSelection(path,selected).empty();
 }
 bool renameSlot(const wchar_t* path,unsigned revision,std::wstring_view title)
 {
@@ -930,7 +988,7 @@ bool renameSlot(const wchar_t* path,unsigned revision,std::wstring_view title)
     const Path dest(path);
     auto old=readFile(dest);
     const auto snapshot=decode(old);
-    if(!snapshot || revision!=checksum(old)) return false;
+    if(!snapshot || revision!=snapshot->revision) return false;
     if(snapshot->title==title) return true;
     auto data=titled(old,title);
     if(!decode(data)) return false;
@@ -1030,7 +1088,7 @@ static bool validMovedMount(Build& b,const Life& home)
 static void recoverEquipment(Game& g,const Life& home)
 {
     const auto& original=g.cfg;
-    if(!original.legacyEquipment || original.hasACStore() || original.park() || original.unitOK()) return;
+    if(!original.legacyEquipment || original.hasACStore() || original.maxSupportWarning() || original.park() || original.unitOK()) return;
     for(const auto& order:g.upgrade.history) if(order.relocated) return;
     const auto anchor=original.unitAnchor();
     const int stations=original.luna()?2:original.stationCount();
@@ -1086,10 +1144,8 @@ static void recoverEquipment(Game& g,const Life& home)
         return;
     }
 }
-bool load(const wchar_t* path,Game& game,Life& life,int& award,bool* adjustedAC)
+static bool restore(Bytes& data,Game& game,Life& life,int& award,bool* adjustedAC)
 {
-    if(!path || !*path) return false;
-    auto data=readFile(Path(path));
     auto snapshot=decode(data);
     if(!snapshot) return false;
     auto& g=snapshot->g;
@@ -1113,7 +1169,7 @@ bool load(const wchar_t* path,Game& game,Life& life,int& award,bool* adjustedAC)
                 if(!validMovedMount(candidate,snapshot->l)) continue;
                 g.cfg=std::move(candidate);
                 for(auto& order:g.upgrade.history)
-                    if(order.addAC()) order.acStoreOffset=g.cfg.acStoreOffset;
+                    if(order.addAC() || order.extendAC()) order.acStoreOffset=g.cfg.acStoreOffset;
                 moved=true;
                 break;
             }
@@ -1147,6 +1203,40 @@ bool load(const wchar_t* path,Game& game,Life& life,int& award,bool* adjustedAC)
     return true;
 }
 
+struct Prepared
+{
+    Bytes source;
+    Game game;
+    Life life;
+    int award=0;
+    bool adjustedAC=false;
+};
+
+Preview prepare(Bytes source)
+{
+    auto staged=std::make_shared<Prepared>();
+    if(!restore(source,staged->game,staged->life,staged->award,&staged->adjustedAC)) return {};
+    staged->source=std::move(source);
+    return staged;
+}
+
+bool load(const wchar_t* path,Game& game,Life& life,int& award,bool* adjustedAC,
+          const Preview& preview,bool* reused,const Selection& selected)
+{
+    if(reused) *reused=false;
+    if(!path || !*path) return false;
+    auto data=readSelection(path,selected);
+    if(data.empty()) return false;
+    if(!preview) return restore(data,game,life,award,adjustedAC);
+    if(preview->source!=data) return false;
+    game=preview->game;
+    life=preview->life;
+    award=preview->award;
+    if(adjustedAC) *adjustedAC=preview->adjustedAC;
+    if(reused) *reused=true;
+    return true;
+}
+
 static bool clearMount(Build& trial,const Life& home,const MountChoice& choice,int paidAC)
 {
     const Anchor at{choice.face,choice.u,choice.v};
@@ -1175,6 +1265,7 @@ std::vector<MountChoice> mountChoices(const Game& game,const Life& life)
     const int paidAC=relocationLength(game);
     auto surface=[&](Face face)
     {
+        if(face==Face::Facade && b.maxSupportWarning()) return;
         if(!retrofit::replacementSurface(b,face)) return;
         const auto bounds=retrofit::replacementBounds(b,face);
         const double edge=face==Face::Facade?40.:30.,low=bounds.lo+edge,high=bounds.hi-edge;

@@ -2,6 +2,7 @@
 // https://manuals.ecoflow.com/eu/product/stream-3000-5000-ac-5000?lang=en_US
 // https://de.ecoflow.com/products/stream-expansion-battery (W x D x H)
 export const streamCase=[.295,.489,.298],streamExpansion=[.295,.519,.267]
+export const streamACCase=[.295,.489,.287]
 export const streamFeet=.010
 
 // Coordinates relative to the bottom centre. The terminal centres are a
@@ -11,8 +12,8 @@ export function streamTerminals(){
  return {ac:[w*.342,h*.923,-d/2],pv:Array.from({length:4},(_,i)=>[(i-1.5)*w*.216,h*.254,-d/2])}
 }
 
-export function streamBody(s,extension){
- const [w,H,d]=extension?streamExpansion:streamCase
+export function streamBody(s,extension,acOnly=false){
+ const [w,H,d]=extension?streamExpansion:acOnly?streamACCase:streamCase
  const h=H-(extension?0:streamFeet),x=w/2,z=d/2
  const graphite=0x323538,black=0x15181b,side=0x414448
  const face=extension?h-.003:h-.043
@@ -53,8 +54,17 @@ export function streamBody(s,extension){
  }
  s.box(0,.002,z-.013,w-.013,.004,.018,black,.001)
  if(extension){
-  s.box(0,h-.0015,0,w-.017,.003,d-.018,black,.001)
-  s.box(0,h/2,-z+.010,w-.023,h-.009,.020,graphite,.004)
+  // Stacking diagram. Two foot channels and one capped connector at
+  // the rear right (seen from behind). Neither changes the stack pitch.
+  s.box(0,h-.0015,0,w-.017,.002,d-.018,black,.001)
+  for(const sign of [-1,1]){
+   s.box(sign*.109,h-.0005,.010,.038,.001,.197,side)
+   for(const tip of [-1,1])s.box(sign*.109,h-.0003,.010+.087*tip,.032,.0006,.012,black)
+  }
+  s.box(0,h/2,-z+.016,w-.023,h-.009,.016,graphite,.004)
+  for(const level of [.052,.28])s.offset(0,level,-z,()=>s.fins(.264,.218,.012,19,side))
+  s.box(-.111,h-.015,-z+.021,.056,.029,.042,black,.003)
+  s.box(-.111,h-.001,-z+.021,.046,.002,.033,side,.001)
   return
  }
  const inset=.019,turn=-Math.atan2(inset,h-face)
@@ -72,17 +82,27 @@ export function streamBody(s,extension){
  s.label('ECOFLOW',-.087,y,front,.057,.015,'#fafcfc',turn,0,{fit:true})
  s.display(.07,y,front+.0007,.048,.024,turn)
  s.button(.107,y,front,.0065,turn)
- s.label('STREAM 5000',-.089,.056,z,.064,.008,'#bab9b7',0,0,{fit:true})
- // Inset AC outlet cover, its hinge and finger tab on the dark shell.
- s.plate(x-.0016,.34,.044,.072,.077,.008,0x24272b,1,'body')
- s.plate(x-.0009,.34,.044,.068,.071,.006,graphite,1,'body')
- s.pin(x-.003,.374,.044,.003,.058,black,'z')
- s.box(x-.002,.306,.044,.004,.006,.026,black)
+ s.label(acOnly?'STREAM AC 5000':'STREAM 5000',-.089,.056,z,.064,.008,'#bab9b7',0,0,{fit:true})
+ // Side service strip behind the handhold. PE above a hinged AC lid.
+ const seat=-z+.047
+ s.plate(x-.0017,.308,seat,.077,.202,.005,black,1,'body')
+ s.plate(x-.0014,.308,seat,.073,.198,.005,side,1,'body')
+ s.plate(x-.001,.305,seat,.069,.154,.004,graphite,1,'body')
+ s.pin(x-.003,.379,seat,.003,.059,black,'z')
+ s.box(x-.002,.233,seat,.004,.006,.026,black)
+ s.pin(x-.001,.393,seat,.005,.002,black,'x','body',10)
+ s.pin(x-.0005,.393,seat,.0035,.001,0x90979b,'x','body',6)
+ for(let i=0;i<5;i++)s.box(x-.001,.094+i*.018,seat,.002,.006,.059,0x202327)
  // Rear connections are inset within the stated overall depth.
  s.box(0,h/2,-z+.018,w-.016,h-.010,.026,black,.005)
- s.offset(0,.160,-z,()=>s.fins(w*.87,.230,.010,19,side))
+ s.offset(0,acOnly?.043:.156,-z,()=>s.fins(w*.91,acOnly?.224:.111,.010,19,side))
+ s.offset(0,.275,-z,()=>s.fins(w*.91,.119,.010,19,side))
+ s.offset(-.04,.394,-z,()=>s.fins(.188,.076,.010,13,side))
+ s.box(-.111,.016,-z+.012,.057,.032,.024,graphite,.002)
+ s.box(-.111,.002,-z+.022,.051,.004,.039,0x272b31,.001)
  const {ac,pv}=streamTerminals()
- const [a,b,c]=ac
+ const [a,b,c]=acOnly?[w*.342,h*.923+streamFeet,-z-.012]:ac
+ if(acOnly)s.pin(a,b-streamFeet,c+.012,.021,.011,graphite)
  s.pin(a,b-streamFeet,c+.006,.021,.012,graphite)
  s.pin(a,b-streamFeet,c+.0021,.014,.0038,black)
  for(const sign of [-1,1]){
@@ -90,12 +110,16 @@ export function streamBody(s,extension){
   s.pin(sign*(x-.023),h-.022,c+.004,.003,.003,0x868b8f,'z','body',8)
  }
  s.anchor('ac',a,b-streamFeet,c)
+ if(acOnly)return
  pv.forEach(([u,v,t],i)=>{
+  s.box(u,.022,t+.007,.049,.022,.014,graphite,.003)
+  for(const sign of [-1,1])s.pin(u+.019*sign,.022,t+.001,.002,.002,black,'z','body',6)
   s.label('PV '+(i+1),u,v-streamFeet+.023,t+.004,.029,.012,'#dfe4e6',0,0,{yaw:Math.PI,fit:true})
   for(const sign of [-1,1]){
    const j=u+sign*.012
    s.pin(j,v-streamFeet-.029,t+.009,.008,.058,graphite,'y','body',8)
    s.pin(j,v-streamFeet-.048,t+.009,.0085,.004,sign===1?0x9b4436:0x777e84,'y','body',8)
+   s.pin(j,.044,t+.009,.003,.031,black,'y','body',6)
    s.pvJack(j,v-streamFeet,t,sign,false)
   }
   s.anchor('pv'+i,u,v-streamFeet,t)

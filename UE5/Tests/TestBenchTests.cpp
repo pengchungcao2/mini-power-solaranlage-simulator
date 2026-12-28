@@ -385,6 +385,21 @@ static void sharedViews()
     plan(1,2);
     assert(test.battery(1,1));
     plan(1,1);
+    auto annual=std::make_unique<TestBench>(test);
+    annual->period(365);
+    annual->finish();
+    auto batch=std::make_unique<TestBench>(*annual);
+    for(int col=0;col<3;++col) assert(annual->restore(col));
+    assert(batch->restoreAll() && batch->elapsed==annual->elapsed && batch->finished() && batch->paused);
+    balance(*batch);
+    for(int col=0;col<3;++col)
+    {
+        const auto& a=annual->columns[col];
+        const auto& b2=batch->columns[col];
+        assert(a.pv==b2.pv && a.saved==b2.saved && a.charge==b2.charge && a.discharge==b2.discharge);
+        assert(batch->live(col).stored==annual->live(col).stored && batch->renderSource(col)==0);
+        for(int s=0;s<annual->slices();++s) assert(a.local[s]==b2.local[s] && a.grid[s]==b2.grid[s]);
+    }
     assert(test.restore(0));
     plan(1,1);
     assert(test.restore(1));

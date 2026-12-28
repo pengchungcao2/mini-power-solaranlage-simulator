@@ -1,6 +1,7 @@
 import {meterFor,meterFixed,meterFamily,meters,meterOptions,meterMatch,meterIdOf,receiptMeter} from '../src/smart-meter.js'
 import {chooseMeter} from '../src/purchase.js'
 import {device} from '../src/rules.js'
+import {meterIcon} from './meter-icons.js'
 export const meterName=meterFor
 export function meterChoice(g,B){
  const model=g.dev||g.plan.design?.dev
@@ -54,11 +55,9 @@ export function openMeterChoice(g,refresh){
  dialog.showModal()
  dialog.querySelector('[aria-pressed=true]')?.focus()
 }
-function gauge(family,on){
- if(family==='IR'||family==='P1')return '<path d="M34 66v9" stroke="#90a5b1" stroke-width="5"/>'+
-  (family==='IR'?'<circle cx="34" cy="37" r="29" fill="#dce8f0"/><circle cx="34" cy="37" r="22" fill="#243f52"/>':
-   '<rect x="14" y="8" width="40" height="58" rx="7" fill="#243f52" stroke="#dce8f0" stroke-width="3"/>')+
-  '<circle cx="34" cy="25" r="4" fill="'+(on?'#63edc7':'#62768c')+'"/><text x="34" y="48" font-size="12">'+family+'</text>'
+function gauge(family,key,on){
+ const icon=meterIcon(key,on)
+ if(icon)return icon
  if(family==='AE1X0')return '<path d="M28 4l16-4h9v24h-3v26h3v19l-16 5H23V56h-4V23h4V4z" fill="#171c22" stroke="#8ca4ae"/>'+
   '<path d="M23 4h14v19H23zM19 23h18l-3 5H19zM23 56h14v17H23z" fill="#44494e"/>'+
   '<rect x="20" y="28" width="14" height="27" rx="1" fill="#080d12"/><path d="M23 31h8m-7 2h6" stroke="#dce6ee"/>'+
@@ -74,8 +73,8 @@ function gauge(family,on){
   '<rect x="5" y="16" width="58" height="43" rx="3" fill="#eef2f1"/><rect x="12" y="23" width="44" height="14" rx="2" fill="#102536"/>'+
   '<text x="34" y="34" fill="#66e8c1" font-size="10">'+(on?'kWh':'–')+'</text><text x="34" y="49" fill="#27343a" font-size="8">'+family+'</text>'
 }
-function diagram(n,family){
- const instrument=(x,y,on)=>'<g data-meter="'+family+'" transform="translate('+x+' '+y+')">'+gauge(family,on)+'</g>'
+function diagram(n,family,key){
+ const instrument=(x,y,on)=>'<g data-meter="'+family+'" data-model="'+(key||'legacy')+'" transform="translate('+x+' '+y+')">'+gauge(family,key,on)+'</g>'
  const cabinet='<g transform="translate(49 10)"><rect width="117" height="108" rx="8" fill="#152e41" stroke="#84aabd" stroke-width="3"/><rect x="10" y="9" width="96" height="90" rx="4" fill="#1e3d50"/><path d="M99 48v15" stroke="#adc4ce" stroke-width="4" stroke-linecap="round"/></g>'
  const wave='<path d="M128 66h87" stroke="#64edc4" stroke-width="4" stroke-dasharray="6 6"/>'
  const phone='<rect x="228" y="8" width="66" height="116" rx="12" fill="#102637" stroke="#92b9c9" stroke-width="3"/><path d="M251 17h20 M252 115h18" stroke="#84aabd" stroke-width="3" stroke-linecap="round"/><path d="M247 65h28 M261 51v28" stroke="#ffc143" stroke-width="4"/>'
@@ -109,7 +108,7 @@ export function meterGuide(g,B){
  const next=n===3?'<div class="meterAnswers">'+B('meter:1','1 · 120 W Netzbezug')+B('meter:2','2 · 120 W Einspeisung')+'</div>':B('meter:next',actions[n]+' · E','ArrowRight','main')
  return '<section class="meterGuide" data-meter-step="'+n+'" aria-label="Smart Meter"><div class="meterHead"><span class="micro">Smart Meter</span><b>'+name+'</b></div>'+
  '<div class="meterSteps">'+steps.map((s,i)=>'<span class="'+(i===n?'current':i<n?'passed':'')+'">'+s+'</span>').join('')+'</div>'+
- '<h2>'+heads[n]+'</h2><div class="meterScene">'+diagram(n,meterFamily(name))+'<div><b>'+captions[n]+'</b><p role="status" class="'+(g.wrongReading?'retry':'')+'">'+body[n]+'</p></div></div>'+
+ '<h2>'+heads[n]+'</h2><div class="meterScene">'+diagram(n,meterFamily(name),meterIdOf(name))+'<div><b>'+captions[n]+'</b><p role="status" class="'+(g.wrongReading?'retry':'')+'">'+body[n]+'</p></div></div>'+
  '<div class="meterActions">'+(n?B('meter:back','Zurück','ArrowLeft'):'')+next+'</div>'+
  '<small>Simulation · Arbeiten im Zählerschrank nur durch eine Elektrofachkraft.</small></section>'
 }

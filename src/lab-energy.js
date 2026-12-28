@@ -4,7 +4,7 @@ import {reading} from './lab-profiles.js'
 import {active} from './lab-project.js'
 import {projectFor} from './lab-variation.js'
 import {resolveScenario} from './lab-fleet.js'
-import {energyPanels,surveyedRuns} from './lab-spatial.js'
+import {energyPanels,surveyedRuns,maxSeries} from './lab-spatial.js'
 import {hitSeries} from './tigo.js'
 import {map0Device} from './huawei-map0.js'
 import {makeEV,normalizeEV} from './ev-charge.js'
@@ -12,6 +12,7 @@ import {GAME_PV_FACTOR} from './yield-factor.js'
 import {lightSnowLoss} from './weather-scenarios.js'
 import {weatherKind} from './weather-history.js'
 import {inputWatts,comparisonInput} from './bank-spec.js'
+import {solarbankMax,maxArray,maxStrings} from './solarbank-max-spec.js'
 
 // W over five minutes -> kWh. At a time boundary the household profile is
 // integrated minute by minute, including e.g. a four-minute toaster cycle.
@@ -43,23 +44,25 @@ export function demandCurve(p){
  return demand
 }
 export function generate(p,inputLimitW=inputWatts(p.dev)){
- const strings=min(p.panels.length,p.strings)
+ const maxHead=inputLimitW===solarbankMax.inputWatts&&maxArray(p.panels.length)
+ const strings=maxHead?maxStrings(p.panels.length):min(p.panels.length,p.strings)
  // H1Z2Z2-K tinned copper at 20 °C, 4 / 6 mm². Other gauges use a
  // proportional approximation. Length is one way per parallel string.
  const perMetre=(p.section===4?5.09:p.section===6?3.39:20.34/p.section)*.002
  const R=perMetre*p.metres
  // Different slopes peak at different times. Use measured lengths and
  // simultaneous current on each branch until a user overrides the survey.
- const runs=surveyedRuns(p.spatial,p.panels.length)
+ const linked=maxHead&&maxSeries(p.spatial,p.panels.length)
+ const runs=maxHead&&!linked?null:surveyedRuns(p.spatial,p.panels.length)
  const branches=runs?.length===strings&&Math.abs(runs.reduce((s,x)=>s+x.metres,0)/strings-p.metres)<.002?
   runs.map(x=>x.branches?{
    leads:x.branches.map(b=>({index:b.index,resistance:b.metres*perMetre})),
    resistance:x.trunkMetres*perMetre,voltage:p.voltage
-  }:{...x,resistance:x.metres*perMetre,voltage:p.voltage*(x.end-x.start+1)*strings/p.panels.length}):null
+  }:{...x,resistance:x.metres*perMetre,voltage:p.voltage*x.indices.length*strings/p.panels.length}):null
  const observations=observationYear(p)
  const profiles=laboratoryIrradiation({observations,city:p.city,azimuth:p.azimuth,tilt:p.tilt,
-  weather:p.weather,panels:energyPanels(p),series:(hitSeries(p.dev)||/^huawei15b?$/.test(p.dev)||map0Device(p.dev))&&p.panels.length>=5&&strings<=4?strings:0,
-  inputLimitW,
+  weather:p.weather,panels:energyPanels(p),series:(maxHead||hitSeries(p.dev)||/^huawei15b?$/.test(p.dev)||map0Device(p.dev))&&p.panels.length>=5&&strings<=4?strings:0,
+  inputLimitW,seriesPanels:linked?linked.map(r=>r.indices):undefined,
   scenery:p.scenery,physics:{albedo:p.albedo/100,offset:p.offset,wind:p.wind,otherLoss:p.otherLoss,flush:p.flush}})
  const load=demandCurve(p),meter=reading(p), ageing=(1-p.lossYear/100)**(p.year-1)
  const field=p.panels.map(()=>0)
@@ -85,7 +88,7 @@ export function generate(p,inputLimitW=inputWatts(p.dev)){
        loss+=amps*amps*lead.resistance
        drop=max(drop,amps*lead.resistance)
       }
-     }else for(let j=line.start;j<=line.end;j++)watts+=g.byPanel[j][t]*scale
+     }else for(const j of line.indices)watts+=g.byPanel[j][t]*scale
      const current=watts/line.voltage
      wire[t]+=min(watts,loss+current*current*line.resistance)
      largestDrop=max(largestDrop,(drop+current*line.resistance)/line.voltage)

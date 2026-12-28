@@ -130,7 +130,7 @@ for(const [id,[name]] of Object.entries(packs)){
  add({scope:'upgrade',kind:'pack',id,name,brand:name.split(' ')[0],...link(ref)},()=>retrofitPack('audit',id))
 }
 for(const id of ['dock','gateway','cable'])add({scope:'upgrade',kind:'hub',id,name:{dock:'Anker SOLIX Power Dock',gateway:'EcoFlow STREAM Gateway',cable:'EcoFlow STREAM Parallelkabel 0,55 m'}[id],brand:id==='dock'?'Anker SOLIX':'EcoFlow'},()=>retrofitHub(id))
-for(const id of ['streamac5000','sf2400ac','sf2400acplus']){
+for(const id of ['streamac5000','sf2400ac','sf2400acplus','sbmaxac']){
  const b=products.get(id)
  add({scope:'upgrade',kind:'ac',id,name:b.name,brand:b.brand,...link(id),check:'see-lab'})
 }
@@ -151,13 +151,17 @@ for(const r of rows.filter(x=>x.geometry)){
  if(r.scope==='lab'&&r.cross)errors.push([r.id,'cross-brand clone',r.same])
 }
 // Compare the geometry, not a string search for a brand name in the source.
-// Inverter dimensions are W×H×D in mm. Wall cases have a separate 58 mm
-// connection skirt and 27.3 mm for fins and fascia in the inspection model.
+// Inverter dimensions are W×H×D in mm. Side-entry heads have no bottom
+// harness. The T-REX 10KLP3G01 drawing (fig. 2.2-2) gives 513 mm over the
+// handles for a 475 mm case. IVGM fig. 2.3-2 gives 872.5 × 299.7 mm with
+// the Wi-Fi stick and rear mount. Its handle and switch projections are
+// estimated at 9 and 12 mm from the front elevation.
 const checks=[]
 function verify(row,actual,expected,mark){
  const mm=actual.mm?.split('×').map(Number)
  const measured=mm?.length===3&&mm.every((v,i)=>Math.abs(v-expected[i])<=.55)
- const ok=measured&&actual.labels?.includes(mark)&&(!row.cross||row.linked==='Shelly Pro 3EM')
+ const printed=mark===null?actual.labels==='':actual.labels?.includes(mark)
+ const ok=measured&&printed&&(!row.cross||row.linked==='Shelly Pro 3EM')
  checks.push({id:row.id,expected,mm,mark,ok:!!ok})
  if(!ok){
   row.flag=measured?'bad-face':'fallback-size'
@@ -166,10 +170,15 @@ function verify(row,actual,expected,mark){
 }
 for(const [id,w,h,d] of [
  ['trex10klp3g01',475,655,266],['ivgm15klp3g1',450,750,268],['ivgm20klp3g1',450,750,268],
- ['gw15ketag20',800,340,270],['gw20ketag20',800,340,270]
+ ['gw15ketag20',800,340,270],['gw20ketag20',800,340,270],
+ ['hh3p5k',700,300,260],['hh3p25k',700,300,260]
 ]){
  const r=products.get(id)
- verify(r,r,[w,h+58,d+27.3],r.brand)
+ // Fins are part of nominal depth. T-REX adds front controls and a
+ // communication module below the face. IVGM carries the solar logo.
+ const ivgm=id.startsWith('ivgm')
+ const expected=ivgm?[w+21,h+122.5,299.7]:id.startsWith('trex')?[w+38,h+58,d+3.3]:[w,h,d]
+ verify(r,r,expected,ivgm?'Felicitysolar':r.brand)
 }
 for(const [id,w,h,d,brand,model] of [
  // HM-600 p. 7 overall with mounting rail. The case itself is 170 mm high.
@@ -184,16 +193,22 @@ for(const [id,w,h,d,brand,model] of [
  verify(products.get(id),body,[w,h,d],brand+' / '+model)
 }
 for(const [id,w,h,d,label] of [
- ['shelly',22,73,57,'Shelly / 3EM'],['pro',19,94,69,'Pro 3EM'],['pro400',19,94,69,'Pro 3EM-400'],
- ['pro63',19,94,69,'Pro 3EM-3CT63'],['ir',35,35,22,'EcoTracker IR'],['ep1',50,53,22,'EcoTracker P1'],
+ // Shelly KB product photos and wiring labels. 400 A, 3CT63 and
+ // EcoFlow describe bundles that use the same Pro instrument.
+ ['shelly',22,73,57,'N / VA / VB / VC / I / O'],['pro',19,94,69,'Shelly / Power / Wi-Fi / LAN / Count'],
+ ['pro400',19,94,69,'Shelly / Power / Wi-Fi / LAN / Count'],['pro63',19,94,69,'Shelly / Power / Wi-Fi / LAN / Count'],
+ ['ir',35,35,22,'EcoTracker IR'],['ep1',50,53,22,'EcoTracker P1'],
  ['gen2',19,105,66.7,'ANKER'],['dtsu',72,100,65.5,'DTSU666-H'],
- ['anker',35,95,70,'ANKER SOLIX'],['ct',36.5,91,64,'ZENDURE'],['satellite',140,77,35,'SuperCharged'],
+ ['anker',35,95,70,'ANKER / S O L I X'],['ct',36.5,91,64,'ZENDURE'],['satellite',140,77,35,'SuperCharged'],
  // H×D×W for EF-EM-P3-120 per the front and end elevations on manual p.3.
- ['hmeter',19,94.5,68.5,'Hoymiles'],['ef',36,90,66,'EF-EM-P3-120'],['efpro',19,94,69,'EcoFlow × Shelly'],
+ ['hmeter',19,94.5,68.5,'Hoymiles'],['ef',36,90,66,'ECOFLOW / S m a r t   M e t e r'],
+ ['efpro',19,94,69,'Shelly / Power / Wi-Fi / LAN / Count'],
  ['tracker',37,55,22,'everHome / EcoTracker'],['dual',20,90,66,'ECOFLOW'],
- ['hit',18,108.2,70,'Hoymiles'],['em50',19,94,69,'Shelly / Pro EM-50'],
- ['efp1',43.4,92,20,'ECOFLOW'],['wizard',46,88,15,'HomeWizard'],['tibber',36,100,29,'tibber'],
- ['p1',37,98.47,26,'ZENDURE / P1'],['d0',37,98.47,26,'ZENDURE / D0'],
+ ['hit',18,108.2,70,'Hoymiles'],['em50',19,94,69,'Shelly / Power / Wi-Fi / LAN / Out / Count'],
+ // HomeWizard HWE-P1 front has only an open light ring. Zendure D0
+ // and P1 manuals both show a brand-only face and different tethers.
+ ['efp1',43.4,92,20,'ECOFLOW'],['wizard',46,88,15,null],['tibber',36,100,29,'tibber'],
+ ['p1',37,98.47,26,'ZENDURE'],['d0',37,98.47,26,'ZENDURE'],
  ['yds',72,101,66,'YDS60-C24'],['dtsu71',72,100,66,'DTSU71'],['dhsu',72,99.3,66,'DHSU1079-CT']
 ]){
  const r=rows.find(x=>x.scope==='meter'&&x.id===id)

@@ -4,6 +4,8 @@ import {defaultPlan,config,mod,legacyRig,initialHubs} from '../src/rules.js'
 import {ensure,problems} from '../src/layout.js'
 import {setHouse} from '../src/house-types.js'
 import {shellMetrics} from '../src/surfaces.js'
+import {installedDevice} from '../src/retrofit-layout.js'
+import {maxTerminals} from '../src/solarbank-max.js'
 import {sceneryFaces,objectAnchor} from '../src/parcel.js'
 import {quote,pay,cablePlan,branchStock,branchNeeds} from '../src/purchase.js'
 import {retrofitInputs,bankGroups,validBankGroups} from '../src/retrofit-towers.js'
@@ -25,9 +27,10 @@ function project(dev='hms',site='garden',count=1,change=()=>{}){
  change(plan)
  const offer=quote(plan,dev,{complete:true,net:6,dc:Array(count).fill(3)})
  offer.checked=true
- const receipt=pay({phase:'order',planning:true,plan,offer,dev})
+ const cables=dev==='sbmax'?stringMap(count,dev).map(s=>[3,1,2][s]):plan.layout.map((_,i)=>count-i)
+ const receipt=pay({phase:'order',planning:true,plan,offer,dev,...(dev==='sbmax'?{cables}:{})})
  const g={phase:'operation',plan,receipt,dev,ac:true,checked:true,tracks:[],bends:[],loc:1,
-  built:plan.layout.map(x=>({model:x.model,shade:0})),cables:plan.layout.map((_,i)=>count-i)}
+  built:plan.layout.map(x=>({model:x.model,shade:0})),cables}
  g.operation=newOperation({...config(g),weather:'clear'})
  return g
 }
@@ -796,7 +799,7 @@ test('two microinverters retain separate sockets, no meter and no single-unit tr
   const options=retrofitOptions(g)
   assert.ok(options.some(o=>o.kind==='panel'))
   const extra=options.filter(o=>o.kind!=='panel')
-  assert.deepEqual(extra.map(o=>o.id),['streamac5000','sf2400ac','sf2400acplus'])
+  assert.deepEqual(extra.map(o=>o.id),['streamac5000','sf2400ac','sf2400acplus','sbmaxac'])
   assert.ok(extra.every(o=>o.kind==='ac' && o.dev===dev && o.credit===0))
   assert.equal(retrofitOrder(g,'swap-solix'),false)
   startPanelPlan(g,'pitch',capacity-4)
@@ -919,4 +922,50 @@ test('branch prices and quantities are frozen at payment, including resumed pre-
  assert.deepEqual(branches(plus),[[3,2]])
  assert.deepEqual(branchStock(legacy),{2:2,3:4})
  assert.equal(retrofitBudget(legacy),old.left-plus.cents)
+})
+
+test('MAX retains physical tracker numbers and the paid head when adding batteries and rebalancing strings',()=>{
+ const g=project('sbmax','garden',8,p=>{p.width=15;p.depth=12;delete p.layout;ensure(p)})
+ g.loc=2
+ assert.ok(g.receipt?.checked)
+ const original=reload(g.receipt)
+ const add=(n)=>{
+  g.retrofitCart={id:'pack-bp7000',quantity:n}
+  const choice=retrofitOptions(g).find(q=>q.id==='pack-bp7000')
+  assert.ok(choice?.ok,choice?.reason)
+  assert.equal(choice.cents,n*126634+choice.wiringCents)
+  assert.equal(choice.cents,choice.parts.reduce((sum,p)=>sum+p.price,0))
+  install(g,choice.id)
+  const {rig,size}=installedDevice(g)
+  const {pv,ac}=maxTerminals(g.dev,retrofitTowers(g)[0].packs)
+  assert.deepEqual(rig.localPorts,g.cables)
+  assert.equal(rig.ports.length,3)
+  for(const [i,p] of [...rig.ports,rig.ac].entries()){
+   const [x,y,z]=[...pv,ac][i]
+   assert.ok(p.clone().set(x,y-size[1]/2,z).distanceTo(p)<1e-6)
+  }
+ }
+ add(1)
+ assert.equal(retrofitCapacity(g),14)
+ startPanelPlan(g,'garden',1)
+ const third=panelQuote(g)
+ assert.ok(third.ok,third.reason)
+ install(g,third.id)
+ assert.deepEqual(g.cables,[3,3,3,1,1,1,2,2,2])
+ add(4)
+ assert.equal(retrofitCapacity(g),42)
+ assert.equal(retrofitOptions(g).some(q=>q.kind==='pack'||q.kind==='parallel'),false)
+ for(const qty of [8,3]){
+  startPanelPlan(g,'garden',qty)
+  const offer=panelQuote(g)
+  assert.ok(offer.ok,offer.reason)
+  install(g,offer.id)
+ }
+ assert.equal(g.plan.count,20)
+ assert.equal(panel(g)?.ok??false,false)
+ assert.deepEqual(original,g.receipt)
+ assert.ok(restoreRetrofit(reload(g)))
+ const bad=reload(g)
+ bad.cables[0]=4
+ assert.equal(restoreRetrofit(bad),false)
 })

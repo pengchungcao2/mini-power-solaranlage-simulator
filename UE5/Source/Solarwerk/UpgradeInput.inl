@@ -31,7 +31,7 @@ constexpr double seconds(Stage S,int Quantity=1)
     case Stage::Unpack: return Quantity>1?3.2:2.2;
     case Stage::Isolate: return 1.6;
     case Stage::Remove: return 2.;
-    case Stage::Place: return 2.4+1.15*(Quantity-1);
+    case Stage::Place: return solar::roofhook::rackDuration(Quantity);
     case Stage::Reconnect: return 1.6;
     case Stage::Test: return 2.;
     default: return 0.;
@@ -51,6 +51,8 @@ inline int lastTask(Stage S,const solar::UpgradeOffer& O)
 }
 inline double taskSeconds(Stage S,const solar::UpgradeOffer& O,int Task)
 {
+    if(S==Stage::Place && O.addPanel() && O.site==solar::Site::Tile)
+        return seconds(S,O.quantity)+solar::roofhook::seconds;
     return O.includesMeter() && S==Stage::Isolate && !Task?4.:seconds(S,O.addPanel()?O.quantity:1);
 }
 inline bool handle(ASolarPawn& P,double Dt,bool Click,float X,float Y,bool Enter,bool Escape,int Move,bool Shop=false,int Adjust=0,
@@ -101,7 +103,7 @@ inline bool handle(ASolarPawn& P,double Dt,bool Click,float X,float Y,bool Enter
         auto& I=P.UpgradeChoice;
         const auto Offer=G.upgradeOffer(I);
         const bool Check=Enter || Next || P.UpgradeConfirm;
-        const bool Fits=!Check || (Offer.addAC()?G.acStoreFits(I,&P.Life):
+        const bool Fits=!Check || (Offer.addAC() || Offer.extendAC()?G.acStoreFits(I,&P.Life):
             !Offer.includesMeter() || G.replacementFits(I,&P.Life));
         const bool CanBuy=Fits && canOrder(G,Offer) && (!Offer.addPanel() || P.UpgradePlan==2);
         if(P.UpgradeConfirm)

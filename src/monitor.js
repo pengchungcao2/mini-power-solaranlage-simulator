@@ -1,10 +1,11 @@
 import {panel as roomPanel,editHome,display as showStatus} from './home-editor.js'
 import {sourceText} from './languages.js'
 import {installedActions} from './material-list.js'
+import {maxSiteWarning} from './retrofit-layout.js'
 import {enterHome} from './room-plan.js'
 import {liveMeter,newOperation,toggleAppliance,operationYear,resetOperation} from './operation.js'
 import {eventAction,eventControls,labels} from './run-events.js'
-import {operationApp,backupText} from './operation-app.js'
+import {operationApp,backupText,backupSocketHint} from './operation-app.js'
 import './operation-app.css'
 import {byID as $,config,num} from './rules.js'
 import './monitor.css'
@@ -61,6 +62,7 @@ export function makeMonitor({current,w,B,I,ico,H,badge,phase,render,save,tell,so
   const phone=B('monitor:solar-app','Solar-App','Smartphone','oa-open')
   const links=(s.eventOpen?phone+events:'<div class="oa-links">'+phone+events+'</div>')+weatherNote
   const backup=s.fault==='outage'?'<div class="runNotice">'+(s.outageEnd?'Netzrückkehr nach 6 Spielstunden':'Manueller Netzausfall')+' · Restlaufzeit <b id="runTimeLeft"></b>'+
+   (base.backupLimitW>0?'<small>'+backupSocketHint+'</small>':'')+
    '<small>Schätzung bei aktueller Last ohne Sonne. Fehlende Energie <b id="runLack"></b></small></div>':''
   if(s.monthRun){
    const run=s.monthRun
@@ -88,8 +90,10 @@ export function makeMonitor({current,w,B,I,ico,H,badge,phase,render,save,tell,so
   const project=s.view==='outside'?B('monitor:month','1 Monat vorspulen','CalendarDays'):''
   const tools=s.view==='outside'?'<div class="row runTools">'+B('monitor:modules','Module','PanelTop')+
    B('scenery','Umgebung','Trees','tertiary')+'</div>':''
+  const warning=maxSiteWarning(g)
   return '<section class="dock run runDesk'+(s.view==='inside'?' indoor':'')+'">'+
    '<div class="trow runTop"><div>'+H('Dauerbetrieb')+array+'<small>Schätzung ab Start · Keine Messdaten</small></div>'+ico('monitor:exit','X',g.demo?'Zum Hauptmenü':'Zur Bilanz')+'</div>'+
+   (warning?'<div class="runNotice" role="alert"><b>Alter Spielstand · Montage prüfen</b><small>'+warning+'</small></div>':'')+
    controls+live+backup+views+links+upgrade+tools+project+
    (s.view==='outside'?grid+operationFigures(economics)+installedActions(g)+preview.controls(g,'monitor'):'')+devices+
    (s.view==='outside'&&!g.demo?'<div class="row">'+B('labor','Testen','ChartNoAxesColumn','tertiary')+B('saves','Spielstände','Copy','tertiary')+'</div>':'')+

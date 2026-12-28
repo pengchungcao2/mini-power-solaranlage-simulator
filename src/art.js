@@ -37,7 +37,7 @@ export function rod(p,a,b,r,m,geometry=cyl){
  const v=b.clone().sub(a),o=obj(p,geometry,...a.clone().lerp(b,.5).toArray(),r*2,v.length(),r*2,m)
  o.quaternion.setFromUnitVectors(Y,v.normalize());return o
 }
-export function line(p,pts,r,m){const shape=new T.TubeGeometry(new T.CatmullRomCurve3(pts),20,r,7,false);shape.userData.transient=true;return obj(p,shape,0,0,0,1,1,1,m)}
+export function line(p,pts,r,m,segments=20){const shape=new T.TubeGeometry(new T.CatmullRomCurve3(pts),segments,r,7,false);shape.userData.transient=true;return obj(p,shape,0,0,0,1,1,1,m)}
 export function clean(g){g.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.geometry?.userData.transient&&!m.isInstancedMesh)m.geometry.dispose()});g.clear()}
 export function pack(g,shadows=true,onBatch){
  g.updateWorldMatrix(true,true);const inv=g.matrixWorld.clone().invert(),map=new Map()

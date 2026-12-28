@@ -30,12 +30,15 @@ export function pvFrame(plan,i,k,makeRack,extra={}){
 }
 
 // A secondary garden has no patio in the base roof or wall scene.
-export function addGarden(parent,plan){
+export function addGarden(parent,plan,cut){
  const p=retrofitSurface(plan,'garden'),base=1.75+p.depth*.5
  const patio=group(parent),cols=Math.ceil(p.width/.856),rows=Math.ceil(p.depth/.668)
  patio.name='Nachrüstung · Garten'
  for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
-  box(patio,(i-(cols-1)/2)*.856,.004,base+(j-(rows-1)/2)*.668,.849,.076,.658,gravel)
+  const x=(i-(cols-1)/2)*.856,z=base+(j-(rows-1)/2)*.668
+  const pieces=cut?.(x,z,.849,.658)
+  if(!pieces)box(patio,x,.004,z,.849,.076,.658,gravel)
+  else for(const t of pieces)box(patio,t.x,.004,t.z,t.w,.076,t.d,gravel)
  }
  pack(patio)
 }
@@ -84,11 +87,11 @@ function marker(root,j,frame,resources){
 
 // Dragging in the plan changes only transforms. Never rebuild a house,
 // regenerate all cables or mutate the live array for a pointer move.
-export function pvPreview(parent,p,draft){
+export function pvPreview(parent,p,draft,cut){
  const root=group(parent),children=[],resources=[]
  const id=draft.site,marks=[],pitch=id==='pitch'
  root.name='Nachrüstung · Positionen'
- if(id==='garden'&&p.id!=='garden'&&!p.layout.some(x=>x.site==='garden'))addGarden(root,p)
+ if(id==='garden'&&p.id!=='garden'&&!p.layout.some(x=>x.site==='garden'))addGarden(root,p,cut)
  for(let i=0;i<p.count;i++)if((p.layout[i].site??p.id)===id)children.push(pvFrame(p,i))
  const points=[]
  function add(f){

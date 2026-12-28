@@ -58,7 +58,7 @@ test('A Power Dock cannot retain EcoTracker IR. Selecting a supported replacemen
 })
 
 test('AC retrofit and storage exchange preserve the reviewed meter without adding to the original receipt',()=>{
- for(const [id,key] of [['sf2400ac','p1'],['sf2400acplus','pro63'],['streamac5000','wizard'],['swap-solix','ir']]){
+ for(const [id,key] of [['sf2400ac','p1'],['sf2400acplus','pro63'],['streamac5000','wizard'],['sbmaxac','shelly'],['swap-solix','ir']]){
   const g=fixture(),invoice=structuredClone(g.receipt)
   press(g,'offer:'+id)
   const cost=g.retrofitChoice.cents

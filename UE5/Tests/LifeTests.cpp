@@ -20,7 +20,7 @@ void check(const Build& b,const Life& t,double initialWh=0.)
     ++samples;
     assert(t.hour>=0. && t.hour<24.);
     assert(t.stored>=0. && t.stored<=b.storage());
-    assert(t.pv-t.charge+t.discharge<=b.acLimitW()+1.e-7);
+    assert(t.pv-t.charge+t.discharge<=(t.outage()?t.backupW():b.acLimitW())+1.e-7);
     assert(t.gridIn*t.gridOut==0. && t.charge*t.discharge==0.);
     if(t.sun().up<-.00001) assert(t.pv==0.);
     if(t.outage()) assert(t.gridIn==0. && t.gridOut==0. && t.pv==0. && t.charge==0.);
@@ -412,6 +412,102 @@ void blackout()
     check(b,t,start);
 }
 
+void maxBackup()
+{
+    for(int id:{solarbankMaxUnit,0,bdm600x}) for(int packs=0;packs<=5;++packs)
+    {
+        const bool ac=id!=solarbankMaxUnit;
+        Build b{ac?Site::Garden:Site::Tile,0,id,ac?2:8};
+        if(ac) b.acStore=solarbankMaxAC;
+        if(packs) { b.pack=bp7000Pack; b.packs=packs; }
+        b.resetPose();
+        const double capacityWh=(packs+1)*7000.,leg=b.spec().batteryLeg;
+        const double grid=ac?(id==bdm600x?600.:800.):packs?4600.:3500.;
+        assert(b.storage()==capacityWh && b.spec().backupLimitW==3500.);
+        auto other=b.spec();
+        other.backupLimitW=0.;
+        assert(!(b.spec()==other));
+        Life t;
+        t.begin(b,self,2027,6,1,0.);
+        t.autoEvents=false;
+        for(int i=0;i<t.installed;++i) t.setMode(i,-1);
+        const double base=t.load;
+        t.stored=capacityWh;
+        t.setMode(0,1);
+        assert(t.setWatts(0,int(std::lround(4000.-base))));
+        nearValue(t.load,4000.,.51);
+        assert(t.gridBatteryW()==grid && t.dedicatedBackup() && t.backupW()==3500.);
+        nearValue(t.discharge,std::min(grid,t.load));
+        nearValue(t.gridIn,t.load-t.discharge);
+        assert(t.overloaded() && t.minutesLeft()==0.);
+        // Check the exact continuous rating before resampling the house.
+        t.load=3500.;
+        assert(!t.overloaded());
+        nearValue(t.minutesLeft(),.9*capacityWh*leg*60./3500.);
+        t.load+=.01;
+        assert(t.overloaded() && t.minutesLeft()==0.);
+        assert(t.trigger(Fault::Trip) && t.toggleBackup());
+        assert(t.overloaded() && t.discharge==0. && t.unmet==t.load);
+        t.advance(b,self,.25);
+        nearValue(t.stored,capacityWh);
+        nearValue(t.total.unmet,t.total.load);
+        assert(t.total.used==0. && t.total.app[0]==0. && !t.powered(0));
+        assert(t.setWatts(0,int(std::lround(1500.-base))));
+        nearValue(t.load,1500.,.51);
+        assert(!t.overloaded() && t.powered(0) && t.discharge==t.load && !t.unmet);
+        const double demand=t.load;
+        nearValue(t.minutesLeft(),.9*capacityWh*leg*60./demand);
+        t.advance(b,self,.25);
+        nearValue(t.total.used,demand*.00025);
+        nearValue(t.total.app[0],t.apps[0].watts*.00025);
+        nearValue(t.stored,capacityWh-demand*.25/leg);
+        nearValue(t.total.unmet+t.total.used,t.total.load);
+        assert(!t.total.gridIn && !t.total.gridOut && !t.total.charge);
+        t.stored=.1*capacityWh+demand*.125/leg;
+        t.advance(b,self,.25);
+        nearValue(t.stored,.1*capacityWh);
+        nearValue(t.total.used,demand*.000375);
+        nearValue(t.total.unmet+t.total.used,t.total.load);
+        assert(!t.discharge && !t.minutesLeft());
+        t.isolated=true;
+        t.stored=capacityWh;
+        t.advance(b,self,0.);
+        assert(!t.backupW() && !t.discharge && !t.minutesLeft());
+        if(packs==1)
+        {
+            t.begin(b,self,2027,6,1,13.);
+            t.stored=.5*capacityWh;
+            t.advance(b,self,0.);
+            assert(t.pv>0. && t.trigger(Fault::Trip) && t.toggleBackup());
+            assert(!t.pv && !t.charge && !t.gridIn && !t.gridOut);
+            assert(t.discharge==t.load && !t.unmet);
+            assert(t.setWatts(0,4000));
+            t.setMode(0,1);
+            assert(t.overloaded() && t.unmet==t.load && !t.discharge);
+            t.advance(b,self,.25);
+            nearValue(t.stored,.5*capacityWh);
+            nearValue(t.total.unmet,t.total.load);
+        }
+    }
+
+    // A connected EV can exceed 3.5 kW but is never a socket load.
+    Build b{Site::Garden,0,0,2};
+    b.acStore=solarbankMaxAC;
+    Life t;
+    t.begin(b,self,2027,6,1,0.);
+    t.stored=b.storage();
+    EVConfig cfg;
+    cfg.enabled=true;
+    cfg.mode=EVMode::Immediate;
+    assert(t.setEV(cfg) && t.ev.watts==3680.);
+    const double home=t.backupLoad(),minutes=t.minutesLeft();
+    assert(t.load>3500. && !t.overloaded() && minutes>0.);
+    assert(t.trigger(Fault::Trip) && t.toggleBackup() && !t.ev.watts);
+    nearValue(t.discharge,home);
+    nearValue(t.minutesLeft(),minutes);
+    std::puts("MAX backup OK: AE111 / A17E2, 0-5 packs, separate grid, socket, overload, reserve and EV");
+}
+
 void firstRecovery()
 {
     const Build b{Site::Tile,0,4,4};
@@ -634,6 +730,7 @@ int main()
     calendarAndLoads();
     restartClock();
     blackout();
+    maxBackup();
     firstRecovery();
     continuity();
     parallelEvents();

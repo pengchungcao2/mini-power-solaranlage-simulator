@@ -15,7 +15,7 @@ inline int connectors(const solar::Order& paid)
 
 inline int routingModule(const solar::Game& g)
 {
-    if(g.linkView() && g.cfg.groupedPV() && g.links<g.cfg.count)
+    if(g.linkView() && g.links<g.cfg.count && g.socketLead()>=0)
         return g.socketLead()+1;
     return std::min(g.cfg.count,g.index+1);
 }

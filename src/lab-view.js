@@ -219,6 +219,7 @@ export function systems(s){
   '<div class="l-links">'+anchor('Art. '+v.kit.sku+' · '+v.kit.label,v.kit.url)+'</div>':'')+'</div>'
  const host=v.host?.virtual?note(esc(v.host.name)+' · '+v.host.modules+' Module · '+esc(v.host.controller)):v.host?selection('rig.host','Grundgerät für den Zusatzakku',v.host.id,v.choices.filter(x=>!lockedStorage(x.id,v.host.id)).map(x=>[x.id,x.name])):''
  const cost=v.kit?.price??v.b?.price
+ const maxStack=['sbmax','sbmaxac'].includes(v.b?.id)&&(v.units?.bp7000||v.selected?.id==='bp7000')
  const amount=j&&cost>0&&!v.extra&&!v.expansion?'<div class="l-line">'+button('useprice',n(cost,2)+' € für das Grundangebot ansetzen','l-small',r.capacity?'disabled':'')+'</div>':''
  const fieldAuto=(k,label,max,value)=>number(t+k,label,r[k]||'',k==='manual'?1:0,max,value||'Automatisch')
  const overrides=v.has?grid(fieldAuto('capacity','Gesamtkapazität (kWh)',500,v.cap?n(v.cap,3):'Offen')+
@@ -234,9 +235,12 @@ export function systems(s){
  (!v.integrated&&v.i?.id==='sf2400acinv'?button('pairAC','Neuer Test mit PV-Wechselrichter und AB3000X')+note('Beispiel mit HMS-800-2WB und 2,88 kWh. Beide Geräte kommen zum einzelnen AC-Wechselrichter hinzu. Der bisherige Test wird gesichert.'):'')+(overrides?advanced('spec','Eigene Kapazität, Leistung und Wirkungsgrad',overrides,r.bat==='custom'):'')+
  '<div class="l-line">'+button('tab:0','Alle vergleichen','l-primary')+button('source:'+j,'Messdaten')+(j?button('remove:'+j,'Variante entfernen'):'')+'</div>'+
  heading('Rechengrenzen')+note(n(v.ac)+' W max. PV-Ausgang im Modell · '+path[v.route]+(v.has?p.storageMode==='direct'?' · Speicher pausiert':' · '+n(v.usable,2)+' kWh oberhalb der Reserve':''))+
+ (maxStack?'<dl class="l-metrics"><div><dt>Kapazität</dt><dd>'+n(v.cap)+' kWh</dd></div>'+
+  '<div><dt>Max. laden (W)</dt><dd>'+n(v.chargeLimit)+'</dd></div>'+
+  '<div><dt>Max. abgeben (W)</dt><dd>'+n(v.dischargeLimit)+'</dd></div></dl>':'')+
  (v.voltage?'<details data-group="vcheck"><summary>'+(v.voltage.caution?'Spannung prüfen · ':'Strang · ')+n(p.voltage,1)+' V / '+voltageRange(v.voltage)+'</summary>'+note('Absolute Eingangsspannung '+(v.voltage.maxV?v.voltage.maxV+' V':'nicht erfasst')+'. Für das Limit zählt die Leerlaufspannung bei Kälte. Die Betriebsspannung allein reicht zur Prüfung nicht aus. '+anchor('Datenblatt',(v.integrated?v.b:v.i).input.source)+' · '+anchor('Auslegung', 'https://files.sma.de/downloads/DC-PL-de-11.pdf#page=23'))+'</details>':'')+
  '<ul>'+v.notices.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>'+
- (v.has&&r.capacity&&v.b?heading(v.installed?'Installierte Anlage · Daten des Grundgeräts':v.offerVariant?'Bestandteile des gewählten Sets':'Grundgerät · ohne weitere Akkus'):'')+(v.host?dataSheet(v.selected):'')+dataSheet(v.b)+(v.integrated?'':dataSheet(v.i,true))+note('Preise sind Momentaufnahmen der angegebenen Produkte oder Sets. Die tatsächlichen Mehrkosten für B bis D bitte selbst eintragen.')
+ (v.has&&(r.capacity||maxStack)&&v.b?heading(v.installed?'Installierte Anlage · Daten des Grundgeräts':v.offerVariant&&!maxStack?'Bestandteile des gewählten Sets':'Grundgerät · ohne weitere Akkus'):'')+(v.host?dataSheet(v.selected):'')+dataSheet(v.b)+(v.integrated?'':dataSheet(v.i,true))+note('Preise sind Momentaufnahmen der angegebenen Produkte oder Sets. Die tatsächlichen Mehrkosten für B bis D bitte selbst eintragen.')
 }
 
 export function conditions(s){
@@ -261,7 +265,8 @@ export function conditions(s){
   (measured?note(measured.map(r=>r.branches?
    'MPPT '+r.mppt+' · '+r.branches.map(b=>'M'+(b.index+1)+' '+n(b.metres,2)+' m').join(' + ')+
     (r.trunkMetres?' + gemeinsame Leitung '+n(r.trunkMetres,2)+' m':''):
-   'M'+(r.start+1)+(r.start===r.end?'':'–M'+(r.end+1))+' · '+n(r.metres,2)+' m').join(' / '))+
+   (r.indices.some((k,i)=>k!==r.start+i)?r.indices.map(k=>'M'+(k+1)).join(' → '):
+    'M'+(r.start+1)+(r.start===r.end?'':'–M'+(r.end+1)))+' · '+n(r.metres,2)+' m').join(' / '))+
    note('Die Verluste werden für jeden verlegten Strang einzeln berechnet. Bei geänderter Länge oder Strangzahl gilt der eingegebene Wert für alle Stränge.'):'')+
   note('Länge bei Übernahme als Mittel der Leitungswege. Spannung anfangs mit 38 V je Modul geschätzt. Den Wert des tatsächlichen Strangs bei Betrieb eintragen. Das Modell ersetzt keine elektrische Auslegung.')
  const info=observationInfo(p)
@@ -528,6 +533,8 @@ export function backupView(s){
 }
 
 import {products,pageCount,groupNames,matching,evaluateProducts,lockedOffer} from './lab-products.js'
+import {controllerFor,controllerMM} from './controller-spec.js'
+const controllerButton=x=>controllerFor(x)?button('controller:'+x.id,'3D-Vorschau','l-small'):''
 const itemName=x=>esc(x.name)+(x.variant?'<br><span class="l-dim">'+esc(x.variant)+'</span>':'')
 const price=x=>x.price==null?'Bestand':n(x.price,2)+' €'
 const specs=x=>{
@@ -550,14 +557,14 @@ export function shopResults(s){
   const select=items.length>1?selection('shop.'+x.handle,'Ausführung',x.id,items.map(a=>[a.id,[a.variant,'Art. '+a.sku,price(a)].filter(Boolean).join(' · ')])):x.variant?note(esc(x.variant)):''
   return '<section class="l-stock"><div><strong>'+esc(x.name)+'</strong>'+select+
     '<span class="l-dim">Art. '+esc(x.sku||'–')+(specs(x)?' · '+specs(x):'')+'</span>'+(x.m.caution?note(esc(x.m.caution)):'')+'</div>'+
-    '<div class="l-offer"><b>'+price(x)+'</b>'+pickControl(x,s.p)+anchor('Produkt',x.url)+'</div></section>'
+    '<div class="l-offer"><b>'+price(x)+'</b>'+controllerButton(x)+pickControl(x,s.p)+anchor('Produkt',x.url)+'</div></section>'
  }).join('')+pager():note('Kein Treffer. Suchwort verkürzen oder die Filter lösen.'))
 }
 export function shopSelection(s){
  const p=s.p,items=p.picks.map(x=>products().get(x)).filter(Boolean)
  if(!items.length)return ''
  const nav=heading('Auswahl · '+items.length+' / 4',button('clearPicks','Leeren','l-small'))
- const cards='<div class="l-choices">'+items.map((x,i)=>'<div>'+badge(i)+'<span>'+esc(x.sku||x.brand)+' · '+price(x)+'</span>'+button('pick:'+x.id,'×','l-small','aria-label="'+letter(i)+' aus dem Vergleich entfernen"')+'</div>').join('')+'</div>'
+ const cards='<div class="l-choices">'+items.map((x,i)=>'<div>'+badge(i)+'<span>'+esc(x.sku||x.brand)+' · '+price(x)+'</span>'+(s.scored?'':controllerButton(x))+button('pick:'+x.id,'×','l-small','aria-label="'+letter(i)+' aus dem Vergleich entfernen"')+'</div>').join('')+'</div>'
  const summary=nav+cards+'<div class="l-links">'+button('evaluatePicks','Vergleichen','l-primary')+button('tab:2','Standort und AC-Limit')+button('tab:3','Verbrauch')+'</div>'
  if(!s.scored)return summary
  const runs=s.scored
@@ -567,7 +574,7 @@ export function shopSelection(s){
  rows('Preis',price)+rows('Konfiguration',x=>specs(x)+(x.m.caution?note(esc(x.m.caution)):''))+
  rows('Eigener Test',x=>lockedOffer(x)?storageHint(x.m.bat):x.inv?.kind==='battery'&&!x.bat?button('adopt:'+x.id,'+ AB3000X und PV testen','l-small'):x.inv||x.bat||x.m.wp?button('adopt:'+x.id,x.m.withoutHub?'Mit PVHub testen':'Als Anlage testen','l-small'):x.station?button('tab:8','Laufzeit testen','l-small'):'')+
  rows('Module im Test',(x,r,q)=>q?q.panels.length+' · '+n(q.panels.reduce((s,m)=>s+m.wp,0)/1000,3)+' kWp':'')+
- rows('Abmessungen',x=>x.m.mm?x.m.mm.join(' × ')+' mm':'')+
+ rows('Abmessungen',x=>x.m.mm?x.m.mm.join(' × ')+' mm':controllerFor(x)?controllerMM[controllerFor(x)].map(a=>n(a,Number.isInteger(a)?0:1)).join(' × ')+' mm':'')+
  rows('Flächenleistung',x=>x.m.mm?n(x.m.wp*1e6/(x.m.mm[0]*x.m.mm[1]),1)+' Wp/m²':'')+
  rows('Wechselrichter',(x,r)=>'<div class="l-label">'+esc(r?.rig.integrated?'Integriert':x.inv?.name||r?.rig.i.name||'–')+'</div>')+
  rows('Energie vor Reserve',(x,r)=>r?.rig.has?g(r.rig.cap,3,' kWh'):'')+
@@ -582,7 +589,7 @@ export function shopSelection(s){
  rows('Abgeregelt',(x,r)=>g(r?.year.clipped,1,' kWh'))+
  rows('Vorteil / Jahr',(x,r)=>g(r?.year.euros,2,' €'))+
  rows('Grundlage',(x,r,q,why,drop)=>'<div class="l-label">'+(r?esc((r.rig.fleet?'Verbund geschätzt · ':'')+r.rig.direct.mode+(r.rig.has?' · Akku '+r.rig.cycle.mode:''))+(r.rig.voltage?.caution?' · Strangspannung prüfen':drop>.05?' · Spannungsabfall prüfen':''):(esc(why)|| (x.m.multi?'Mehrgeräte-System · Datenvergleich':x.station?'Laufzeit im Notstromtest':x.inv?.kind==='battery'?'Akku und separaten PV-Wechselrichter ergänzen':'Datenvergleich ohne Ertragsmodell')))+'</div>')+
- rows('Details',(x,r)=>anchor('Angebot',x.url)+anchor('Verbund',r?.rig.fleetSource)+anchor('Daten',x.bat?.manual||x.inv?.manual||x.controller?.manual||x.station?.ref))
+ rows('Details',(x,r)=>controllerButton(x)+anchor('Angebot',x.url)+anchor('Verbund',r?.rig.fleetSource)+anchor('Daten',x.bat?.manual||x.inv?.manual||x.controller?.manual||x.station?.ref))
  return summary+'<section class="l-shop-score">'+
  note('Schätzung für '+esc(city(p).name)+' · '+n(p.limit)+' W gemeinsames AC-Limit · '+n(p.rate*100,2)+' ct/kWh. Kaufpreis nicht abgezogen.')+
  note('„Als Anlage testen“ sichert den bisherigen Test vor dem Wechsel. AC-Wechselrichter ohne eigenen PV-Eingang brauchen ein PV-Gerät und einen Akku.')+
@@ -623,7 +630,7 @@ export function batchView(s){
   return '<section class="l-stock"><div><strong>'+esc(x.name)+'</strong>'+note(esc([x.sku,x.variant,specs(x)].filter(Boolean).join(' · ')))+
    '<span class="l-dim">'+esc(r.why)+(r.warning?' · Spannungsabfall prüfen':'')+'</span></div><div class="l-offer">'+
    (r.state==='ok'?'<span><b>'+n(r.total,2)+' €/Jahr</b><br>'+(key==='loss'?n(r.clipped,1)+' kWh abgeregelt':n(r.grid,1)+' kWh Netz')+'</span>':'')+
-   '<span>'+price(x)+'</span>'+pickControl(x,s.p)+'</div></section>'
+   '<span>'+price(x)+'</span>'+controllerButton(x)+pickControl(x,s.p)+'</div></section>'
  }).join(''):note('Keine Treffer in dieser Gruppe.'))
 }
 

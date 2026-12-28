@@ -42,7 +42,7 @@ struct Review
             minutes[i].captureW=curve.wattHours(curve.dc,i/60.,1./60.)*60.;
         }
         const auto& spec=estimate[model].spec;
-        energy::dispatchRows<60>(minutes.data(),q,spec.acLimitW,spec.storageWh,spec.batteryLimitW,spec.dcChargeW,spec.batteryLeg);
+        energy::dispatchRows<60>(minutes.data(),q,spec.busLimitW(),spec.storageWh,spec.batteryLimitW,spec.dcChargeW,spec.batteryLeg,spec.acChargeW);
         ledger.assign(1441,Today{});
         ledger[0].stored=minutes.back().stored;
         for(int i=0;i<1440;++i)
@@ -92,13 +92,22 @@ struct Review
         const int q=b.column(policy);
         if(curveMonth!=month || !(estimate[model].spec==setup))
         {
+            // Only nameplate wattage changes across these four comparisons.
+            // Share the shadow rays for this layout, not the electrical output.
+            std::vector<energy::MonthShape> shapes;
+            if(setup.shadows.active() && !(estimate[model].spec==setup))
+            {
+                shapes.reserve(12);
+                for(int m=0;m<12;++m) shapes.emplace_back(setup,m,false);
+            }
             days.resize(panelCount);
             for(int i=0;i<panelCount;++i)
             {
                 setup.watts=nameplate[i];
-                estimate[i].update(setup);
+                estimate[i].update(setup,shapes);
                 energy::Raw raw;
-                days[i]=energy::production(setup,month,&raw);
+                days[i]=energy::production(setup,month,&raw,energy::Irradiance::Typical,0,
+                                          shapes.empty()?nullptr:&shapes[month]);
                 curves[i].build(setup,month,raw);
             }
             curveMonth=month;

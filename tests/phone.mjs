@@ -36,6 +36,7 @@ const resource = {
   '/event-target.js': ['text/javascript', '../src/event-target.js'],
   '/phone.js': ['text/javascript', '../src/phone.js'],
   '/phone.css': ['text/css', '../src/phone.css'],
+  '/solarbank-max-spec.js': ['text/javascript', '../src/solarbank-max-spec.js'],
   '/energy.js': ['text/javascript', '../src/energy.js'],
   '/weather-site-ui.js': ['text/javascript', '../src/weather-site-ui.js'],
   '/weather-history.js': ['text/javascript', '../src/weather-history.js'],

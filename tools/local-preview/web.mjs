@@ -25,7 +25,7 @@ const hooks={
   prepend("import {tune,renderPreview} from '"+bridge+"'")
   replace('function invalidate(){renderer.shadowMap.needsUpdate=true;demand=true}',
    "function invalidate(){renderer.shadowMap.needsUpdate=true;demand=true}\n addEventListener('mp-private-redraw',e=>{if(e.detail)clock?.refresh();invalidate()})")
-  replace('renderer.render(scene,camera)','renderPreview(renderer,scene,camera)')
+  replace('renderer.render(fx?.optimizer||scene,camera)','renderPreview(renderer,fx?.optimizer||scene,camera)')
   replace('camera.setViewOffset(width,height,vx,vy,width,height)','camera.zoom=tune.lens;camera.setViewOffset(width,height,vx,vy,width,height)')
   replace('const next=clamp(zoom*factor','const next=clamp(zoom*Math.pow(factor,tune.wheel)')
   replace('if(freeOrbit()){\n   tap.x=e.clientX;tap.y=e.clientY','x*=tune.turnX;y*=tune.turnY\n  if(freeOrbit()){\n   tap.x=e.clientX;tap.y=e.clientY')
@@ -104,7 +104,7 @@ if(attached.size!==Object.keys(hooks).length)throw Error('缺少场景接入点'
 const js=built.outputFiles.find(f=>f.path.endsWith('.js')).text
 const css=built.outputFiles.find(f=>f.path.endsWith('.css')).text
 const html=marker+'\n'+readFileSync(join(root,'index.html'),'utf8')
- .replace('<title>','<title>私人调色 · 1.004 · ')
+ .replace('<title>','<title>私人调色 · '+readFileSync(join(root,'VERSION'),'utf8').trim()+' · ')
  .replace('/*CSS*/',()=>css)
  .replace('/*GAME*/',()=>(director+'\n;\n'+js).replace(/<\/script/gi,'<\\/script'))
 mkdirSync(dirname(output),{recursive:true})

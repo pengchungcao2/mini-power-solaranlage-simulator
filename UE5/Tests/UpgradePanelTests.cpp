@@ -376,7 +376,7 @@ void complete(ASolarPawn& p,int index,bool keyboard=false)
     const bool branches=q.y2 || q.y3;
     const auto yPairs=FString(L"Y-Paare (+/−)   ")+solarbranch::pairs(q.y2,q.y3);
     assert(q.valid() && q.dueCents<=start);
-    const auto target=FString::Printf(L"Gerät %d",q.station+1);
+    const auto target=q.extendAC()?FString(L"Max AC"):FString::Printf(L"Gerät %d",q.station+1);
     if(q.addAC())
     {
         const int first=catalog::first(g,1);
@@ -1083,6 +1083,21 @@ void acStorage()
         const auto quote=g.upgradeOffer(index);
         assert(p.UpgradeChoice==index && quote.addAC() && quote.valid());
         assert(g.acStoreFits(index,&p.Life));
+        if(id==solar::solarbankMaxAC)
+        {
+            const auto budget=g.balanceCents;
+            for(int n:{5,2,0})
+            {
+                press(p,catalog::amount(n));
+                const auto offer=g.upgradeOffer(index);
+                assert(offer.valid() && offer.newPacks()==n && offer.afterWh==7000*(1+n));
+                assert(n?offer.newPack()==solar::bp7000Pack:offer==quote);
+                assert(offer.dueCents==148900+n*126634 && !offer.creditCents);
+                assert(screen(p).has(solarui::Euros(offer.dueCents)));
+                if(n) assert(screen(p).has(solarui::Euros(offer.packCents())));
+                assert(g.balanceCents==budget && !g.upgrade.orders);
+            }
+        }
         compareQuote(p,quote.dueCents);
         assert(!p.UpgradeConfirm && g.upgrade.phase==Stage::Idle);
         complete(p,index,true);
@@ -1095,8 +1110,23 @@ void acStorage()
             for(int j=0;j<a.bends;++j)
                 assert(a.via[j].u==b.via[j].u && a.via[j].v==b.via[j].v && a.via[j].face==b.via[j].face);
         }
-        assert(catalog::first(g,1)<0 && catalog::first(g,0)<0);
+        assert((catalog::first(g,1)>=0)==g.cfg.solarbankMaxACStore() && catalog::first(g,0)<0);
         assert(screen(p).has(FString(solar::acStores[id].name)));
+        if(id==solar::solarbankMaxAC)
+        {
+            const auto meter=g.cfg.meterId;
+            const int extension=catalog::first(g,1);
+            assert(extension==0 && g.upgradeOffer(extension).extendAC());
+            press(p,catalog::amount(2));
+            assert(screen(p).has(solarui::Euros(253268)));
+            press(p,catalog::amount(1));
+            compareQuote(p,126634);
+            complete(p,extension,true);
+            assert(g.cfg.unit==before.unit && g.cfg.wireLength()==before.wireLength() && g.cfg.meterId==meter);
+            assert(g.cfg.packs==1 && g.cfg.pack==solar::bp7000Pack && g.cfg.storage()==14000.);
+            assert(g.upgrade.orders==2 && g.upgrade.spentCents==275534);
+            assert(screen(p).has(L"Max AC   ·   1 × BP7000"));
+        }
     }
     ASolarPawn blocked;
     prepare(blocked,0);
@@ -1114,7 +1144,7 @@ void acStorage()
     assert(screen(low).has(L"Guthaben reicht nicht") && screen(low).has(solarui::Euros(1)));
     enter(low);
     assert(!low.UpgradeConfirm && !low.Session.upgrade.orders);
-    std::puts("AC tab OK: 9 replacement rows, three comparisons, single and dual HMS, preserved DC routes, no space and one cent short");
+    std::puts("AC tab OK: 9 replacement rows, four models, Max AC bundle and BP7000 upgrade, single and dual HMS, preserved DC routes, no space and one cent short");
 }
 void limits()
 {

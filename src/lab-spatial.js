@@ -11,6 +11,7 @@ import {acLocation,independentAC} from './retrofit-ac-layout.js'
 import {bankGroups} from './retrofit-towers.js'
 import {installedStacks} from './lab-installed.js'
 import {maxBranches} from './bank-spec.js'
+import {maxArray,maxPorts,maxStrings} from './solarbank-max-spec.js'
 import {retrofitSurface} from './retrofit-surfaces.js'
 import {panelSurface} from './shadows.js'
 import {wiring} from './wiring.js'
@@ -54,10 +55,10 @@ function installedInfo(r,n){
  // A grouped input is shared by several branches behind an adapter.
  const ports=list(r.localPorts,n)
  const sockets=ports.map((v,i)=>4*hosts[i]+v)
- const grouped=r.grouped===true&&n>4&&n<=4*maxBranches(primary)&&new Set(sockets).size<=4&&
+ const grouped=primary!=='sbmax'&&r.grouped===true&&n>4&&n<=4*maxBranches(primary)&&new Set(sockets).size<=4&&
   sockets.every(k=>sockets.filter(t=>t===k).length<=maxBranches(primary))
- const assigned=ports.length===n&&Array.from(ports).every(v=>Number.isInteger(v)&&v>=1&&v<=4)&&
-  (grouped||new Set(sockets).size===n)
+ const assigned=ports.length===n&&(primary==='sbmax'?maxPorts(ports):
+  Array.from(ports).every(v=>Number.isInteger(v)&&v>=1&&v<=4)&&(grouped||new Set(sockets).size===n))
  return {rig:{primary,pack,count,secondary:second?.dev??null,hub,
   ...(assigned?{localPorts:ports,...(grouped?{grouped:true}:{})}:{}),
   ...(second&&Number.isSafeInteger(r.linkCostCents)&&r.linkCostCents>0&&r.linkCostCents<=5000000?{linkCostCents:r.linkCostCents}:{}),
@@ -146,27 +147,60 @@ export function collectorPaths(wires){
  }
  return result
 }
-// Accept a complete survey only. Older same-site files retain their
-// original per-string estimate, including previously paid long leads.
+// In a UE survey, module number is its position on the roof. The cord
+// points to its successor, which can be a lower number or on another row.
+// No module can have two predecessors, belong to a cycle or go missing.
+function seriesPaths(wires,count){
+ if(wires.length!==count)return null
+ const byIndex=new Array(count),incoming=new Set()
+ for(const w of wires){
+  const {index:i,toPanel:next}=w
+  if(!Number.isInteger(i)||i<0||i>=count||byIndex[i]||w.junction||w.trunkMetres)return null
+  byIndex[i]=w
+  if(next==null)continue
+  if(!Number.isInteger(next)||next<0||next>=count||incoming.has(next))return null
+  incoming.add(next)
+ }
+ const runs=[]
+ let reached=0
+ for(let start=0;start<count;start++){
+  if(incoming.has(start))continue
+  const indices=[]
+  let w=byIndex[start],metres=0
+  for(;;){
+   indices.push(w.index)
+   reached++
+   if(metres!=null)metres=!w.estimated&&w.metres>0?metres+w.metres:null
+   if(w.toPanel==null)break
+   w=byIndex[w.toPanel]
+  }
+  runs.push({start,end:w.index,indices,metres,...(w.mppt!=null?{mppt:w.mppt}:{})})
+ }
+ return reached===count?runs:null
+}
+// A measured length may have been edited without changing series wiring.
+// Validate the wiring separately and keep the original per-panel indices.
+export function maxSeries(spatial,count){
+ if(!maxArray(count)||spatial?.panels?.length!==count||!Array.isArray(spatial.wires))return null
+ const runs=seriesPaths(spatial.wires.filter(w=>w.kind==='dc'),count)
+ const n=maxStrings(count)
+ if(runs?.length!==n||runs.some(r=>r.indices.length<Math.floor(count/n)||r.indices.length>Math.ceil(count/n)))return null
+ if(runs.some(r=>r.mppt!=null)){
+  if(runs.some(r=>!Number.isInteger(r.mppt)||r.mppt<1||r.mppt>3)||new Set(runs.map(r=>r.mppt)).size!==n)return null
+  runs.sort((a,b)=>a.mppt-b.mppt)
+ }
+ return runs
+}
+// Accept a complete survey only. Older unlabelled same-site files retain
+// their original per-string estimate, including previously paid long leads.
 export function surveyedRuns(spatial,count){
- if(spatial?.panels?.length!==count)return null
- const collector=spatial.wires?.some(w=>w.junction||w.trunkMetres)
- if(!collector&&!spatial.panels.some(v=>v.site&&v.site!==spatial.site))return null
+ if(spatial?.panels?.length!==count||!Array.isArray(spatial.wires))return null
  const wires=spatial.wires.filter(w=>w.kind==='dc').sort((a,b)=>a.index-b.index)
  if(wires.length!==count||wires.some((w,i)=>w.index!==i||!(w.metres>0)||w.estimated))return null
- if(collector)return collectorRuns(wires)
- const runs=[]
- let start=0,metres=0
- for(const [i,w] of wires.entries()){
-  metres+=w.metres
-  if(w.toPanel!=null){
-   if(w.toPanel!==i+1)return null
-   continue
-  }
-  runs.push({start,end:i,metres})
-  start=i+1;metres=0
- }
- return start===count?runs:null
+ if(wires.some(w=>w.junction||w.trunkMetres))return collectorRuns(wires)
+ if(wires.some(w=>w.toPanel!=null)&&wires.some(w=>w.mppt))return maxSeries(spatial,count)
+ if(!spatial.panels.some(v=>v.site&&v.site!==spatial.site))return null
+ return seriesPaths(wires,count)
 }
 function shell(p,wx){
  const finish=exteriorFinish(p.houseDesign?.finish)
@@ -568,11 +602,16 @@ function survey(g){
  const loom=wiring(g,wx,panels.map(v=>panelTerminal(v,false,p.id)),outlet,pose,anchor,d)
  return {p,wx,panels,d,pose,frames,outlet,loom}
 }
+// Use the very same routes, including custom bends and the terminal
+// elevation, for the upgrade estimate and the eventual lab handoff.
+export function maxCableSurvey(g){
+ return g.dev==='sbmax'?survey(g)?.loom.lengths():null
+}
 // Share the commissioned cable survey for the AC shop, live scenery edits
 // and the comparison bench. Old partial fixtures can lack a plot entirely.
 export function acSurvey(g){
  const s=survey(g)
- return s&&((id)=>acLocation(g,id,s.pose,s.frames,s.loom))
+ return s&&((id,packs)=>acLocation(g,id,s.pose,s.frames,s.loom,packs,true))
 }
 export function spatialFromGame(g){
  const s=survey(g)
@@ -585,6 +624,7 @@ export function spatialFromGame(g){
   const trunk=r.trunk&&r.branch.slot===0?r.trunk:null
   wires.push({kind:'dc',index,points:trunk?r.pts.concat(trunk.pts.slice(1)):r.pts,
    metres:r.meters+(trunk?.meters??0),...(collector?{mppt:r.mppt}:{}),
+   ...(d.id==='sbmax'&&loom.terminal(index)?{mppt:g.cables[index]}:{}),
    ...(trunk?{trunkMetres:trunk.meters}:r.trunk?{junction:true}:{}),
    ...(!loom.terminal(index)?{toPanel:index+1}:{})})
  })

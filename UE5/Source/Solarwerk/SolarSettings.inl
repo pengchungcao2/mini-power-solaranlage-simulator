@@ -68,7 +68,8 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     if(GraphicsProfile)
     {
         const bool MovingTruck=Session.stage==solar::Stage::Delivery && Session.freightT<.33;
-        GraphicsProfile->Sample(!SettingsOpen && !Paused && (Session.step!=solar::Step::Select || AppView==8),
+        // A covered player camera says nothing about the cost on return.
+        GraphicsProfile->Sample(!SettingsOpen && !Paused && !LabCovered.IsValid() && (Session.step!=solar::Step::Select || AppView==8),
                                 Session.stage==solar::Stage::Order || MovingTruck);
     }
     if(GraphicsProfile && GraphicsProfile->CheckFrames>0 && --GraphicsProfile->CheckFrames==0)

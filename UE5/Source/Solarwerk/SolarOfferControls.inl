@@ -35,7 +35,7 @@ struct Packs
     bool choice=false;
     Packs(const solar::Game& G,const solar::UpgradeOffer& Q)
     {
-        if(!Q.valid() || Q.addPanel() || Q.addAC()) return;
+        if(!Q.valid() || Q.addPanel()) return;
         id=Q.expansion()?Q.pack:Q.extraPack;
         least=int(Q.expansion());
         count=Q.newPacks();
@@ -79,6 +79,7 @@ inline const TCHAR* packTitle(int Id)
     case 5:return TEXT("STREAM Akku 5000");
     case 6:return TEXT("B500");
     case 7:return TEXT("AB3000L");
+    case solar::bp7000Pack:return TEXT("BP7000");
     default:return TEXT("Zusatzakku");
     }
 }

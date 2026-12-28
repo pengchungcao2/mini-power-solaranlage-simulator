@@ -21,7 +21,7 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
         TEXT("hiX"),TEXT("hiAC"),TEXT("eco"),TEXT("hit10"),TEXT("hit12"),TEXT("hit15"),TEXT("hit20"),
         TEXT("hit10b"),TEXT("hit12b"),TEXT("hit15b"),TEXT("hit20b"),TEXT("eco5"),
         TEXT("hms2000"),TEXT("hmsduo"),TEXT("hmsmix"),TEXT("huawei15"),TEXT("huawei15b"),
-        TEXT("sxt500"),TEXT("sf2400pro"),TEXT("sxt500pro"),TEXT("bdm600x"),*Series,*One,*Two,*Three};
+        TEXT("sxt500"),TEXT("sf2400pro"),TEXT("sxt500pro"),TEXT("bdm600x"),*Series,*One,*Two,*Three,TEXT("sbmax")};
     static_assert(UE_ARRAY_COUNT(Devices)==solar::deviceCount);
     const TCHAR* Sites[]={TEXT("fence"),TEXT("balcony"),TEXT("wall"),TEXT("garden"),TEXT("flat"),TEXT("pitch")};
     static_assert(UE_ARRAY_COUNT(weather::ids)==weather::cityCount);
@@ -33,6 +33,11 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
     W->WriteValue(TEXT("version"),TEXT("solar-lab/1"));
     W->WriteValue(TEXT("origin"),TEXT("UE5"));
     W->WriteValue(TEXT("dev"),Devices[B.unit]);
+    if(B.solarbankMaxACStore())
+    {
+        W->WriteValue(TEXT("acStorage"),TEXT("sbmaxac"));
+        W->WriteValue(TEXT("acPacks"),B.packs);
+    }
     W->WriteValue(TEXT("site"),Sites[int(B.site)]);
     W->WriteValue(TEXT("city"),FString(UTF8_TO_TCHAR(weather::ids[B.city])));
     W->WriteValue(TEXT("name"),FString::Printf(TEXT("UE5 · %d × %d Wp · %s"),B.count,B.watts(),*FDateTime::Now().ToString(TEXT("%d.%m. %H.%M"))));
@@ -51,6 +56,11 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
         Measured=0.;
         for(int I=0;I<B.count;++I) Measured+=B.route(I).cm;
         break;
+    }
+    if(B.solarbankMax())
+    {
+        Runs=B.strings();
+        Measured=B.wireLength();
     }
     if(B.groupedPV())
     {
@@ -119,11 +129,11 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
     const auto FaceId=B.unitAnchor().face;
     const TCHAR* Faces[]={TEXT("ground"),TEXT("balcony"),TEXT("wall"),TEXT("roof"),TEXT("rearRoof"),
                           TEXT("floor0"),TEXT("floor1"),TEXT("ground")};
-    const auto Unit=[&](const TCHAR* Key,V Base,double Width,double Height,double Depth)
+    const auto Unit=[&](const TCHAR* Key,V Base,double Width,double Height,double Depth,bool Level=false)
     {
         W->WriteObjectStart(Key); Position(Base); Size(Width,Height,Depth);
-        W->WriteValue(TEXT("face"),Faces[int(FaceId)]);
-        W->WriteValue(TEXT("tilt"),-B.inclination(FaceId));
+        W->WriteValue(TEXT("face"),Faces[int(Level?B.acStoreAnchor().face:FaceId)]);
+        W->WriteValue(TEXT("tilt"),Level || B.solarbankMax()?0.:-B.inclination(FaceId));
         W->WriteObjectEnd();
     };
     const int Id=B.unit;
@@ -135,6 +145,12 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
     else if(B.nep())
     {
         Unit(TEXT("device"),B.unitAt(-3.,0.,37.1),22.7,13.2,5.);
+    }
+    else if(B.solarbankMax())
+    {
+        const auto Base=B.unitAt(0.,0.,maxbank::base);
+        for(const TCHAR* Key:{TEXT("device"),TEXT("battery")})
+            Unit(Key,Base,maxbank::width,maxbank::height(false,B.packs),maxbank::depth(false));
     }
     else if(B.stringInverter())
     {
@@ -164,6 +180,9 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
         if(Id==23) Pack(B.unitAt(-1.,0.,19.65+B.packs*28.3),32.6,29.4,25.1);
         if(Id==7) Pack(B.unitAt(-1.,0.,9.65),28.4,44.1,25.5);
     }
+    if(B.solarbankMaxACStore())
+        Unit(TEXT("battery"),B.acAt(0.,0.,acrack::top),
+             maxbank::width,maxbank::height(true,B.packs),maxbank::depth(true),true);
     if(B.dualHMS())
     {
         const bool Small=B.stationUnit(1)==0;
@@ -180,12 +199,12 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
         W->WriteArrayEnd();
         W->WriteObjectEnd();
     }
-    else if(B.packs || B.paired())
+    else if(!B.hasACStore() && (B.packs || B.paired()))
     {
         W->WriteObjectStart(TEXT("rig"));
         W->WriteValue(TEXT("primary"),Devices[B.unit]);
         W->WriteValue(TEXT("count"),B.packs);
-        const TCHAR* Packs[]={TEXT("bp1600"),TEXT("bp2700"),TEXT("bp5000"),TEXT("ab2000l"),TEXT("hb4020s"),TEXT("stream5000"),TEXT("sxtb500"),TEXT("ab3000l")};
+        const TCHAR* Packs[]={TEXT("bp1600"),TEXT("bp2700"),TEXT("bp5000"),TEXT("ab2000l"),TEXT("hb4020s"),TEXT("stream5000"),TEXT("sxtb500"),TEXT("ab3000l"),TEXT("bp7000")};
         static_assert(UE_ARRAY_COUNT(Packs)==solar::storagePackCount);
         if(B.packs) W->WriteValue(TEXT("pack"),Packs[B.pack]);
         if(B.paired())
@@ -292,14 +311,16 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
         W->WriteValue(TEXT("metres"),(Route.cm+Trunk.cm)*.01);
         const int Next=routing::successor(B,B.lines[I].port);
         if(Next>=0) W->WriteValue(TEXT("toPanel"),Next);
+        else if(B.solarbankMax()) W->WriteValue(TEXT("mppt"),1+B.inputFor(I));
         W->WriteArrayStart(TEXT("mm"));
         for(int J=0;J<Route.size;++J) WirePoint(Route.points[J]);
         if(Owner) for(int J=1;J<Trunk.size;++J) WirePoint(Trunk.points[J]);
         W->WriteArrayEnd(); W->WriteObjectEnd();
     }
     // SolarOrder.h prices the AC handoff by three straight legs, not a saved route.
-    const auto Lead=B.unitAt(-3.,0.,48.);
+    const auto Lead=B.acOrigin();
     W->WriteObjectStart(); W->WriteValue(TEXT("kind"),TEXT("ac")); W->WriteValue(TEXT("estimated"),true);
+    if(B.solarbankMax()) W->WriteValue(TEXT("metres"),B.acDistance(B.outletAnchor())*.01);
     W->WriteArrayStart(TEXT("mm"));
     WirePoint(Lead); WirePoint({Mains.x,Lead.y,Lead.z}); WirePoint({Mains.x,Mains.y,Lead.z}); WirePoint(Mains);
     W->WriteArrayEnd(); W->WriteObjectEnd();

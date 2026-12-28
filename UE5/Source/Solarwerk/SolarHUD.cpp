@@ -8,6 +8,7 @@ namespace solarreturns { const solar::economics::Report* PlanningYear(const ASol
 
 #include "RadioMenu.h"
 #include "SolarFreightView.h"
+#include "SolarMeterIcons.h"
 #include "SolarBalconyFlight.h"
 #include "SolarBranchText.inl"
 #include "SolarBranchReadout.h"
@@ -46,7 +47,8 @@ const TCHAR* const Units[]={TEXT("Hoymiles HMS-800-2WB"),TEXT("HMS-1600-4WB   / 
     TEXT("Hoymiles HMS-2000-4WB"),TEXT("2 × Hoymiles HMS-2000-4WB"),TEXT("HMS-800-2WB + HMS-2000-4WB"),
     TEXT("Huawei SUN2000-15K-MB0"),TEXT("Huawei SUN2000-15K-MB0 + LUNA2000-14-S1"),TEXT("SunEnergyXT 500"),
     TEXT("Zendure SolarFlow 2400 Pro"),TEXT("SunEnergyXT 500 PRO"),TEXT("NEP BDM-600X"),
-    TEXT("Huawei MAP0"),TEXT("Huawei MAP0 + LUNA 7-S1"),TEXT("Huawei MAP0 + LUNA 14-S1"),TEXT("Huawei MAP0 + LUNA 21-S1")};
+    TEXT("Huawei MAP0"),TEXT("Huawei MAP0 + LUNA 7-S1"),TEXT("Huawei MAP0 + LUNA 14-S1"),TEXT("Huawei MAP0 + LUNA 21-S1"),
+    TEXT("Anker SOLIX Solarbank MAX (AE111)")};
 const TCHAR* const Surfaces[]={TEXT("Boden"),TEXT("Balkonboden"),TEXT("Außenwand"),
                                 TEXT("Dach"),TEXT("Rückseite des Dachs"),TEXT("Innen · Erdgeschoss"),TEXT("Innen · Obergeschoss"),TEXT("Montagefläche")};
 const TCHAR* const Objects[]={TEXT("Laubbaum"),TEXT("Tanne"),TEXT("Nachbarhaus"),
@@ -183,6 +185,15 @@ FString Period(const solar::Review& R)
 FString Task(const solar::Game& G)
 {
     using solar::Step;
+    if(G.placingRoofHook())
+    {
+        int Hooks=0;
+        for(const auto& P:G.rig.pieces)if(P.type==solar::Part::RoofHook)++Hooks;
+        if(G.movingHooks>1)
+            return FString::Printf(TEXT("%s   %d–%d / %d"),PieceName(solar::Part::RoofHook),
+                G.rig.cursor-G.movingHooks+1,G.rig.cursor,Hooks);
+        return FString::Printf(TEXT("%s   %d / %d"),PieceName(solar::Part::RoofHook),G.rig.cursor,Hooks);
+    }
     if(G.rigging() && !G.detail && G.placement>.1 && G.rig.cursor>0) return PieceName(G.rig.pieces[G.rig.cursor-1].type);
     if(G.wallTravel>0.) return TEXT("Baugruppe zur Wand bewegen");
     if(G.cfg.balcony())
@@ -254,7 +265,7 @@ public:
 };
 TSharedPtr<const FCompositeFont> TypefaceAt(int Index)
 {
-    auto Face=[](const TCHAR* File,EFontHinting Hint)
+    auto Face=[](const TCHAR* File,EFontHinting Hint,bool VerticalArrows=false)
     {
         const FName Regular(TEXT("Regular"));
         auto Font=MakeShared<FCompositeFont>(Regular,FPaths::ProjectContentDir()/File,Hint,EFontLoadingPolicy::LazyLoad);
@@ -263,14 +274,22 @@ TSharedPtr<const FCompositeFont> TypefaceAt(int Index)
         Font->FallbackTypeface.Typeface.AppendFont(Regular,FPaths::EngineContentDir()/TEXT("Slate/Fonts/Roboto-Medium.ttf"),
             EFontHinting::AutoLight,EFontLoadingPolicy::LazyLoad);
         auto& Arrows=Font->SubTypefaces.AddDefaulted_GetRef();
-        Arrows.CharacterRanges.Emplace(0x2190,0x2200);
+        // Manrope already has up/down. Sending those two key hints to
+        // the large fallback font blocks the first upgrade screen.
+        if(VerticalArrows)
+        {
+            Arrows.CharacterRanges.Emplace(0x2190);
+            Arrows.CharacterRanges.Emplace(0x2192);
+            Arrows.CharacterRanges.Emplace(0x2194,0x2200);
+        }
+        else Arrows.CharacterRanges.Emplace(0x2190,0x2200);
         Arrows.Typeface.AppendFont(Regular,FPaths::EngineContentDir()/TEXT("Slate/Fonts/DroidSansFallback.ttf"),
             EFontHinting::Default,EFontLoadingPolicy::LazyLoad);
         return Font;
     };
     static const TSharedPtr<const FCompositeFont> Fonts[]={
-        Face(TEXT("Solarwerk/Fonts/Manrope-SemiBold.ttf"),EFontHinting::AutoLight),
-        Face(TEXT("Solarwerk/Fonts/Manrope-ExtraBold.ttf"),EFontHinting::AutoLight),
+        Face(TEXT("Solarwerk/Fonts/Manrope-SemiBold.ttf"),EFontHinting::AutoLight,true),
+        Face(TEXT("Solarwerk/Fonts/Manrope-ExtraBold.ttf"),EFontHinting::AutoLight,true),
         Face(TEXT("Solarwerk/Fonts/BarlowCondensed-BoldItalic.ttf"),EFontHinting::Default)};
     return Fonts[Index];
 }
@@ -451,19 +470,40 @@ void ASolarHUD::DrawFace(float X,float Y,const FString& Value,float Height,const
         RuntimeFace->FontCacheType=EFontCacheType::Runtime;
     }
     FSlateFontInfo Info(solarui::TypefaceAt(Weight),Pixels*.636f);
-    solarui::TextRun Run(FVector2D::ZeroVector,FText::FromString(Value),Info,Tint);
+    // Only the final external-link symbol on a single-line caption is
+    // missing from the UI fonts. Keep the localized label and link intact.
+    const int32 Count=Value.Len();
+    const bool External=Count>2 && Value[Count-1]==TCHAR(0x2197) &&
+        (Value[Count-2]==TEXT(' ') || Value[Count-2]==TCHAR(0x00a0)) &&
+        !Value.Contains(TEXT("\n")) && !Value.Contains(TEXT("\r"));
+    const FText Caption=External?FText::FromString(Value.LeftChop(2)):FText::FromString(Value);
+    solarui::TextRun Run(FVector2D::ZeroVector,Caption,Info,Tint);
     Run.Font=RuntimeFace;
     const auto Size=Run.GetTextSize(1.f);
     if(Size.X<=0. || Size.Y<=0.) return;
     const float Limit=DisplayLanguage && Width<=0.f?FMath::Max(1.f,Center?2*FMath::Min(X,1440.f-X):1440.f-X):Width;
-    const double Factor=Limit<=0?1.:FMath::Min(1.,Unit*Limit/Size.X);
+    // Reserve the original one-em arrow plus its 0.2-em word space
+    // before fitting and centering. Slate sizes are in typographic points.
+    const double Em=External?double(Info.Size)*FontConstants::RenderDPI/72.:0.;
+    const double FullWidth=Size.X+1.2*Em;
+    const double Factor=Limit<=0?1.:FMath::Min(1.,Unit*Limit/FullWidth);
     // For narrow buttons keep the letter height readable while fitting the
     // measured translated string to its own hit rectangle.
     const double Vertical=DisplayLanguage?FMath::Min(1.,Factor*1.14):Factor;
     Run.Scale=FVector2D(Factor,Vertical);
-    Run.Position=FVector2D(FMath::RoundToDouble(LeftMargin+Unit*X-(Center?Size.X*Factor*.5:0.)),
+    Run.Position=FVector2D(FMath::RoundToDouble(LeftMargin+Unit*X-(Center?FullWidth*Factor*.5:0.)),
         FMath::RoundToDouble(TopMargin+Unit*Y+(Pixels-Size.Y*Vertical)*.5));
     Canvas->DrawItem(Run);
+    if(External)
+    {
+        const float Side=float(.55*Em*Factor);
+        const float Right=float(Run.Position.X+(Size.X+.975*Em)*Factor);
+        const float Top=TopMargin+Unit*Y+(Pixels-Side)*.5f;
+        const float Stroke=FMath::Min(.25f*Side,FMath::Max(1.f,.17f*Side));
+        DrawLine(Right-Side,Top+Side,Right,Top,Tint,Stroke);
+        DrawLine(Right-.72f*Side,Top,Right+.35f*Stroke,Top,Tint,Stroke);
+        DrawLine(Right,Top-.35f*Stroke,Right,Top+.72f*Side,Tint,Stroke);
+    }
 }
 
 void ASolarHUD::Label(float X,float Y,const FString& Value,float Height,const FLinearColor& Color,float Width,bool Center)
@@ -869,6 +909,7 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         Input(device,6,*Heading,DeviceLabel);
         const FString Info=B.map0()?FString::Printf(TEXT("%d kW AC   ·   %s kWp PV max.   ·   %s %% EU"),
             B.map0KW(),*Num(B.pvLimitW()*.001),*Num(solar::mapSeries::model[B.map0Index()].efficiency)):
+            B.solarbankMax()?TEXT("7 kWh   ·   3 MPPT   ·   8–20 Module   ·   10 kWp"):
             B.nep()?TEXT("2 × 250 Wp   ·   600 VA AC   ·   2 MPPT"):
             B.sunEnergyXT()?TEXT("4 × 625 W PV   ·   800 W AC   ·   5.024 Wh"):
             B.unit==23?TEXT("4 × 750 W PV   ·   800 W AC   ·   2.400 Wh"):
@@ -876,7 +917,7 @@ void ASolarHUD::Menu(const ASolarPawn& P)
             B.groupedPV()?(B.unit==2?TEXT("4 MPPT   ·   max. 3.600 W PV"):TEXT("4 MPPT   ·   max. 5.000 W PV")):
             B.huawei()?TEXT("15 kW AC   ·   max. 22,5 kWp PV"):
             !B.needsMeter()?TEXT("Spielmodell   ·   insgesamt 800 W AC"):TEXT("Montagesystem");
-        Label(77,462,Info,17,B.sunEnergyXT() || B.groupedPV() || B.huawei() || !B.needsMeter()?Mint:Soft,385);
+        Label(77,462,Info,17,B.solarbankMax() || B.sunEnergyXT() || B.groupedPV() || B.huawei() || !B.needsMeter()?Mint:Soft,385);
         Label(77,492,B.park()?TEXT("Danach 600 Module je PV-Feld"):Mounts[Level],19,Snow,382);
         if(B.count>=1)
         {
@@ -890,6 +931,7 @@ void ASolarHUD::Menu(const ASolarPawn& P)
                 if(Id<0) continue;
                 const TCHAR* Title=Id==26?TEXT("MAP0"):Id==27?TEXT("+ LUNA 6,9 kWh"):
                     Id==28?TEXT("+ LUNA 13,8 kWh"):Id==29?TEXT("+ LUNA 20,7 kWh"):
+                    Id==solar::solarbankMaxUnit?TEXT("SOLIX MAX"):
                     Id==solar::bdm600x?TEXT("BDM-600X"):
                     Id==24?TEXT("500 PRO"):Id==23?TEXT("2400 Pro"):Id==3?TEXT("800 Pro 2"):
                     Id==22?TEXT("SXT 500"):Id==4?TEXT("Pro 4"):Id==16?TEXT("STREAM 5000"):Id==2?TEXT("Solarbank 3"):
@@ -900,16 +942,17 @@ void ASolarHUD::Menu(const ASolarPawn& P)
             if(B.count>8 && B.count<12)
                 Label(1024,580,TEXT("HIT über die Pfeile am Gerätefeld"),17,Soft,343);
             const bool SxtParallel=B.sunEnergyXT() && B.groupedPV();
-            if(B.count>=4) Label(1024,622,SxtParallel?TEXT("Nur im Spiel · Stromgrenze am Y prüfen"):
+            if(B.count>=4) Label(1024,622,B.solarbankMax()?TEXT("4,6 kW · Festanschluss durch Fachbetrieb"):
+                SxtParallel?TEXT("Nur im Spiel · Stromgrenze am Y prüfen"):
                 B.groupedPV()?solarbranch::notice(B.branchPairs(3)>0):
                 B.dualHMS()?TEXT("Zwei Mikrowechselrichter · ohne Zähler"):
                 B.map0()?TEXT("HIT und MB0 über die Pfeile am Gerätefeld"):
                 B.unit==21?TEXT("LUNA2000-14-S1   ·   13,8 kWh"):TEXT("Alle Modelle über die Pfeile am Gerätefeld"),
-                16,SxtParallel || B.branchPairs(3)?Warn:B.groupedPV()?Gold:Soft,345);
+                16,B.solarbankMax() || SxtParallel || B.branchPairs(3)?Warn:B.groupedPV()?Gold:Soft,345);
         }
         if(B.needsMeter())
         {
-            Label(77,528,TEXT("Smart Meter inklusive"),17,Mint,310);
+            Label(77,528,B.solarbankMax()?TEXT("Smart Meter · nur im Spiel kostenlos"):TEXT("Smart Meter inklusive"),17,Mint,382);
             Label(77,553,MeterName(B),20,Snow,382);
         }
         const auto Coins=FString::Printf(TEXT("Münzen einlösen    ·    %d"),C.coins);
@@ -917,6 +960,12 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         Coin(87,603,8,CoinGold);
         Label(105,593,Coins,18,CoinGold,319);
         Arrow(448,603,7,CoinGold);
+        if(B.solarbankMax())
+        {
+            Round(760,653,627,37,8,Ink);
+            Label(1073,661,B.maxWallMount()?TEXT("Am Wandsockel sind bis zu 3 BP7000 möglich"):
+                TEXT("Auf dem Boden oder auf einem geeigneten Sockel aufstellen"),17,Gold,597,true);
+        }
         InvestmentPreview(P);
     }
     if(First && !P.CareerMode)
@@ -1006,14 +1055,13 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
                 Line(float(A.X),float(A.Y),float(Z.X),float(Z.Y),Selected?(Main?4.f:3.f):1.f,Color);
             }
         };
-        // One highlighted trunk per input. The first panel owns the route
-        // controls, but selecting either end always exposes the full pair.
+        // Highlight the whole string on MAX and the shared trunk on Y inputs.
         for(int K=0;K<B.count;++K)
         {
             const int Port=G.leadPort(K);
             const bool Shared=B.branchCount(Port)>1;
             if(Indoor && !B.endsIndoors(K)) continue;
-            if(!Indoor || !Shared) Trace(B.route(K),K==I || (Shared && Port==Input),false);
+            if(!Indoor || !Shared) Trace(B.route(K),K==I || ((Shared || B.solarbankMax()) && Port==Input),false);
             if(Shared && B.branchLead(Port)==K) Trace(B.trunk(Port),Port==Input,true);
         }
         if(!Indoor && B.groupedPV()){
@@ -1135,7 +1183,8 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     else if(G.wiring)
     {
         const auto Path=B.route(I);
-        Name=B.separateRacks()?FString::Printf(TEXT("Modul %d · Gerät %d · PV %d"),I+1,B.stationFor(I)+1,B.inputFor(I)+1):
+        Name=B.solarbankMax()?FString::Printf(TEXT("String %d · Modul %d"),G.leadPort(I)+1,I+1):
+            B.separateRacks()?FString::Printf(TEXT("Modul %d · Gerät %d · PV %d"),I+1,B.stationFor(I)+1,B.inputFor(I)+1):
             B.groupedPV()?FString::Printf(TEXT("Modul %d · PV-Gruppe %d"),I+1,G.leadPort(I)+1):
             FString::Printf(TEXT("Modul %d   ·   Eingang %d"),I+1,B.lines[I].port+1);
         const int Ways=B.branchCount(G.leadPort(I));
@@ -1299,6 +1348,12 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
     Label(304,cancel.mid()-11,TEXT("Plan ändern"),19,Snow,141,true);
     Label(287,729,Y2+Y3?solarbranch::notice(Y3>0):TEXT("Nur im Spiel · Keine Bestellung oder Montageanleitung"),
         16,Y3?Warn:Y2?Gold:Soft,407,true);
+    if(B.solarbankMax() && Detail<0)
+    {
+        Round(760,653,627,37,8,Ink);
+        Label(1073,661,B.maxWallMount()?TEXT("Am Wandsockel sind bis zu 3 BP7000 möglich"):
+                TEXT("Auf dem Boden oder auf einem geeigneten Sockel aufstellen"),17,Gold,597,true);
+    }
     if(Detail<0) { InvestmentPreview(P); return; }
     auto Matches=[&](int I)
     {
@@ -1322,7 +1377,8 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
         const auto Quantity=Row.byLength()?Num(Row.amount*.5)+TEXT(" m"):FString::Printf(TEXT("%d ×"),Row.amount);
         Label(573,Y,Quantity,18,Mint,76);
         Label(655,Y,LineName(Row,B),19,Snow,390);
-        if(Row.cents==0) Label(1073,Y,Detail==1?TEXT("im Set"):TEXT("inklusive"),18,Gold,117);
+        if(Row.cents==0) Label(1073,Y,Detail==1?TEXT("im Set"):
+            Row.kind==solar::Supply::SmartMeter && B.solarbankMax()?TEXT("0 € im Spiel"):TEXT("inklusive"),18,Gold,117);
         else Label(1073,Y,Euros(Row.cents),19,Soft,117);
         Y+=Step;
     }
@@ -1338,7 +1394,12 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
         Label(573,Y+117,solarbranch::inputs(B),17,Snow,615);
         Label(573,Y+141,solarbranch::notice(Y3>0),17,Y3?Warn:Gold,615);
     }
-    if(Detail==2) Label(573,Y+69,B.groupedPV()?FString::Printf(TEXT("%d Wp   ·   1 Speicher   ·   4 simulierte PV-Gruppen"),B.watts()*B.count):
+    if(Detail==2 && B.solarbankMax())
+        Label(573,Y+93,B.maxWallMount()?TEXT("Am Wandsockel sind bis zu 3 BP7000 möglich"):
+                TEXT("Auf dem Boden oder auf einem geeigneten Sockel aufstellen"),17,Gold,615);
+    if(Detail==2) Label(573,Y+69,B.solarbankMax()?
+        FString::Printf(TEXT("%d Stränge · ohne Y-Stecker · 4,6 kW · Festanschluss durch Fachbetrieb"),B.strings()):
+        B.groupedPV()?FString::Printf(TEXT("%d Wp   ·   1 Speicher   ·   4 simulierte PV-Gruppen"),B.watts()*B.count):
         B.dualHMS()?FString::Printf(TEXT("%d Wp   ·   2 Geräte   ·   800 W AC gesamt im Spiel"),B.watts()*B.count):
         B.stringInverter()?FString::Printf(TEXT("%d Wp    ·    %d simulierte Stränge"),B.watts()*B.count,B.strings()):
         FString::Printf(TEXT("%d Wp    ·    %d von %d Eingängen"),B.watts()*B.count,B.count,B.inputs()),17,Soft,615);
@@ -1532,7 +1593,7 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
     const bool Aligning=G.step==Step::Align;
     const bool Rising=G.step==Step::Rising;
     Round(32,28,443,111,15,Ink);
-    const bool Inputs=G.linkView() && B.groupedPV() && G.links>=B.count;
+    const bool Inputs=G.linkView() && G.links>=B.count;
     Label(55,42,Sites[int(B.site)],18,Soft,173);
     Typeface(342,41,Inputs?FString(TEXT("PV-Eingänge am Gerät")):
         FString::Printf(TEXT("Modul %d von %d"),solarbranch::routingModule(G),B.count),19,Mint,217,true,1);
@@ -1613,7 +1674,14 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
         const int Port=B.separateRacks()?B.inputFor(Lead)+1:G.leadPort(Lead)+1;
         const bool Routing=G.links<B.count;
         const int Ways=B.branchCount(G.leadPort(Lead));
-        if(B.groupedPV())
+        const int NextModule=B.solarbankMax() && Routing?solar::routing::successor(B,B.lines[Lead].port):-1;
+        if(B.solarbankMax())
+        {
+            Round(492,28,628,82,14,Ink);
+            Label(806,42,FString::Printf(TEXT("%d Wp    ·    %d simulierte Stränge"),B.watts()*B.count,B.strings()),18,Snow,598,true);
+            Label(806,74,TEXT("Nur in Reihe, keine Y-Adapter"),19,Gold,598,true);
+        }
+        else if(B.groupedPV())
         {
             const bool High=B.branchPairs(3)>0;
             Round(492,28,628,82,14,Ink);
@@ -1622,7 +1690,10 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
         }
         const auto R=solarfront::linkAction;
         Round(277,677,886,99,17,Ink);
-        const FString Endpoint=Ways>1?(Routing?
+        const FString Endpoint=NextModule>=0?
+            FString::Printf(TEXT("String %d · Modul %d  ›  Modul %d"),Port,Lead+1,NextModule+1):
+            B.solarbankMax() && Routing?FString::Printf(TEXT("String %d · Modul %d  ›  PV %d"),Port,Lead+1,Port):
+            Ways>1?(Routing?
             FString::Printf(TEXT("Modul %d   ·   Y-Paar %d auf 1"),Lead+1,Ways):
             FString::Printf(TEXT("Hauptleitung vom Y-Paar an PV %d"),Port)):
             B.separateRacks()?FString::Printf(TEXT("Modul %d  an  Gerät %d   ·   PV %d"),Lead+1,B.stationFor(Lead)+1,Port):
@@ -1645,6 +1716,7 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
                 Ways>2?TEXT("simulieren"):TEXT("einrasten")),true);
         else if(Ways>2) Chip(R.x,R.y,R.w,R.h,TEXT("E   Anschluss simulieren"),true);
         else if(Ways>1) Chip(R.x,R.y,R.w,R.h,FString::Printf(TEXT("E   Hauptleitung an PV %d"),Port),true);
+        else if(NextModule>=0) Chip(R.x,R.y,R.w,R.h,TEXT("E    Leitung verlegen"),true);
         else Chip(R.x,R.y,R.w,R.h,Routing?TEXT("E    Leitung zum Gerät führen"):
             FString::Printf(TEXT("E    In PV %d einstecken"),Port),true);
         if(Routing)
@@ -1663,11 +1735,13 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
         Label(720,721,TEXT("Maus / A D   drehen     Mausrad   zoomen     F   zentrieren     V   zurück"),20,Mint,757,true);
         return;
     }
-    if(G.rigging() && G.placement>.10 && G.rig.cursor>0)
+    if(G.rigging() && (G.placement>.10 || G.placingRoofHook()) && G.rig.cursor>0)
     {
         // Keep the last contact legible rather than pointing to the next part mid-air.
         const auto Kind=G.rig.pieces[G.rig.cursor-1].type;
-        const TCHAR* Seat=Kind==solar::Part::RoofHook?TEXT("Dachhaken   /   Auflage für die Schiene"):
+        const TCHAR* Seat=Kind==solar::Part::RoofHook?(
+            G.placement>.71?TEXT("Dachziegel anheben"):
+            G.placement>.40?TEXT("Dachhaken einsetzen"):TEXT("Dachziegel zurücklegen")):
             Kind==solar::Part::Rail?TEXT("Profil auf die Dachhaken führen"):
             Kind==solar::Part::Join?TEXT("Schienenverbinder zwischen die Profile setzen"):
             Kind==solar::Part::Carrier?TEXT("Beide Füße auf die Auflagen setzen"):
@@ -1677,7 +1751,7 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
         Box(365,690,710,72,Ink);
         Label(720,704,Seat,21,Mint,675,true);
         Box(394,742,652,4,Teal);
-        Box(394,742,652.f*float(FMath::Clamp((1.-G.placement)/.81,0.,1.)),4,Mint);
+        Box(394,742,652.f*float(FMath::Clamp((1.-G.placement)/(Kind==solar::Part::RoofHook?1.:.81),0.,1.)),4,Mint);
         return;
     }
     const bool TeamLift=B.balcony() && (G.step==Step::Receive || G.step==Step::Carry);
@@ -2179,7 +2253,7 @@ void ASolarHUD::MeterSetup(const ASolarPawn& PlayerView)
         {
             // DTSU666-H. Closed terminal covers, an offset LCD and three keys.
             const auto Blue=FLinearColor(.011f,.34f,.65f);
-            const auto Lcd=On?FLinearColor(.326f,.40f,.317f):FLinearColor(.06f,.081f,.038f);
+            const auto Lcd=On?FLinearColor(.32f,.59f,.93f):FLinearColor(.06f,.081f,.038f);
             Box(X+14,Y,82,114,Soft);
             for(int J=0;J<2;++J)
             {
@@ -2200,16 +2274,9 @@ void ASolarHUD::MeterSetup(const ASolarPawn& PlayerView)
             for(int I=0;I<3;++I) Box(X+47+14*I,Y+68,10,7,Blue);
             return;
         }
-        if(solar::meterchoice::reader(B.meterId))
-        {
-            Box(X+12,Y,86,114,On?Snow:Muted);
-            Box(X+23,Y+15,64,21,Ink);
-            Label(X+55,Y+17,TEXT("kWh"),14,On?Mint:Soft,57,true);
-            Round(X+33,Y+51,44,44,20,Ink);
-            Round(X+38,Y+56,34,34,16,Teal);
-            Box(X+52,Y+64,6,6,On?Mint:Soft);
-            return;
-        }
+        if(solar::meterchoice::handoverIcon(B.meterId,On,[&](int U,int V,int W,int H,int R,int Color){
+            Round(X+float(U),Y+float(V),float(W),float(H),float(R),rgb(Color));
+        }))return;
         Box(X,Y,110,114,On?Snow:Muted);
         Box(X+12,Y+15,86,42,Ink);
         Label(X+55,Y+25,On?TEXT("kWh"):TEXT("–"),19,On?Mint:Soft,72,true);
@@ -2400,8 +2467,10 @@ void ASolarHUD::DrawHUD()
     if(PlayerView->Session.celebration>0. && !PlayerView->ParkDashboard() && !PlayerView->Session.editing && !PlayerView->Session.review.compare &&
        !PlayerView->Life.active && PlayerView->ReviewPage==ASolarPawn::Report::Score)
         Celebrate(*PlayerView);
-    if(!G.acView() && !PlayerView->Session.meterPending() && !PlayerView->Session.cablePending() && PlayerView->Session.step!=solar::Step::Select && !PlayerView->Session.live() &&
-       !(PlayerView->Session.linkView() && PlayerView->Session.cfg.groupedPV())) StageBar(*PlayerView);
+    const bool WiringBanner=G.linkView() && (G.cfg.groupedPV() || G.cfg.solarbankMax());
+    if(!G.acView() && !PlayerView->Session.meterPending() && !PlayerView->Session.cablePending() &&
+       PlayerView->Session.step!=solar::Step::Select && !PlayerView->Session.live() && !WiringBanner)
+        StageBar(*PlayerView);
 #if PLATFORM_WINDOWS && UE_BUILD_DEVELOPMENT && !UE_BUILD_SHIPPING
     if(const auto* Links=PlayerView->VisibleSiteLinks())
     {
@@ -2418,7 +2487,7 @@ void ASolarHUD::DrawHUD()
         const bool PlanNotice=G.editing && !G.landscaping && G.stage==solar::Stage::BuildPlan && !G.cfg.park();
         const float W=FMath::Clamp(49.f+PlayerView->Notice.Len()*11.f,303.f,PlanNotice?600.f:805.f);
         // Keep feedback above the connector tips, including on the first frame after the bench.
-        const bool BranchView=G.linkView() && G.cfg.groupedPV();
+        const bool BranchView=WiringBanner;
         const float X=PlayerView->ParkDashboard()?928.f-W*.5f:BranchView?806.f-W*.5f:PlanNotice?730.f-W*.5f:Team?1408.f-W:1001.f-W*.5f;
         const float Y=PlayerView->ParkDashboard()?486.f:BranchView?118.f:Team?111.f:PlayerView->Session.editing?99.f:210.f;
         Box(X,Y,W,51,Ink);

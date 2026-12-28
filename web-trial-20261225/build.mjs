@@ -102,7 +102,9 @@ function adapt(path){
   patch("if(canvas===next){resize();return}","if(canvas===next){houseResolution.reset();resize();return}")
   patch("if(snap||camPos.length()<.1)","if(snap||renderer.economy||matchMedia('(prefers-reduced-motion: reduce)').matches||camPos.length()<.1)")
   patch("if(game&&!fp&&!(fx?.truck", "if(game&&!fp&&document.body.dataset.screen!=='home'&&!(fx?.truck")
-  patch("return {ready,shipment", "return {ready,renderer,warm:()=>warmTrial(renderer,scene,camera),shipment")
+  patch("return {ready,shipment", `return {ready,renderer,
+   previewShipment:next=>renderer.prefetchDelivery(scene,camera,next,prepareDelivery),
+   warm:next=>warmTrial(renderer,scene,camera,next,prepareDelivery),shipment`)
   patch("landscape(scene);invalidate()", "displayShadow(sun,renderer);if(!renderer.diagram)landscape(scene);invalidate()")
  }
  if(name==='art.js'){

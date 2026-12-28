@@ -18,6 +18,7 @@ import {normalizeMeter} from './lab-profiles.js'
 import {normalizeStudy,studyLimits} from './lab-variation.js'
 import {CITIES,bankInputs} from './energy.js'
 import {maxBranches,isSXT} from './bank-spec.js'
+import {maxArray,maxStrings} from './solarbank-max-spec.js'
 import {appliances,operatingReserve} from './operation.js'
 export const version='solar-lab/1'
 export const num=(v,min,max,d=0)=>Number.isFinite(v)?Math.min(max,Math.max(min,v)):d
@@ -38,6 +39,7 @@ export const limits={
 }
 export const mapDevice={hms:['hms8002wb',''],hms4:['hms16004wb',''],solix:['hms8002wb','sb3pro'],
  bdm600x:['bdm600x',''],
+ sbmax:['hms8002wb','sbmax'],
  hms2000:['hms20004wb',''],hmsduo:['hms20004wb',''],hmsmix:['hms20004wb',''],
  sxt500:['hms8002wb','sxt500'],sxt500pro:['hms8002wb','sxt500pro'],sf2400pro:['hms8002wb','sf2400pro'],
  huawei15:['sun15mb0',''],huawei15b:['sun15mb0','luna14s1'],
@@ -86,9 +88,12 @@ export function normalize(raw,catalog){
  const inv=m?'hit'+m[1]+'lg3s':pair[0], bat=m?.[2]?'custom':pair[1]
  const spatial=normalizeSpatial(raw.spatial)
  const plant=installedParts(spatial,dev,catalog)
- const ac=raw.origin==='Spiel'&&['hms','hms4','hms2000','hmsduo','hmsmix'].includes(dev)&&acStorage(raw.acStorage)
+ const ac=(raw.origin==='Spiel'||raw.origin==='UE5'&&raw.acStorage==='sbmaxac')&&
+  (['hms','hms4','hms2000','hmsduo','hmsmix'].includes(dev)||
+  dev==='bdm600x'&&raw.acStorage==='sbmaxac')&&acStorage(raw.acStorage,raw.acPacks)
  const installed=newRig(inv,ac?.id||bat,m?.[2]?10:plant?.kwh||0)
  if(ac){installed.route='ac';installed.installed=true}
+ if(ac?.packs)installed.pack='bp7000:'+ac.packs
  const paired=(dev==='hmsmix'||dev==='hmsduo')&&spatial?.rig?.microPair
  if(plant||paired)installed.installed=true
  // Keep the installed configuration in A. An explicit saved comparison always takes precedence.
@@ -105,7 +110,12 @@ export function normalize(raw,catalog){
  // Never suggest a bank with only eight allowed modules for a twelve-panel
  // installation. Keep paid or hand-edited scenarios intact on reload.
  if(fourGroups&&baseVariants.length===2)baseVariants.push({...installed,study:{reserve:raw.reserve===80?10:80}})
- if(fromInstallation&&map0){
+ if(fromInstallation&&dev==='sbmax'){
+  // Keep the installed tower intact in A. Vary only the count of BP7000
+  // packs, avoiding four-input products on a three-string installation.
+  const variants=[0,1,2].filter(n=>n!==(plant?.n??0)).slice(0,2)
+  baseVariants.splice(1,2,...variants.map(n=>({...newRig(inv,bat),...(n?{pack:'bp7000:'+n}:{})})))
+ }else if(fromInstallation&&map0){
   // Keep the installed configuration in A. All three alternatives use
   // the same inverter and replace only the complete S1 tower.
   const others=map0Devices.filter(d=>d.inverterId===map0.inverterId&&d.id!==dev)
@@ -152,13 +162,15 @@ export function normalize(raw,catalog){
     manual:x.manual?num(x.manual,1,100):0,margin:num(x.margin,-1,1)}
  })
  const inputs=Object.fromEntries(Object.entries(defaults).map(([k,d])=>[k,num(raw[k],...limits[k],d)]))
+ if(dev==='sbmax'&&maxArray(raw.panels.length)&&!Number.isFinite(raw.strings))inputs.strings=maxStrings(raw.panels.length)
  for(const k of ['strings','shadowFrom','shadowTo','year','shift'])inputs[k]=Math.trunc(inputs[k])
  const ports=raw.panels.map(a=>a.mppt)
  const survey=surveyedRuns(spatial,raw.panels.length)
+ if(!Number.isFinite(raw.metres)&&(survey?.[0]?.branches||dev==='sbmax'&&survey?.[0]?.mppt))
+  inputs.metres=survey.reduce((a,b)=>a+b.metres,0)/survey.length
  if(survey?.[0]?.branches){
   for(const run of survey)for(const branch of run.branches)ports[branch.index]=run.mppt
   if(!Number.isFinite(raw.strings))inputs.strings=survey.length
-  if(!Number.isFinite(raw.metres))inputs.metres=survey.reduce((a,b)=>a+b.metres,0)/survey.length
  }
  const mppt=isSXT(dev)||['solix','solix4','eco5'].includes(dev)&&ports.some(Boolean)?
   bankInputs(raw.panels.length,ports,maxBranches(dev)):null
@@ -187,7 +199,7 @@ export function normalize(raw,catalog){
    origin:choice(raw.origin,['UE5','Spiel','Test'],'Test'),city,
    ...(raw.storageMode==='direct'?{storageMode:'direct'}:{}),
    weather:choice(raw.weather,['normal','clear','cloudy','rain','snow',...observedWeatherFor(city).map(a=>a[0])],'normal'),incident:choice(raw.incident,['none','snow','outage','wifi','heat','shade'],'none'),
-   dev,...(ac?{acStorage:ac.id}:{}),ev:normalizeEV(raw.ev),meter:clean(raw.meter),spent:num(raw.spent,0,1e6),...inputs,panels,home,scenery,rigs,...(spatial?{spatial}:{})}
+   dev,...(ac?{acStorage:ac.id}:{}),...(ac?.packs?{acPacks:ac.packs}:{}),ev:normalizeEV(raw.ev),meter:clean(raw.meter),spent:num(raw.spent,0,1e6),...inputs,panels,home,scenery,rigs,...(spatial?{spatial}:{})}
 }
 export function defaultLab(catalog){
  return normalize({version,name:'Balkon',panels:[zero,zero],home:['fridge','tv','dish'].map(loadItem),dev:'hms'},catalog)
@@ -219,21 +231,29 @@ export function fromGame(g,c,catalog){
  // instead replaces the entire previous cable survey. The order total and
  // incremental purchase lengths are never extra branches.
  let cuts=Array.isArray(g.receipt?.cuts)?[...g.receipt.cuts]:null
+ let stackedMax=false
  for(const o of g.retrofit?.history||[]){
+  if(o.kind==='pack'&&g.dev==='sbmax'){
+   stackedMax=true
+   if(Array.isArray(o.finalCuts))cuts=[...o.finalCuts]
+  }
   if(o.kind!=='panel')continue
   if(Array.isArray(o.finalCuts))cuts=[...o.finalCuts]
   else for(const slot of o.slots??[o])cuts?.push(slot.metres)
  }
  const spatial=spatialFromGame(g),rig=spatial?.rig
  const runs=surveyedRuns(spatial,count)
- if(runs)cuts=runs.map(x=>x.metres)
+ // Existing single-site orders retain their estimate until the cabinet
+ // moves or its terminal height changes, including legacy pack orders.
+ const paidMax=g.dev==='sbmax'&&!stackedMax&&cuts?.length&&!spatial?.panels.some(a=>a.site&&a.site!==spatial.site)
+ if(runs&&!paidMax)cuts=runs.map(x=>x.metres)
  const measured=Array.isArray(cuts)&&cuts.length>0&&cuts.length<=count&&
   Array.from(cuts).every(x=>Number.isFinite(x)&&x>=0)
  const n=measured?cuts.length:c.series??count
  // Three full model names overflow the 60-character project title.
  const name=rig?.tertiary?(rig.hub==='gateway'?'STREAM Gateway':'Power Dock')+' · 3 Geräte · '+count+' Module':
   (c.model||'Anlage')+' · '+count+' Module'
- return normalize({version,origin:'Spiel',name,site:g.plan?.id,dev:g.dev,city:c.city,acStorage:c.acStorage,
+ return normalize({version,origin:'Spiel',name,site:g.plan?.id,dev:g.dev,city:c.city,acStorage:c.acStorage,acPacks:c.acPacks,
    rate:c.rate,demand:c.demand,azimuth:c.azimuth,tilt:c.tilt,panels:c.panels.map((p,i)=>({...p,model:g.built?.[i]?.model??p.model,angle:p.azimuth-c.azimuth})),
    spatial,ev:s?.ev,scenery:c.scenery,home:list(home,60).filter(isLoad).map(a=>loadFrom(a,s)),spent:retrofitSpent(g)/100,
    limit:c.watts,strings:n,metres:measured?cuts.reduce((a,b)=>a+b,0)/n:10,voltage:runs?.[0]?.branches?38:38*count/n,weather:s?.weather||g.settings?.weather,reserve:reserve*100,storageMode:settings.mode,

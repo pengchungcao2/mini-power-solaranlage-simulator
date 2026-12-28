@@ -84,7 +84,8 @@ for(const [id,...mm] of [
 for(const [id,width,height] of [
  ['hm600',250,170],['hm1500',280,176],['hms3501t',164,182],
  ['hms8002t',261,180],['hmt16004t',326,222],['hmt22506t',330,250],
- ['mit40008t',395.5,261.5],['hf800wb',213,182.5]
+ // HF-800-WB §3.2, p. 7: 182.5 mm includes the 45 mm hanger.
+ ['mit40008t',395.5,261.5],['hf800wb',213,137.5]
 ])test(id+' case excluding its mounting ears',()=>{
  const {box}=inspect(id)
  assert.ok(box.some(b=>Math.abs(b[3]*1000-width)<.01&&Math.abs(b[4]*1000-height)<.01),id)
@@ -128,7 +129,8 @@ test('Loose battery layers show the case rather than a duplicated controller',()
  assert.ok(Math.abs(solax.mm[1]-242)<=1)
  assert.equal(batteryCase('tbhs51')[1],.168)
  assert.ok(solax.box.some(b=>b[0]<0&&b[1]>.19&&b[2]<0))
- assert.equal(growatt.pin.length,0)
+ assert.equal(growatt.pin.filter(p=>p[6]==='z'&&p[7]==='glass').length,0)
+ assert.equal(growatt.pin.filter(p=>p[6]==='y'&&p[3]===.011).length,6)
  assert.equal(growatt.box.filter(b=>b[3]===.002&&b[4]>.28).length,2)
  const s=workshop('ths102')
  try{

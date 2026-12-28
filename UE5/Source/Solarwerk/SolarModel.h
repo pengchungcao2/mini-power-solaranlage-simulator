@@ -29,10 +29,12 @@ struct Meter
         const double floorWh = cap*(policy == Policy::Reserve ? .8 : .1);
         const bool active = cap > 0. && policy != Policy::Direct && hours>0. && !(faulted && fault==Fault::Trip);
         const double limit=std::min(b.acLimitW(),cap*.5);
-        const double chargeLimit=forecast.spec.dcChargeW>0.?forecast.spec.dcChargeW:limit;
-        charge = active ? std::max(0.,std::min({std::max(0.,ac-load)+extra, chargeLimit, (cap-stored)/(.95*hours)})) : 0.;
-        discharge = active && extra<=0. ? std::max(0.,std::min({load-ac, limit, b.acLimitW()-ac, .95*(stored-floorWh)/hours})) : 0.;
-        stored = std::clamp(stored+(charge*.95-discharge/.95)*hours,0.,cap);
+        const auto& spec=forecast.spec;
+        const double chargeLimit=spec.acChargeW>0.?spec.acChargeW:spec.dcChargeW>0.?spec.dcChargeW:limit;
+        const double leg=spec.batteryLeg;
+        charge = active ? std::max(0.,std::min({std::max(0.,ac-load)+extra, chargeLimit, (cap-stored)/(leg*hours)})) : 0.;
+        discharge = active && extra<=0. ? std::max(0.,std::min({load-ac, limit, b.acLimitW()-ac, leg*(stored-floorWh)/hours})) : 0.;
+        stored = std::clamp(stored+(charge*leg-discharge/leg)*hours,0.,cap);
         pv = ac-std::max(0.,charge-extra);
         const double net = pv+discharge-load;
         gridIn = std::max(0.,-net);
@@ -315,6 +317,7 @@ struct Game
     unsigned seatedPorts=0;
     double plugTime=0.;
     double wallTravel=0., placement=0.;
+    int movingHooks=1; // Transient only. The rig cursor is the saved state.
     Build original{}, undoPose{};
     bool undoReady=false;
     Fault fault = Fault::Shade;
@@ -423,6 +426,11 @@ struct Game
     static V ladderStore() { return {-329.,-536.,31.}; }
     bool fetchingStone() const { return step==Step::Assembly && rig.active().type==Part::Stone && !holdingStone; }
     bool rigging() const { return step==Step::Assembly || step==Step::Bolts; }
+    bool placingRoofHook() const
+    {
+        return rigging() && placement>0. && rig.cursor>0 &&
+            rig.pieces[rig.cursor-1].type==Part::RoofHook;
+    }
     bool balconyPrep() const { return cfg.balcony() && (rigging() || step==Step::Receive); }
     void nextPiece()
     {
@@ -815,7 +823,8 @@ struct Game
             return;
         }
         wallTravel=std::max(0.,wallTravel-dt/.8);
-        placement=std::max(0.,placement-dt/.90);
+        const bool atHook=placingRoofHook();
+        placement=std::max(0.,placement-dt/(atHook?roofhook::seconds:.90));
         advancePlug(dt);
         if (step != Step::Select && !finished()) elapsed += dt;
         if (step==Step::Rising)
@@ -881,6 +890,7 @@ struct Game
             case Step::Assembly:
                 // Visual settling only. Crew actions and subsequent input need
                 // not wait for the loose part to land on its exact seats.
+                movingHooks=1;
                 placement=rig.active().type<=Part::Arm?1.:0.;
                 if(fetchingStone()) { holdingStone=true; break; }
                 holdingStone=false;

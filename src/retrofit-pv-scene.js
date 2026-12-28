@@ -1,15 +1,16 @@
 // One pallet holds a batch of modules and their matching mounting kits.
 // Only the commissioning step can change the existing installation.
 import * as T from 'three'
-import {V,group,soft,rod,ball,mat,pack,iron,rubber,amber,alu} from './art.js'
+import {V,group,soft,rod,ball,mat,pack,iron,rubber,amber,alu,clean} from './art.js'
 import {mod} from './rules.js'
 import {panel} from './equipment.js'
 import {panelPallet} from './delivery-cargo.js'
 import {moveLoad} from './delivery.js'
 import {lorry,bed,deck,braking} from './delivery-truck.js'
 import {shoeShadows} from './retrofit-shadow.js'
-import {clips} from './assembly.js'
+import {clips,mounting,installationPlan} from './assembly.js'
 import {createMount} from './mounts.js'
+import {hookMotion,hookIntro,roofHookPoints,hookView,roofDescent} from './roof-hooks.js'
 import {fastenerSet} from './hardware.js'
 import {landingGuide} from './installation-visual.js'
 import {indicatorLights} from './retrofit-hardware.js'
@@ -51,24 +52,57 @@ export function moduleDelivery(parent,o,print,fitRig,site){
 // The surveyed coordinates also support opening a saved step on its own.
 function preview(g,o,site){
  const slots=o.slots||[o],first=g.plan.count
- const layout=[...g.plan.layout,...slots.map(({model,u,v,yaw,site})=>({model,u,v,yaw,site:site??o.site??g.plan.id}))]
- const plan={...g.plan,count:layout.length,layout}
+ const plan=installationPlan(g,o)
  const next={...g,plan,cables:o.cablesAfter||[...g.cables,...slots.map(s=>s.cable??s.port)]}
  const frames=site?.frames?.slice()||g.plan.layout.map((_,i)=>pvFrame(plan,i))
+ const edges=new Map()
+ function frame(index,model,extra){
+  const cached=site?.slot?.(index,model,extra,plan)
+  if(cached)return cached
+  const f=pvFrame(plan,index,model,createMount,extra)
+  f.b.traverse(m=>{if(m.geometry)m.geometry.userData.transient=true})
+  return f
+ }
  for(const [j,{model}] of slots.entries()){
   const index=first+j
-  let f=site?.slot?.(index,model,{},plan)
-  if(!f){
-   f=pvFrame(plan,index,model,createMount)
-   f.b.traverse(m=>{if(m.geometry)m.geometry.userData.transient=true})
+  const pitch=plan.layout[index].site==='pitch'
+  const f=frame(index,model,pitch?{hookStage:'frame'}:{})
+  if(pitch){
+   f.hooks=frame(index,model,{hookStage:'hooks'}).b
+   const {left,right}=mounting(f.face||plan,f.local??index).neighbours
+   for(const [local,side] of [[left,1],[right,-1]]){
+    if(local==null)continue
+    const i=f.members?.[local]??local
+    if(i>=first||!frames[i].b?.parent)continue
+    if(!edges.has(i))edges.set(i,[])
+    edges.get(i).push(side)
+   }
   }
   frames.push(f)
  }
+ // Prepare the existing rail end for a butt joint. Keep exactly one rack
+ // in the scene, with its original hooks, and remove only the joining caps
+ // and end clamps. The incoming module carries the shared clamps.
+ const joins=Array.from(edges,([i,sides])=>{
+  const old=frames[i],before=old.b,parent=before.parent
+  const joined=frame(i,old.a.id,{}).b
+  joined.position.copy(before.position)
+  const clamps=old.endClamps?.filter(c=>sides.includes(c.side))??[]
+  function set(active){
+   const rack=active?joined:before
+   if(old.b===rack)return
+   old.b.removeFromParent()
+   parent.add(rack)
+   old.b=rack
+   for(const c of clamps)c.mesh.visible=!active
+  }
+  return {set,dispose(){set(false);clean(joined)}}
+ })
  const wx=site?.wx||shellMetrics(plan),d=installedDevice(next)
  const {pose,anchor}=installedPose(next,surfaces(plan,wx),d)
  const starts=frames.map(frame=>frame.at(.05,-.2,-.032))
  const loom=wiring(next,wx,starts,null,pose,anchor,d)
- return {plan,first,frames,wx,loom}
+ return {plan,first,frames,wx,loom,joins}
 }
 function frameBox(frames){
  const area=new T.Box3()
@@ -146,6 +180,11 @@ function assembly(work,{plan,frames,wx,loom},index,known,resources){
  moving.quaternion.copy(f.Q)
  f.b.name='Montagesatz · '+(index+1)
  rig.add(f.b)
+ let motion
+ if(f.hooks){
+  f.hooks.position.copy(f.place);rig.add(f.hooks)
+  motion=hookMotion(f.hooks,f.normal)
+ }
  fixed.position.copy(f.center);fixed.quaternion.copy(f.Q)
  const points=clips(face,local,f.members?f.members.map(i=>known[i]):known)
  const suspended=face.id==='balcony'&&f.a.id!=='flex'
@@ -178,20 +217,27 @@ function assembly(work,{plan,frames,wx,loom},index,known,resources){
  const marks=group(rig),guides=[]
  for(const x of signs)for(const y of signs)
   guides.push(landingGuide(marks,f.at(x*f.w*.452,y*f.h*.435,0),f.normal))
- const start=suspended?V(0,.58,.65):f.normal.clone().multiplyScalar(.735).add(V(0,.28,0))
+ // Lower the module within its surveyed horizontal footprint. A path
+ // normal to a steep roof can cut through a vertical chimney below it.
+ const lowering=f.hooks?V(0,1,0):f.normal
+ const start=suspended?V(0,.58,.65):lowering.clone().multiplyScalar(.735).add(V(0,.28,0))
  const delta=V(),seat=frameBox([f])
  seat.expandByPoint(f.place)
  const area=seat.clone().union(seat.clone().translate(start)).expandByScalar(.128)
  const path=seat.clone()
  for(const p of route.pts)path.expandByPoint(p)
  const show=conductor(work,route,index,plan,wx,resources)
- function pose(support,u){
-  rig.visible=support>0
+ function pose(support,u,hook){
+  motion?.pose(hook)
+  rig.visible=support>0||!!motion&&hook>0
   if(!rig.visible)return
-  f.b.position.copy(f.place).addScaledVector(f.normal,.19*(1-support))
+  if(motion)f.b.visible=support>0
+  if(motion)roofDescent(f.b.position,f.normal,.19*(1-support)).add(f.place)
+  else f.b.position.copy(f.place).addScaledVector(lowering,.19*(1-support))
   const settle=step(u,.055,.716)
   moving.visible=u>=0
-  delta.copy(start).multiplyScalar(1-settle)
+  if(motion)roofDescent(delta,f.normal,start.y*(1-settle))
+  else delta.copy(start).multiplyScalar(1-settle)
   if(suspended){
    f.b.visible=settle===1
    rails.visible=!f.b.visible
@@ -215,6 +261,7 @@ function assembly(work,{plan,frames,wx,loom},index,known,resources){
  }
  return {area,path,show,pose}
 }
+export const placementDuration=(qty,id)=>3.8+(qty-1)*1.15+(id==='pitch'?hookIntro:0)
 export function moduleInstallation(parent,o,g,site,fitRig,resources){
  const work=group(parent),data=preview(g,o,site)
  const {plan,first,frames}=data,qty=plan.count-first
@@ -226,6 +273,25 @@ export function moduleInstallation(parent,o,g,site,fitRig,resources){
   area.union(item.area)
   return item
  })
+ let detail,closeTurn,closeRise,focusHook
+ if(id==='pitch'){
+  // The installation rig can be created long after the delivery scene.
+  site?.roofWork?.rebuild()
+  const f=frames[first]
+  const anchor=V(...roofHookPoints(f.hooks)[0]).applyQuaternion(f.hooks.quaternion).add(f.place)
+  const aim=anchor.addScaledVector(f.normal,.148).add(V(0,.134,0).applyQuaternion(f.Q))
+  detail=cube(aim,.33,.33,.32)
+  // Fit each candidate to the actual viewport before checking occlusion.
+  // Cache it through the tile lift, even when the working box later widens.
+  const turn=d=>T.MathUtils.radToDeg(Math.atan2(d.x,d.z))
+  const rise=d=>d.y/Math.hypot(d.x,d.z)
+  let lastX,lastY
+  focusHook=(tx,ty)=>{
+   if(closeTurn!=null&&tx===lastX&&ty===lastY)return
+   const dir=hookView(f.normal,aim,site?.props,d=>fitRig(detail,turn(d),rise(d)).distance(tx,ty))
+   closeTurn=turn(dir);closeRise=rise(dir);lastX=tx;lastY=ty
+  }
+ }
  // A string-inverter expansion can also change the previous branch ends.
  const restored=site?.oldStrings&&group(work)
  if(restored)for(let i=0;i<first;i++)
@@ -242,7 +308,7 @@ export function moduleInstallation(parent,o,g,site,fitRig,resources){
  const rising=['garden','flat','pitch','park'].includes(id)
  const release=id==='pitch'?.82:1.04
  const viewTurn=rising?14:11
- function pose(order,t){
+ function pose(order,t,tx,ty){
   const off=order.phase==='isolate',place=order.phase==='place',connect=order.phase==='connect'
   const test=order.phase==='test',current=Math.min(order.connected||0,qty-1)
   cut.visible=off||test
@@ -256,18 +322,31 @@ export function moduleInstallation(parent,o,g,site,fitRig,resources){
   }
   // All supports seat first. Each module then descends, is clamped, and
   // releases its lifting bar just as the next module approaches.
+  const intro=detail?hookIntro/placementDuration(qty,id):0
+  const hook=off?0:place&&intro?T.MathUtils.clamp(t/intro,0,1):1
+  for(const join of data.joins)join.set(hook>0)
+  const u=(t-intro)/(1-intro)
   const duration=.68/(1+.66*(qty-1))
   for(const [j,item] of rigs.entries()){
    const start=.12*j/Math.max(1,qty-1)
-   item.pose(off?0:place?step(t,start,start+.115):1,place?(t-.25)/duration-.66*j:1)
+   item.pose(off?0:place?step(u,start,start+.115):1,place?(u-.25)/duration-.66*j:1,hook)
    if(test)item.show(1,true,t)
    else if(connect&&j<current)item.show(1,true,1)
    else item.show(connect&&j===current?step(t,.035,.905):0,false,t)
   }
   if(off)return fitRig(cube(outlet,.286,.247,.194),12,.13)
+  if(place&&detail&&u<.12){
+   focusHook(tx,ty)
+   const k=step(t,.91*intro,intro+.12*(1-intro)),box=detail.clone()
+   box.min.lerp(area.min,k);box.max.lerp(area.max,k)
+   return fitRig(box,T.MathUtils.lerp(closeTurn,qty>1?6:viewTurn+10,k),T.MathUtils.lerp(closeRise,release,k))
+  }
   if(place)return fitRig(area,qty>1?6:viewTurn+10,rising?release:.33)
   if(connect)return fitRig(rigs[current].path,viewTurn,rising?.79:.25)
   return fitRig(survey,viewTurn,rising?1.39:.29)
  }
- return {work,pose,dispose:lights?.restore}
+ return {work,pose,panels:data,dispose(){
+  for(const join of data.joins)join.dispose()
+  lights?.restore()
+ }}
 }

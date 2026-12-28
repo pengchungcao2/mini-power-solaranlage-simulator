@@ -190,24 +190,65 @@ void household()
     std::printf("Leap-year EV projection %.2f EUR, appliance %.2f kWh and %.2f EUR more grid cost\n",
                 r.annual,d.loadDelta,d.billDelta);
 }
+void checkOptimizerCurve(const Build& b)
+{
+    auto bare=b.spec(),first=bare,both=bare;
+    first.optimized=1;
+    both.optimized=3;
+    for(int m=0;m<12;++m)
+    {
+        const energy::MonthShape shape(bare,m);
+        auto day=[&](const energy::ArraySpec& spec)
+        {
+            energy::Raw raw;
+            const auto metered=energy::production(spec,m,&raw,energy::Irradiance::Typical,1,&shape);
+            // This inverter has ample headroom. The interpolation must keep
+            // all the Wh of the input samples before household dispatch.
+            double wh=0.;
+            for(int j=0;j<spec.count;++j) for(double watts:raw.outputW[0][j]) wh+=watts;
+            near(metered.kWh(),wh*energy::yieldFactor*.001);
+            return metered;
+        };
+        const auto a=day(bare),c=day(first),d=day(both);
+        for(int i=0;i<24;++i)
+            assert(a.h[i].pv<=c.h[i].pv+1.e-8 && c.h[i].pv<=d.h[i].pv+1.e-8);
+    }
+}
 void optimizer()
 {
     Fixture f(8,10,Site::Flat);
     auto& g=f.g;
     auto& h=f.h;
+    auto& b=g.cfg;
+    b.emptyLot=true;
+    assert(g.initializeEnvironment() && b.items==0 && h.currentBuild(b));
     const auto clear=f.cache.tigo(g,self,h,g.tigoQuote(h,0));
     assert(clear.valid && clear.years<0.);
     near(clear.annual,0.);
     near(clear.net,-30.90);
-    auto& b=g.cfg;
-    b.items=1;
-    const auto p=b.center(0);
-    b.decor[0]={Item::Maple,{Face::Ground,p.x-280.,p.y},0};
-    b.decor[0].heightCm=1350.;
-    h.applyEnvironment(b);
+    // Use the same placement rules as the live surroundings editor.
+    assert(g.beginEnvironment(h) && g.addEnvironment(Item::Maple));
+    assert(g.placeEnvironment(-300.,-24.) && g.resizeEnvironment(4,29));
+    assert(g.applyEnvironment(h) && b.items==1 && b.layoutOK() && h.currentBuild(b));
+    checkOptimizerCurve(b);
     const auto q=g.tigoQuote(h,0);
     const auto shade=f.cache.tigo(g,self,h,q);
+    assert(q.ready() && q.mask==1ULL && q.quantity==1);
     assert(shade.valid && shade.annual>=0. && shade.before<clear.before);
+    assert(shade.prior.pv<shade.planned.pv && shade.planned.pv<clear.prior.pv);
+    near(shade.billDelta,-shade.annual);
+    // With no storage or EV, recovered output reduces imports only up to
+    // demand. At a larger fixed load the same Wh should save more money.
+    assert(!b.storage() && !h.ev.cfg.enabled);
+    auto busy=h;
+    busy.setMode(0,1);
+    assert(busy.setWatts(0,3500));
+    const auto high=f.cache.tigo(g,self,busy,q);
+    assert(high.valid && high.annual>shade.annual && high.billDelta<0.);
+    near(high.planned.pv,shade.planned.pv);
+    near(high.prior.pv,shade.prior.pv);
+    near(high.annual,(high.planned.used-high.prior.used)*Life::tariff);
+    near(high.billDelta,-high.annual);
     assert(g.installTigo(h,0) && !f.cache.tigo(g,self,h,q).valid);
     const auto report=f.cache.live(g,self,h);
     near(report.annual,shade.after);

@@ -1,4 +1,4 @@
-import {acFileText} from './lab-ac.js'
+import {acDeviceName,acFileText} from './lab-ac.js'
 
 export const acButton='<button type="button" class="lv-ac-open" data-ac="open" aria-haspopup="dialog">'+
  '<span>AC</span><b></b><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">'+
@@ -54,9 +54,10 @@ export function wireAC(board,live,paint,notify,signal){
   const paper=get('.lv-ac-doc'),apply=get('[data-ac=apply]'),back=get('[data-ac=back]')
   const inputs=get('[data-ac-inputs]'),shortcuts=[...dialog.querySelectorAll('[data-watts]')]
   let doc=ac.current(i)
-  const device=[!v.integrated&&v.i?.name,v.has&&v.label].filter(Boolean).join(' + ')
-  get('[data-ac-device]').textContent=device+' · max. '+max+' W im Spiel'+
-   (v.route==='ac'&&max>v.i?.acOut?' · PV-Wechselrichter bis '+v.i.acOut+' W':'')
+  const pvLimit=v.acPvLimit??v.i?.acOut
+  get('[data-ac-device]').textContent=acDeviceName(v)+' · max. '+max+' W im Spiel'+
+   (v.acStorage==='sbmaxac'&&max>800?' · > 800 W · Eigener Stromkreis im Test':'')+
+   (v.route==='ac'&&max>pvLimit?' · PV-Wechselrichter bis '+pvLimit+' W':'')
   function show(){
    const w=field.valueAsNumber,ok=field.validity.valid
    const review=doc&&doc===ac.current(i)

@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {autoSave,gameSlots,playable,progressLabel} from '../src/game-saves.js'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+import {autoSave,gameSlots,playable,progressLabel,slots,slotDetail} from '../src/game-saves.js'
 import {defaultPlan,config} from '../src/rules.js'
 import {ensure,fitQuantity} from '../src/layout.js'
 import {quote} from '../src/purchase.js'
@@ -107,6 +109,65 @@ test('manual slots restore installed equipment, household and an independent adv
  assert.equal(a.write('free',1,g,seen),true)
  assert.equal(a.write('free',1,old,seen),false)
  assert.deepEqual(a.read('free',1).game,g)
+})
+test('home summaries reuse unchanged compressed slots without caching a mutable game',()=>{
+ const a=fixture(),g=game()
+ g.notes='abc'.repeat(80000)
+ assert.ok(a.write('free',1,g,null,'A'))
+ const first=a.overview('free',1)
+ assert.equal(JSON.parse(first.raw).version,2)
+ assert.equal(first.game,undefined)
+ assert.equal(first.saved,JSON.parse(first.raw).saved)
+ assert.equal(first.name,'A')
+ assert.ok(first.detail.includes(progressLabel(g)))
+ assert.equal(a.overview('free',1),first)
+ const changed=a.read('free',1)
+ changed.game.notes=''
+ assert.equal(a.read('free',1).game.notes,g.notes)
+ assert.ok(a.rename('free',1,first.raw,'B'))
+ assert.equal(a.overview('free',1).name,'B')
+ assert.equal(a.write('free',1,g,first.raw),false)
+ a.store.setItem('test.slot.free.1','{')
+ assert.ok(a.overview('free',1).invalid)
+ assert.ok(a.read('free',1).invalid)
+ a.store.setItem('test.slot.free.1',first.raw)
+ assert.deepEqual(a.overview('free',1),first)
+ a.store.getItem=()=>{throw Error('disabled')}
+ assert.ok(a.overview('free',1).invalid)
+})
+test('the archive reuses home summaries and rechecks just the selected slot and confirmation',()=>{
+ const a=fixture(),g=game(),reads=[],restored=[],messages=[]
+ g.notes='abc'.repeat(80000)
+ for(const i of slots){
+  assert.ok(a.write('free',i,g,null,'Name '+i))
+  a.overview('free',i)
+ }
+ const state={archive:{...a,read:(tag,i)=>{reads.push(i);return a.read(tag,i)}},
+  slotList:[],selectedSlot:null,saveTab:'free',menuPage:'saves',screen:'home',
+  data:{ongoing:{}},storage:true,slots,slotDetail,saveModes:()=>['free'],modeName:x=>x,
+  B:a=>a,actionRow:()=>'',slotTitle:(i,name)=>name,saveWarning:()=>'',ongoing:()=>'',
+  sheet:page=>state.menuPage=page,openSaves:()=>state.menuPage='saves',tell:m=>messages.push(m),
+  resumeGame:(tag,game)=>restored.push(game)}
+ const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
+ for(const name of ['savesPanel','saveAction']){
+  const i=main.indexOf('function '+name+'(')
+  runInNewContext(main.slice(i,main.indexOf('\n}',i)+2),state)
+ }
+ for(let i=0;i<2;i++)assert.match(state.savesPanel(),/Name 10/)
+ assert.deepEqual(reads,[])
+ state.saveAction('loadSlot',3)
+ assert.deepEqual(reads,[3])
+ assert.equal(state.slotList[2].game.notes,g.notes)
+ assert.ok(a.rename('free',3,state.slotList[2].raw,'Changed'))
+ state.saveAction('readSlot',3)
+ assert.deepEqual(reads,[3,3])
+ assert.equal(restored.length,0)
+ assert.equal(messages.length,1)
+ assert.match(state.savesPanel(),/Changed/)
+ state.saveAction('loadSlot',4)
+ state.saveAction('readSlot',4)
+ assert.deepEqual(reads,[3,3,4,4])
+ assert.equal(restored[0].notes,g.notes)
 })
 test('damaged, stale, unavailable and over-quota storage leave good saves untouched',()=>{
  const a=fixture(),g=game()

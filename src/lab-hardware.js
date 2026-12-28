@@ -104,7 +104,7 @@ function bank(parts,role,make){
   for(const key of [column.key,...column.packs])counts[key]=(counts[key]||0)+1
  }
  const id=parts[0].key
- const caseCentred=parts.length===1&&['sb3pro','sb4pro','stream5000','streamultra','sxt500','sxt500pro','sf800pro2','sf2400pro'].includes(id)
+ const caseCentred=parts.length===1&&['sb3pro','sb4pro','sbmax','sbmaxac','stream5000','streamultra','sxt500','sxt500pro','sf800pro2','sf2400pro'].includes(id)
  return shop.finish({id,units:counts,columns:parts.map(({key,packs})=>({key,packs}))},caseCentred)
 }
 

@@ -20,7 +20,7 @@ import {MOUNTS} from './mounts.js'
 import {tally} from './assembly.js'
 import {ballast,preparation} from './construction.js'
 import {retrofitSurface} from './retrofit-surfaces.js'
-import {installedMeter} from './smart-meter.js'
+import {installedMeter,meterFor} from './smart-meter.js'
 import {history,packs,retrofitTowers,retrofitParallel} from './retrofit-towers.js'
 import {designEnergy} from './house-design.js'
 import {interiorFinish} from './house-finishes.js'
@@ -471,7 +471,12 @@ function purchasedWire(g){
  if(!items?.length)return null
  let pairs=items.reduce((s,x)=>s+x.qty,0)
  let length=items.reduce((s,x)=>s+x.qty*x.metres,0)
- for(const order of history(g).filter(o=>o.kind==='panel')){
+ for(const order of history(g)){
+  if(order.kind==='pack'&&order.siteVersion===3){
+   for(const p of order.parts)if(p.lead==='dc'){pairs++;length+=p.metres}
+   continue
+  }
+  if(order.kind!=='panel')continue
   const wire=order.parts?.find(x=>x.name?.startsWith('NEUT '))
   const extra=[...wire?.name?.matchAll(/2 × (\d+) m\b/g)??[]]
   if(!extra.length)return null
@@ -581,6 +586,7 @@ function equipment(r,g,cap,city,areas){
  }
  const storage=acStorage(p.acStorage)
  if(storage)rows.push(['AC-Speicher',storage.name,'1',num(storage.wh/1000,3)])
+ if(storage?.id==='sbmaxac'&&p.acPacks)rows.push(['Zusatzakku',packs.bp7000[0],String(p.acPacks),num(p.acPacks*packs.bp7000[1]/1000,3)])
  const meter=installedMeter(g),hub=retrofitParallel(g)?.hub
  if(hub)rows.push(['Verbund',hub==='cable'?'EcoFlow STREAM Parallelkabel':initialHubs[hub]?.name??na,'1','-'])
  if(meter)rows.push(['Stromzähler',meter,'1','-'])
@@ -619,7 +625,13 @@ function lines(o){
    [first.name,qty(modules.length),amount(first.price),amount(first.price*modules.length)])
  }
  if(!rows.length)rows.push([o.name??kind[o.kind],na,na,amount(o.price??o.cents)])
- if(o.wiringCents>0)rows.push(['Leitungen für den neuen Standort','1',amount(o.wiringCents),amount(o.wiringCents)])
+ // The MAX retail units do not include a meter. The selected accessory
+ // is simulated at zero cost and belongs on its original order only.
+ if(o.meterId&&(o.acStorage==='sbmaxac'||o.dev==='sbmax')){
+  const meter=meterFor(o.acStorage||o.dev,o.meterId,o.hub)
+  if(meter)rows.push([meter+' (separat)','1','0 € im Spiel',amount(0)])
+ }
+ if(o.wiringCents>0&&!parts.some(p=>p.lead))rows.push(['Leitungen für den neuen Standort','1',amount(o.wiringCents),amount(o.wiringCents)])
  if(o.credit>0)rows.push(['Gutschrift für '+(device(o.from)?.name??'Altgerät'),'1',amount(-o.credit),amount(-o.credit)])
  return rows
 }
@@ -638,7 +650,11 @@ function purchases(r,g,e){
  const bill=rows=>r.table(['Artikel oder Set','Menge','Einzelpreis','Betrag'],[276,60,88,91],rows,[1,2,3],36)
  r.heading('Erstanschaffung',90)
  const items=receipt?.items??[]
- if(items.length)bill(items.map(i=>[i.label+(i.estimated?' *':''),qty(i.qty,i.measure),i.price===0?'inkl.':euros(i.price),amount(i.cents)]))
+ if(items.length)bill(items.map(i=>{
+  const separate=i.meter&&receipt.model==='sbmax'
+  return [i.label+(separate?' (separat)':'')+(i.estimated?' *':''),qty(i.qty,i.measure),
+   separate?'0 € im Spiel':i.price===0?'inkl.':euros(i.price),amount(i.cents)]
+ }))
  else r.note('Im Spielstand ist keine Einzelaufstellung der Erstanschaffung hinterlegt.')
  r.total('Erstanschaffung',amount(receipt?.cents))
  if(items.some(i=>i.estimated))r.note('* Der Preis ist im Spiel geschätzt.')
@@ -786,7 +802,7 @@ function alternatives(r,g,cap){
  r.start('Was bringt die Nachrüstung?', 'Jeweils eine Änderung   ·   Dasselbe Modelljahr und derselbe Startladestand wie in der Jahresprognose')
  rect(40,128,515,68,ink)
  text(53,149,'INSTALLIERT    /    '+fmt(cap,'kWh',3),9,true,'B9F5DD')
- const storage=acStorage(g.plan.acStorage)
+ const storage=acStorage(g.plan.acStorage,g.plan.acPacks)
  text(53,177,storage?device(g.dev).short+' + '+storage.name:device(g.dev)?.name??na,14,true,'FFFFFF','left',307)
  const annual=rows[0]?.impact.before??example.after
  text(542,149,'Ersparnis pro Jahr',10,false,'FFFFFF','right')

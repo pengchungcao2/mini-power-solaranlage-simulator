@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { Box3, Group, Matrix4, Quaternion, Raycaster, Vector3 } from 'three'
 import { driverContact } from '../src/installation-visual.js'
 import { MOUNTS, createMount } from '../src/mounts.js'
+import { hookBase } from '../src/roof-hooks.js'
 import {
   PITCH_GAP, hardware, makeFastener, mountingHoles, wallLayout, wallAnchors, wallBraces, fasteningMotion
 } from '../src/hardware.js'
@@ -163,7 +164,9 @@ test('Four R059 panels form two paired sections with one splice and four hooks p
     })
     const footprint = new Set()
     vertices(g, new Matrix4().makeRotationX(-Math.PI / 6), v => {
-      if (Math.abs(v.y) < eps) footprint.add([v.x, v.z].map(q => q.toFixed(5)).join('/'))
+      // The flange bears on the batten exposed beneath the lifted tile.
+      assert.ok(v.y >= hookBase - eps)
+      if (Math.abs(v.y - hookBase) < eps) footprint.add([v.x, v.z].map(q => q.toFixed(5)).join('/'))
     })
     assert.equal(footprint.size, 8)
     centers.push(i * (short + PITCH_GAP)

@@ -1,12 +1,14 @@
 #pragma once
 
 // Centimetres in the same frame as the original HMS, even on a pitched roof.
-// These limits cover all three AC appliances. Picking the offer must not move
+// These limits cover the AC appliances. Picking the offer must not move
 // the quoted rack or cause the installed cable graph to be regenerated.
 namespace solar::acrack
 {
-inline constexpr double halfDepth=21.,halfShelf=26.5,top=7.,postY=34.7;
+inline constexpr double halfDepth=21.,halfShelf=26.5,postY=34.7;
 inline constexpr double halfWidth=postY+6.25,postTop=61.5,wallX=24.5;
+inline constexpr double maxPostY=41.5,maxHalfWidth=maxPostY+6.25;
+inline constexpr double legX=16.5,legY=16.;
 inline constexpr double streamShift=-3.5;
 inline constexpr int pitch=103,slots=4;
 
@@ -44,17 +46,19 @@ inline bool solar::Build::acStorePositionOK() const
 {
     using namespace acrack;
     if(!hasACStore()) return !acStoreOffset;
-    if(!acceptsACStore(unit) || count<1 || count>energy::maxPanels || items<0 || items>capacity ||
+    if(!acceptsACStore(unit,acStore) || count<1 || count>energy::maxPanels || items<0 || items>capacity ||
        acStoreOffset< -slots*acrack::pitch || acStoreOffset>slots*acrack::pitch || acStoreOffset%acrack::pitch || !acStoreOffset) return false;
     if(dualHMS() && std::abs(acStoreOffset-stationOffset(1))<98.) return false;
     const auto at=acStoreAnchor();
     if(at.face==Face::Ground && hasPlanters())
         for(double row:planter::rows) if(planter::hits(at,row,33.,52.)) return false;
-    if(!stationFits(acStoreOffset)) return false;
+    if(!equipmentFits(at,acTower)) return false;
+    const double side=solarbankMaxACStore()?maxHalfWidth:halfWidth;
+    const double height=solarbankMaxACStore()?std::max(postTop,top+maxbank::height(true,packs)):postTop;
 
-    const auto origin=unitAt(0.,acStoreOffset,0.);
-    const auto forward=unitAt(1.,acStoreOffset,0.)-origin;
-    const auto up=unitAt(0.,acStoreOffset,1.)-origin;
+    const auto origin=acAt(0.,0.,0.);
+    const auto forward=acAt(1.,0.,0.)-origin;
+    const auto up=acAt(0.,0.,1.)-origin;
     auto localPoint=[&](V world)
     {
         const auto relative=world-origin;
@@ -65,21 +69,29 @@ inline bool solar::Build::acStorePositionOK() const
     if(design.acFloor==Face::Auto && !dualHMS())
     {
         const auto socket=localPoint(exteriorSocket());
+        // Keep service access above the low MAX AC meter when its rack
+        // sits directly below a facade-mounted socket.
+        const double serviceTop=solarbankMaxACStore()?equipmentHeight(acTower):height;
         if(at.face!=Face::Roof && at.face!=Face::Rear &&
            socket.x>=-halfDepth-9. && socket.x<=wallX+20. &&
-           std::abs(socket.y)<=halfWidth+8. && socket.z>=-15. && socket.z<=postTop+17.) return false;
+           std::abs(socket.y)<=side+8. && socket.z>=-15. && socket.z<=serviceTop+17.) return false;
     }
     else if(indoor(at.face) && at.face==design.acFloor)
     {
         const auto socket=localPoint(homeOutlet());
-        if(std::abs(socket.x)<halfDepth+14. && std::abs(socket.y)<halfWidth+14.) return false;
+        if(std::abs(socket.x)<halfDepth+14. && std::abs(socket.y)<side+14.) return false;
     }
 
     // Treat the rack as a fixed obstacle for the existing wires, not the
     // other way round. Include the branch trunk, ferrules and rounded bends.
     const bool wallRack=at.face==Face::Facade;
-    const V lo{-halfDepth-3.,-halfWidth-3.,-3.};
-    const V hi{(wallRack?wallX:halfDepth)+3.,halfWidth+3.,postTop+3.};
+    const bool tied=solarbankMaxACStore() && unitAnchor().face==Face::Facade;
+    // Include the downhill legs below the level MAX AC plinth.
+    const double slope=inclination(at.face);
+    const double drop=solarbankMaxACStore() && slope!=0.?
+        maxbank::clearance(slope,slope>0.?-halfDepth:halfDepth):0.;
+    const V lo{-halfDepth-3.,-side-3.,-drop-3.};
+    const V hi{(tied?floorX:wallRack?wallX:halfDepth)+3.,side+3.,height+3.};
     auto clear=[&](const Wire& wire)
     {
         if(!wire.valid || wire.size<2) return false;

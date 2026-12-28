@@ -252,7 +252,11 @@ void MeterAssembly(FVector Foot,FQuat Rotation,bool Gen2,bool Installed=false,bo
     auto Lens=[&](double X,double Y,double Start,double Diameter,double D,int Tone){
         Part(At(X,Y,Start+D*.5),{Diameter,Diameter,D},Tone,Rotation,1);
     };
-    const double Width=Gen2?1.9:7.2,Height=Gen2?10.5:10.;
+    auto Legend=[&](const char* Word,double X,double Y,double Z,double Size,int Tone){
+        auto Plane=[&](double U,double V,double T){return At(X+V,Y+T,Z-U);};
+        DeviceLettering(Plane,Word,0.,0.,0.,Size,0.,Tone);
+    };
+    const double Width=Gen2?1.866:7.2,Height=Gen2?10.5:10.;
     const int Housing=Gen2?Shell:White;
     for(int S:{-1,1})
         Mold(0.,S*(Height+3.5)*.25,0.,Width,(Height-3.5)*.5,.7,Housing);
@@ -260,23 +264,31 @@ void MeterAssembly(FVector Foot,FQuat Rotation,bool Gen2,bool Installed=false,bo
         // No LCD. The middle nose carries a dark fascia, three unlit
         // status lenses and one round button. A brass antenna boss sits below.
         // The small terminal reliefs stay inside the 105 mm rail envelope.
-        Mold(0.,0.,.7,1.9,10.43,3.8,Shell);
-        Mold(0.,0.,4.5,1.9,10.37,.16,Cap);
+        Mold(0.,0.,.7,Width,10.43,3.8,Shell);
+        Mold(0.,0.,4.5,Width,10.37,.16,Cap);
         for(int S:{-1,1}){
             Mold(0.,S*3.59,4.66,1.61,2.77,.04,Shell);
             Mold(S*.884,0.,4.66,.08,10.18,.08,Iron);
         }
-        Mold(0.,0.,4.66,1.88,4.31,1.57,Shell);
+        Mold(0.,0.,4.66,1.9,4.31,1.57,Shell);
+        for(double K:{-1.,1.})Mold(.852*K,-3.93,4.66,.155,2.63,.69,Shell);
         Mold(0.,-.23,6.23,1.72,3.79,.21,Cap);
         Mold(0.,-.29,6.44,1.51,3.58,.08,Black);
         Mold(0.,-.28,6.52,1.33,3.33,.025,Graphite);
-        Mold(0.,1.02,6.545,.88,.12,.02,Alloy);
-        for(int I=-2;I<=2;++I) Mold(I*.187,.78,6.545,.092,.063,.02,Alloy);
+        Legend("ANKER",0.,1.08,6.56,.237,White);
+        Legend("SOLIX",0.,.77,6.56,.175,Alloy);
         for(int I=0;I<3;++I){
             const double Y=.19-I*.435;
-            Mold(-.07,Y,6.545,.21,.057,.02,Iron);
-            Lens(.274,Y,6.545,.19,.042,Powered?0x5bcaff:0x304355);
+            Mold(.274,Y,6.545,.209,.209,.022,Iron);
+            Mold(.274,Y,6.567,.15,.15,.017,Powered?0x5bcaff:0x304355);
         }
+        Lens(-.18,.19,6.545,.22,.022,Alloy);
+        Lens(-.18,.19,6.567,.16,.012,Graphite);
+        Mold(-.18,.284,6.58,.037,.139,.014,Alloy);
+        Mold(-.18,-.245,6.545,.043,.184,.023,Alloy);
+        for(double K:{-1.,1.})for(double J:{-1.,1.})
+            Beam(At(-.18+.13*K,-.245,6.562),At(-.18+.086*K,-.245+.094*J,6.562),.035,Alloy);
+        Legend("485",-.18,-.68,6.56,.163,Alloy);
         Lens(0.,-1.3,6.545,.63,.035,Iron);
         Lens(0.,-1.3,6.58,.57,.047,Black);
         Lens(0.,-1.3,6.627,.25,.043,Shell);
@@ -286,26 +298,55 @@ void MeterAssembly(FVector Foot,FQuat Rotation,bool Gen2,bool Installed=false,bo
         // AE1X0311 three-phase overview, p.3. Top, from the rear:
         // CT (PV/ESS), CT (GRID), RS485 A/B. Bottom: L1 L2 L3 N.
         for(double Z:{1.12,2.54}){
+            Mold(0.,5.214,Z-.602,1.34,.026,1.204,Iron);
             Mold(0.,5.219,Z-.56,1.24,.035,1.12,Black);
+            Mold(0.,5.24,Z-.57,.49,.015,.106,Iron);
             for(double K:{-1.,1.})for(int J=-1;J<=1;++J)
                 Mold(J*.33,5.239,Z+K*.22-.048,.092,.012,.096,Alloy);
         }
+        // Side key on the broad right cheek, three-phase drawing p.3.
+        auto Key=[&](const char* Text,double Y,double Z,double Size){
+            auto Plane=[&](double U,double V,double T){return At(.936+U,Y+T,Z-V);};
+            DeviceLettering(Plane,Text,0.,0.,0.,Size,0.,Alloy);
+        };
+        Key("CT PV/ESS",4.43,1.12,.148);
+        Key("CT GRID",4.43,2.54,.168);
+        Key("RS485",4.43,3.79,.168);
+        Key("A  B",4.85,3.79,.172);
+        Key("AC INPUT",-4.19,2.21,.163);
         Mold(0.,5.22,3.38,1.18,.032,.82,Iron);
-        for(double K:{-1.,1.})Mold(0.,5.238,3.79+K*.19-.14,.78,.013,.28,Black);
+        for(double K:{-1.,1.}){
+            Mold(0.,5.238,3.79+K*.19-.14,.78,.013,.28,Black);
+            Mold(-.442,5.237,3.79+K*.19-.14,.221,.022,.28,0x428d34);
+        }
+        for(int I=0;I<4;++I){
+            const double Z=I==0?1.12:I==1?2.54:I==2?3.79:2.21;
+            const double D=I<2?1.18:I==2?.93:2.88;
+            const double Y=I==3?-4.65:4.85,H=I==3?.6:.47;
+            for(double K:{-1.,1.}){
+                Mold(.934,Y+K*H*.5,Z-D*.5,.008,.022,D,Iron);
+                Mold(.934,Y,Z+K*D*.5,.008,H,.022,Iron);
+                if(I<2)for(int J=-1;J<=1;++J)Mold(.934,Y+.097*K,Z+.235*J,.008,.054,.048,Iron);
+            }
+        }
         Mold(0.,-5.211,.73,1.18,.036,2.96,Iron);
         for(int J=0;J<4;++J){
             const double Z=1.13+.72*J;
             Mold(0.,-5.231,Z-.29,.86,.021,.58,Black);
             Mold(0.,-5.243,Z-.083,.38,.012,.166,0xb89758);
+            Key(J==0?"N":J==1?"L3":J==2?"L2":"L1",-4.65,Z,.202);
         }
     }else{
-        // Closed terminal guards and the offset LCD above three blue keys.
+        // https://solar.huawei.com/dam/asset/view/1f277281dfcc49658a6912d5abe6c78a.png
+        // DTSU666-H 100 A. Retain the closed guards and their two inset steps.
         Mold(0.,0.,.7,7.2,10.,3.12,0xd3d5d4);
         for(int S:{-1,1}){
             Mold(0.,S*3.66,3.82,7.18,2.63,.69,White);
-            Mold(0.,S*3.59,4.51,7.06,2.42,.09,0xeeeeea);
-            for(int J:{-1,1}){
-                Mold(J*2.98,S*4.61,4.60,.24,.21,.025,Graphite);
+            Mold(0.,S*3.54,4.51,4.51,1.56,.09,0xeeeeea);
+            Mold(0.,S*2.52,4.51,4.47,.36,.15,White);
+            for(double J:{-1.,1.}){
+                Mold(J*2.895,S*3.65,4.51,1.28,2.62,.09,0xeeeeea);
+                Mold(J*2.89,S*4.63,4.6,.24,.21,.025,Graphite);
             }
         }
         Mold(0.,0.,3.82,7.16,4.72,2.28,White);
@@ -313,16 +354,29 @@ void MeterAssembly(FVector Foot,FQuat Rotation,bool Gen2,bool Installed=false,bo
         Mold(0.,0.,6.24,6.91,4.42,.075,0xf1f0eb);
         Mold(0.,1.91,6.315,6.66,.29,.025,Signal);
         Mold(-2.61,1.64,6.315,1.43,.25,.025,Signal);
-        Mold(-2.61,1.78,6.34,1.12,.1,.02,White);
-        Mold(1.59,1.48,6.315,3.04,.082,.025,Dark);
+        Legend("DTSU666-H",-2.58,1.81,6.347,.177,White);
+        Legend("SMART POWER SENSOR",1.67,1.32,6.337,.166,Dark);
         Mold(.49,.26,6.315,4.88,1.63,.085,Graphite);
-        Mold(.49,.26,6.4,4.69,1.49,.04,Powered?0x93a993:0x48503b);
-        Lens(-1.11,-1.42,6.315,.19,.055,Powered?0x5bcaff:Signal);
-        for(double K:{-.52,.03,.58}) Mold(-2.71,K,6.315,.81,.068,.025,Dark);
+        Mold(.49,.26,6.4,4.79,1.54,.04,Powered?0x9acdfa:0x48503b);
+        Mold(-1.14,-1.43,6.315,.21,.21,.043,Signal);
+        Mold(-1.14,-1.43,6.358,.12,.12,.014,Powered?0x5bcaff:Graphite);
+        for(double K:{-1.,1.}){
+            Mold(-1.14+.055*K,-1.13,6.315,.026,.13,.017,Dark);
+            Mold(-1.14+.104*K,-1.19,6.315,.11,.025,.017,Dark);
+        }
+        Mold(-1.14,-1.08,6.315,.13,.025,.017,Dark);
+        Legend("100A/40mA",-2.69,.26,6.333,.138,Dark);
+        Legend("50/60Hz",-2.69,-.29,6.333,.138,Dark);
         for(int I=0;I<3;++I){
             const double X=-.21+I*1.22;
             Mold(X,-1.27,6.315,.99,.73,.085,Iron);
-            Mold(X,-1.27,6.4,.89,.64,.15,Signal);
+            Mold(X,-1.27,6.4,.89,.64,.111,Signal);
+            if(I<2) Legend(I==0?"SET":"ESC",X,-1.27,6.523,.186,White);
+            else{
+                Mold(X,-1.27,6.511,.36,.068,.021,White);
+                for(double K:{-1.,1.})
+                    Beam(At(X+.17,-1.27,6.52),At(X+.06,-1.27+.11*K,6.52),.06,White);
+            }
         }
     }
     if(Installed) return;
@@ -373,6 +427,140 @@ void MeterAssembly(FVector Foot,FQuat Rotation,bool Gen2,bool Installed=false,bo
         Beam(At(7.94,0.,.21),At(7.94,-2.82,.21),.41,Rubber,true);
         Mold(7.94,-3.51,0.,1.05,1.43,.97,Cap);
         Mold(7.94,-3.38,.97,.56,.58,.1,Iron);
+    }
+}
+
+// Loose accessories are part of the inspection insert, never the installed
+// face. Count supplied transformers, not the sockets on the meter.
+void PackedMeterSet(FVector Foot,FQuat Rotation,solar::meterchoice::Id Model,double W,double L)
+{
+    using M=solar::meterchoice::Id;
+    using namespace solarpaint;
+    const double Height=Model==M::HitKit?10.84:10.;
+    const double BodyScale=std::min({1.,(W-.72)/Height,(L-.72)/7.2});
+    // Explicit kit list. A future reader or a direct meter gets no loose CT.
+    double Width=0.;
+    switch(Model){
+        // HIT-(5–20)L-G3 manual p.20, QIG p.43. The optional second
+        // three-phase loom is not in the standard Meter-1T-G3 box.
+        case M::HitKit:Width=1.8;break;
+        case M::HoyCT:case M::ShellyPro:case M::Shelly400:case M::Shelly63:
+        case M::Shelly50:case M::EcoShelly:Width=1.9;break;
+        case M::EcoDual:Width=2.;break;
+        case M::Shelly:Width=2.2;break;
+        case M::Solix:Width=3.5;break;
+        case M::Eco:Width=3.6;break;
+        case M::ZenCT:Width=3.65;break;
+        // SmartPS-250A-T0, all three suppliers in Huawei's change notice.
+        case M::Yds:case M::Dtsu71:case M::Dhsu:Width=7.2;break;
+        default:MeterFace(Foot,Rotation,Model,false,BodyScale);return;
+    }
+    // In the inspection view W runs up the screen. Keep the case at
+    // its original scale, allowing for the shorter dock and HMS trays.
+    const bool Double=Model==M::EcoDual,Bar=Model==M::Shelly63;
+    const bool Wide=Model==M::Yds || Model==M::Dtsu71 || Model==M::Dhsu;
+    const bool Harness=Model==M::HitKit || Model==M::Solix || Model==M::Eco || Model==M::HoyCT || Double;
+    const int Count=Model==M::Shelly50?2:3;
+    const double Radius=Bar?.55:Model==M::Shelly50?.61:Wide || Model==M::Shelly400?1.:.80;
+    const double Span=Bar?1.8:Model==M::Solix?5.:2.*Radius+1.30;
+    const double Pitch=Bar?1.8:Span+1.10;
+    const double Length=Bar?3.15:Model==M::Solix?5.:3.35+2.*Radius;
+    const double Depth=Bar?1.64:Model==M::Solix?3.:Model==M::Shelly50?2.36:3.15;
+    const double Run=Length+5.20;
+    // The HMeter ships with a separate antenna. The A17X7 and the two
+    // EcoFlow kits also include a cabled antenna, beyond any short stub.
+    const bool Rod=Model==M::HoyCT;
+    const double Aerial=Rod?1.65:Model==M::Solix || Model==M::Eco || Double?3.9:0.;
+    const double Space=std::min(L,W*1.52)-.72;
+    const double Scale=std::min({1.,(W-.72)/(Count*Pitch),(Space-Width*BodyScale)/(Aerial+(Double?2.*Run:Run))});
+    const double BodyX=.5*(Aerial-(Double?0.:Run))*Scale;
+    MeterFace(Foot+Rotation.RotateVector({0.,BodyX,0.}),Rotation,Model,false,BodyScale);
+    if(Aerial>0.){
+        const double Edge=BodyX-Width*BodyScale*.5-(Double?Run:0.)*Scale;
+        const auto Point=[&](double X,double Y,double Z){
+            return Foot+Rotation.RotateVector({Y*Scale,Edge-X*Scale,Z*Scale});
+        };
+        const double Axis=Rod?.85:1.16,Z=Rod?.44:.91;
+        Beam(Point(Axis,-3.76,Z),Point(Axis,4.35,Z),.54*Scale,Graphite,true);
+        Beam(Point(Axis,-4.18,Z),Point(Axis,-3.16,Z),.88*Scale,Iron,true);
+        if(Rod)Beam(Point(Axis,-4.53,Z),Point(Axis,-4.11,Z),.52*Scale,0xb99453,true);
+        else{
+            Beam(Point(Axis,-4.78,Z),Point(Axis,-4.08,Z),1.82*Scale,Graphite,true);
+            Beam(Point(Axis,-4.34,Z),Point(3.43,-3.67,.16),.25*Scale,Rubber,true);
+            Beam(Point(3.43,-3.67,.16),Point(3.43,3.8,.16),.25*Scale,Rubber,true);
+            Beam(Point(3.43,3.8,.16),Point(2.58,3.8,.16),.25*Scale,Rubber,true);
+            Beam(Point(2.58,3.8,.16),Point(2.58,-2.36,.16),.25*Scale,Rubber,true);
+            Beam(Point(2.58,-2.36,.16),Point(2.58,-3.05,.16),.32*Scale,0xb99453,true);
+            Part(Point(3.,.13,.19),{.51*Scale,1.30*Scale,.38*Scale},White,Rotation);
+        }
+    }
+    for(int Bundle=0;Bundle<(Double?2:1);++Bundle){
+        const double Sign=Bundle?-1.:1.;
+        const double Start=BodyX+Sign*(Width*BodyScale*.5+.60*Scale);
+        auto At=[&](double X,double Y,double Z){
+            return Foot+Rotation.RotateVector({Y*Scale,Start+Sign*X*Scale,Z*Scale});
+        };
+        auto Block=[&](double X,double Y,double Z,double A,double B,double C,int Tone){
+            Part(At(X,Y,Z+C*.5),{B*Scale,A*Scale,C*Scale},Tone,Rotation);
+        };
+        constexpr int Lid=0x383c40,Body=0x202428;
+        const double Hub=Length+.63;
+        for(int I=0;I<Count;++I){
+            const double Y=(I-(Count-1)*.5)*Pitch;
+            // Meter-G3 Fig. 2-2: 49.5 x 29 mm body, 37 mm across
+            // hinge and latch, 16 mm clear bore on the standard 120 A CT.
+            const double Centre=Bar?Length*.5:Radius+1.;
+            const double Rear=Centre+Radius;
+            Block((Centre-Radius)*.5,Y,0.,Centre-Radius,Span,Depth,Lid);
+            Block((Length+Rear)*.5,Y,0.,Length-Rear,Span,Depth,Body);
+            for(double K:{-1.,1.}){
+                Block(Centre,Y+K*(Span*.5+Radius)*.5,0.,2.*Radius,Span*.5-Radius,Depth,Lid);
+                // Four chamfers leave real through holes, including
+                // the three adjacent apertures in the Shelly 3CT63 bar.
+                for(double J:{-1.,1.}){
+                    const double D=.82*Radius;
+                    Part(At(Centre+J*Radius,Y+K*Radius,Depth*.5),
+                         {D*Scale,D*Scale,Depth*Scale},Iron,Rotation*FQuat(FVector::UpVector,UE_PI*.25));
+                }
+            }
+            if(Bar)continue;
+            Block(Rear-.26,Y-Span*.5-.19,0.,.74,.42,Depth*.71,Body);
+            Block(Rear-.26,Y+Span*.5+.19,0.,.92,.42,Depth*.79,Lid);
+            Block(Length-.90,Y,Depth,.86,Span*.56,.045,White);
+            for(double K:{-1.,1.})
+                Beam(At(Length-1.10,Y+.35*K,Depth+.055),At(Length-.72,Y,Depth+.055),.095*Scale,Iron);
+            Block(Length+.12,Y,.23,.26,.43,.43,Rubber);
+            Beam(At(Length+.22,Y,.44),At(Hub,Y,.32),.235*Scale,Rubber,true);
+            if(Y!=0.)Beam(At(Hub,Y,.32),At(Hub,0.,.32),.235*Scale,Rubber,true);
+        }
+        // One three-aperture transformer, not three separate clamps.
+        if(Bar){
+            Block(Length+.10,0.,0.,.20,Pitch*Count,Depth,Body);
+            Beam(At(Length+.18,0.,.32),At(Hub,0.,.32),.32*Scale,Rubber,true);
+        }
+        // Fold the unconnected leads alongside the clamps. The Dual CT
+        // meter ships with two independent three-phase cables.
+        const double CX=Length+2.67;
+        auto Coil=[&](int I){
+            const double A=I*(UE_PI/10.);
+            return At(CX+1.34*FMath::Cos(A),3.12*FMath::Sin(A),.32);
+        };
+        Beam(At(Hub,0.,.32),Coil(10),.41*Scale,Rubber,true);
+        for(int I=0;I<20;++I)Beam(Coil(I),Coil(I+1),.64*Scale,Rubber,true);
+        for(double K:{-1.,1.})Block(CX+K*1.34,.0,0.,.76,.46,.74,White);
+        if(Harness){
+            Beam(Coil(15),At(CX,-4.04,.32),.33*Scale,Rubber,true);
+            Block(CX,-4.42,0.,1.02,.91,.72,Lid);
+            Block(CX,-4.47,.72,.56,.52,.09,Iron);
+        }else{
+            for(int I=0;I<Count;++I){
+                const double X=CX+(I-(Count-1)*.5)*.98;
+                Beam(Coil(15),At(X,-4.02,.32),.18*Scale,Rubber,true);
+                if(Wide){
+                    for(double K:{-1.,1.})Beam(At(X,-4.02,.32),At(X+K*.22,-4.76,.22),.14*Scale,K<0.?White:0x235594,true);
+                }else Block(X,-4.30,0.,.73,.78,.62,Body);
+            }
+        }
     }
 }
 
@@ -587,8 +775,13 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
         Deck(102.*S,121.,-5.65,5.,236.,.14,White);
         for(int I=0;I<9;I++)Deck(102.*S,14.+I*26.,-5.78,4.,13.,.14,Red);
     }
+    // Keep an already prepared load in the moving truck. Clearing the
+    // interior on departure discarded its render proxies, then rebuilt
+    // every batch together on the first frame of the tailgate animation.
+    // With no pre-roll (cold start or upgrade), retain the original reveal.
+    const bool Cargo=T>=.222 || (Stream && Set.WorkModels.Contains(70));
     const double Extension=Ease(T,.315,.407);
-    if(Extension>.001 || (Stream && T>=.222)){
+    if(Extension>.001 || (Stream && Cargo)){
         // The sliding section emerges from under the platform. Keep its
         // ribs at a constant pitch, clipping just the last hidden rib.
         const double Reach=112.*Extension;
@@ -621,7 +814,7 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
         }
         return solartruck::CrossingHeight(B,Point.X);
     };
-    if(T<.222)return; // Everything behind the closed gate is occluded.
+    if(!Cargo)return;
     const auto F=Track.Forward(),R=FVector(-F.Y,F.X,0.);
     const FQuat Flat(Up,Track.Angle);
     const double Release=Ease(T,.936,.949);
@@ -803,9 +996,7 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
                 continue;
             }
             if(I==1 && Kind==Supply::SmartMeter && NamedMeter(B)){
-                const double MeterHeight=B.meterId==solar::meterchoice::Id::HitKit?10.82:10.;
-                const double MeterScale=std::min({1.,(Slot.W-.72)/MeterHeight,(Slot.L-.72)/7.2});
-                MeterFace(Pkg(A,C,Z-.015),Rot,B.meterId,false,MeterScale);
+                PackedMeterSet(Pkg(A,C,Z-.015),Rot,B.meterId,Slot.W,Slot.L);
                 continue;
             }
             if(I==1 && Kind==Supply::SmartMeter){

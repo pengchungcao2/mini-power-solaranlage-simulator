@@ -111,6 +111,13 @@ inline Tray Carton(const solar::Build& B,int Box)
     const double L=PackLength(B);
     if(!Box) return {0.,0.,210.,L+4.};
     if(Box==1) return {-42.,0.,B.flex()?111.:120.,L};
+    if(B.solarbankMax()){
+        // Lay the 67 cm case and both sets of connector tips face-up
+        // without shrinking the equipment to the usual 55 cm drawer.
+        constexpr double Middle=79.;
+        const double Side=(L-Middle-14.)*.5;
+        return {61.,(Box-3)*(Middle*.5+3.5+Side*.5),68.,Box==3?Middle:Side};
+    }
     return {61.,(Box-3)*L*.318,68.,L*.291};
 }
 inline Tray Section(Tray Area,const solar::Order& Bill,int Index)
@@ -178,6 +185,7 @@ inline double CrossingHeight(const solar::Build& B,double X)
 inline double DeviceDepth(int Unit)
 {
     if(Unit<2 || (Unit>=17 && Unit<=19) || Unit==solar::bdm600x) return 6.;
+    if(Unit==solar::solarbankMaxUnit) return solar::maxbank::depth(false)+.3;
     if(solar::Sun500::supports(Unit)) return solar::Sun500::depth;
     if(Unit==solar::Flow2400::id) return solar::Flow2400::depth;
     if(Unit==solar::mapSeries::first)return 13.; // MAP0 alone, without the separate LUNA tower

@@ -140,7 +140,8 @@ inline constexpr int devicePrices[deviceCount]={
     134900,152900,169900,189900,314800,332800,349800,369800,139900,
     24900,49800,38800,212900,778900,129900,64900,134900,4900,
     // Starting prices only. An actual MAP0 quote always uses its selected kW.
-    77900,412800,647800,882800
+    77900,412800,647800,882800,
+    191900 // Solarbank MAX AE111, lab-catalog.json SKU 10121
 };
 inline int devicePrice(const Build& b) { return b.map0()?b.map0Price():devicePrices[b.unit]; }
 // Shared by the initial order and matching panel retrofits.

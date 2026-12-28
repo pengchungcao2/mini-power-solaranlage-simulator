@@ -8,6 +8,8 @@ import {active} from './lab-project.js'
 import {frameReader} from './lab-playback.js'
 import {passForModel} from './lab-home-catalog.js'
 import {inputWatts} from './bank-spec.js'
+import {maxArray} from './solarbank-max-spec.js'
+import {maxSeries} from './lab-spatial.js'
 import {device,seriesCount} from './rules.js'
 import {map0Pair} from './huawei-map0.js'
 import {makeEV} from './ev-charge.js'
@@ -17,7 +19,8 @@ const monthByDay=Array.from({length:12},(_,m)=>Array(daysInMonth(m)).fill(m)).fl
 
 function configuration(p,v){
  const panels=p.panels.map(a=>({...a,azimuth:p.azimuth+a.angle}))
- const series=device(p.dev)?.strings&&panels.length>=5
+ const dev=v.integrated&&v.b?.id==='sbmax'?'sbmax':p.dev
+ const series=dev==='sbmax'?v.integrated&&v.b?.id==='sbmax'&&maxArray(panels.length):device(dev)?.strings&&panels.length>=5
  const dc=v.route==='dc'&&Number.isFinite(v.pvMax)
  // On workshop and MAP0 inverters replace the bundled loss estimate with
  // the study's other losses and tested or documented EU conversion.
@@ -26,9 +29,11 @@ function configuration(p,v){
   {otherLoss:100*(1-(1-p.otherLoss/100)*v.direct.at(0))}:undefined
  return {city:p.city,azimuth:p.azimuth,tilt:p.tilt,weather:p.weather,panels,scenery:p.scenery,
   physics,
-  series:series?seriesCount(panels.length,p.dev):0,inputLimitW:inputWatts(v.integrated?v.b?.id:null),
+  series:series?seriesCount(panels.length,dev):0,inputLimitW:inputWatts(v.integrated?v.b?.id:null),
+  seriesPanels:series&&dev==='sbmax'?maxSeries(p.spatial,panels.length)?.map(r=>r.indices):undefined,
   watts:v.ac,kwh:v.cap,reserve:p.reserve/100,mode:p.storageMode??'auto',
   batteryEta:v.route==='ac'?acStorage(v.b?.id)?.eta:undefined,
+  ...(v.acStorage==='sbmaxac'?{batteryChargeLimitW:v.chargeLimit}:{}),
   dcInputW:dc?v.pvMax:0,dcChargeW:dc?v.chargeLimit:0,batteryLimitW:v.dischargeLimit}
 }
 
@@ -36,7 +41,7 @@ function configuration(p,v){
 // The full panel curves are needed only at the displayed instant.
 function skyFor(c,skies){
  const {city,azimuth,tilt,weather,panels,scenery,series,inputLimitW,watts,dcInputW}=c
- const key=JSON.stringify([city,azimuth,tilt,weather,panels,scenery,series,inputLimitW,watts,dcInputW,c.physics])
+ const key=JSON.stringify([city,azimuth,tilt,weather,panels,scenery,series,c.seriesPanels,inputLimitW,watts,dcInputW,c.physics])
  if(skies.has(key))return skies.get(key)
  let current,day
  function curve(m,d){

@@ -8,7 +8,6 @@ void Book::alternatives()
         Text title,subtitle;
         economics::Delta impact;
     };
-    economics::Cache cache;
     std::vector<Variant> rows;
     auto push=[&](Text name,Text desc,const economics::Delta& impact)
     {
@@ -51,7 +50,7 @@ void Book::alternatives()
         if(q.addAC())
         {
             const auto& ac=acStores[q.acStore];
-            push(ac.name,"AC-Speicher   /   "+num(ac.wh*.001,3)+" kWh",cache.upgrade(g,g.settledPolicy,l,q));
+            push(ac.name,"AC-Speicher   /   "+num(q.afterWh*.001,3)+" kWh",cache.upgrade(g,g.settledPolicy,l,q));
             continue;
         }
         if(q.addPanel())
@@ -70,7 +69,7 @@ void Book::alternatives()
             continue;
         }
         const Text packs=to_string(q.newPacks())+" × "+q.packName();
-        const Text name=q.expansion()?packs+"   /   Gerät "+to_string(q.station+1):Text(units[q.unit]);
+        const Text name=q.extendAC()?packs+"   /   Max AC":q.expansion()?packs+"   /   Gerät "+to_string(q.station+1):Text(units[q.unit]);
         Text kind=q.expansion()?(q.quantity>1?"Zusatzakkus":"Zusatzakku"):
             q.pair()?Text(q.dockName())+(q.newDock()?" inklusive":" vorhanden"):"Tausch nach Gutschrift von "+cash(q.creditCents);
         if(q.extraPacks) kind+="   /   "+packs;

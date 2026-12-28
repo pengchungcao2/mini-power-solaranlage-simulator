@@ -3,8 +3,9 @@ import {V,PI,min,max,sin,paint,rod,box,group,post,shade,pack,alu,rubber,iron,dar
 import {panel,unpackedEquipment} from './equipment.js'
 import {hardwareFinish} from './scene-grade.js'
 import {mod,device} from './rules.js'
-import {meterFor,receiptMeter} from './smart-meter.js'
+import {meterFor,receiptMeter,meterIdOf} from './smart-meter.js'
 import {inspectionMeter,gen2Accessories} from './meter-model.js'
+import {workshop} from './lab-hardware-geometry.js'
 import {looseMC4} from './delivery-mc4.js'
 import {housing} from './surfaces.js'
 import {hmsIds} from './hms-terminals.js'
@@ -141,7 +142,7 @@ function panels(models,card,print,film,register,items,addOn=false){
  let y=palletTop+.006+insert
  const cells=models.map((model,i)=>{
   const layer=addOn?cargo:group(cargo)
-  const part=panel(layer,model),under=group(layer)
+  const part=panel(layer,model,false,false,true),under=group(layer)
   const kit=addOn&&packedSupport(cargo,l,addOn.site,kitLabel,card,addOn.branches[i])
   part.name=model.model;part.rotation.x=-PI/2
   if(model.id!=='flex')catchLight(part)
@@ -167,7 +168,8 @@ function panels(models,card,print,film,register,items,addOn=false){
   }
   return {part,under,rest,model,kit}
  })
- const top=y+.018,h=top-palletTop-.006
+ // Front-mounted flexible junction boxes protrude above the protective sheet.
+ const top=y+.018+(models.some(m=>m.id==='flex')?.020:0),h=top-palletTop-.006
  cargo.userData.height=top
  const names=[...new Set(models.map(m=>m.name))]
  const label=stamp(print,addOn?qty+' × PV   /   '+models[0].wp+' Wp':'PV-Module   /   '+qty+' ×',
@@ -393,6 +395,94 @@ function coil(parent,item,i,n,print,register){
  pack(g)
  return pose
 }
+// Match the paid label, not a meter family or the number of input sockets.
+// HIT G3 packing list p.20: one meter and three CTs. The second bank
+// shown on the revised meter is an optional purchase (2026 manual p.43).
+// https://www.shelly.com/products/shelly-pro-em-50
+// https://b2b.shelly.com/products/shelly-pro-3em-3ct63
+// https://eu.ecoflow.com/products/smart-meter-dual-ct
+// https://shop.hoymiles.com/pages/hoymiles-three-phase-smart-meter-installation-guide
+const threeClamps=new Set(['hit','hmeter','ct','anker','pro','shelly','pro400','ef','efpro','dtsu','yds','dtsu71','dhsu'])
+const sensorTrays=new Map()
+function meterAccessories(meter){
+ const key=meterIdOf(meter.name)
+ if(key==='gen2')return gen2Accessories()
+ const bar=key==='pro63',dual=key==='dual',count=key==='em50'?2:3
+ if(!bar&&!dual&&count!==2&&!threeClamps.has(key))return null
+ if(sensorTrays.has(key))return sensorTrays.get(key).clone()
+ // The loose parts share one fitted backing with the instrument. Keep
+ // its measured size and assembly datum independent of the packing.
+ const {x:w,y:h,z:d}=meter.userData.size
+ const antenna=dual||['hmeter','anker','ef'].includes(key),coil=key==='dtsu'
+ const bundled=dual||bar||['anker','ef','hit','hmeter'].includes(key)
+ const terminals=dual?2:key==='hmeter'?1:0
+ const side=.057,left=(dual?side:0)+(antenna?.025:coil?.036:0)+(terminals?.018:0)
+ const width=w+.014+left+side,height=max(.114,h+.008),offset=(left-side)/2
+ const s=workshop('CT · '+key),back=-d/2,z=back+.010
+ const carbon=0x23282d,rim=0x4c5359,ivory=0xe7e6dc
+ s.box(0,0,back-.003,width,height,.006,0xcac9c3,.0015)
+ for(const sign of dual?sides:[1]){
+  const x=offset+sign*(w/2+.028),tail=x+sign*.026,cable=back+.004
+  if(bar){
+   // A single moulding with three through-holes, not three split cores.
+   for(const a of sides)s.box(x+a*.011,0,z,.009,.080,.020,carbon,.001)
+   for(const y of [-.036,-.012,.012,.036])s.box(x,y,z,.014,.008,.020,carbon)
+   s.box(x-.011,0,z+.0104,.006,.068,.0008,ivory)
+  }else for(let i=0;i<count;i++){
+   const y=(i-(count-1)/2)*.035
+   for(const a of sides){
+    s.box(x,y+a*.010,z,.032,.009,.020,carbon,.001)
+    s.box(x+a*.011,y,z,.010,.012,.020,rim,.0007)
+   }
+   s.box(x-sign*.011,y,z+.0105,.006,.016,.001,ivory)
+   s.box(x+sign*.016,y,z,.003,.008,.013,carbon)
+   if(bundled)s.lead([[x+sign*.016,y,z],[x+sign*.021,y,z-.003],[tail-sign*.002,y*.55,cable],[tail,Math.sign(y)*.004,cable]],.0012,carbon)
+   else{
+    s.lead([[x+sign*.016,y,z],[tail,y+.007,cable],[tail+sign*.005,y,cable],[tail,y-.007,cable]],.0012,carbon)
+    s.box(tail,y-.010,cable,.006,.007,.006,rim)
+   }
+  }
+  if(!bundled)continue
+  if(bar)s.lead([[x+.015,0,z],[x+.021,0,z],[tail,0,cable]],.0016,carbon)
+  s.box(tail,0,cable,.007,.012,.008,carbon,.001)
+  s.lead([[tail,0,cable],[tail+sign*.006,-.006,cable],[tail+sign*.006,-.020,cable],[tail,-.026,cable]],.0016,carbon)
+  s.box(tail,-.032,back+.005,.011,.014,.010,dual&&sign<0?0xc36130:rim,.001)
+  s.box(tail,-.032,back+.0105,.006,.005,.001,carbon)
+ }
+ if(antenna){
+  const x=-width/2+.012
+  s.pin(x,.003,z,.003,.080,carbon,'y')
+  s.pin(x,-.034,z,.005,.017,rim,'y')
+  s.pin(x,-.044,z,.008,.005,carbon,'y')
+  s.box(x,.018,back+.005,.011,.005,.010,ivory)
+  if(key!=='hmeter'){
+   s.lead([[x,-.045,z],[x+.005,-.05,back+.004],[x+.010,-.041,back+.003],
+    [x+.010,.023,back+.003],[x+.008,.032,back+.003]],.001,carbon)
+   s.box(x+.008,.035,back+.004,.004,.007,.006,rim)
+  }
+ }
+ // Separate plug-in blocks listed in the kit. The moulded sockets remain
+ // on the instrument. No wiring or connection points are added.
+ for(let i=0;i<terminals;i++){
+  const x=-width/2+.033,y=(i-(terminals-1)/2)*.028
+  const body=dual?(i?0x72828c:0xdc5d23):0x59666c
+  s.box(x,y,back+.006,.014,.019,.012,body,.001)
+  s.box(x,y,back+.012,.009,.014,.002,carbon)
+  s.box(x-.005,y,back+.013,.003,.018,.002,body)
+ }
+ if(coil){
+  const x=-width/2+.018
+  for(const r of [.010,.013])s.lead(Array.from({length:17},(_,j)=>
+   [x+r*Math.cos(j*PI/8),r*sin(j*PI/8),back+.002]),.0014,carbon)
+  s.box(x,.011,back+.003,.005,.009,.006,ivory)
+  s.lead([[x,-.013,back+.002],[x-.009,-.024,back+.003],[x,-.036,back+.003]],.0015,carbon)
+  s.box(x,-.040,back+.005,.009,.010,.010,rim)
+ }
+ const tray=s.finish({ct:bar?1:dual?6:count,ctOpenings:dual?6:count,ctBundles:dual?2:1,antenna:+antenna,rs485Cable:+coil,terminals,offset},true)
+ tray.position.y=-height/2
+ sensorTrays.set(key,tray)
+ return tray.clone()
+}
 function accessories(order,card,print,d,register){
  const site=order.plan.id,items=order.receipt?.items||[]
  const cableRows=items.filter(i=>i.group===3)
@@ -401,7 +491,7 @@ function accessories(order,card,print,d,register){
  const tray=mountingBox(rack.frame,items,register)
  const h=d.acOnly?.384:d.brand==='Huawei'&&d.kwh?(d.batterySize?.[1]??.87):housing(d).height,upright=d.kwh||d.strings
  const unit=carton(cargo,card,stamp(print,d.kwh?'Speicher':'Wechselrichter',d.short),.486,.229,.981,.501,upright?h+.064:.217)
- const pair=d.strings&&d.kwh,inverter=d.micros?device(d.micros[1]):d.acOnly?device('hms4'):pair?device(d.inverterId||d.id.slice(0,-1)):null
+ const pair=d.strings&&d.kwh&&d.id!=='sbmax',inverter=d.micros?device(d.micros[1]):d.acOnly?device('hms4'):pair?device(d.inverterId||d.id.slice(0,-1)):null
  const storage=d.micros?device(d.micros[0]):d.acOnly?{...d,id:'hiACbody',ports:1,acOnly:false,acBody:true,size:[.52,h,.199]}:
   pair&&d.brand==='Huawei'?{id:d.labBattery||'luna14s1',short:d.batteryName||'LUNA2000-14-S1',ports:1,kwh:d.kwh,size:d.batterySize||[.59,h,.255]}:
   pair?{...d,id:'hitPack',short:'Speicher',size:[.57,.55,.33]}:d
@@ -437,28 +527,31 @@ function accessories(order,card,print,d,register){
  if(row){
   const meter=inspectionMeter(row.label||receiptMeter(order.receipt)||meterFor(d.id))
   const {x:w,y:h,z:depth}=meter.userData.size
-  const narrow=meter.userData.id==='AE1X0',angle=.60,back=depth/2+.006
-  // The Gen 2 has a wider, tilted insert. On old multi-bank receipts
-  // the hub occupies half this space, so scale the entire set together.
-  const scale=narrow&&rig ? .54 : 1
-  const height=.041+scale*(Math.cos(angle)*(h/2+.004)+sin(angle)*back+(narrow?.0001:0))
+  const extras=meterAccessories(meter),info=extras?.userData
+  const offset=info?.offset??0,angle=.60,back=depth/2+.006
+  // Keep the entire kit in the recess, clear of the foam rail and the
+  // additional inverter, including legacy multi-bank orders.
+  const gen2=meter.userData.id==='AE1X0',compact=rig||pair||d.acOnly||d.strings
+  const scale=gen2?(rig?.54:1):extras?min(1,(compact?.100:.184)/info.size.x):1
+  const rise=extras?info.size.y/2:h/2+.004
+  const height=.041+scale*(Math.cos(angle)*rise+sin(angle)*back+(extras?.0001:0))
   // The AC kit carries a microinverter with long tails across this recess.
   const z=d.acOnly?.155:-.025
-  const centre=narrow ? (rig ? .39 : .345) : .391
+  const centre=gen2?(rig?.39:.345):extras&&!compact?.345:.391
   const cradle=group(unit.frame,centre,height,z)
-  cradle.rotation.set(-angle,narrow?0:-.066,0,'YXZ')
-  shade(unit.frame,centre,.04165,z,scale*(narrow?.215:.135),scale*.172)
-  if(!narrow)box(cradle,0,0,-back+.003,w+.014,h+.008,.006,0x585856)
-  for(const sign of sides)box(cradle,sign*(w/2+.004),0,-back+.013,.006,h+.008,.014,0x787975)
-  box(cradle,0,-h/2-.002,-back+.017,w+.012,.004,.022,0x787975)
+  cradle.rotation.set(-angle,extras?0:-.066,0,'YXZ')
+  shade(unit.frame,centre,.04165,z,scale*(extras?info.size.x+.031:.135),scale*.172)
+  if(!extras)box(cradle,0,0,-back+.003,w+.014,h+.008,.006,0x585856)
+  for(const sign of sides)box(cradle,offset+sign*(w/2+.004),0,-back+.013,.006,h+.008,.014,0x787975)
+  box(cradle,offset,-h/2-.002,-back+.017,w+.012,.004,.022,0x787975)
   pack(cradle)
-  meter.position.y=-h/2
-  if(narrow){
-   const extras=gen2Accessories()
+  meter.position.set(offset,-h/2,0)
+  if(extras){
    cradle.scale.setScalar(scale)
    cradle.add(extras,meter)
    cradle.name=meter.name
-   cradle.userData={...meter.userData,ct:extras.userData.ct,antenna:extras.userData.antenna}
+   cradle.userData={...meter.userData,ct:info.ct,antenna:info.antenna,ctOpenings:info.ctOpenings??info.ct,
+    ctBundles:info.ctBundles??1,rs485Cable:info.rs485Cable??0,terminals:info.terminals??0}
    register(3,row,cradle,'meter')
   }else{
    cradle.add(meter);register(3,row,meter,'meter')
@@ -525,7 +618,7 @@ function accessories(order,card,print,d,register){
    flat(body,storage,-.22,.76,lift)
    flat(inv,inverter,.22,.76,lift)
   }else{
-   const scale=pair?(d.brand==='Huawei'?min(.49,.441/(.78*h+.63*.255)):.62):d.acOnly?.74:d.strings?.59:min(1,.441/(.78*h+.63*housing(storage).depth))
+   const scale=pair?(d.brand==='Huawei'?min(.49,.441/(.78*h+.63*.255)):.62):d.acOnly?.74:d.strings&&d.id!=='sbmax'?.59:min(1,.441/(.78*h+.63*housing(storage).depth))
    flat(body,storage,inv?-.235:-.06,scale,lift)
    if(inv)flat(inv,inverter,.154,pair?.59:.88,lift)
   }

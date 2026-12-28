@@ -36,7 +36,7 @@ function makeLayer(ctx,T){
  const model=new T.Matrix4(),instance=new T.Matrix4(),view=new T.Matrix4()
  const color=new T.Color(),vertex=new T.Color(),tint=new T.Color(),light=new T.Vector3(-.44,.72,.54).normalize()
  const clip=new T.Matrix4(),frustum=new T.Frustum(),oldClip=new T.Matrix4()
- const fixed=[],motion=[]
+ const fixed=[],motion=[],bound=new T.Sphere()
  let retained=[],oldPixels,oldZ
  let frame,zBuffer,vertices=new Float32Array(512*6),pixels=256000
  function render(stage,camera){
@@ -151,31 +151,34 @@ function makeLayer(ctx,T){
   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
   frustum.setFromProjectionMatrix(clip)
   fixed.length=0;motion.length=0
-  stage.traverseVisible(obj=>{
+  stage.traverseVisible((obj,installed)=>{
    if(!obj.isMesh||!obj.geometry.attributes.position||!frustum.intersectsObject(obj))return
    if(obj.material?.transparent&&obj.material?.map&&!obj.material.depthWrite&&stage.isScene&&!obj.material.userData.printedCase)return
-   if(obj.material?.userData?.pv)fixed.push(obj)
+   if(installed===true||obj.staticRoof||obj.material?.userData?.pv)fixed.push(obj)
    else motion.push(obj)
   })
   const paint=obj=>{
    model.multiplyMatrices(camera.matrixWorldInverse,obj.matrixWorld)
    if(!obj.isInstancedMesh)return mesh(obj.geometry,obj.material,model)
+   if(obj.staticRoof&&!obj.geometry.boundingSphere)obj.geometry.computeBoundingSphere()
    for(let i=0;i<obj.count;i++){
     obj.getMatrixAt(i,instance)
+    if(obj.staticRoof&&!frustum.intersectsSphere(bound.copy(obj.geometry.boundingSphere)
+     .applyMatrix4(instance).applyMatrix4(obj.matrixWorld)))continue
     if(obj.instanceColor)obj.getColorAt(i,tint)
     mesh(obj.geometry,obj.material,view.multiplyMatrices(model,instance),obj.instanceColor?tint:null)
    }
   }
-  // Facing cells can cover the entire screen. Reuse just this layer, including
-  // its depth test. Moving hands, bolts and clips always get a fresh pass.
+  // Facing cells and stationary tiles can cover the entire screen. Reuse
+  // their depth test. Moving tiles, tools and clips always get a fresh pass.
   if(fixed.length){
    if(oldPixels&&oldClip.equals(clip)&&fixed.length===retained.length&&fixed.every((o,i)=>
-      o.id===retained[i].id&&retained[i].pose.equals(o.matrixWorld))){
+      o.id===retained[i].id&&retained[i].version===o.instanceMatrix?.version&&retained[i].pose.equals(o.matrixWorld))){
     bytes.set(oldPixels);zBuffer.set(oldZ)
    }else{
     fixed.forEach(paint)
     oldClip.copy(clip)
-    retained=fixed.map(o=>({id:o.id,pose:o.matrixWorld.clone()}))
+    retained=fixed.map(o=>({id:o.id,pose:o.matrixWorld.clone(),version:o.instanceMatrix?.version}))
     oldPixels??=new Uint8ClampedArray(bytes.length)
     oldZ??=new Float32Array(zBuffer.length)
     oldPixels.set(bytes);oldZ.set(zBuffer)

@@ -1,4 +1,5 @@
 import { GAME_PV_FACTOR } from './yield-factor.js'
+import {solarbankMax} from './solarbank-max-spec.js'
 import {overcast,lightSnowLoss} from './weather-scenarios.js'
 import {weatherRecord,weatherDay,historicalProfile} from './weather-history.js'
 import sites from './weather-sites.json' with {type:'json'}
@@ -298,7 +299,7 @@ function production(site, month, settings) {
 // Each request is fixed before clamping to the storage bounds. The composed day
 // maps x to clamp(x + totalRequest, lowEnd, highEnd). One warm-up from the
 // appropriate endpoint yields a periodic state without free energy at midnight.
-function dispatch({ ac, dc }, { demand, kwh, reserve, backupReserve, mode, watts, fault, batteryLimitW, dcChargeW, batteryEta }, record) {
+function dispatch({ ac, dc }, { demand, kwh, reserve, backupReserve, mode, watts, fault, batteryLimitW, batteryChargeLimitW, dcChargeW, batteryEta }, record) {
   const samplesPerHour = ac.length / 24
   const capacity = kwh * 1000
   const minimum = mode === 'backup' ? Math.max(reserve, backupReserve) : reserve
@@ -310,7 +311,7 @@ function dispatch({ ac, dc }, { demand, kwh, reserve, backupReserve, mode, watts
     const balance = ac[i] - LOAD[Math.floor(i / samplesPerHour)] * demand * 1000 / LOAD_YEAR
     // A DC store can charge above the grid limit while AC serves the load.
     const extra = dcChargeW && dc ? dc[i] : 0
-    const request = extra || balance >= 0 ? Math.min(Math.max(0, balance) + extra, dcChargeW || limit) * batteryEta
+    const request = extra || balance >= 0 ? Math.min(Math.max(0, balance) + extra, dcChargeW || batteryChargeLimitW || limit) * batteryEta
       : -Math.min(-balance, limit, Math.max(0, watts - ac[i])) / batteryEta
     requests[i] = request / samplesPerHour
     total += requests[i]
@@ -377,7 +378,7 @@ export function bankInputs(n, ports, perInput=3) {
 function systemSettings({
   city = 'munich', azimuth = 0, tilt = 30, panels = [], watts = 800,
   kwh = 0, demand = 3200, mode = 'auto', reserve = 0.1, backupReserve,
-  weather = 'normal', fault = 'none', scenery, physics, series, inputLimitW, batteryLimitW, batteryEta, occludingPanels, dcInputW, dcChargeW,
+  weather = 'normal', fault = 'none', scenery, physics, series, seriesPanels, inputLimitW, batteryLimitW, batteryChargeLimitW, batteryEta, occludingPanels, dcInputW, dcChargeW,
 } = {}, dated=false) {
   const source=dated&&weather==='normal'?locations:cityMap
   const site = source.get(city) ?? source.get('munich')
@@ -396,14 +397,25 @@ function systemSettings({
   const shadows = shadowField(site, direction(azimuth), faces, panels, scenery, occludingPanels, slope)
   const runs = []
   if (Number.isInteger(series) && series > 0 && series <= 4 && panels.length >= 5) {
+    // AE111 uses series current matching and also caps each MPPT.
+    // Other string inverters keep their pre-existing conversion model.
+    const limit = inputLimitW===solarbankMax.inputWatts ? inputLimitW : undefined
+    // Imported surveys never reorder the physical panel array. Use all
+    // groups or none so an incomplete mapping cannot count a panel twice.
+    const order = limit && Array.isArray(seriesPanels) && seriesPanels.length === series &&
+      seriesPanels.every(row => Array.isArray(row) && row.length) && seriesPanels.flat()
+    const linked = order && order.length === panels.length && new Set(order).size === panels.length &&
+      order.every(i => Number.isInteger(i) && i >= 0 && i < panels.length)
     for (let s = 0; s < series; s++) {
       const start = Math.ceil(s * panels.length / series), end = Math.ceil((s + 1) * panels.length / series)
-      const members = panels.slice(start, end)
-      const uniform = faces.slice(start, end).every(f => f.azimuth === faces[start].azimuth && f.tilt === faces[start].tilt)
-      if (!shadows && uniform && members.every(p => p.wp === members[0].wp && p.shade === members[0].shade)) continue
+      const indices = linked ? seriesPanels[s] : Array.from({length:end-start},(_,i)=>start+i)
+      const members = indices.map(i=>panels[i]), first=faces[indices[0]]
+      const uniform = indices.every(i => faces[i].azimuth === first.azimuth && faces[i].tilt === first.tilt)
+      const equal = !shadows && uniform && members.every(p => p.wp === members[0].wp && p.shade === members[0].shade)
+      if (equal && !limit) continue
       const allowed = members.length >= 5 && members.length <= 10 && members.every(p => [450, 480, 500].includes(p.wp))
         && (uniform && members.every(p => p.wp === members[0].wp) || members.every(p => p.tigo === true))
-      runs.push({ indices: members.map((_,j)=>start+j), optimized: members.map(p => allowed && p.tigo === true) })
+      runs.push({ indices, limit, optimized: equal?null:members.map(p => allowed && p.tigo === true) })
     }
   } else if(inputLimitW===750&&panels.length<=4){
     for(let i=0;i<panels.length;i++)runs.push({indices:[i],limit:750})
@@ -425,6 +437,7 @@ function systemSettings({
     tilt: slope, shadows,
     dcInputW: positive(dcInputW),
     batteryEta: storageEfficiency({batteryEta}),
+    batteryChargeLimitW: positive(batteryChargeLimitW),
     dcChargeW: kwh > 0 && dcInputW > watts ? positive(dcChargeW) : 0,
     reserve: fraction(reserve), backupReserve: backupFraction(backupReserve), mode, weather, fault, batteryLimitW: positive(batteryLimitW),
   }
@@ -545,7 +558,8 @@ function applyTrackers(group, runs, sunrise, step) {
       let sum = 0
       for (let j = 0; j < power.length; j++) sum += power[j] = curves[j][t]
       // Parallel branches share an input limit, never a series current.
-      const ratio = optimized ? seriesRatio(power, optimized) : sum > limit ? limit / sum : 1
+      let ratio = optimized ? seriesRatio(power, optimized) : 1
+      if (limit && sum * ratio > limit) ratio = limit / sum
       if (ratio === 1) continue
       const hour = clamp(Math.floor(sunrise + t * step / 60) - 3, 0, 17)
       for (let j = 0; j < power.length; j++) {

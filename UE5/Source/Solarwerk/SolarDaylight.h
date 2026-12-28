@@ -43,9 +43,9 @@ struct Daylight
         // The minute display interpolates between the neighbouring nodes.
         // Include both ends of each segment crossing the diffuse-only edge.
         const int edge=std::min(steps/2,int((halfDay-sky.directHalfDay())/spacing)+1);
-        auto interpolate=[&](const double* row,Curve& values)
+        auto interpolate=[&](const Raw& source,int c,int j,Curve& values)
         {
-            solarCurve(row,rise,set,steps,spacing,values.data());
+            panelCurve(source.outputW[c][j],rise,set,steps,spacing,values.data(),source.unoptimized,j);
         };
         for(int c=0;c<(raw.day?1:3);++c)
         {
@@ -53,10 +53,10 @@ struct Daylight
             for(int j=0;j<b.count;++j)
             {
                 const auto& row=raw.outputW[c][j];
-                interpolate(row,slice);
+                interpolate(raw,c,j,slice);
                 if(!clear.empty() && !std::equal(row,row+18,reference.outputW[c][j]))
                 {
-                    interpolate(reference.outputW[c][j],clear);
+                    interpolate(reference,c,j,clear);
                     // Restore the unobstructed curve outside the beam window.
                     // Conserve the DWD sample's Wh by retaining the loss on
                     // the adjacent sunlit hour, extending it only if required.

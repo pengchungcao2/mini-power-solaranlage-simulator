@@ -1,6 +1,6 @@
 # Mini Power · Solaranlage Simulator 2027
 
-**版本 1.004**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
+**版本 1.005**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
 
 这是 Mini Power 的光伏安装与家庭储能模拟游戏。玩家可以按自己的住宅规划光伏系统，动手安装，再用相同的天气和用电条件比较不同设备组合，了解哪些投入可能省电、什么时候可能回本。项目含 Windows 三维版和可离线打开的网页版。
 
@@ -13,6 +13,12 @@
 5. 有实际需求时，导出德语材料清单，自行打开 [Mini Power 询价页](https://miniminipower.com/pages/angebotsanfrage#solarwerk) 或准备邮件。跳转不会自动发送存档或下单。
 
 所有金额和电量均为游戏模拟。发电模型应用一次 0.945 校准系数。站点、遮挡、用电时段和设备参数都会影响结果。涉及电气接入时须由专业人员核实。游戏中的确认流程没有现实签字或审批效力。
+
+### Solarbank Max 与 Max AC
+
+- 新装时，给 8 至 20 块合适的组件选择 **Solarbank Max（AE111）**。游戏按组串分配光伏输入。8 块使用两串，9 至 20 块使用三串。
+- 已有兼容微逆时，在 **Nachrüsten** 里选择 **Solarbank Max AC（A17E2）**。微逆和光伏线路保留，电池从交流侧获取余电。
+- 两款基础容量均为 7 kWh。按安装位置选择 0 至 5 块 BP7000，最高 42 kWh。AE111 的专用壁挂底座最多承载 3 块附加电池。A17E2 采用落地或合适的承托底座。游戏中的支撑架和连接动画为示意，实际选型以 [AE111 手册](https://support.ankersolix.com/s/articlemanual?pn=AE111) 和 [A17E2 手册](https://support.ankersolix.com/s/articlemanual?pn=A17E2) 为准。
 
 ## 获取游戏
 

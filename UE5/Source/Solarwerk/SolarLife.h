@@ -448,12 +448,18 @@ struct Life
     // A separate, optional emergency circuit in the game. No PV, battery
     // charging or utility exchange while the grid is down. It trips as a
     // whole under overload, and can restart once demand is reduced.
-    double backupW() const { return isolated?0.:std::min(spec.acLimitW,spec.batteryLimitW>0.?spec.batteryLimitW:spec.storageWh*.5); }
-    bool overloaded() const { return backupW()>0. && load>backupW(); }
+    double gridBatteryW() const { return isolated?0.:std::min(spec.busLimitW(),spec.batteryLimitW>0.?spec.batteryLimitW:spec.storageWh*.5); }
+    bool dedicatedBackup() const { return spec.storageWh>0. && spec.backupLimitW>0.; }
+    double backupW() const { return !isolated && dedicatedBackup()?spec.backupLimitW:gridBatteryW(); }
+    // The MAX simulation places the active home loads on the backup
+    // socket. EV charging stops on a cut, so exclude it from the preview.
+    double backupLoad() const { return dedicatedBackup() && !outage()?std::max(0.,load-ev.watts):load; }
+    bool overloaded() const { return backupW()>0. && backupLoad()>backupW(); }
     double minutesLeft() const
     {
-        if(load<=0. || overloaded() || backupW()<=0.) return 0.;
-        return std::max(0.,stored-.1*spec.storageWh)*batteryLeg*60./load;
+        const double demand=backupLoad();
+        if(demand<=0. || overloaded() || backupW()<=0.) return 0.;
+        return std::max(0.,stored-.1*spec.storageWh)*batteryLeg*60./demand;
     }
     bool trigger(Fault issue, Connection link=Connection::Wifi)
     {
@@ -1025,14 +1031,15 @@ private:
         if(outage())
         {
             ev.sample(year,month,day,days,hour,0.,true);
-            if(backup && !overloaded() && stored>reserveWh()+epsilon) discharge=load;
+            if(backup && backupW()>0. && !overloaded() && stored>reserveWh()+epsilon) discharge=load;
             unmet=load-discharge;
             return;
         }
         if(policy!=Policy::Direct)
         {
             if(stored<spec.storageWh-epsilon)
-                charge=std::min(std::max(0.,pv-load)+extra,coupled?spec.dcChargeW:backupW());
+                charge=std::min(std::max(0.,pv-load)+extra,coupled?spec.dcChargeW:
+                    spec.acChargeW>0. && !isolated?spec.acChargeW:gridBatteryW());
             if(charge>0. && extra>0.)
             {
                 const double taken=std::min(charge,extra);
@@ -1042,7 +1049,7 @@ private:
                     module[i]+=row.capturePart[i]*fraction*(faulted && fault==Fault::Shade && i==affected?.55:1.);
             }
             if(extra<=0. && pv<load && stored>reserveWh()+epsilon)
-                discharge=std::max(0.,std::min({load-pv,backupW(),spec.acLimitW-pv}));
+                discharge=std::max(0.,std::min({load-pv,gridBatteryW(),spec.busLimitW()-pv}));
         }
         const double ac=pv-charge+discharge;
         gridIn=std::max(0.,load-ac);

@@ -26,6 +26,7 @@ export const materialActions='<aside class="mp-materials" aria-label="Materialli
 // Only verified catalogue IDs may create an external product link. A game
 // save, free-form label or invoice can never override the host or handle.
 const parts={
+ sbmaxac:'Anker SOLIX Solarbank Max AC (A17E2)',bp7000:'Anker SOLIX BP7000',
  streamac5000:'EcoFlow STREAM AC 5000',sf2400ac:'Zendure SolarFlow 2400 AC + AB3000X',sf2400acplus:'Zendure SolarFlow 2400 AC+',
  bp2700:'Anker SOLIX BP2700',bp5000:'Anker SOLIX BP5000',hb4020s:'Hoymiles HiBattery 4020 S',
  sxtb500:'SunEnergyXT B500',ab2000l:'Zendure AB2000L',ab3000l:'Zendure AB3000L',
@@ -33,7 +34,7 @@ const parts={
  luna7s1:'Huawei LUNA2000-7-S1',luna14s1:'Huawei LUNA2000-14-S1',luna21s1:'Huawei LUNA2000-21-S1'
 }
 export function productLinks(g,change){
- const chosen=change?change.kind==='ac'?change.acStorage:
+ const chosen=change?change.kind==='ac'?(change.pack?null:change.acStorage):
   ['pack','panel','tigo'].includes(change.kind)?null:change.dev:g.dev
  const model=chosen&&device(chosen)
  const codes=new Set([...(model?.micros||[model?.inverterId||chosen]),model?.labBattery,
@@ -63,7 +64,8 @@ const line=(label,cents,qty=1,unit='',included='')=>({label,cents,qty,unit,inclu
 function orderRows(q){
  if(q.items)return steps.map((name,i)=>({name,rows:q.items.filter(x=>x.group===i).map(x=>{
   const sku=x.sku&&!x.label.includes(x.sku)?' · Art. '+x.sku:''
-  return line(x.label+sku+(x.branch?' (+ und −)':'')+(x.estimated?' · geschätzt':''),x.cents,x.qty,x.measure,x.meter?'inklusive':x.cents===0?'im Set':'')
+  const separate=x.meter&&q.model==='sbmax'
+  return line(x.label+sku+(separate?' (separat)':'')+(x.branch?' (+ und −)':'')+(x.estimated?' · geschätzt':''),x.cents,x.qty,x.measure,separate?'0 € im Spiel':x.meter?'inklusive':x.cents===0?'im Set':'')
  })})).filter(s=>s.rows.length)
  const rows=[]
  if(q.kind==='tigo')rows.push(line(q.name,q.cents,q.qty))
@@ -79,7 +81,10 @@ function orderRows(q){
   else rows.push(line(part.name,part.price))
  }
  const meter=q.meterId&&meterFor(q.acStorage||q.dev,q.meterId,q.hub)
- if(meter)rows.push(line(meter,0,1,'','inklusive'))
+ if(meter){
+  const separate=q.acStorage==='sbmaxac'||q.dev==='sbmax'
+  rows.push(line(meter+(separate?' (separat)':''),0,1,'',separate?'0 € im Spiel':'inklusive'))
+ }
  if(q.kind==='swap'){
   if(q.wiringCents){
    const leads=[q.replacedDC?.length&&q.replacedDC.length+' × DC',q.replacedAC&&format(q.replacedAC)+' m AC'].filter(Boolean)

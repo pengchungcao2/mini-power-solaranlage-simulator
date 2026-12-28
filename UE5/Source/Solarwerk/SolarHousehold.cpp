@@ -13,34 +13,88 @@
 #include "ModulePanel.inl"
 #include "SolarStartTime.inl"
 #include "SolarReport.h"
+#include "Async/Async.h"
+#include "RHI.h"
+#include "Misc/CommandLine.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "SolarMaterials.inl"
 
-void ASolarPawn::ExportReport()
+// Own the exact click-time household. A worker never touches a live pawn,
+// simulation clock, actor or view. Keep the existing exclusive file write.
+struct FSolarReportWrite
 {
-    auto ReportNotice=[this](const TCHAR* Text)
+    const solar::Game Contract;
+    const solar::Life Home;
+    const FString Root,Path;
+    FSolarReportWrite(const solar::Game& Game,const solar::Life& Life)
+        : Contract(Game),Home(Life),Root(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Berichte"))),
+          Path(Root/FDateTime::Now().ToString(TEXT("Anlagenbericht-%Y%m%d-%H%M%S-%s.pdf"))) {}
+    enum class EResult { Empty,Failed,Saved };
+    EResult Write(bool Trace=false) const
     {
-        Message(Text);
-        NoticeTime=4.f;
-    };
-    const auto Data=solar::report::pdf(Session,Life);
-    if(Data.empty()) { ReportNotice(TEXT("Für diese Anlage ist noch kein Bericht verfügbar.")); return; }
-    const FString Root=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Berichte"));
-    const auto Path=Root/FDateTime::Now().ToString(TEXT("Anlagenbericht-%Y%m%d-%H%M%S-%s.pdf"));
-    auto& Files=IFileManager::Get();
-    TArray64<uint8> Bytes;
-    Bytes.Append(reinterpret_cast<const uint8*>(Data.data()),int64(Data.size()));
-    if(!Files.MakeDirectory(*Root,true) || !FFileHelper::SaveArrayToFile(Bytes,*Path,&Files,FILEWRITE_NoReplaceExisting))
-    {
-        ReportNotice(TEXT("PDF konnte nicht gespeichert werden. Bitte Speicherort prüfen."));
-        return;
+        const double Begin=Trace?FPlatformTime::Seconds():0.;
+        const auto Data=solar::report::pdf(Contract,Home);
+        const double Produced=Trace?FPlatformTime::Seconds():0.;
+        if(Data.empty()) return EResult::Empty;
+        auto& Files=IFileManager::Get();
+        TArray64<uint8> Bytes;
+        Bytes.Append(reinterpret_cast<const uint8*>(Data.data()),int64(Data.size()));
+        if(!Files.MakeDirectory(*Root,true) || !FFileHelper::SaveArrayToFile(Bytes,*Path,&Files,FILEWRITE_NoReplaceExisting) ||
+            Files.FileSize(*Path)!=Bytes.Num())
+            return EResult::Failed;
+        if(Trace)
+            UE_LOG(LogTemp,Display,TEXT("SolarPerf export pdfMs=%.3f saveMs=%.3f"),(Produced-Begin)*1000.,(FPlatformTime::Seconds()-Produced)*1000.);
+        return EResult::Saved;
     }
-    LatestReport=Path;
-    UE_LOG(LogTemp,Display,TEXT("SolarReport saved %s"),*Path);
-    ReportNotice(TEXT("PDF unter Saved/Berichte gespeichert. Mit „Öffnen“ ansehen."));
+};
+
+void ASolarPawn::ExportReport(bool FinalArtifact)
+{
+    if(ReportWrite) return;
+    const double Started=FPlatformTime::Seconds();
+    ReportWrite=MakeShared<FSolarReportWrite,ESPMode::ThreadSafe>(Session,Life);
+    auto Complete=[OwnerRef=TWeakObjectPtr<ASolarPawn>(this),Job=ReportWrite,Started](FSolarReportWrite::EResult Result)
+    {
+        // A new game or accepted save detaches the old request. Never show
+        // that other household's file in the current game's Open button.
+        auto* Pawn=OwnerRef.Get();
+        if(!Pawn || Pawn->ReportWrite!=Job) return;
+        Pawn->ReportWrite.Reset();
+        if(Result==FSolarReportWrite::EResult::Empty)
+            Pawn->Message(TEXT("Für diese Anlage ist noch kein Bericht verfügbar."));
+        else if(Result==FSolarReportWrite::EResult::Failed)
+            Pawn->Message(TEXT("PDF konnte nicht gespeichert werden. Bitte Speicherort prüfen."));
+        else
+        {
+            Pawn->LatestReport=Job->Path;
+            UE_LOG(LogTemp,Display,TEXT("SolarReport saved %s"),*Job->Path);
+            Pawn->Message(TEXT("PDF unter Saved/Berichte gespeichert. Mit „Öffnen“ ansehen."));
+        }
+        Pawn->NoticeTime=4.f;
+        if(FParse::Param(FCommandLine::Get(),TEXT("SolarPerf")))
+            UE_LOG(LogTemp,Display,TEXT("SolarPerf report readyMs=%.3f"),(FPlatformTime::Seconds()-Started)*1000.);
+    };
+    // A final unattended export exits immediately after checking its file.
+    // Interactive runs and timed graphics tours always use the async path.
+    if(FinalArtifact || GUsingNullRHI) { Complete(ReportWrite->Write()); return; }
+    const bool Trace=FParse::Param(FCommandLine::Get(),TEXT("SolarPerf"));
+    // A user-requested annual study can starve behind background work
+    // while drawing a busy scene. Only one snapshot may run per player.
+    // Keep the worker independent of the pawn and return via the game thread.
+    Async(EAsyncExecution::Thread,[Job=ReportWrite,Complete,Started,Trace]()
+    {
+        const double Begin=FPlatformTime::Seconds();
+        const auto Result=Job->Write(Trace);
+        if(Trace)
+            UE_LOG(LogTemp,Display,TEXT("SolarPerf report waitMs=%.3f workMs=%.3f"),
+                (Begin-Started)*1000.,(FPlatformTime::Seconds()-Begin)*1000.);
+        if(!IsEngineExitRequested())AsyncTask(ENamedThreads::GameThread,[Complete,Result](){ Complete(Result); });
+    });
+    if(FParse::Param(FCommandLine::Get(),TEXT("SolarPerf")))
+        UE_LOG(LogTemp,Display,TEXT("SolarPerf report submitMs=%.3f"),(FPlatformTime::Seconds()-Started)*1000.);
 }
 
 void ASolarPawn::Household(APlayerController* PC,double Dt)
@@ -115,7 +169,11 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         {
             TigoConfirm=false;
             if(!G.installTigo(L,TigoPanel)) Message(TEXT("Angebot prüfen. Es wurde nichts abgebucht."));
-            else NoticeTime=0.f;
+            else
+            {
+                NoticeTime=0.f;
+                Installed->Installation(G);
+            }
         }
         return;
     }
@@ -370,7 +428,7 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         if(G.upgrade.phase!=Before || PriorTask!=UpgradeTask ||
            (PrevPlan==0)!=(UpgradePlan==0) || PriorSpot!=UpgradeSpot)
             ResetShopView();
-        if(Changeover && Before==UpgradePhase::Unpack && G.upgrade.phase==UpgradePhase::Isolate)
+        if((Changeover || G.upgrade.offer.extendAC()) && Before==UpgradePhase::Unpack && G.upgrade.phase==UpgradePhase::Isolate)
             Installed->Installation(G);
         const bool SharedPV=G.upgrade.offer.y2 || G.upgrade.offer.y3;
         if((Before==UpgradePhase::Place && G.upgrade.phase==UpgradePhase::Reconnect &&
@@ -852,7 +910,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         Chip(investmentLive.x,investmentLive.y,investmentLive.w,investmentLive.h,TEXT("Wirtschaftlichkeit  ·  I"),false,true);
         const bool HasFile=!Pawn.LatestReport.IsEmpty();
         const auto ExportButton=reportLive(HasFile);
-        Chip(ExportButton.x,ExportButton.y,ExportButton.w,ExportButton.h,HasFile?TEXT("Neues PDF"):TEXT("PDF-Bericht  ·  R"),false,false);
+        Chip(ExportButton.x,ExportButton.y,ExportButton.w,ExportButton.h,Pawn.ReportWrite?TEXT("PDF ..."):HasFile?TEXT("Neues PDF"):TEXT("PDF-Bericht  ·  R"),false,false);
         if(HasFile) Chip(reportOpen.x,reportOpen.y,reportOpen.w,reportOpen.h,TEXT("Öffnen"),false,true);
         Chip(lensLive.x,lensLive.y,lensLive.w,lensLive.h,Pawn.WholeHouse?TEXT("Modulansicht  ·  C"):TEXT("Hausansicht  ·  C"),false,false);
         {
@@ -1065,10 +1123,12 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             Label(886,371,FString::Printf(TEXT("Nicht gedeckt   %.0f W     /     Limit %.0f W"),L.unmet,L.backupW()),19,Snow,461);
             Label(886,409,L.called?White(L.repairMinutes,TEXT("Min. bis zum Service")):L.repairMinutes>0.?
                 White(L.repairMinutes,TEXT("Min. bis zur Netzrückkehr")):FString(TEXT("Manueller Test · Netzservice anfordern")),18,Mint,458);
-            Label(886,452,L.running?TEXT("Spielmodell · separater Ersatzstromkreis"):TEXT("Pause · Mit K den Countdown fortsetzen"),16,L.running?Soft:Gold,461);
+            Label(886,452,!L.running?TEXT("Pause · Mit K den Countdown fortsetzen"):L.dedicatedBackup()?
+                TEXT("Nur Geräte am Notstromanschluss · 3.500 W im Spiel"):TEXT("Spielmodell · separater Ersatzstromkreis"),16,L.running?Soft:Gold,461);
             Label(886,477,!L.called && L.repairMinutes>0.?TEXT("Simulation · Netz nach 6 h, Service in max. 90 min."):
                 TEXT("Simulation · Service in max. 90 min."),16,Soft,461);
-            if(B.storage()>0.) Button(885,519,460,55,L.backup?TEXT("B    Notstrom aktiv"):TEXT("B    Notstrom simulieren"),L.backup);
+            if(B.storage()>0.) Button(885,519,460,55,!L.backup?TEXT("B    Notstrom simulieren"):L.dedicatedBackup()?
+                TEXT("Notstrom ausschalten  ·  B"):TEXT("B    Notstrom aktiv"),L.backup);
         }
         else if(Offline)
         {

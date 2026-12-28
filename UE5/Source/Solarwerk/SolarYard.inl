@@ -369,11 +369,22 @@ inline V Build::unitAt(double x,double y,double z) const
 {
     const auto a=unitAnchor();
     const auto foot=surface(a);
-    // On the facade the back of the bracket contacts the wall. Else the
-    // feet follow the actual roof normal, including its opposite pitch.
+    // Keep MAX upright on both pitches. Its adjustable feet alone touch
+    // the roof. Every visual, power and data connector uses this frame.
     if(a.face==Face::Facade) return foot+V{x-24.5,y,z-35.};
+    if(solarbankMax()) return foot+V{x,y,z+maxbank::clearance(inclination(a.face),0.)};
     const double t=inclination(a.face)*rad;
     return foot+V{std::cos(t)*x,y,std::sin(t)*x}+out(a.face)*(z+(t==0.?.45:1.55));
+}
+
+// The AC retrofit is a separate rack. On either roof pitch only its
+// levelling feet follow the slope. The original microinverters and all
+// PV cable points stay in their original frame.
+inline V Build::acAt(double x,double y,double z) const
+{
+    const auto at=acStoreAnchor();
+    if(!solarbankMaxACStore()) return unitAt(x,y+acStoreOffset,z);
+    return surface(at)+V{x,y,z+maxbank::clearance(inclination(at.face),0.)};
 }
 
 inline double Build::depthOf(const Decor& d) const
@@ -401,8 +412,12 @@ inline bool Build::hitsRoofObject(double x,double y,double halfX,double halfY,in
 
 inline double Build::equipmentHeight(int station) const
 {
+    if(solarbankMaxACStore() && station==acrack::acTower)
+        return std::max(75.,acrack::top+maxbank::height(true,packs));
+    if(hasACStore()) return 75.; // retained microinverter brackets
     if(station<0) return 75.; // original bare rack used when locating neighbours
     if(luna() && station==1) return lunaHeight()+8.;
+    if(solarbankMax()) return maxbank::base+std::max(maxbank::height(false,packs),maxbank::postHeight(packs));
     const int n=stationPacks(station);
     if(n<=0) return 75.;
     const int id=stationUnit(station);
@@ -442,10 +457,14 @@ inline bool Build::equipmentFits(Anchor a,int station,bool previous) const
 {
     const double c=std::cos(inclination(a.face)*rad);
     const bool wallMounted=a.face==Face::Facade;
-    if(!has(a.face) || !limits(a.face).inside(a,wallMounted?40.:30.*c,49.)) return false;
+    if(!previous && wallMounted && solarbankMax() && packs>maxbank::wallPacks) return false;
+    const bool level=!previous && (solarbankMax() || (solarbankMaxACStore() && station==acrack::acTower));
+    const double scale=level?1.:c;
+    if(!has(a.face) || !limits(a.face).inside(a,wallMounted?40.:30.*scale,49.)) return false;
     // The top of the controller rises with every module. The wall anchor
     // is 35 cm above the bracket base, not halfway up the expanded stack.
-    const double height=previous && !sunEnergyXT() && unit!=Flow2400::id?75.:equipmentHeight(station);
+    const double height=previous && solarbankMax()?maxbank::base+maxbank::height(false,packs):
+        previous && !sunEnergyXT() && unit!=Flow2400::id?75.:equipmentHeight(station);
     if(wallMounted && height>75. && a.u+height-35.>limits(a.face).hi) return false;
     if(indoor(a.face) && !roomClear(*this,a.face,a.u-house().front,a.v)) return false;
     if(wallMounted || a.face==Face::Ground || (!previous && a.face==Face::Terrace))
@@ -467,12 +486,12 @@ inline bool Build::equipmentFits(Anchor a,int station,bool previous) const
     }
     if(a.face==Face::Roof || a.face==Face::Rear)
     {
-        if(hitsRoofObject(a.u,a.v,33.*c,51.)) return false;
+        if(hitsRoofObject(a.u,a.v,33.*scale,51.)) return false;
         // The casing follows the roof, while the chimney stays vertical.
         // On a steep pitch its uphill side can hit the top of a device even
         // when the feet clear the flashing. Check the downhill overhang too.
         const double towardsRidge=a.face==Face::Roof?1.:-1.;
-        const double reach=22.*c+height*std::abs(out(a.face).x);
+        const double reach=level?22.:22.*c+height*std::abs(out(a.face).x);
         auto crossesStack=[&](double x,double y,double capDepth,double capWidth)
         {
             const double uphill=towardsRidge*(a.u-x);
@@ -504,7 +523,7 @@ inline bool Build::equipmentFits(Anchor a,int station,bool previous) const
         if(wallMounted && panelSite(i)==Site::Wall && std::abs(p.z-a.u)<panelHeight(i)*.5+(p.z>a.u?height-32.:43.)) return false;
         if(a.face==Face::Ground && (panelSite(i)==Site::Fence || panelSite(i)==Site::Wall) &&
            a.u>p.x-extent(i,{1.,0.,0.})-32. && p.z-panelHeight(i)*.5<height) return false;
-        if(!panelVertical(i) && a.face==panelFace(i) && std::abs(p.x-a.u)<extent(i,{1.,0.,0.})+32.*c) return false;
+        if(!panelVertical(i) && a.face==panelFace(i) && std::abs(p.x-a.u)<extent(i,{1.,0.,0.})+32.*scale) return false;
         if(panelSite(i)==Site::Balcony && a.face==Face::Terrace && a.u<39.) return false;
     }
     return true;
@@ -613,7 +632,7 @@ inline bool Build::itemOK(int i,bool beforePanels) const
         }
         if(hasACStore())
         {
-            const auto m=unitAt(0.,acStoreOffset,0.);
+            const auto m=acAt(0.,0.,0.);
             if(std::abs(m.x-p.u)<x+35. && std::abs(m.y-p.v)<y+50.) return false;
         }
         return true;
@@ -639,10 +658,14 @@ inline bool Build::itemOK(int i,bool beforePanels) const
             if(std::abs(c.x-p.u)<extent(j,{1.,0.,0.})+dx+16. &&
                std::abs(c.y-p.v)<extent(j,{0.,1.,0.})+dy+16.) return false;
         }
+        if(hasACStore())
+        {
+            const auto rack=acStoreAnchor();
+            if(rack.face==Face::Ground && std::abs(rack.u-p.u)<dx+40. && std::abs(rack.v-p.v)<dy+60.) return false;
+        }
         const auto m=unitAnchor();
         if(m.face==Face::Ground && std::abs(m.u-p.u)<dx+40.)
         {
-            if(hasACStore() && std::abs(acStoreAnchor().v-p.v)<dy+60.) return false;
             for(int s=0;s<(luna()?2:stationCount());++s)
                 if(std::abs(m.v+stationOffset(s)-p.v)<dy+60.) return false;
         }

@@ -9,6 +9,7 @@ import {houseEditor,shapeNotice} from './house-editor.js'
 import {steps,partsList,euros,deviceCents} from './purchase.js'
 import {threeWayWarning} from './lead-installation.js'
 import {sxtWarning,isSXT} from './bank-spec.js'
+import {maxStrings,maxWarning,maxPlacement} from './solarbank-max-spec.js'
 
 // Small silhouettes are drawn in the same orientation as the floor plan.
 const facades={
@@ -97,11 +98,16 @@ export function studio({B,go,ico,badge,H,select,input,actionRow,ongoing,toolbar,
   if(n>4){
    const wp=g.plan.layout.reduce((s,a)=>s+mod(a.model).wp,0)
    const powerBanks=opts.filter(d=>isBankMPPT(d.id))
-   return H('Technik wählen',n+' Module · '+num(wp/1000,2)+' kWp')+map0Cards()+pairCards+
+   const max=opts.find(d=>d.id==='sbmax')
+   const maxCard=max?badge('Anker SOLIX · 8–20 Module')+
+    B('dev:'+max.id,'<b>'+max.name+'</b><small>7 kWh · 3 MPPT · '+price(max)+'</small>'+
+     '<small>'+maxStrings(n)+' simulierte Stränge · ≤ 10 kWp DC · 4,6 kW AC · Festanschluss durch Fachbetrieb</small>'+
+     '<small>'+maxPlacement+'</small>','BatteryCharging','choice'):''
+   return H('Technik wählen',n+' Module · '+num(wp/1000,2)+' kWp')+maxCard+map0Cards()+pairCards+
     (powerBanks.length?badge('Einzelgerät mit Speicher · 800 W im Spiel')+powerBanks.map(bankCard).join('')+bankNotice(n):'')+
     badge('Stringwechselrichter · '+Math.ceil(n/10)+' '+(n>10?'Stränge':'Strang'))+
-    opts.filter(d=>d.strings&&!d.map0).map(d=>B('dev:'+d.id,'<b>'+d.name+'</b><small>'+num(d.watts/1000)+' kW · '+(d.kwh?num(d.kwh,Number.isInteger(d.kwh)?0:1)+' kWh':'ohne Speicher')+' · '+price(d)+'</small>',d.kwh?'BatteryCharging':'Zap','choice')).join('')+
-    '<small>Smart Meter inklusive. '+(opts.some(d=>d.map0)?'HIT und MB0':'HIT')+' im Spiel mit bis zu 10 Modulen je Strang. Keine Auslegung für reale Anlagen.</small>'+
+    opts.filter(d=>d.strings&&!d.map0&&d!==max).map(d=>B('dev:'+d.id,'<b>'+d.name+'</b><small>'+num(d.watts/1000)+' kW · '+(d.kwh?num(d.kwh,Number.isInteger(d.kwh)?0:1)+' kWh':'ohne Speicher')+' · '+price(d)+'</small>',d.kwh?'BatteryCharging':'Zap','choice')).join('')+
+    '<small>'+(opts.some(d=>d.id==='sbmax')?'Smart Meter · nur im Spiel kostenlos. ':'Smart Meter inklusive. ')+(opts.some(d=>d.map0)?'HIT und MB0':'HIT')+' im Spiel mit bis zu 10 Modulen je Strang. Keine Auslegung für reale Anlagen.</small>'+
     B('endTrial','Zurück zur Modulplanung','ArrowLeft','bare')
   }
   function card(d){
@@ -123,6 +129,7 @@ export function studio({B,go,ico,badge,H,select,input,actionRow,ongoing,toolbar,
   const q=g.offer
   return '<section class="dock chooser quote">'+badge('04 · Einkauf')+H('Material prüfen')+planFigures(g)+
    (isBankMPPT(q.model)&&g.plan.count>=4&&!q.rig?bankNotice(g.plan.count,q.model):'')+
+   (q.model==='sbmax'?'<small class="branchWarning">'+maxPlacement+' · '+maxWarning+'</small>':'')+
    '<div class="cartRows">'+steps.map((s,i)=>'<div>'+badge(s)+partsList(q,i)+'</div>').join('')+quoteActions(g)+'</div>'+
    row('Projektbudget',euros(q.start/100))+row('Gesamt',euros(q.cents/100))+row('Danach verfügbar',euros(q.left/100))+
    '<label class="approved"><input type="checkbox" data-order="accept" '+(q.checked?'checked':'')+'>Material und Mengen geprüft. Ich verstehe, dass dies nur eine Simulation ist.</label>'+

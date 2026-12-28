@@ -7,6 +7,7 @@
 #include "SolarEconomics.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMemory.h"
@@ -64,6 +65,34 @@ void ASolarPawn::LabView(bool Device)
     LabYaw=LabPitch=0.;
     LabZoom=1.;
     LabLight=-999;
+}
+
+// The comparison draws an opaque 1440 x 810 dashboard, with independent
+// capture cameras. Only omit the player's completely covered world pass.
+// Wider/narrower windows still show the world in their margins.
+void ASolarPawn::LabBackdrop(APlayerController* PC)
+{
+    UGameViewportClient* Covered=nullptr;
+    if(PC && AppView==8 && !SettingsOpen && CityChoice<0 && CaptureIndex<0 && !MaterialsOpen)
+    {
+        static const bool ShowWorld=FParse::Param(FCommandLine::Get(),TEXT("SolarLabShowWorld")) ||
+            FParse::Param(FCommandLine::Get(),TEXT("SolarLabBaseline"));
+        const auto* HUD=PC->GetHUD();
+        int32 W=0,H=0;
+        PC->GetViewportSize(W,H);
+        if(!ShowWorld && W>0 && W*9==H*16 && HUD && HUD->bShowHUD && HUD->IsA<ASolarHUD>())
+            Covered=GetWorld()->GetGameViewport();
+    }
+    if(Covered==LabCovered.Get()) return;
+    if(auto* Previous=LabCovered.Get()) Previous->bDisableWorldRendering=false;
+    LabCovered.Reset();
+    if(Covered && !Covered->bDisableWorldRendering)
+    {
+        Covered->bDisableWorldRendering=true;
+        LabCovered=Covered;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("SolarPerf")))
+        UE_LOG(LogTemp,Display,TEXT("SolarPerf lab covered=%d"),int32(LabCovered.IsValid()));
 }
 
 void ASolarPawn::OpenTestBench()
@@ -241,17 +270,28 @@ void ASolarPawn::UpdateLab(double Dt)
                 if(Pack>=0 && Pack<solar::storagePackCount)
                     Height=FMath::Max(Height,78.+solar::packPitch(Pack)*B.stationPacks(N));
             }
+            if(B.solarbankMax())Height=B.equipmentHeight(0)+8.;
             if(B.luna())Height=FMath::Max(78.,B.lunaHeight()+8.);
             const double Bank=B.stationOffset(B.luna()?1:B.stationCount()-1);
             Center=Point(B.unitAt(0.,Bank*.5,Height*.49));
-            Frame=FRotator(B.inclination(B.unitAnchor().face),0.,0.).Quaternion();
+            Frame=FRotator(B.unitInclination(),0.,0.).Quaternion();
             Distance=FMath::Max(Height*2.35,(FMath::Abs(Bank)+112.)*1.25);
             if(B.hasACStore())
             {
                 const double Left=std::min({0.,Bank,double(B.acStoreOffset)});
                 const double Right=std::max({0.,Bank,double(B.acStoreOffset)});
-                Center=Point(B.unitAt(0.,(Left+Right)*.5,35.));
-                Distance=FMath::Max(184.,(Right-Left+102.)*1.19);
+                double Span=70.;
+                if(B.solarbankMaxACStore())
+                {
+                    // The AC tower sits at grade even below a wall-mounted
+                    // inverter. Fit both enclosures into the inspection view.
+                    const double Plinth=B.acAt(0.,0.,0.).z,Micro=B.unitPos().z;
+                    const double Low=std::min(Plinth,Micro);
+                    Span=std::max(Plinth+B.equipmentHeight(solar::acrack::acTower),Micro+75.)-Low;
+                    Center=Point(B.acAt(0.,(Left+Right)*.5-B.acStoreOffset,Low-Plinth+Span*.5));
+                }
+                else Center=Point(B.unitAt(0.,(Left+Right)*.5,Span*.5));
+                Distance=FMath::Max(Span*2.65,(Right-Left+102.)*1.19);
             }
             if(const auto* Model=B.labModel())
             {
@@ -364,7 +404,8 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
     if(On(finish) || Press(EKeys::End)) {TestBench.finish();return;}
     if(!Pair && LabAdvanced && On(origin))
     {
-        for(int I=0;I<3;++I) { TestBench.restore(I); LabStation[I]=0; }
+        TestBench.restoreAll();
+        for(int& Station:LabStation) Station=0;
         LabDirty=7;
         return;
     }
@@ -841,6 +882,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         }
         const float PickerMid=X+286.f;
         const FString ModelName=Model?FString(UTF8_TO_TCHAR(Model->name)):
+            B.solarbankMaxACStore()?FString(Units[C.unit])+TEXT(" + Max AC"):
             B.map0()?FString::Printf(TEXT("MAP0 %dK  ·  %s %%  ·  %s"),B.map0KW(),
                 *Num(solar::mapSeries::model[B.map0Index()].efficiency,1),*Euros(B.map0Price())):
             FString(Units[C.unit==21 && SelectPack?20:C.unit]);
@@ -853,7 +895,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
                 for(int Id:{1,2}) Tab(packType(Col,Id),Id==1?TEXT("BP2700"):TEXT("BP5000"),Pack==Id);
             else
             {
-                const TCHAR* Name=B.map0()?TEXT("LUNA2000-7-E1"):
+                const TCHAR* Name=Pack==solar::bp7000Pack?TEXT("BP7000"):B.map0()?TEXT("LUNA2000-7-E1"):
                     B.stringInverter()?(B.huawei()?TEXT("LUNA2000-14-S1"):TEXT("HIT 10 kWh")):
                     Pack==7?TEXT("AB3000L"):Pack==6?TEXT("B500"):Pack==5?TEXT("STREAM 5000"):Pack==4?TEXT("HB-4020-S"):Pack==3?TEXT("AB2000L"):
                     Pack==2?TEXT("BP5000"):TEXT("BP2700");

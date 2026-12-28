@@ -1172,9 +1172,17 @@ void namedSlots(const fs::path& dir)
     assert(a.store(legacy));
     const auto old=read(legacy);
     archive::Details info;
-    assert(archive::inspect(legacy.wstring().c_str(),info) && info.title.empty());
+    archive::Bytes source;
+    assert(archive::inspect(legacy.wstring().c_str(),info,&source) && info.title.empty() && source==old);
+    auto preview=archive::prepare(std::move(source));
+    bool reused=false;
+    auto restore=[&](const fs::path& path)
+    {
+        return archive::load(path.wstring().c_str(),b.g,b.l,b.award,nullptr,preview,&reused);
+    };
+    assert(preview && restore(legacy) && reused && b.l.total.pv==a.l.total.pv);
     assert(archive::renameSlot(legacy.wstring().c_str(),info.revision,L"München • 屋面"));
-    assert(b.open(legacy) && b.store(file(1)) && read(file(1))==old);
+    assert(!restore(legacy) && !reused && b.open(legacy) && b.store(file(1)) && read(file(1))==old);
     for(int i=1;i<=archive::slotCount;++i)
     {
         a.l.advance(a.g.cfg,a.g.settledPolicy,24.5);
@@ -1187,6 +1195,8 @@ void namedSlots(const fs::path& dir)
         assert(b.g.cfg.unit==4 && b.g.cfg.design.apps[0].watts==42 && b.l.total.pv==a.l.total.pv);
     }
     const auto slot=file(10),backup=dir/"Anlage-10.swa.bak",bad=dir/"BadName.swa";
+    assert(!restore(slot) && !reused && b.open(slot) && b.l.days==10);
+    assert(!restore(bad) && !reused && b.l.days==10);
     const auto before=read(slot);
     assert(archive::save(slot.wstring().c_str(),a.g,a.l,a.award,L"Grünes Haus"));
     assert(read(backup)==before && !archive::renameSlot(slot.wstring().c_str(),info.revision,L"Old view"));
@@ -1207,10 +1217,61 @@ void namedSlots(const fs::path& dir)
         std::fill_n(broken.begin()+offset,4,std::uint8_t(255));
         repairCRC(broken);
         write(bad,broken);
-        assert(!archive::inspect(bad.wstring().c_str(),info) && !b.open(bad) && b.l.total.pv==a.l.total.pv);
+        source=old;
+        assert(!archive::inspect(bad.wstring().c_str(),info,&source) && source.empty() && !archive::prepare(broken));
+        assert(!restore(bad) && !reused && b.l.total.pv==a.l.total.pv);
     }
     for(int i=1;i<=archive::slotCount;++i)
         assert(b.open(file(i)) && b.l.days==i && b.g.cfg.design.custom);
+    // Another instance can change the same slot between selection and
+    // confirmation, even when the file timestamp is preserved.
+    const auto concurrent=dir/"Concurrent.swa",copy=dir/"Concurrent.swa.bak";
+    const auto path=concurrent.wstring();
+    const auto first=read(file(1)),second=read(file(2));
+    write(concurrent,first);
+    auto chosen=archive::inspectSlot(path.c_str());
+    assert(chosen && !chosen->backup && archive::inspectSlot(path.c_str(),chosen)==chosen);
+    auto ready=archive::prepare(chosen->source);
+    assert(ready);
+    auto confirm=[&](bool warm)
+    {
+        return archive::load(path.c_str(),b.g,b.l,b.award,nullptr,warm?ready:archive::Preview{},&reused,chosen);
+    };
+    auto changed=[&]()
+    {
+        assert(!archive::currentSlot(path.c_str(),chosen));
+        assert(!confirm(false) && !reused && !confirm(true) && !reused && b.l.days==10);
+    };
+    const auto stamp=fs::last_write_time(concurrent);
+    write(concurrent,second);
+    fs::last_write_time(concurrent,stamp);
+    changed();
+    chosen=archive::inspectSlot(path.c_str(),chosen);
+    assert(chosen && !chosen->backup && chosen->source==second);
+    assert(!confirm(true) && !reused && b.l.days==10); // late result for slot 1
+    assert(archive::renameSlot(path.c_str(),chosen->info.revision,L"Neu"));
+    changed();
+    write(copy,second);
+    auto damaged=first;
+    damaged.back()^=1;
+    write(concurrent,damaged);
+    changed();
+    chosen=archive::inspectSlot(path.c_str(),chosen);
+    assert(chosen && chosen->backup && archive::inspectSlot(path.c_str(),chosen)==chosen);
+    ready=archive::prepare(chosen->source);
+    assert(ready && archive::currentSlot(path.c_str(),chosen));
+    write(concurrent,second); // identical payload now on the primary
+    changed();
+    write(concurrent,damaged);
+    write(copy,first);
+    changed();
+    write(copy,second);
+    assert(fs::remove(concurrent));
+    changed();
+    chosen=archive::inspectSlot(path.c_str(),chosen);
+    assert(chosen && chosen->backup && confirm(true) && reused && b.l.days==2);
+    assert(confirm(false) && !reused && b.l.days==2);
+    std::puts("PASS archive: stale primary, rename, late preview and changed backup leave the live household intact");
     std::puts("PASS archive: 10 named V11 slots, custom house and AC, equipment, PV, legacy bytes, rename, recovery and invalid names");
 }
 
@@ -1282,6 +1343,205 @@ void integratedStorage(const fs::path& dir)
         }
     }
     std::puts("PASS archive: 18 integrated systems, cabinet prices, expansions, MPPT caps and unsupported sizes.");
+}
+
+void solarbankMax(const fs::path& dir)
+{
+    static_assert(solarbankMaxUnit==30 && bp7000Pack==8 && devicePrices[solarbankMaxUnit]==191900);
+    using meterchoice::Id;
+    for(int panel=0;panel<panelCount;++panel) for(int n=1;n<=40;++n)
+    {
+        Build probe{Site::Tile,panel,solarbankMaxUnit,n};
+        const bool available=panel!=3 && n>=8 && n<=20;
+        assert(probe.systemOK()==available);
+        if(!available) continue;
+        probe.fitMeter();
+        assert(probe.solixMeter() && probe.meterId==Id::Solix2 && probe.validMeter());
+        const auto bill=quote(probe,baseBudget);
+        assert(bill.valid() && bill.groups[2]==191900 && bill.schedule.runs==(n==8?2:3));
+        assert(probe.inputs()==20 && !probe.branchPairs(2) && !probe.branchPairs(3) && probe.stringInverter());
+        int panels[3]{},tails[3]{};
+        for(int i=0;i<n;++i)
+        {
+            const int track=probe.inputFor(i);
+            assert(track>=0 && track<probe.strings() && track==routing::channel(probe,probe.lines[i].port));
+            ++panels[track];
+            if(!routing::tail(probe,probe.lines[i].port)) continue;
+            const auto port=routing::solixPort(probe,i);
+            assert(port.pin==track && (port.seat(probe)-probe.wireFinish(i)).size()<.001);
+            ++tails[track];
+        }
+        for(int k=0;k<probe.strings();++k) assert(tails[k]==1 && panels[k]>=3 && panels[k]<=10 && panels[k]*probe.watts()<=5000);
+    }
+    for(auto id:{Id::Solix,Id::Solix2,Id::Shelly,Id::ShellyPro}) assert(meterchoice::allowed(solarbankMaxUnit,-1,id));
+    assert(!meterchoice::allowed(solarbankMaxUnit,-1,Id::TrackerIR));
+    Build probe{Site::Tile,0,solarbankMaxUnit,8};
+    assert(!tigoMaskFor(probe,0) && connectionFor(probe.unit,4)==-1 && !acceptsACStore(probe.unit));
+    const auto ordered=probe.spec();
+    probe.switchPort(0,4);
+    const auto crossed=probe.spec();
+    assert(!(ordered==crossed));
+    double samples[]={100.,500.,500.,500.,500.,500.,500.,500.};
+    crossed.applyStrings(samples);
+    assert(samples[1]==500. && samples[4]==500. && samples[5]<500.);
+    {
+        const auto full=dir/"Max20.swa";
+        HomeState twenty;
+        twenty.start(Site::Tile,solarbankMaxUnit,20,true,0);
+        assert(twenty.g.panelLimit()==0 && twenty.store(full));
+        assert(twenty.open(full) && twenty.g.cfg.solarbankMax() && twenty.g.cfg.count==20 &&
+               twenty.g.receipt.schedule.runs==3 && twenty.g.cfg.storage()==7000.);
+    }
+    const auto slot=dir/"Max.swa",copy=dir/"MaxCopy.swa";
+    HomeState a,b;
+    a.start(Site::Tile,solarbankMaxUnit,8,true,0);
+    auto& g=a.g;
+    assert(g.acProfessional() && g.cfg.storage()==7000 && g.cfg.spec().dcChargeW==3500. && g.cfg.spec().batteryLimitW==3500.);
+    assert(g.receipt.schedule.runs==2 && g.receipt.hasMeter() && g.cfg.pvLimitW()==10000. && g.cfg.acLimitW()==4600.);
+    // Raising a MAX head moves the grid lead and the three points above
+    // each floor clip. Price each string once, even after changing quantity.
+    {
+        auto sale=std::make_unique<HomeState>(a);
+        auto& current=sale->g;
+        int offer=-1;
+        for(int i=0;i<current.upgradeCount();++i)
+            if(current.upgradeOffer(i).maxExpansion()) offer=i;
+        assert(offer>=0);
+        const auto initial=current.receipt;
+        const int before=current.balanceCents;
+        for(int qty:{5,1,3,5})
+        {
+            assert(current.setUpgradePacks(offer,bp7000Pack,qty));
+            const auto o=current.upgradeOffer(offer);
+            auto raised=current.cfg;
+            assert(retrofit::prepare(raised,o) && raised.packs==qty);
+            const auto required=quote(raised,baseBudget);
+            const auto ac=raised.acHalfMetres(raised.outletAnchor());
+            const int replacement=ac>current.cfg.acHalfMetres(current.cfg.outletAnchor())?ac:0;
+            assert(o.valid() && o.acHalfMetres==replacement && o.acCents==50*replacement);
+            assert(o.packCents()==qty*storagePacks[bp7000Pack].cents && o.newRuns==2);
+            assert(std::abs(required.measured-initial.measured-2*qty*maxbank::pitch)<1.e-6);
+            assert(std::abs(required.measured-raised.wireLength())<1.e-6);
+            assert(std::abs(o.cableCm-required.measured)<1.e-6);
+            assert(o.cableCents==cablePlan(required.schedule.cutCm,2).cents+4*mc4Pair+o.acCents);
+            assert(o.dueCents==o.packCents()+o.cableCents && current.balanceCents==before);
+            const auto port=maxbank::ac(false,qty);
+            assert((raised.acOrigin()-raised.unitAt(port.x,port.y,maxbank::base+port.z)).size()<1.e-6);
+            for(int i=0;i<raised.count;++i)
+            {
+                const auto r=raised.route(i);
+                assert((r.points[r.size-1]-raised.wireFinish(i)).size()<1.e-6);
+                if(!routing::tail(raised,raised.lines[i].port)) continue;
+                const auto pv=maxbank::pv(raised.inputFor(i),qty);
+                assert((raised.wireFinish(i)-raised.unitAt(pv.x,pv.y,maxbank::base+pv.z)).size()<1.e-6);
+            }
+        }
+        const auto chosen=current.upgradeOffer(offer);
+        sale->buy(solarbankMaxUnit,bp7000Pack);
+        assert(current.cfg.packs==5 && current.balanceCents==before-chosen.dueCents);
+        assert(current.receipt.total==initial.total && current.receipt.measured==initial.measured);
+        const auto paid=dir/"MaxLeads.swa";
+        assert(sale->store(paid) && sale->open(paid));
+        assert(current.upgrade.history.back()==chosen && current.balanceCents==before-chosen.dueCents);
+        // Existing surplus on both conductors and the AC lead is reusable.
+        auto spare=std::make_unique<Game>(g);
+        for(int i=0;i<spare->receipt.schedule.runs;++i)
+            spare->receipt.schedule.cutCm[i]+=5.*maxbank::pitch;
+        for(int i=0;i<spare->receipt.size;++i)
+            if(spare->receipt.rows[i].kind==Supply::AC) spare->receipt.rows[i].amount+=10;
+        const auto item=retrofit::describe(*spare,solarbankMaxUnit,bp7000Pack);
+        const auto reused=retrofit::bundle(spare->cfg,item,bp7000Pack,5,spare.get());
+        assert(reused.valid() && !reused.cableCents && !reused.newRuns && !reused.acCents);
+    }
+    a.buy(-1);
+    assert(g.cfg.count==9 && g.cfg.strings()==3 && g.receipt.schedule.runs==2);
+    for(int n=1;n<=5;++n)
+    {
+        a.buy(solarbankMaxUnit,bp7000Pack);
+        const auto spec=g.cfg.spec();
+        assert(g.cfg.storage()==7000*(n+1) && spec.dcChargeW==(n==1?7000.:10000.) && spec.batteryLimitW==4600.);
+        assert(economics::equipmentCents(g.cfg)==191900+126634*n);
+    }
+    assert(a.store(slot) && b.open(slot) && b.store(copy) && read(slot)==read(copy));
+    assert(b.g.cfg.unit==solarbankMaxUnit && b.g.cfg.packs==5 && b.g.cfg.storage()==42000.);
+    assert(b.g.nextUpgrade(b.l) && b.g.upgrade.history.size()==6);
+    for(int i=0;i<b.g.upgradeCount();++i) assert(!b.g.upgradeOffer(i).expansion());
+    TestBench lab;
+    lab.open(b.g.cfg,Policy::Self,b.l,false,0);
+    assert(lab.batteryPack(1)==bp7000Pack && lab.batteryLimit(1)==5 && !lab.setBattery(1,bp7000Pack,6));
+    assert(!lab.setBattery(1,2,1) && lab.setBattery(1,bp7000Pack,0));
+    assert(lab.setup(1).solarbankMax() && lab.setup(1).storage()==7000. && lab.acMaximum(1)==4600);
+    assert(lab.setup(0).storage()==42000. && b.g.cfg.packs==5);
+    for(int count:{7,8,9,12,20,21})
+    {
+        lab.open({},Policy::Self,{},true,0,count);
+        bool seen=false;
+        for(int k=0;k<lab.choices();++k)
+        {
+            if(lab.setup(1).solarbankMax()) seen=true;
+            assert(lab.cycle(1,1));
+        }
+        assert(seen==(count>=8 && count<=20));
+    }
+    // The full stack stays upright on both roof pitches. Clearance is a
+    // vertical leg length, not a distance along the roof normal.
+    for(Face face:{Face::Roof,Face::Rear}) for(int deg:{20,31,45})
+    {
+        auto roof=g.cfg;
+        roof.roofAngle=deg;
+        assert(roof.placeUnit(face));
+        const auto foot=roof.unitPos(),top=roof.unitAt(0.,0.,roof.equipmentHeight(0));
+        assert(roof.unitInclination()==0. && top.x==foot.x && top.y==foot.y);
+        assert(std::abs(top.z-foot.z-176.1)<1.e-6 && roof.stationPackLimit(0,bp7000Pack)==5);
+        for(double x:{-14.,14.})
+        {
+            auto pad=roof.unitAnchor();
+            pad.u+=x;
+            assert(std::abs(roof.surface(pad).z+maxbank::clearance(roof.inclination(face),x)-foot.z)<1.e-6);
+        }
+    }
+    const auto wallFile=dir/"MaxWall.swa";
+    const auto price=g.receipt.total,spent=g.upgrade.spentCents,balance=g.balanceCents;
+    g.cfg.mount={Face::Facade,53.,-579.};
+    assert(g.cfg.maxSupportWarning() && !g.cfg.unitOK() && g.cfg.legacyUnitOK());
+    assert(g.cfg.stationPackLimit(0,bp7000Pack)==3 && !a.store(wallFile));
+    for(int n=1;n<=5;++n)
+    {
+        auto wall=g.cfg;
+        wall.packs=n;
+        assert(wall.unitOK()==(n<=3) && wall.maxSupportWarning()==(n>3));
+        assert(maxbank::supportRows(n)==(n<4?1:2) && maxbank::supportLayer(n,0)==n);
+        if(n>=4) assert(maxbank::supportLayer(n,1)==3);
+        if(n!=3) continue;
+        // The last permitted wall extension raises its ties above the
+        // original cable entry. The purchased downleads must still clear it.
+        for(int i=0;i<wall.count;++i) if(routing::tail(wall,wall.lines[i].port))
+        {
+            const auto lead=wall.route(i);
+            assert(lead.valid && lead.size>4);
+            for(double y:{-maxbank::postY,maxbank::postY}) for(int k=1;k<lead.size;++k)
+            {
+                const auto p=lead.points[k-1]-wall.unitPos(),q=lead.points[k]-wall.unitPos();
+                const double top=maxbank::base+maxbank::postHeight(n);
+                assert(!acrack::crosses(p,q,{maxbank::postFront(false,n)-.6,y-2.5,2.4},
+                    {maxbank::postBack+.6,y+2.5,top+.6}));
+                assert(!acrack::crosses(p,q,{maxbank::postBack-.6,y-3.6,top-5.1},{25.1,y+3.6,top+1.1}));
+            }
+        }
+    }
+    // Only the archive reader may retain an over-limit wall position.
+    // Moving the tower must preserve all five paid batteries and payments.
+    g.cfg.legacyEquipment=true;
+    assert(a.store(wallFile) && b.open(wallFile) && b.g.cfg.maxSupportWarning());
+    const auto before=read(wallFile);
+    const auto choices=archive::mountChoices(b.g,b.l);
+    assert(!choices.empty());
+    for(const auto& place:choices) assert(place.face!=Face::Facade);
+    assert(archive::confirmMount(b.g,b.l,choices.front()));
+    assert(b.g.cfg.unitOK() && b.g.cfg.packs==5 && b.g.cfg.storage()==42000.);
+    assert(b.g.receipt.total==price && b.g.upgrade.spentCents==spent && b.g.balanceCents==balance);
+    assert(before==read(wallFile));
+    std::puts("PASS MAX: 160 eligibility checks, 39 quotes, serial routes, meter, 8/20-panel orders, PV extension, 5 BP7000, archive and comparison");
 }
 
 void mapStorage(const fs::path& dir)
@@ -1445,6 +1705,7 @@ int main()
     advancedRooms(dir);
     namedSlots(dir);
     integratedStorage(dir);
+    solarbankMax(dir);
     mapStorage(dir);
     nepFlex(dir);
     meterIdentities(dir);

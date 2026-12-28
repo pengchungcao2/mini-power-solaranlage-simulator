@@ -17,7 +17,15 @@ export function storeyRuns(path,f,rise){
  const {x,y,z}=f.origin
  let current=[]
  const close=terminal=>{
-  if(current.length>1)result.push(terminal?{...path,pts:current}:{available:true,pts:current})
+  if(current.length>1){
+   const run=terminal?{...path,pts:current}:{available:true,pts:current}
+   // The short HMS jumper belongs on the appliance floor only.
+   if(path.hiAC){
+    if(current[0]===path.pts[0])run.hiAC=path.hiAC
+    else delete run.hiAC
+   }
+   result.push(run)
+  }
   current=[]
  }
  for(const p of path.pts){

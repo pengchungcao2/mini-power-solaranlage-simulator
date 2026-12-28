@@ -2,9 +2,9 @@
 // separate from this journal of in-game purchases. Prices are integer cents,
 // capacities are Wh, gross weights are estimates (research/garage27/upgrades.md).
 import {device,mod,supports,retrofitCapacity,assessment,initialHubs,legacyRig,groupedPV,isMicroPair} from './rules.js'
-import {acRetrofits} from './ac-retrofit.js'
+import {acRetrofits,acStorage} from './ac-retrofit.js'
 import {acSurvey} from './lab-spatial.js'
-import {noACSpace} from './retrofit-ac-layout.js'
+import {noACSpace,acSite,sameACSite,validACSite} from './retrofit-ac-layout.js'
 import {tigoIndices,tigoReason,tigoLayoutOK} from './tigo.js'
 import {deviceCents} from './purchase.js'
 import {installedMeter,meterIdOf,meterOptions,meterKey} from './smart-meter.js'
@@ -13,6 +13,8 @@ import {wh,packs,head,applyTo,target,history,initialTowerCount,retrofitInputs,re
 import {panelOffers,commissionPanel,validStrings,newPanelPlan} from './retrofit-panel.js'
 import {beginLocation,endLocation,swapPreview,locationOffer,sameAnchor} from './retrofit-location.js'
 import {expansionSite,liveLayout,oldRoofSurvey} from './retrofit-layout.js'
+import {oldMaxSurvey,maxWallLimit,maxShelfPacks} from './max-stand.js'
+import {maxPackOffer,sameMaxSurvey} from './max-rewire.js'
 import {furniture,maxItems} from './room-plan.js'
 export {persistSwap} from './retrofit-location.js'
 export {retrofitSurface,retrofitSites} from './retrofit-surfaces.js'
@@ -25,8 +27,8 @@ const anker=['solix','solix4'],bp=['bp2700','bp5000']
 const standalone=['hms','hms4','hms2000']
 // Estimated packed weights for the game's shipping tiers. The 2400 AC
 // kit is one paid set with one AB3000X. The AC+ has its own battery.
-const acKg={streamac5000:50,sf2400ac:42,sf2400acplus:32}
-const stacks={solix:bp,solix4:bp,hiX:['hb4020s'],hiAC:['hb4020s'],zen:['ab2000l'],eco5:['stream5000'],sxt500:['sxtb500'],sxt500pro:['sxtb500'],sf2400pro:['ab3000l']}
+const acKg={streamac5000:50,sf2400ac:42,sf2400acplus:32,sbmaxac:77}
+const stacks={sbmax:['bp7000'],solix:bp,solix4:bp,hiX:['hb4020s'],hiAC:['hb4020s'],zen:['ab2000l'],eco5:['stream5000'],sxt500:['sxtb500'],sxt500pro:['sxtb500'],sf2400pro:['ab3000l']}
 const hubs={
  dock:[initialHubs.dock.name,initialHubs.dock.cents,14,anker,4],
  gateway:[initialHubs.gateway.name,initialHubs.gateway.cents,9,['eco5'],3],
@@ -94,11 +96,43 @@ function packChoices(dev,t,only){
 // Each head owns its own pack count and type. A new head starts with an
 // empty stack even if its neighbour already has all possible modules.
 export function retrofitChoices(g,q){
+ if(q?.kind==='ac'&&q.acStorage==='sbmaxac'){
+  const [name,wh,price,kg,limit]=packs.bp7000,max=limit-(g.plan.acPacks??0)
+  return max>0?[{id:'bp7000',name,wh,price,kg,max}]:[]
+ }
  if(q?.kind==='pack'){
   const t=retrofitTowers(g)[target(q)]
   return t?.dev===q.dev?packChoices(t.dev,t,q.pack):[]
  }
  return q?.kind==='parallel'||q?.kind==='swap'?packChoices(q.dev):[]
+}
+
+// A17E2 is a separate AC station. BP7000 can ship with the station or
+// later, without buying a second head, meter or set of PV inputs.
+function acOffer(a,base,cart){
+ const primary=a.towers[0].dev,adding=!!a.acStorage
+ const id=adding?'pack-bp7000':base.id
+ const selected=cart?.id===id?cart:null
+ const qty=adding?selected?.quantity??1:selected?.extraPacks??0
+ if(!Number.isInteger(qty)||qty<(adding?1:0))return
+ if(adding?(selected?.extraPack||selected?.extraPacks||selected?.meterId):
+    (selected?.quantity>1||qty&&selected?.extraPack!=='bp7000'||!qty&&selected?.extraPack))return
+ const ac=acStorage(base.id,(a.acPacks??0)+qty)
+ if(!ac)return
+ const parts=adding?[]:[part(base.name,base.cents,acKg[base.id])]
+ const order={}
+ if(qty){
+  const [name,,price,kg]=packs.bp7000
+  for(let i=0;i<qty;i++)parts.push({...part(name,price,kg),pack:'bp7000'})
+  if(adding)Object.assign(order,{pack:'bp7000',quantity:qty})
+  else Object.assign(order,{extraPack:'bp7000',extraPacks:qty})
+  order.acPacks=ac.packs
+ }
+ const cents=parts.reduce((s,p)=>s+p.price,0),kg=parts.reduce((s,p)=>s+p.kg,0),left=a.left-cents
+ const name=adding?(qty>1?qty+' × ':'')+parts[0].name:ac.name
+ return {kind:'ac',id,acStorage:base.id,...order,sku:adding?'10014':base.sku,name,from:primary,dev:primary,
+  parts,kg,estimated:true,ship:retrofitShipping(kg),price:cents,original:0,credit:0,cents,left,wh:ac.wh,
+  watts:device(primary).watts,connections:1,ok:left>=0,reason:left<0?'Restbudget reicht nicht.':''}
 }
 
 function offers(g,a,cart=null,replay=false){
@@ -144,14 +178,15 @@ function offers(g,a,cart=null,replay=false){
  }
  // A commissioned AC unit shares the original microinverter's AC bus.
  // It neither redeems the old unit nor creates a new set of PV inputs.
- if(a.acStorage)return options
- if(standalone.includes(primary)||isMicroPair(primary)){
-  for(const {id,name,wh:capacity,cents,sku} of Object.values(acRetrofits)){
-   const kg=acKg[id],left=a.left-cents
-   options.push({kind:'ac',id,acStorage:id,sku,name,from:primary,dev:primary,
-    parts:[part(name,cents,kg)],kg,estimated:true,ship:retrofitShipping(kg),
-    price:cents,original:0,credit:0,cents,left,wh:capacity,watts:device(primary).watts,
-    connections:1,ok:left>=0,reason:left<0?'Restbudget reicht nicht.':''})
+ if(a.acStorage){
+  const q=a.acStorage==='sbmaxac'&&acOffer(a,acRetrofits.sbmaxac,cart)
+  return q?[q]:[]
+ }
+ if(standalone.includes(primary)||isMicroPair(primary)||primary==='bdm600x'){
+  for(const base of Object.values(acRetrofits)){
+   if(primary==='bdm600x'&&base.id!=='sbmaxac')continue
+   const q=acOffer(a,base,cart)
+   if(q)options.push(q)
   }
  }
  if(standalone.includes(primary)){
@@ -179,10 +214,20 @@ function offers(g,a,cart=null,replay=false){
     add('parallel',id,parts,wh(id),null,hub,next)
    }
   }
-  if(!replay)for(const o of options)if(o.ok&&(o.kind==='pack'||o.kind==='parallel')){
-   const at=expansionSite({...g,plan:liveLayout(g)},o)
-   if(at){o.siteVersion=1;o.installedAt=at}
-   else{ o.ok=false;o.reason='Kein Platz für Gerät und Halterung.' }
+  // Show the full cost of a MAX expansion even when the packs alone
+  // exceed the remaining budget. Checkout still requires a funded offer.
+  if(!replay)for(const o of options)if((o.kind==='pack'||o.kind==='parallel')&&
+     (o.ok||o.dev==='sbmax'&&o.left<0)){
+   const view={...g,plan:liveLayout(g)},at=expansionSite(view,o)
+   if(at){
+    o.siteVersion=o.dev==='sbmax'?3:1
+    o.installedAt=at
+    if(o.siteVersion===3)Object.assign(o,maxPackOffer(view,o))
+   }
+   else{
+    o.ok=false
+    o.reason=o.dev==='sbmax'&&a.towers[0].packs+(o.quantity??1)>maxShelfPacks?maxWallLimit:'Kein Platz für Gerät und Halterung.'
+   }
   }
  }
  // One free meter for the new system. The previous meter stays active until
@@ -191,7 +236,7 @@ function offers(g,a,cart=null,replay=false){
  for(const o of options){
   if(o.kind!=='swap'&&o.kind!=='ac'&&o.hub!=='dock')continue
   const choice=cart?.id===o.id?cart.meterId:null
-  if(replay&&choice==null)continue
+  if(replay&&choice==null&&o.acStorage!=='sbmaxac')continue
   const model=o.acStorage||o.dev,allowed=meterOptions(model,o.hub)
   if(!allowed.length)continue
   const active=o.hub==='dock'&&!replay?meterIdOf(installedMeter(g)):null
@@ -220,21 +265,34 @@ function sameSiteQuote(q,x){
 const roomItems=home=>home.map(({type,x,z,turn,level})=>({type,x,z,turn,level}))
 function paidView(view,o){
  const {plan:p}=view
- const plan=o.siteHome?{...p,houseDesign:{...p.houseDesign,home:o.siteHome}}:p
+ let plan=o.siteHome?{...p,houseDesign:{...p.houseDesign,home:o.siteHome}}:p
+ // Preserve historic cabinet locations, including subsequent paid panel
+ // work. v2 added bearing-surface checks. v3 also remeasures the leads.
+ if(view.dev==='sbmax'&&(o.siteVersion===1||o.kind==='panel'))plan={...plan,[oldMaxSurvey]:true}
  return {...view,plan,[oldRoofSurvey]:!o.tileSeat}
 }
 function ledger(g,prefix=false){
  const a=invoice(g),r=g.retrofit,n=g.plan?.count
  const original=device(g.receipt?.model),strings=original?.strings
- if(!a||!Number.isInteger(n)||n<a.count||n>(strings?40:gameHeads*4))return null
+ if(!a||!Number.isInteger(n)||n<a.count||n>(strings?original.maxPanels??40:gameHeads*4))return null
  if(strings&&(!Array.isArray(g.plan.layout)||g.plan.layout.length!==n||
    !g.plan.layout.every(x=>mod(x?.model))||!Array.isArray(g.cables)||!validStrings(g.cables,g.dev)))return null
- if(!supports({count:a.count,layout:g.plan.layout?.slice(0,a.count)},original))return null
+ if(!supports({id:g.plan.id,model:g.plan.model,count:a.count,layout:g.plan.layout?.slice(0,a.count)},original))return null
  if(r!=null&&(r.v!==1||r.invalid||!Array.isArray(r.history)||r.history.length>maxOrders))return null
  if(r?.surveys!=null&&(!Array.isArray(r.surveys)||r.surveys.length>maxOrders||
   !r.surveys.every((s,i)=>Number.isInteger(s?.through)&&s.through>(r.surveys[i-1]?.through??0)&&s.through<=maxOrders&&
    Array.isArray(s.scenery)&&s.scenery.length<=36&&s.scenery.every(c=>c&&[c.x,c.y,c.z,c.scale].every(Number.isFinite)))))return null
  let previousStrings
+ if(original?.id==='sbmax'){
+  // Replay from the original sockets. Rebalancing from two to three
+  // strings changes even the first eight entries of today's cables.
+  // A damaged later panel entry can also be absent during prefix recovery.
+  const first=history(g).find(o=>o?.kind==='panel'||o?.siteVersion===3)
+  previousStrings=g.receipt.lengths?.mppt??(n===a.count?g.cables:
+   first?.kind==='panel'?first.cablesBefore:first?.lengths?.mppt)
+  if(previousStrings!=null&&(!Array.isArray(previousStrings)||previousStrings.length!==a.count||
+     !validStrings(previousStrings,g.dev)))return null
+ }
  const swapIndex=history(g).findIndex(o=>o?.kind==='swap'&&o.locationVersion===1)
  const originalSite=history(g)[swapIndex]?.before
  const sceneryAt=index=>r?.surveys?.find(s=>s.through>index)?.scenery??g.liveScenery?.scenery??g.plan.scenery
@@ -284,14 +342,26 @@ function ledger(g,prefix=false){
   }else{
    q=offers(g,a,x,true).find(o=>o.id===x?.id)
    if(q&&('siteVersion' in x||'installedAt' in x)){
-    if(x.siteVersion!==1||!q?.ok||!['pack','parallel'].includes(q.kind))return false
+    if(!q.ok||!['pack','parallel'].includes(q.kind))return false
+    if(x.siteVersion!==1&&!([2,3].includes(x.siteVersion)&&q.dev==='sbmax'&&q.kind==='pack'))return false
     // Rebuild using only the paid rows and plot known on this date.
     // Original v1 expansion receipts did not record the resolved position.
     const view=index==null?g:{...g,dev:a.towers[0].dev,
      plan:{...g.plan,count:a.count,layout:g.plan.layout?.slice(0,a.count),scenery:sceneryAt(index)},
-     cables:g.cables?.slice(0,a.count),retrofit:{history:history(g).slice(0,index)}}
-    try{if(!sameAnchor(expansionSite(paidView(view,x),q),x.installedAt))return false}catch{return false}
+     ...(x.siteVersion===3?{built:Array.isArray(g.built)?g.built.slice(0,a.count):null,
+      cables:(previousStrings??g.cables).slice(0,a.count)}:{}),
+     retrofit:{history:history(g).slice(0,index)}}
+    try{
+     const paid=paidView(view,x),at=expansionSite(paid,q)
+     if(!sameAnchor(at,x.installedAt))return false
+     if(x.siteVersion===3){
+      q=maxPackOffer(paid,{...q,siteVersion:3,installedAt:at})
+      if(x.tileSeat!==1||!sameMaxSurvey(q,x))return false
+     }
+    }catch{return false}
    }
+   if(q?.dev==='sbmax'&&q.kind==='pack'&&x.siteVersion!==3&&
+      ['lengths','installedCuts','installedAC','wiringCents','cuts','finalCuts','replacedDC','replacedAC'].some(k=>k in x))return false
    if(q?.kind==='swap'){
     if(x.locationVersion===1){
      let view=g
@@ -313,20 +383,26 @@ function ledger(g,prefix=false){
   if(!q?.ok)return false
   // Absent quantities encode a single legacy pack or a bare head. Never
   // accept an extra journal field that the reconstructed order did not buy.
-  for(const key of ['quantity','extraPack','extraPacks','acStorage','meterId'])if(x[key]!==q[key])return false
+  for(const key of ['quantity','extraPack','extraPacks','acStorage','acPacks','meterId'])if(x[key]!==q[key])return false
+  if(q.kind==='ac'){
+   if(q.pack!==x.pack)return false
+   if(x.acAt!==undefined&&(!validACSite(x.acAt)||a.acAt&&!sameACSite(x.acAt,a.acAt)))return false
+  }
   for(const [k,v] of Object.entries(q)){
-   if(k==='parts'||k==='slots'||q.kind==='panel'&&k==='lengths'||q.kind==='swap'&&(k==='anchor'||k==='lengths'))continue
+   if(k==='parts'||k==='slots'||q.kind==='panel'&&k==='lengths'||q.kind==='swap'&&(k==='anchor'||k==='lengths')||
+      q.siteVersion===3&&(k==='installedAt'||k==='lengths'))continue
    if(Array.isArray(v)){
     if(!Array.isArray(x[k])||x[k].length!==v.length||v.some((item,i)=>item!==x[k][i]))return false
    }else if((k==='tower'?target(x):x[k])!==v)return false
   }
   return Array.isArray(x.parts)&&x.parts.length===q.parts.length&&
-   q.parts.every((p,i)=>p.branch===x.parts[i]?.branch&&p.pack===x.parts[i]?.pack&&Object.keys(p).every(k=>x.parts[i]?.[k]===p[k]))
+   q.parts.every((p,i)=>p.branch===x.parts[i]?.branch&&p.pack===x.parts[i]?.pack&&p.lead===x.parts[i]?.lead&&
+    Object.keys(p).every(k=>x.parts[i]?.[k]===p[k]))
  }
  for(const [index,x] of history(g).entries()){
   if(!checked(x,index)||x.phase!=='done'||x.connected!==x.connections)return null
   applyTo(a.towers,x)
-  if(x.kind==='ac')a.acStorage=x.acStorage
+  if(x.kind==='ac'){a.acStorage=x.acStorage;a.acPacks=x.acPacks;a.acAt??=x.acAt}
   if(x.kind==='parallel'){
    if(!Array.isArray(g.cables)||g.cables.length<a.count)return null
    const inputs=retrofitInputs(g.cables.slice(0,a.count),a.towers.length,initialTowerCount(g)>1,a.grouped)
@@ -340,9 +416,10 @@ function ledger(g,prefix=false){
   if(x.kind==='panel')a.grouped=!!x.bankGroups&&a.count>4
   a.wh=x.wh;a.left=x.left
  }
- if(a.towers[0].dev!==g.dev||!prefix&&(a.count!==n||a.acStorage!==g.plan.acStorage))return null
+ if(a.towers[0].dev!==g.dev||!prefix&&(a.count!==n||a.acStorage!==g.plan.acStorage||a.acPacks!==g.plan.acPacks))return null
  if(a.grouped&&(!Array.isArray(g.cables)||!validBankGroups(g.cables.slice(0,a.count),g.dev)))return null
  if(!prefix&&previousStrings?.some((v,i)=>g.cables[i]!==v))return null
+ if(prefix&&original?.id==='sbmax')a.verifiedPorts=previousStrings
  if(!prefix&&(optimized.size||g.built?.some(b=>b?.tigo))&&
    (!g.built?.every((b,i)=>!!b?.tigo===optimized.has(i))||!tigoLayoutOK(g)))return null
  const o=r?.order
@@ -350,7 +427,26 @@ function ledger(g,prefix=false){
   if(!checked(o)||!steps(o.kind).includes(o.phase)||!Number.isInteger(o.connected)||o.connected<0
     ||(['test','grid'].includes(o.phase)?o.connected!==o.connections:o.phase==='connect'?o.connected>=o.connections:o.connected!==0))return null
  }
+ if((a.acAt||o?.kind==='ac'&&o.acAt)&&!verifiedACSite(g,a,o))return null
  return a
+}
+
+// Verify the recorded bay itself, including its bearing surface, equipment,
+// scenery and cable clearance. A different free bay cannot validate it.
+// Ignore draft scenery and any damaged tail excluded by prefix recovery.
+function verifiedACSite(g,a,o){
+ const ac=o?.kind==='ac'?o:a
+ try{
+  let view=g
+  if(g.liveScenery||a.count<g.plan.count){
+   view={...g,plan:{...g.plan,count:a.count,layout:g.plan.layout.slice(0,a.count),
+    scenery:g.liveScenery?.scenery??g.plan.scenery},
+    built:g.built.slice(0,a.count),cables:g.cables.slice(0,a.count)}
+  }
+  if(o?.kind==='panel')view=withNewPanels(view,o)
+  const site=acSurvey(view)?.(ac.acStorage,ac.acPacks??0)
+  return sameACSite(site,ac.acAt??a.acAt)
+ }catch{return false}
 }
 
 function operational(g){
@@ -392,17 +488,19 @@ export function tigoOrder(g,review){
  return true
 }
 
-// A later set of panels can occupy the last available strip beside an
-// existing AC station. Test the actual proposed panels and cable runs on a
-// copy. Never invalidate the invoice of a previously commissioned system.
+// Check the proposed panels and their cable runs against the original AC
+// bay. Never recompute that cabinet's location as part of a PV purchase.
+function withNewPanels(g,o){
+ const next={...g,plan:{...g.plan,layout:g.plan.layout.slice()},built:g.built.slice(),
+  cables:g.cables.slice(),tracks:g.tracks?.slice(),bends:g.bends?.slice(),railReady:g.railReady?.slice()}
+ commissionPanel(next,o)
+ return next
+}
 function plannedPanels(g,a,draft){
  const options=panelOffers(g,a,draft.qty,draft)
- if(!g.plan.acStorage||!g.plan.scenery?.some(item=>item.face==='ground'))return options
+ if(!g.plan.acStorage)return options
  for(const o of options)if(o.ok){
-  const next={...g,plan:{...g.plan,layout:g.plan.layout.slice()},built:g.built.slice(),
-   cables:g.cables.slice(),tracks:g.tracks?.slice(),bends:g.bends?.slice(),railReady:g.railReady?.slice()}
-  commissionPanel(next,o)
-  const place=acSurvey(next)
+  const place=acSurvey(withNewPanels(g,o))
   if(place&&!place(g.plan.acStorage)){o.ok=false;o.reason=noACSpace}
  }
  return options
@@ -444,10 +542,12 @@ export function retrofitOptions(g){
  const draft=g.retrofitPlan
  const orderRows=draft?plannedPanels(g,a,draft):panelOffers(g,a)
  const equipment=offers(g,a,g.retrofitCart)
- if(g.plan.scenery?.some(item=>item.face==='ground')&&equipment.some(o=>o.kind==='ac'&&o.ok)){
+ if(equipment.some(o=>o.kind==='ac'&&o.ok)){
   const place=acSurvey(g)
-  if(place)for(const o of equipment)if(o.kind==='ac'&&o.ok&&!place(o.acStorage)){
-   o.ok=false;o.reason=noACSpace
+  if(place)for(const o of equipment)if(o.kind==='ac'&&o.ok){
+   const bay=place(o.acStorage,o.acPacks)
+   if(bay)o.acAt=acSite(bay)
+   else{o.ok=false;o.reason=noACSpace}
   }
  }
  return [...orderRows,...equipment]
@@ -457,8 +557,10 @@ export function retrofitOrder(g,id,review=null){
  const swap=typeof id==='string'&&id.startsWith('swap-')
  const choice=swap?swapQuote(g,id.slice(5)):retrofitOptions(g).find(q=>q.id===id&&q.ok)
  if(!choice?.ok||choice.kind==='panel'&&!g.retrofitPlan||swap&&review&&!sameSiteQuote(choice,review))return false
- if(choice.kind==='ac'&&review&&(review.dev!==choice.dev||review.acStorage!==choice.acStorage||review.wh!==choice.wh))return false
+ if(choice.kind==='ac'&&review&&(review.dev!==choice.dev||review.acStorage!==choice.acStorage||review.wh!==choice.wh||review.acPacks!==choice.acPacks||review.pack!==choice.pack))return false
+ if(choice.kind==='ac'&&choice.acAt&&review&&!sameACSite(choice.acAt,review.acAt))return false
  if(choice.installedAt&&review&&!sameAnchor(choice.installedAt,review.installedAt))return false
+ if(choice.siteVersion===3&&review&&(!sameMaxSurvey(choice,review)||JSON.stringify(choice.parts)!==JSON.stringify(review.parts)))return false
  if(choice.meterRequired||review&&['id','cents','left','quantity','extraPack','extraPacks','meterId'].some(k=>choice[k]!==review[k]))return false
  if(review&&choice.kind==='panel'&&choice.branchVersion){
   // A stale comparison can have the same grand total but different wiring
@@ -471,7 +573,7 @@ export function retrofitOrder(g,id,review=null){
  const r=g.retrofit??={v:1,history:[],order:null}
  if(r.history.length>=maxOrders)return false
  r.order={...choice,phase:'unread',progress:0,connected:0}
- if(swap||choice.kind==='panel')r.order.tileSeat=1
+ if(swap||choice.kind==='panel'||choice.siteVersion===3)r.order.tileSeat=1
  if(swap||choice.installedAt){
   const live=liveLayout(g)
   if(live!==g.plan){
@@ -519,7 +621,10 @@ function commissionOrder(g,r,o){
   g.wireUndo=g.moveFrom=g.activeCable=g.pendingPort=null
  }
  if(o.kind==='parallel')o.hosts=retrofitInputs(g.cables,o.connections,initialTowerCount(g)>1,bankGroups(g)).map(s=>s.tower)
- if(o.kind==='ac')g.plan.acStorage=o.acStorage
+ if(o.kind==='ac'){
+  g.plan.acStorage=o.acStorage
+  if(o.acPacks)g.plan.acPacks=o.acPacks
+ }
  if(o.kind==='panel')commissionPanel(g,o)
  o.phase='done';o.progress=1
  r.history.push(o);r.order=null
@@ -554,11 +659,32 @@ export function previewRetrofit(g,q){
  return next
 }
 
+// Older receipts did not save a location. Freeze the bay that the old
+// save would display today, before another scenery or panel edit. Do
+// not apply unconfirmed scenery or lose paid panel work still in transit.
+function recoverACSite(g){
+ const r=g.retrofit,o=r.order
+ const original=r.history.find(x=>x.kind==='ac')??(o?.kind==='ac'?o:null)
+ if(!original||original.acAt)return
+ const view=g.liveScenery?{...g,plan:{...g.plan,scenery:g.liveScenery.scenery}}:g
+ const id=original.acStorage
+ const packs=o?.kind==='ac'?o.acPacks:g.plan.acPacks
+ let site=acSurvey(view)?.(id,original===o?packs:g.plan.acPacks)
+ if(original!==o&&(o?.kind==='panel'||o?.kind==='ac')){
+  // Keep the pre-delivery position whenever possible. Some legacy orders
+  // had already been paid for with only a different bay available.
+  const next=o.kind==='panel'?withNewPanels(view,o):view
+  const history=site&&r.history.map(x=>x===original?{...x,acAt:acSite(site)}:x)
+  if(!history||!acSurvey({...next,retrofit:{...r,history}})?.(id,packs))site=acSurvey(next)?.(id,packs)
+ }
+ if(site)original.acAt=acSite(site)
+}
+
 export function restoreRetrofit(g){
  delete g.retrofitCart
  if(!g.retrofit){
   if(g.operation)delete g.operation.retrofitting
-  if(g.plan)delete g.plan.acStorage
+  if(g.plan){delete g.plan.acStorage;delete g.plan.acPacks}
   return true
  }
  if(!ledger(g)||g.retrofit.order&&!operational(g)){
@@ -570,13 +696,14 @@ export function restoreRetrofit(g){
   // marker alone must never pass unchecked tower data to the scene.
   const damaged=previous.invalid&&previous.damaged||previous
   g.retrofit={v:1,history:[],order:null,damaged}
-  if(g.plan)delete g.plan.acStorage
+  if(g.plan){delete g.plan.acStorage;delete g.plan.acPacks}
   if(previous.v===1)for(let n=Math.min(maxOrders,items.length);n>=0;n--){
    g.retrofit.history=items.slice(0,n)
    if(Array.isArray(previous.surveys))g.retrofit.surveys=previous.surveys
    const kept=ledger(g,true)
    if(!kept)continue
    if(kept.acStorage)g.plan.acStorage=kept.acStorage
+   if(kept.acPacks)g.plan.acPacks=kept.acPacks
    g.built?.forEach((b,i)=>{
     if(!b)return
     if(kept.optimized.has(i))b.tigo=true
@@ -593,7 +720,7 @@ export function restoreRetrofit(g){
     }
     g.retrofit.damagedPanels=tail
     g.plan.count=kept.count
-    const wiring=g.retrofit.history.at(-1)?.cablesAfter??items[n]?.cablesBefore
+    const wiring=kept.verifiedPorts??g.retrofit.history.at(-1)?.cablesAfter??items[n]?.cablesBefore
     if(device(g.dev)?.strings&&Array.isArray(wiring)&&wiring.length===kept.count&&validStrings(wiring,g.dev))g.cables=wiring.slice()
    }else if(previous.damagedPanels)g.retrofit.damagedPanels=previous.damagedPanels
    break
@@ -602,6 +729,7 @@ export function restoreRetrofit(g){
   if(g.operation)delete g.operation.retrofitting
   return false
  }
+ recoverACSite(g)
  const o=g.retrofit.order
  if(o){
   o.progress=Number.isFinite(o.progress)?Math.min(1,Math.max(0,o.progress)):0

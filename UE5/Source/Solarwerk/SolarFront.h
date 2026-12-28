@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "SolarMax.h"
 namespace solar { struct Build; }
 
 // Both hit testing and rendering use the same letterboxed 1440 × 810 coordinates.
@@ -98,6 +99,11 @@ struct DeviceMenu
         {
             shortcut[0]=26; shortcut[1]=27;
             shortcut[3]=28; shortcut[4]=29;
+        }
+        if(solar::maxbank::accepts(Count))
+        {
+            Add(solar::solarbankMaxUnit);
+            shortcut[Count==8?4:6]=solar::solarbankMaxUnit;
         }
     }
     int slot(int Unit) const

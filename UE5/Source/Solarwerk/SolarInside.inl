@@ -316,13 +316,24 @@
             const bool Linked=G.live() && !G.editing && !Editing;
             const bool Sealed=!Editing && G.acProfessional();
             const double Width=Sealed?18.:13.;
+            const bool ShowMeter=Linked && HasServiceMeter(B);
             // In the cutaway the front and sides stop below the outlet.
             // Keep a narrow backing strip up to the actual fixing height.
             if(OnWall && (Design.acX!=Design.rear() || (Editing && std::abs(G.houseEdit.tools.yaw)>90.)))
             {
                 const double Start=Design.acX==solar::apartment::front?15.:45.;
-                const double End=80.+Width*.5+3.;
+                const double End=80.+Width*.5+(ShowMeter?12.5:3.);
                 Part(Node-Normal*3.5+FVector(0,0,(Start+End)*.5-80.),FVector(7.,Width+6.,End-Start),Shell,Rot);
+            }
+            if(ShowMeter){
+                // The floor plug bends towards +X. The short stand sits on
+                // the opposite edge of the same plate, clear of the lead.
+                const auto Flip=FQuat(FVector::UpVector,UE_PI);
+                if(OnWall)ServiceMeterPanel(Node+FVector(0.,0.,Width*.5+6.9),Rot*Flip,ServiceMeterId(B),true);
+                else{
+                    Part(Node+FVector(-5.9,0.,8.5),{2.2,4.2,14.4},Zinc);
+                    ServiceMeterPanel(Node+FVector(-7.,0.,19.),Flip,ServiceMeterId(B),true);
+                }
             }
             auto Plate=[&](double Depth,double Thickness,double Size,int Hue)
             {

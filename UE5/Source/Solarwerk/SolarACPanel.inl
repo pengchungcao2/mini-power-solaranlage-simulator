@@ -61,7 +61,7 @@ const auto Prompt=Connection.failed?TEXT("Anschluss nicht bestätigt. Bitte erne
         TEXT("Den Stecker mit der Maus greifen und nach rechts in die Steckdose ziehen.");
 Typeface(720,650,Prompt,23,AccentAC,1042,true,1);
 Label(720,689,Testing?TEXT("Bitte warten   ·   Der Test endet automatisch"):
-    TEXT("← / →   Stecker bewegen     Esc   Zurücksetzen     Rechts ziehen   Drehen     Rad   Zoom     F   Mitte"),
+    TEXT("Pfeiltasten   Stecker bewegen     Esc   Zurücksetzen     Rechts ziehen   Drehen     Rad   Zoom     F   Mitte"),
     18,Snow,1042,true);
 Box(202,723,1036,1,Edge);
 Label(720,739,Pro?TEXT("Schema im Spiel   ·   Netzanschluss und Inbetriebnahme durch einen Elektrofachbetrieb."):

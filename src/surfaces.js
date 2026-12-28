@@ -4,7 +4,8 @@ import {Vector3,Matrix4,Quaternion,MathUtils} from 'three'
 import {houseType,houseRange,houseSize,houseRoof} from './house-types.js'
 import {resetHouseDesign} from './house-design.js'
 import {streamCase,streamTerminals} from './stream5000.js'
-import {sideTerminals,ultraTerminals} from './storage-terminals.js'
+import {maxCase} from './solarbank-max.js'
+import {sideTerminals,ultraTerminals,hiBatterySize,hiBatterySockets} from './storage-terminals.js'
 import {hmsLayout,hmsIds} from './hms-terminals.js'
 import {nepTerminals} from './nep-bdm600x.js'
 const V=(...v)=>new Vector3(...v),rad=MathUtils.degToRad,deg=MathUtils.radToDeg
@@ -210,6 +211,8 @@ export function surfaces(p,wx=shellMetrics(p)){
  add(frame('wall',p.id==='balcony'?'Balkon · Hauswand':'Hauswand',V(0,dh/2,0),X,Y,bw-.18,dh-.04))
  if(p.id==='balcony'){
   const depth=deckDepth(p)
+  // The wall preset may stand on the balcony or below it in the garden.
+  out.wall.deck={y:mm(deckY+.004),width:deck(p)}
   add(frame('balcony','Balkon · Boden',V(0,mm(deckY+.006),mm((depth-.06)/2)),X,north,deck(p)-.08,mm(depth-.10)))
   add(frame('railIn','Brüstung · innen',V(0,mm(deckY+.612),mm(depth-.07)),west,Y,deck(p)-.07,1.16))
   add(frame('rail','Brüstung · außen',V(0,mm(deckY+.612),mm(depth+.029)),X,Y,deck(p)-.07,1.16))
@@ -255,7 +258,7 @@ export function rayHit(ray,f){
 // cable routes use the same local fittings, independent of the touch HUD.
 const envelope={hms:[.261,.180,.0351],hms4:[.331,.218,.0406],
  hms2000:[.331,.218,.0406],hmsmix:[.671,.218,.0406],hmsduo:[.741,.218,.0406],
- solix:[.460,.279,.254],zen:[.3927,.276,.2363]}
+ solix:[.460,.279,.254],sbmax:maxCase.sbmax,zen:[.3927,.276,.2363]}
 export function housing(d){
  const [width,height,depth]=d.size||envelope[d.id],battery=d.kwh>0
  if(d.id==='bdm600x'){
@@ -287,7 +290,7 @@ export function housing(d){
   const port=i=>V(faceWidth*(-.32+.46*(i+.5)/d.ports)-.012,portY,plug)
   return {width,height,depth,front,plug,portY,port,ac:V(faceWidth*.301,portY-.023,plug),battery,bottomPorts:true}
  }
- if(['solix','solix4','eco','sxt500','sxt500pro','sf2400pro','zen'].includes(d.id)){
+ if(['solix','solix4','sbmax','eco','sxt500','sxt500pro','sf2400pro','zen'].includes(d.id)){
   const shape=d.rig?.first.d.size||envelope[d.id]||d.size
   const rear=d.id==='eco'
   const {ac,pv,parallel}=rear?ultraTerminals(...shape):sideTerminals(d.id,...shape)
@@ -305,8 +308,15 @@ export function housing(d){
  if(d.acOnly){
   const inv=housing({id:'hms4',ports:4,kwh:0}),dy=height*.314,dz=depth*.5-inv.front
   const at=v=>V(v.x,v.y+dy,v.z+dz)
+  // The invoice and the player still survey from the upper HMS lead.
+  // The two lower socket faces move with the head when packs are added.
+  const head=d.rig?.first,base=head?head.at.clone().add(head.center):V()
+  base.y-=(head?.d.size[1]??height)/2
+  const {ac,offGrid}=hiBatterySockets(...hiBatterySize)
+  const hiAC={grid:V(...ac).add(base),offGrid:V(...offGrid).add(base),
+   lift:head?.packCount?head.packCount*head.pack.height:0}
   return {width,height,depth,front:depth/2,plug:inv.plug+dz,portY:inv.portY+dy,port:i=>at(inv.port(i)),ac:at(inv.ac),
-   mc4:inv.mc4,acAxis:inv.acAxis,battery}
+   mc4:inv.mc4,acAxis:inv.acAxis,battery,hiAC}
  }
  const spacing=(width-.072)/Math.max(1,d.ports-1),portY=-height*.273
  const front=depth/2,plug=front+(battery?.064:.055)
@@ -320,6 +330,9 @@ export const canTurn=f=>f.normal.y>.999
 export const tileSeat=.066
 export function machinePose(f,anchor,d,oldRoof=false){
  const size=housing(d),{depth,height,battery}=size
+ if(d.id==='sbmax')size.maxStand=true
+ if(d.id==='bdm600x')size.openStand='NEP'
+ if(size.bottomPorts&&!battery)size.openStand=d.map0?'MAP0':'MB0'
  const yaw=canTurn(f)?rad(anchor.yaw||0):0
  const vertical=isWall(f),slope=!!f.tilt
  const back=vertical||slope&&!battery

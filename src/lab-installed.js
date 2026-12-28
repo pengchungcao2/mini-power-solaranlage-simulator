@@ -1,8 +1,8 @@
 // Imported hardware is evidence of the commissioned topology. Do not infer a
 // second inverter from kWh or from the name of a similarly sized retail kit.
 const controls={dock:'Anker SOLIX Power Dock',gateway:'EcoFlow STREAM Gateway',cable:'STREAM Parallelkabel'}
-export const installedIds={solix:'sb3pro',solix4:'sb4pro',hiX:'hb4020x',hiAC:'hb4020ac',eco:'streamultra',eco5:'stream5000',zen:'sf800pro2',sxt500:'sxt500',sxt500pro:'sxt500pro',sf2400pro:'sf2400pro'}
-const allowedPacks={solix:['bp2700','bp5000'],solix4:['bp2700','bp5000'],eco5:['stream5000'],hiX:['hb4020s'],hiAC:['hb4020s'],zen:['ab2000l'],eco:[],sxt500:['sxtb500'],sxt500pro:['sxtb500'],sf2400pro:['ab3000l']}
+export const installedIds={solix:'sb3pro',solix4:'sb4pro',sbmax:'sbmax',hiX:'hb4020x',hiAC:'hb4020ac',eco:'streamultra',eco5:'stream5000',zen:'sf800pro2',sxt500:'sxt500',sxt500pro:'sxt500pro',sf2400pro:'sf2400pro'}
+const allowedPacks={solix:['bp2700','bp5000'],solix4:['bp2700','bp5000'],sbmax:['bp7000'],eco5:['stream5000'],hiX:['hb4020s'],hiAC:['hb4020s'],zen:['ab2000l'],eco:[],sxt500:['sxtb500'],sxt500pro:['sxtb500'],sf2400pro:['ab3000l']}
 const bankType=id=>id==='solix'||id==='solix4'?'dock':id==='eco5'?'gateway':id==='eco'?'cable':null
 
 // Keep the original /1 fields for tower one. Old files have no additional

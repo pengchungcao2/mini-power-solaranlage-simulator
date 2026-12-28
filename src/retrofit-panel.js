@@ -1,5 +1,6 @@
 // One order, one pallet, up to eight panels. Search on a copy: only a
 // successful test may commit the entire batch to the live plant.
+import {maxPorts} from './solarbank-max-spec.js'
 import {device,mod,isBankMPPT,bankLimit,seriesCount} from './rules.js'
 import {addPanel,regular,footprint,problems,panelLimit,rotatable} from './layout.js'
 import {placementIssue,panelZone} from './parcel.js'
@@ -119,13 +120,17 @@ function materials(p,slots,kg,cuts,extensions=slots.length){
 // Retain the original choice of sockets. Reuse an existing length only
 // when both of its endpoints still match after rebalancing.
 export function validStrings(cables,id){
+ if(id==='sbmax')return maxPorts(cables)
  const ports=[...new Set(cables)],limit=device(id)?.ports??4
  return ports.length===seriesCount(cables.length,id)&&ports.every(v=>Number.isInteger(v)&&v>0&&v<=limit)&&
   stringMap(cables.length,id).every((s,i)=>cables[i]===ports[s])
 }
 function stringPlan(g,next,slots){
  const plan=next.plan,wx=shellMetrics(plan),frames=surfaces(plan,wx)
- const d=device(g.dev),{anchor,pose}=installedPose(next,frames,d)
+ // The strings end at the top unit. Each installed BP7000 raises
+ // the terminal row by 275 mm and may change which cable roll fits.
+ const d=g.dev==='sbmax'?installedDevice(next):device(g.dev)
+ const {anchor,pose}=installedPose(next,frames,d)
  const before=stringMap(g.plan.count,g.dev),after=stringMap(plan.count,g.dev)
  const ports=[...new Set([...g.cables,...Array.from({length:d.ports},(_,i)=>i+1)])]
  const cablesAfter=after.map(s=>ports[s]),cuts=Array(after.at(-1)+1).fill(0),finalCuts=cuts.slice()
@@ -213,7 +218,7 @@ export function panelOffers(g,a,requested=null,draft=null,replay=null){
  const limit=bankLimit(g.dev)
  const tower=grouped?((nextGroup(g.cables,limit)??1)-1)%heads:bundled?Math.min(heads-1,Math.floor((firstCable-1)/4)):n%heads
  const rows=[],planned=[],dev=a.towers[tower].dev,d=device(dev)
- const capacity=d.strings?40:grouped?limit:a.towers.reduce((s,t)=>s+device(t.dev).ports,0)
+ const capacity=d.strings?d.maxPanels??40:grouped?limit:a.towers.reduce((s,t)=>s+device(t.dev).ports,0)
  const bankFull='Maximal '+limit+' Module in vier MPPT-Gruppen im Spiel.'
  const freePorts=d.strings?d.ports-new Set(g.cables).size:capacity-n
  const pvLimit=d.pvWatts??d.watts

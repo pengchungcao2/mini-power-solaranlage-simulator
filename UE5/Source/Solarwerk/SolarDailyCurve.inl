@@ -40,10 +40,40 @@ inline void solarCurve(const double* row,double rise,double set,int steps,double
     for(int i=1;i<steps;++i) values[i]*=scale;
 }
 
+// Keep the ordinary daily profile. Normalising a whole curve after
+// recovering midday Wh can spuriously reduce power at dawn or dusk.
+// Spread each extra hourly sample between its two neighbouring centres,
+// using the same zero-slope cubic and conserving that sample's Wh alone.
+// Thus fitting a second optimizer cannot undo the first one's recovery.
+inline void panelCurve(const double* row,double rise,double set,int steps,double spacing,double* values,
+                       std::span<const SampleRow> unoptimized,int panel)
+{
+    const double* base=unoptimized.empty()?row:unoptimized[panel].data();
+    solarCurve(base,rise,set,steps,spacing,values);
+    if(unoptimized.empty() || steps<2) return;
+    for(int k=0;k<18;++k)
+    {
+        const double gain=row[k]-base[k];
+        if(gain==0.) continue;
+        const double center=std::clamp((k+3.5-rise)/spacing,1.,double(steps-1));
+        const int lo=std::max(1,int(center-1./spacing)+1),hi=std::min(steps-1,int(center+1./spacing));
+        auto weight=[&](int i)
+        {
+            const double x=std::max(0.,1.-std::abs(i-center)*spacing);
+            return x*x*(3.-2.*x);
+        };
+        double sum=0.;
+        for(int i=lo;i<=hi;++i) sum+=weight(i);
+        const double scale=gain/(sum*spacing);
+        for(int i=lo;i<=hi;++i) values[i]+=scale*weight(i);
+    }
+}
+
 // Integrate the capped PV and available battery surplus on one clock.
 // Contributions of a node form a triangular hat. Split a hat at a civil
 // hour boundary before adding it to the ledger. Sunrise and sunset are zero.
-inline void meterDay(Day& day,const ArraySpec& spec,const Sky& sky,const double samples[][18])
+inline void meterDay(Day& day,const ArraySpec& spec,const Sky& sky,const double samples[][18],
+                     std::span<const SampleRow> unoptimized={})
 {
     const double half=sky.halfDay(), rise=std::max(12.-half,-sky.offset), set=std::min(12.+half,24.-sky.offset);
     if(set<=rise || spec.count<=0) return;
@@ -55,14 +85,15 @@ inline void meterDay(Day& day,const ArraySpec& spec,const Sky& sky,const double 
     for(int j=0;j<spec.count;++j)
     {
         int prior=0;
-        while(prior<j && !std::equal(samples[j],samples[j]+18,samples[prior])) ++prior;
+        while(prior<j && (!std::equal(samples[j],samples[j]+18,samples[prior]) ||
+              (!unoptimized.empty() && unoptimized[j]!=unoptimized[prior]))) ++prior;
         curve[j]=prior==j?count++:curve[prior];
     }
     std::vector<double> profiles(size_t(count)*(steps+1));
     int next=0;
     for(int j=0;j<spec.count;++j)
         if(curve[j]==next)
-            solarCurve(samples[j],rise,set,steps,spacing,profiles.data()+(next++)*(steps+1));
+            panelCurve(samples[j],rise,set,steps,spacing,profiles.data()+(next++)*(steps+1),unoptimized,j);
     const bool uniform=count==1 && !spec.inputLimitW;
     double power[maxPanels]{};
     for(int i=1;i<steps;++i)

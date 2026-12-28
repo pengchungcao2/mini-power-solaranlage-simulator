@@ -74,16 +74,17 @@ int main()
         start(29,kw[k]);check(current(pawn),{map[k],&p_luna21s1});
     }
     start(29,15);check(current(pawn),{});
+    start(solar::solarbankMaxUnit);more(solar::Supply::SmartMeter,2);check(current(pawn),{&p_sbmax,&p_gen2});
     start(6);more(solar::Supply::Inverter);more(solar::Supply::SmartMeter,8);check(current(pawn),{&p_hiAC,&p_hms4,&p_pro});
     start(2);more(solar::Supply::Dock);more(solar::Supply::SmartMeter,2);check(current(pawn),{&p_solix,&p_dock,&p_gen2});
     start(4);more(solar::Supply::SmartMeter,11);check(current(pawn),{&p_solix4,&p_anker});
     for(int id:{9,20,25,26}){start(3);more(solar::Supply::SmartMeter,id);check(current(pawn),{&p_zen});}
-    const Product* packs[]={nullptr,&p_bp2700,&p_bp5000,&p_ab2000l,&p_hb4020s,&p_stream5000,&p_sxtb500,&p_ab3000l};
-    for(int k=1;k<8;++k){
+    const Product* packs[]={nullptr,&p_bp2700,&p_bp5000,&p_ab2000l,&p_hb4020s,&p_stream5000,&p_sxtb500,&p_ab3000l,&p_bp7000};
+    for(int k=1;k<solar::storagePackCount;++k){
         solar::UpgradeOffer q;q.pack=k;Selection s;s.change(q);check(s,{packs[k]});
     }
-    const Product* ac[]={&p_streamac5000,&p_sf2400ac,&p_sf2400acplus};
-    for(int k=0;k<3;++k){
+    const Product* ac[]={&p_streamac5000,&p_sf2400ac,&p_sf2400acplus,&p_sbmaxac};
+    for(int k=0;k<solar::acStoreCount;++k){
         solar::UpgradeOffer q;q.acStore=k;q.meterId=solar::meterchoice::Id::ShellyPro;
         Selection s;s.change(q);check(s,{ac[k],&p_pro});
     }
@@ -93,6 +94,6 @@ int main()
     pawn.MaterialsOpen=false;check(current(pawn),{});pawn.MaterialsOpen=true;
     pawn.enabled=false;check(current(pawn),{});pawn.enabled=true;
     pawn.Session.paid=true;pawn.AppView=6;pawn.UpgradePlan=4;check(current(pawn),{});
-    assert(seen.size()==37);
+    assert(seen.size()==40);
     std::printf("PASS: %d selections, %zu distinct products, %d control bounds.\n",checks,seen.size(),boxes);
 }

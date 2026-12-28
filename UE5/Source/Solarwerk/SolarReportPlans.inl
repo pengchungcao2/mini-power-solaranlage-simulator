@@ -465,7 +465,7 @@ void Book::cabling()
     for(const auto& q:g.upgrade.history)
     {
         if(q.addPanel()) extra+=q.cableCm;
-        if(q.relocated)
+        if(q.relocated || q.maxExpansion())
         {
             // The exchange stores the new total route, not the length of
             // the subset that actually needed replacement.
@@ -521,8 +521,8 @@ void Book::cabling()
     const bool warning=b.branchPairs(3)>0 || mpp;
     p.box(38,703,519,71,warning?sand:fog);
     p.box(38,703,3,71,warning?rust:green);
-    p.text(49,723,mpp?"Betriebsstrom am Eingang prüfen":warning?"Überstromgefahr bei 3 auf 1. So nicht anschließen.":b.branchPairs(2)?"Y-Verteilung nur zur Simulation":"Hinweise zur Planung",11,496,warning?rust:ink,true);
-    p.text(49,742,mpp?(b.unit==0 || b.unit==19?
+    p.text(49,723,b.solarbankMax()?"Solarbank MAX    /    4,6 kW nur mit Festanschluss durch einen Fachbetrieb":mpp?"Betriebsstrom am Eingang prüfen":warning?"Überstromgefahr bei 3 auf 1. So nicht anschließen.":b.branchPairs(2)?"Y-Verteilung nur zur Simulation":"Hinweise zur Planung",11,496,warning?rust:ink,true);
+    p.text(49,742,b.solarbankMax()?"Drei MPPT, nur Reihenschaltung. Max. 10 kWp gesamt, 5 kWp pro Strang. Keine Y-Adapter verwenden.":mpp?(b.unit==0 || b.unit==19?
         "Jolywood 500 Wp bei STC: 14,92 A am MPP. HMS-800-2WB: 14 A je Eingang. Keine Anschlussfreigabe.":
         "Jolywood 500 Wp bei STC: 14,92 A am MPP. HMS-1600-4WB: 14 A je Eingang. Keine Anschlussfreigabe."):
         b.groupedPV()?"Y am Modulfeld. Je Pol zählen alle Abzweige und die gemeinsame Leitung zum Gerät einmal.":

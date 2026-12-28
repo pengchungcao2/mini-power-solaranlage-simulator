@@ -14,6 +14,10 @@ struct FSolarGraphics
         // Low is the existing Sparsam budget. Auto restores the platform baseline.
         {TEXT("r.ScreenPercentage"),{}},
         {TEXT("r.TSR.History.ScreenPercentage"),{TEXT("100"),TEXT("100"),TEXT("150"),nullptr,TEXT("200")}},
+        // Keep the largest scene buffer across adaptive resolution steps.
+        // The viewport and the number of shaded pixels still follow the
+        // current request. Never change fixed-scale or discrete GPU modes.
+        {TEXT("r.SceneRenderTargetResizeMethod"),{},false,TEXT("2")},
         {TEXT("r.ShadowQuality"),{TEXT("3"),TEXT("4"),TEXT("5"),nullptr,TEXT("5")}},
         {TEXT("r.Shadow.CSM.MaxCascades"),{TEXT("1"),TEXT("2"),TEXT("3"),nullptr,TEXT("4")},false,TEXT("2")},
         {TEXT("r.Shadow.MaxCSMResolution"),{},false,TEXT("1024")},
@@ -88,7 +92,8 @@ struct FSolarGraphics
         const double Ms=Active && LastFrame>0.?(Now-LastFrame)*1000.:0.;
         LastFrame=Active?Now:0.;
         static const auto* Cap=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
-        const int32 Next=Cadence.next(AdaptivePct,Ms,Cap?Cap->GetFloat():0.,SharedMemory);
+        static const bool Quick=!FParse::Param(FCommandLine::Get(),TEXT("SolarNoFastAdapt"));
+        const int32 Next=Cadence.next(AdaptivePct,Ms,Cap?Cap->GetFloat():0.,SharedMemory,Quick);
         // An idle arrival card predicts neither the cost of the approaching
         // vehicle nor the first crew frame. Reserve headroom before motion.
         const int32 Target=SharedMemory?FMath::Min(Next,Approach?60:74):Next;
@@ -119,7 +124,7 @@ struct FSolarGraphics
         SharedMemory=Adaptive && GRHIDeviceIsIntegrated;
         if(FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) && GDynamicRHI && !GUsingNullRHI)
             Offscreen=MakeShared<FFrameQueue,ESPMode::ThreadSafe>();
-        const int32 Pct=Adaptive?(SharedMemory?68:80):Options.scale?solarsettings::Percent[Options.scale]:solarsettings::Preset[Options.quality];
+        const int32 Pct=Adaptive?solarsettings::Cadence::initialScale(SharedMemory):Options.scale?solarsettings::Percent[Options.scale]:solarsettings::Preset[Options.quality];
         const FString Scale=FString::FromInt(Pct);
         for(const auto& Rule:Limits)
         {

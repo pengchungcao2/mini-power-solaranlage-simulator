@@ -12,6 +12,7 @@ constexpr Rect cancel{406,548,216,54},accept{638,548,396,54};
 static FString ModelName(const solar::TestBench& Test,int Col)
 {
     if(const auto* M=Test.setup(Col).labModel()) return UTF8_TO_TCHAR(M->name);
+    if(Test.setup(Col).solarbankMaxACStore()) return solarui::DeviceName(Test.setup(Col))+TEXT(" + Solarbank Max AC");
     return solarui::DeviceName(Test.setup(Col));
 }
 static FString Watts(int Value) { return FString::FromInt(Value)+TEXT(" W"); }
@@ -108,7 +109,9 @@ void ASolarHUD::ACLimitPanel(const ASolarPawn& PlayerView)
         Label(406,408,Elevated?TEXT("Über 800 W   ·   Unterschrift erforderlich"):TEXT("Gilt nur für diese Variante im Vergleich."),22,Elevated?Amber:Mint,626);
         Label(406,441,Elevated?TEXT("Die Elektrofachkraft muss die Änderung im Spiel freigeben."):
             TEXT("Die ursprüngliche Anlage bleibt unverändert."),19,Snow,624);
-        if(Test.setup(Col).unit==16 && !Test.setup(Col).labModel())
+        if(Test.setup(Col).solarbankMaxACStore())
+            Label(406,478,TEXT("Max AC   ·   Über 800 W nur am separaten Stromkreis."),18,Soft,624);
+        else if(Test.setup(Col).unit==16 && !Test.setup(Col).labModel())
             Label(406,478,TEXT("Spielregel   ·   3.000 W nur mit mindestens einem Zusatzakku."),18,Soft,624);
         else if(Test.signedAC(Col)) Label(406,478,TEXT("Für diese Variante liegt eine Spielfreigabe vor."),18,Soft,624);
     }

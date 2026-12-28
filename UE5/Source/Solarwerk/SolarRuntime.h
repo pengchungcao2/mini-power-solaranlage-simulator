@@ -84,6 +84,15 @@ public:
 
 class ASolarPawn;
 
+// One roof pan is made from four instances. These are handles into the
+// existing static batches, so no complete roof is copied or re-batched.
+struct FSolarPan
+{
+    int32 Tint=0, Plate=0, Roll=0;
+    FVector Hinge=FVector::ZeroVector, Up=FVector::ForwardVector, Normal=FVector::UpVector;
+    FTransform Rest[4];
+};
+
 // Each moving assembly has its own local transform. Hundreds of cells and tiles
 // share a small number of components, batched by shape and material.
 UCLASS()
@@ -113,6 +122,9 @@ public:
     float DuskLevel() const { return Dusk; }
     solar::YardLight LightLevel() const;
     void Environment(const solar::Build& B);
+    TMap<int32,FSolarPan> PanCells;
+    TArray<int32> OpenPans;
+    void AnimateRoof(const solar::Game& G,double Progress);
     void Additions(const solar::Game& G);
     void Installation(const solar::Game& G,bool Cover=false,bool HidePVLeads=false);
     static bool StreamFreight();
@@ -223,7 +235,8 @@ public:
     solar::StartTimeDraft StartTime;
     void OpenStartTime();
     FString LatestReport;
-    void ExportReport();
+    TSharedPtr<struct FSolarReportWrite,ESPMode::ThreadSafe> ReportWrite;
+    void ExportReport(bool FinalArtifact=false);
     bool MaterialsOpen=false;
     FString MaterialsFile,MaterialsStatus;
     void ExportMaterials(int Offer=-1,int Optimizer=-1);
@@ -237,7 +250,10 @@ public:
     int ArchiveAction=0, ArchiveReturn=0;
     uint64 ForecastRevision=0;
     int ArchiveRow=0, ArchiveLatest=-2;
+    bool bArchiveRebuilt=false;
+    double ArchiveFrameStart=0.;
     TSharedPtr<struct FSolarArchiveRecovery> ArchiveRecovery;
+    TSharedPtr<struct FSolarArchivePreview> ArchivePreview;
     FString SlotName[solar::archive::slotCount],SlotText[solar::archive::slotCount],SlotTime[solar::archive::slotCount];
     bool SlotExists[solar::archive::slotCount]{},SlotBackup[solar::archive::slotCount]{};
     uint32 SlotRevision[solar::archive::slotCount]{};
@@ -246,6 +262,8 @@ public:
     bool SlotSelected=false,SlotInvalid=false;
     int SlotCaret=0;
     void ScanArchives();
+    void WarmArchives();
+    void ArchiveChanged(int I);
     void LoadArchive(int I);
     void AcceptArchive();
     void WriteArchive(int I,const FString& Title);
@@ -261,6 +279,8 @@ public:
     FString ACReceipt;
     void OpenACLimit(int Col);
     void ACLimitInput(APlayerController* PC);
+    TWeakObjectPtr<class UGameViewportClient> LabCovered;
+    void LabBackdrop(APlayerController* PC);
     void OpenTestBench();
     void TestBenchInput(APlayerController* PC,double Dt);
     void UpdateLab(double Dt);

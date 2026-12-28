@@ -51,7 +51,7 @@ void reject(const Build& b,int model,int blocked,const char* name)
     candidate.acStoreOffset=blocked;
     const bool clear=b.layoutOK() && b.wireLength()>0.;
     const bool denied=!candidate.acStorePositionOK() && !candidate.layoutOK();
-    const auto alternative=retrofit::acLocation(b);
+    const auto alternative=retrofit::acLocation(b,model);
     candidate.acStoreOffset=alternative;
     const bool works=alternative && alternative!=blocked && candidate.acStorePositionOK() &&
         candidate.layoutOK() && intact(b,candidate);
@@ -68,7 +68,13 @@ void displaced(int id)
 
     Build wall{Site::Garden,1,1,2};
     wall.mount={Face::Facade,160.,-151.};
-    reject(wall,id,103,"window");
+    if(id==solarbankMaxAC)
+    {
+        auto door=wall;
+        door.mount.v=145.;
+        reject(door,id,103,"floor-door");
+    }
+    else reject(wall,id,103,"window");
 
     wall.widthStep=4;
     wall.mount={Face::Facade,80.,-151.};
@@ -87,16 +93,79 @@ void displaced(int id)
     pinned.lines[0].via[0]={Face::Ground,550.,-265.};
     reject(pinned,id,103,"pinned-PV");
 }
+
+bool checkMaxFrame()
+{
+    using namespace maxbank;
+    // The original microinverter remains on the facade. The frame below
+    // the window must not be approved once the added packs reach its sill.
+    Build tall{Site::Garden,1,1,2};
+    tall.mount={Face::Facade,160.,-151.};
+    tall.acStore=solarbankMaxAC;
+    tall.acStoreOffset=acrack::pitch;
+    tall.packs=2;
+    tall.pack=bp7000Pack;
+    if(tall.acStorePositionOK()) return false;
+    Build balcony{Site::Balcony,1,1,2};
+    balcony.mount={Face::Facade,balcony.platform()+160.,-151.};
+    balcony.acStore=solarbankMaxAC;
+    balcony.acStoreOffset=acrack::pitch;
+    if(balcony.acStoreAnchor().face!=Face::Terrace ||
+       std::abs(balcony.acAt(0.,0.,0.).z-balcony.platform()-clearance(0.,0.))>1.e-6) return false;
+    int checked=0;
+    for(auto face:{Face::Ground,Face::Facade,Face::Roof,Face::Rear,Face::Terrace,Face::EG})
+    {
+        Build b{face==Face::Terrace?Site::Balcony:Site::Tile,1,0,2};
+        const auto bounds=b.limits(face);
+        b.mount={face,(bounds.lo+bounds.hi)*.5,-150.};
+        const auto inverter=b.unitPos();
+        b.acStore=solarbankMaxAC;
+        b.acStoreOffset=acrack::pitch;
+        const auto foot=b.acAt(0.,0.,0.);
+        const double slope=b.inclination(face);
+        if((b.unitPos()-inverter).size()>1.e-6 || std::abs(foot.y-inverter.y-acrack::pitch)>1.e-6) return false;
+        if(face==Face::Facade && (b.acStoreAnchor().face!=Face::Ground ||
+           std::abs(b.house().front-foot.x-acrack::floorX)>1.e-6 ||
+           std::abs(foot.z-groundLevel(foot.x,foot.y)-clearance(0.,0.))>1.e-6)) return false;
+        if(face==Face::Roof || face==Face::Rear)
+        {
+            if((face==Face::Roof?slope:-slope)<=0.) return false;
+            for(double x:{-acrack::legX,acrack::legX}) for(double y:{-acrack::legY,acrack::legY})
+            {
+                const auto pad=b.acAt(x,y,-clearance(slope,x));
+                if(std::abs(pad.z-b.house().roofZ(pad.x))>1.e-6) return false;
+            }
+        }
+        for(int n=0;n<=5;++n)
+        {
+            b.packs=n;
+            b.pack=n?bp7000Pack:-1;
+            // Both the AC plug and the meter stay outboard of the two rails.
+            const auto outlet=ac(true,n);
+            const auto jack=b.acAt(outlet.x,outlet.y,acrack::top+outlet.z);
+            if((jack-foot-outlet-V{0.,0.,acrack::top}).size()>1.e-6 ||
+               outlet.y<postY+6. || acrack::maxPostY-6.25<=postY+3.) return false;
+            const double rear=n?packOffset(true)+packDepth*.5:depth(true)*.5;
+            const double gap=postFront(true,n)-rear;
+            if(gap<(n?4.6:3.) || gap>(n?8.6:7.) || postBack>acrack::halfDepth) return false;
+            if(supportRows(n)!=(n>=4?2:1) || supportLayer(n,0)!=n || (n>=4 && supportLayer(n,1)!=3)) return false;
+            if(postHeight(n)<=supportZ(n) || postHeight(n)+acrack::top>b.equipmentHeight(acrack::acTower)) return false;
+            ++checked;
+        }
+    }
+    std::printf("PASS A17E2 frame: %d poses, BP7000 fixing levels, both pitches, plug and meter clearance\n",checked);
+    return checked==36;
+}
 }
 int main()
 {
-    static_assert(solar::acStoreCount==3);
-    for(int id=0;id<3;++id)
+    if(!checkMaxFrame()) {std::puts("FAIL A17E2 frame"); return 1;}
+    for(int id=0;id<solar::acStoreCount;++id)
     {
         for(int unit:{0,1,17,18,19}) stock(id,unit,solar::Site::Garden);
         for(auto site:{solar::Site::Fence,solar::Site::Balcony,solar::Site::Wall,solar::Site::Flat,solar::Site::Tile}) stock(id,0,site);
         displaced(id);
     }
     std::printf("layout total=%d/%d\n",passed,total);
-    return int(passed!=45 || total!=45);
+    return int(passed!=total || total!=15*solar::acStoreCount);
 }

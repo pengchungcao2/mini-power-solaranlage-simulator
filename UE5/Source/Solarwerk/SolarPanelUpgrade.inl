@@ -244,7 +244,7 @@ void PanelTester(FVector Origin,double Time,bool Test)
 
 // Keep the rack pass separate from the glass pass. The pick-up shot
 // shortens as a fraction of the longer batch sequence.
-static double PanelLiftCut(int Count){return .09+.18/Count;}
+static double PanelLiftCut(int Count){return solar::roofhook::pickupCut(Count);}
 static double PanelRackEnd(int Count){return PanelLiftCut(Count)+.24;}
 static FVector PanelTestOrigin(FVector Ground)
 {
@@ -300,7 +300,9 @@ bool PanelUpgrade(const solar::Game& G,double Progress)
     const auto Stage=G.upgrade.phase;
     if(!O.addPanel() || !O.valid() || Stage<=Phase::Mail || Stage==Phase::Done)return false;
     const auto& B=G.cfg;
-    const double T=std::clamp(Progress,0.,1.);
+    const auto Sequence=solar::roofhook::sequence(std::clamp(Progress,0.,1.),O.quantity,
+        Stage==Phase::Place && O.site==solar::Site::Tile);
+    const double T=Sequence.progress;
     const auto Up=FVector::UpVector;
     const auto Pad=solartruck::UpgradeLanding(B,true);
     const auto Ground=UpgradeGround(B,Pad);
@@ -343,8 +345,16 @@ bool PanelUpgrade(const solar::Game& G,double Progress)
         const int I=O.panels+K;
         const auto Normal=P(Next.normal(I));
         const double Rig=std::clamp(Frames*(1.+.54*(O.quantity-1))-.54*K,0.,1.);
+        if(Next.panelSite(I)==solar::Site::Tile && Rig<=0.){
+            for(int J=0;J<Next.joints(I,solar::Step::Bolts);++J){
+                const auto Anchor=Next.fixed(I,J,solar::Step::Bolts);
+                RoofHook(Next,I,Anchor.row*.25*Next.panelHeight(I),Next.hookPosition(I,J%2?1:-1),
+                    FVector::ZeroVector,Sequence.hook);
+            }
+            continue;
+        }
         if(Rig<=0. && K>0)continue;
-        const auto Drop=Normal*(44.*(1.-UpgradeEase(Rig,.0,.68)));
+        const auto Drop=P(solar::roofhook::descent(Next,I,44.*(1.-UpgradeEase(Rig,.0,.68))));
         const bool Terrace=Next.panelSite(I)==solar::Site::Balcony;
         const auto Shift=Terrace?Up*(33.*(1.-UpgradeEase(Rig,.0,.68))):Drop;
         Mount(Next,I,true,nullptr,nullptr,false,Shift,Terrace);
@@ -368,7 +378,7 @@ bool PanelUpgrade(const solar::Game& G,double Progress)
             // the handrail as the first installation, one assembly at a time.
             const auto R=PoseOf(Next,I);
             const auto Center=FMath::Lerp(BalconyPass(Next,I,Local/.57),P(Next.center(I)),UpgradeEase(Local,.57,.79));
-            Panel(Next,Center,R,I);
+            Panel(Next,Center,R,I,true);
             for(int Side:{-1,1}){
                 const double Fit=UpgradeEase(Rig,Side<0?.02:.28,Side<0?.32:.59);
                 const auto Slide=P(Next.normal(I))*(-18.*(1.-Fit));
@@ -388,8 +398,8 @@ bool PanelUpgrade(const solar::Game& G,double Progress)
         }
         if(Local<=0.)continue;
         const auto R=PoseOf(Next,I);
-        const auto Center=P(Next.center(I))+Normal*(93.*(1.-UpgradeEase(Local,0.,.67)));
-        Panel(Next,Center,R,I);
+        const auto Center=P(Next.center(I))+P(solar::roofhook::descent(Next,I,93.*(1.-UpgradeEase(Local,0.,.67))));
+        Panel(Next,Center,R,I,true);
         Joints(solar::Step::Clamp,UpgradeEase(Local,.67,.86));
         if(Local<1.)PanelSpreader(Next,Center,R,UpgradeEase(Local,.86,1.),I);
     }
@@ -461,7 +471,9 @@ static bool PanelUpgradeCamera(const solar::Game& G,double Progress,FVector& Eye
     const auto Stage=G.upgrade.phase;
     if(!O.addPanel() || !O.valid() || Stage<=Phase::Mail || (Stage==Phase::Done && Spot>=0))return false;
     const auto& B=G.cfg;
-    const double T=std::clamp(Progress,0.,1.);
+    const auto Sequence=solar::roofhook::sequence(std::clamp(Progress,0.,1.),O.quantity,
+        Stage==Phase::Place && O.site==solar::Site::Tile);
+    const double T=Sequence.progress;
     const auto Pad=solartruck::UpgradeLanding(B,true);
     const auto Ground=UpgradeGround(B,Pad),Up=FVector::UpVector;
     FVector Aim=Ground+Up*62.;
@@ -495,7 +507,15 @@ static bool PanelUpgradeCamera(const solar::Game& G,double Progress,FVector& Eye
         auto View=B;
         if(Stage!=Phase::Done && !solar::retrofit::panelPreview(View,O))return false;
         if(O.panels<0 || O.panels+O.quantity>View.count)return false;
-        if(Stage==Phase::Reconnect){
+        if(Sequence.hook<1.){
+            const int I=O.panels;
+            const auto Anchor=View.fixed(I,0,solar::Step::Bolts);
+            const auto Seat=solar::roofhook::locate(View,I,Anchor.row*.25*View.panelHeight(I),View.hookPosition(I,-1));
+            const auto WorkPoint=View.local(I,Seat.seam+14.,Seat.trough,-2.);
+            Aim=P(WorkPoint);
+            Eye=P(solar::roofhook::camera(View,I,WorkPoint,true));
+        }
+        else if(Stage==Phase::Reconnect){
             const int I=O.panels+std::clamp(G.upgrade.links,0,O.quantity-1);
             const int Target=solar::routing::successor(View,View.lines[I].port);
             if(Target>=0){

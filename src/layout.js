@@ -56,8 +56,11 @@ export function regular(p,cols=0){
  }
  const col=max(1,min(n,cols||Math.floor((p.width+g+.000001)/(cw+g)))),rows=Math.ceil(n/col)
  const base=Array.from({length:n},(_,i)=>{
- const j=Math.floor(i/col),size=min(col,n)
- return {model:p.model,u:round((i%col-(size-1)/2)*(cw+g)),v:pinned(p)?0:((rows-1)/2-j)*(ch+r),yaw}
+  const j=Math.floor(i/col),size=min(col,n)
+  // A 1159 mm flexible panel has a 1199 mm pitch. Round the row
+  // origin once so adjacent half-mm ties cannot consume a strap gap.
+  const u=pinned(p)&&p.model==='flex'?round((i%col)*round(cw+g)+round((1-size)/2*(cw+g))):round((i%col-(size-1)/2)*(cw+g))
+  return {model:p.model,u,v:pinned(p)?0:((rows-1)/2-j)*(ch+r),yaw}
  })
  // Only generate new slots here. A hand-placed or already paid array
  // passes through ensure() without moving any of its modules.

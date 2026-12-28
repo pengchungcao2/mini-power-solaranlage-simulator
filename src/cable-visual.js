@@ -319,6 +319,18 @@ function teeDrop(points,path){
  const landing=foot.clone().lerp(shoulder,min(.90,.48/run))
  return [out,tail,landing,shoulder,tip]
 }
+// HiBattery 4020 AC manual §§4.1–4.2. The short AC lead goes from
+// the HMS to the off-grid socket. The home run leaves the adjacent MS
+// socket. Splice only the drawn tail, preserving surveyed pins and cuts.
+function hiACLeads(pts,{grid,offGrid,right,hmsAxis,wall}){
+ const [hms,arm,drop]=pts
+ const jumper=[hms,hms.clone().addScaledVector(hmsAxis,.067),offGrid.clone().addScaledVector(right,.066),offGrid]
+ // An uncovered wall has a short vertical drop from the old HMS arm.
+ // The lower battery already clears this drop. Keep the wall attachment.
+ const skip=wall&&pts.length>3&&near(arm.x,drop.x)&&near(arm.z,drop.z)
+ const home=[grid,grid.clone().addScaledVector(right,.062),...pts.slice(skip?3:2)]
+ return {jumper,home}
+}
 export function drawCable(parent,path,id,{plan,wx,style,cut=false,loose=false,solo=false,ground,overview}){
  if(!path?.available||path.pts.length<2)return
  const index=id==='ac'?4:path.mppt?path.mppt-1:(path.string??id)%4
@@ -326,7 +338,8 @@ export function drawCable(parent,path,id,{plan,wx,style,cut=false,loose=false,so
  // their tails at the deck clamp too, without trimming the saved route.
  const deck=cut&&wx&&!style&&index!==4?path.pts.findIndex(p=>near(p.y,wx.deckY+.07)&&p.z>=1.785):0
  const branch=path.mc4?mc4End(path.pts,path.mc4,path.pins):path.branch&&branchEnd(path.pts,path.branch)
- let points=path.rack?rackLead(path,branch,id==='ac'):branch?.line||path.pts
+ const hiAC=path.hiAC&&hiACLeads(path.pts,path.hiAC)
+ let points=hiAC?hiAC.home:path.rack?rackLead(path,branch,id==='ac'):branch?.line||path.pts
  if(path.exit)points=[points[0],points[0].clone().addScaledVector(path.exit,.023),...points.slice(1)]
  const span=spine(deck>0?points.slice(deck):plan.id==='garden'?teeDrop(points,path):points,plan.id,wx)
  if(span.knots.length<2)return
@@ -337,6 +350,15 @@ export function drawCable(parent,path,id,{plan,wx,style,cut=false,loose=false,so
  parent.add(cable)
  if(branch&&(path.mc4||solo&&!path.trunk||path.branch.slot===0))cable.setBranchGap=branch.mount(parent,loose)
  if(style)guide(parent,span.knots,index,style)
+ if(hiAC){
+  const link=spine(hiAC.jumper,plan.id,wx)
+  const lead=cableMesh(link,index,0,false)
+  lead.name='HMS · HiBattery AC'
+  parent.add(lead)
+  // Whole-floor hairlines must follow both jackets, including the elbows.
+  cable.hiACPaths=[link.knots,span.knots]
+  if(style)guide(parent,link.knots,index,style)
+ }
  if(path.trunk&&path.branch.slot===0){
   const down=drawCable(parent,path.trunk,id,{plan,wx,style,cut,loose,ground,overview})
   if(loose&&down)return down

@@ -22,10 +22,11 @@ static FString BackupLoad(const solar::Life& L)
 {
     // Keep a fractional overload visible even if both watts would round
     // to the same whole number. Never round the demand up to a false watt.
-    if(L.overloaded() && std::round(L.load)==std::round(L.backupW()))
+    const double Demand=L.backupLoad();
+    if(L.overloaded() && std::round(Demand)==std::round(L.backupW()))
         return FString::Printf(TEXT("> %.0f W"),L.backupW());
-    if(L.load>0. && L.load<.5) return TEXT("< 1 W");
-    return FString::Printf(TEXT("%.0f W"),L.load);
+    if(Demand>0. && Demand<.5) return TEXT("< 1 W");
+    return FString::Printf(TEXT("%.0f W"),Demand);
 }
 }
 
@@ -407,8 +408,9 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
             Typeface(236,161,Stored,18,Deep,253,false,1);
             LevelBar(111,190,378,9,true);
             const int Floor=Outage?10:Mode==1?Reserve:10;
+            const auto* BackupHint=TEXT("Nur Geräte am Notstromanschluss · 3.500 W im Spiel");
             const auto Limit=Live && L.isolated?FString(TEXT("Anlage getrennt")):
-                Offline?FString(TEXT("Steuerung offline")):Mode==2 && !Outage?
+                Offline?FString(TEXT("Steuerung offline")):Outage && L.dedicatedBackup()?FString(BackupHint):Mode==2 && !Outage?
                 FString(TEXT("Direktversorgung   ·   Akku pausiert")):
                 FString::Printf(TEXT("%s   ·   Zielbereich %d bis 100 %%"),Outage?TEXT("Notstrom"):Policies[Mode],Floor);
             Typeface(111,207,Limit,17,Muted,379,false,1);
@@ -461,8 +463,8 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
                 }
                 else
                 {
-                    Label(110,525,TEXT("Ziehen für Reserve    ·    Klick ±5    ·    Pfeiltasten ±1"),16,Muted,385);
-                    const bool Idle=L.load<=0.;
+                    Label(110,525,L.dedicatedBackup()?BackupHint:TEXT("Ziehen für Reserve    ·    Klick ±5    ·    Pfeiltasten ±1"),16,Muted,385);
+                    const bool Idle=L.backupLoad()<=0.;
                     const bool TooHigh=L.overloaded();
                     const double Minutes=L.minutesLeft();
                     const auto Heading=Idle?FString(TEXT("Notstrom")):TEXT("Notstrom bei ")+BackupLoad(L);
@@ -484,8 +486,9 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
             {
                 const auto State=L.isolated?TEXT("Speicher getrennt"):!L.backup?TEXT("Notstrom ist ausgeschaltet."):
                     Offline?TEXT("Notstrom lokal eingeschaltet."):L.load<=0.?TEXT("Notstrom an · Keine Last"):
-                    L.overloaded()?TEXT("Überlast · Hausverbrauch senken"):
-                    L.discharge<=0.?TEXT("Kein Strom aus der Batterie"):TEXT("Notstrom versorgt das Haus.");
+                    L.overloaded()?(L.dedicatedBackup()?TEXT("Überlast · Geräte ausschalten"):TEXT("Überlast · Hausverbrauch senken")):
+                    L.discharge<=0.?TEXT("Kein Strom aus der Batterie"):
+                    L.dedicatedBackup()?TEXT("Notstromanschluss aktiv."):TEXT("Notstrom versorgt das Haus.");
                 Typeface(111,469,State,18,!Offline && L.backup && L.unmet>.5?Coral:Deep,380,false,1);
                 Label(111,495,L.isolated?FString(TEXT("Notstrom während des Umbaus gesperrt.")):
                     Offline?FString(TEXT("Notstromdauer offline nicht verfügbar")):
@@ -523,7 +526,8 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
             Event=TEXT("Stromausfall");
             Detail=L.called?TEXT("Service unterwegs."):TEXT("Service für die Anlage anfordern.");
             Extra=!Battery?TEXT("Kein Akku für Notstrom verfügbar."):!L.backup?TEXT("Notstrom unter „Speicher“ aktivieren."):
-                L.overloaded()?TEXT("Überlast · Hausverbrauch senken."):L.unmet>.5?TEXT("Notstrom reicht nicht aus."):TEXT("Notstrom aktiv.");
+                L.overloaded()?(L.dedicatedBackup()?TEXT("Überlast · Geräte ausschalten"):TEXT("Überlast · Hausverbrauch senken.")):
+                L.unmet>.5?TEXT("Notstrom reicht nicht aus."):L.dedicatedBackup()?TEXT("Notstromanschluss aktiv."):TEXT("Notstrom aktiv.");
         }
         else if(Live && L.communication())
         {

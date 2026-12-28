@@ -1,4 +1,5 @@
 #pragma once
+#include "SolarMax.h"
 
 // Archive IDs 0 and 1 belong to the old radio/LAN game meters. A product
 // keeps its ID even if the selection order or the supported list changes.
@@ -15,8 +16,9 @@ enum class Match { Compatible, Conditional, Incompatible, Unverified };
 struct Entry { Id id; const char* name; unsigned systems; };
 // German models only. A shared manufacturer or connector does not imply
 // support. The LUNA kit has a fixed item on its delivery note.
-constexpr unsigned a3=1,a4=2,z8=4,z24=8,hi=16,ultra=32,stream=64,hit=128,mb0=256,luna=512,sxt=1024,map0=2048;
-constexpr unsigned anker=a3|a4,zendure=z8|z24,ecoflow=ultra|stream;
+constexpr unsigned a3=1,a4=2,z8=4,z24=8,hi=16,ultra=32,stream=64,hit=128,mb0=256,luna=512,sxt=1024,map0=2048,sbMax=4096;
+// AE111 and A17E2 share their meter list. EcoTracker IR is only announced.
+constexpr unsigned anker=a3|a4|sbMax,zendure=z8|z24,ecoflow=ultra|stream;
 inline constexpr Entry choices[]={
     {Id::Solix2,"Anker SOLIX Smart Meter Gen 2",anker},
     {Id::ZenCT,"Zendure Smart Meter 3CT",zendure},
@@ -26,7 +28,7 @@ inline constexpr Entry choices[]={
     {Id::Dtsu,"Huawei DTSU666-H",mb0|luna|map0},
     {Id::ShellyPro,"Shelly Pro 3EM",anker|zendure|hi|ecoflow|sxt},
     {Id::Shelly,"Shelly 3EM",anker|zendure|stream|sxt},
-    {Id::TrackerIR,"everHome EcoTracker IR",anker|zendure|hi|stream|sxt},
+    {Id::TrackerIR,"everHome EcoTracker IR",a3|a4|zendure|hi|stream|sxt},
     {Id::Solix,"Anker SOLIX Smart Meter",anker},
     {Id::ZenD0,"Zendure Smart Meter D0",zendure},
     {Id::ZenP1,"Zendure Smart Meter P1",zendure},
@@ -56,6 +58,7 @@ constexpr int profile(int unit,int acStore)
         case 0:return 16; // STREAM AC 5000
         case 1:return 3;  // SolarFlow 2400 AC with AB3000X
         case 2:return 23; // SolarFlow 2400 AC+
+        case 3:return solarbankMaxUnit; // Solarbank Max AC has the same meter list as the Max
         default:return unit;
     }
 }
@@ -65,6 +68,7 @@ constexpr unsigned family(int unit)
     if(unit>=26 && unit<=29) return map0;
     switch(unit)
     {
+        case solarbankMaxUnit:return sbMax;
         case 2:return a3;
         case 3:return z8;
         case 4:return a4;
@@ -113,7 +117,7 @@ constexpr const char* name(int unit,Id id,bool lan=false)
 {
     for(auto& row:choices) if(row.id==id) return row.name;
     if(unit==21) return "Huawei DTSU666-H";
-    if((unit==2 || unit==4) && !lan) return "Anker SOLIX Smart Meter Gen 2";
+    if((unit==2 || unit==4 || unit==solarbankMaxUnit) && !lan) return "Anker SOLIX Smart Meter Gen 2";
     return lan?"Smart Meter · LAN · Spielmodell":"Smart Meter · Funk · Spielmodell";
 }
 constexpr bool reader(Id id)
@@ -123,7 +127,7 @@ constexpr bool reader(Id id)
 }
 constexpr const char* note(int unit,int dock,Id id)
 {
-    if((unit==2 || unit==4) && (id==Id::Shelly || id==Id::ShellyPro)) return "Nur 3EM / Pro 3EM ohne Zusätze. Shelly Cloud nötig.";
+    if((family(unit)&anker) && (id==Id::Shelly || id==Id::ShellyPro)) return "Nur 3EM / Pro 3EM ohne Zusätze. Shelly Cloud nötig.";
     if(unit==2 && dock==0) return "Power Dock und EcoTracker IR sind nicht kompatibel.";
     if(unit==4 && dock==0) return "EcoTracker IR am Power Dock nicht bestätigt.";
     if(unit==2 && id==Id::TrackerIR) return "Nur mit App-Modus Eigenverbrauch. Kein Power Dock.";

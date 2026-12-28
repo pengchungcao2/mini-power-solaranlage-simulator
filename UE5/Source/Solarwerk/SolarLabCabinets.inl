@@ -2,7 +2,8 @@
 // Illustration only. The physical connector count need not equal the tracker
 // count. AC-coupled cabinets have no direct panel leads.
 {
-    const bool One=IsTrial("solakonone"),Maxxi=IsTrial("maxxicharge5v2");
+    const bool Orbit=IsTrial("avocadoorbitm");
+    const bool One=IsTrial("solakonone")||Orbit,Maxxi=IsTrial("maxxicharge5v2");
     const bool EET=IsTrial("solmate3"),Hoy=IsTrial("msa2");
     const bool First=IsTrial("sb1"),AC2=IsTrial("sb2ac"),Pro2=IsTrial("sb2pro");
     const bool Hyper=IsTrial("hallhyper2000"),Hub12=IsTrial("pvhub1200"),Hub20=IsTrial("pvhub2000");
@@ -39,7 +40,15 @@
         {
             // WF2000M: plain face, one status mark, finned top and sides.
             Case(-2.8,0.,Plinth+.5+TH*.5,TD-5.6,TW-1.6,TH-1.,.68,0x35383e);
-            Block(Front+.47,0.,Plinth+.5+TH*.5,1.,TW,TH-1.,0x44484d);
+            Block(Front+.47,0.,Plinth+.5+TH*.5,1.,TW,TH-1.,Orbit?0x85878a:0x44484d);
+            if(Orbit){
+                // Orbit-M has a dark lower strip and an embossed emblem.
+                Block(Front-.05,0.,Plinth+2.8,.12,TW,3.6,0x28282a);
+                Disk(Front-.11,-17.6,TopZ-4.7,.14,2.4,Steel);
+                Disk(Front-.23,-17.6,TopZ-4.7,.14,2.,0x85878a);
+                Disk(Front-.35,-17.6,TopZ-4.9,.14,1.,Steel);
+                Beam(At(Front-.23,-18.48,TopZ-4.1),At(Front-.23,-16.6,TopZ-2.2),.35,Steel,true);
+            }
             Beam(At(Front-.11,Edge-1.8,Plinth+4.),At(Front-.11,Edge-2.5,Plinth+3.),.26,Light,true);
             Beam(At(Front-.11,Edge-2.2,Plinth+3.1),At(Front-.11,Edge-2.6,Plinth+2.),.23,Light,true);
             Case(Back-3.17,0.,Plinth+.5+TH*.5,6.32,TW-2.8,TH-2.8,.74,Graphite);
@@ -50,13 +59,24 @@
                 Block(U,D*(Edge-.44),TopZ-2.1,.31,.89,4.2,SlateGrey);
             }
             Block(-11.39,0.,TopZ,3.29,40.,.29,Carbon);
-            Block(-11.39,12.1,TopZ+.21,2.38,10.94,.18,Screen);
-            for(int J=0;J<5;J++)Block(-11.39,10.4+J*.8,TopZ+.32,.94,.46,.12,Light);
+            Block(-11.39,Orbit?16.3:12.1,TopZ+.21,2.38,Orbit?2.9:10.94,.18,Screen);
+            if(Orbit){
+                Beam(At(-11.2,13.9,TopZ),At(-11.2,13.9,TopZ+.3),.8,Silver,true);
+                Beam(At(-11.2,12.9,TopZ),At(-11.2,12.9,TopZ+.3),.4,Light,true);
+            }else for(int J=0;J<5;J++)Block(-11.39,10.4+J*.8,TopZ+.32,.94,.46,.12,Light);
             Beam(At(-11.3,-16.5,TopZ),At(-11.3,-16.5,TopZ+.31),2.11,Silver,true);
-            for(int J=0;J<4;J++)SidePair(J,Back-3.14,-Edge+1.4,TopZ-3.3-J*3.4,1.31,.72);
+            for(int J=0;J<4;J++)SidePair(J,Back-3.14,-Edge+1.4,TopZ-(Orbit?3.8+J*3.72:3.3+J*3.4),1.31,.72);
             SideAC(Back-3.14,Edge-1.4,TopZ-6.4,false);
             SideAC(Back-3.14,Edge-1.4,Plinth+7.1,true);
-            Beam(At(Back-4.5,-Edge+1.4,Plinth+8.8),At(Back-4.5,-Edge-3.,Plinth+8.8),1.2,Seal,true);
+            // Wi-Fi/vent towards the rear, LAN/USB towards the fins.
+            for(double K:{-1.,1.})for(double H:{5.1,8.6})
+                Beam(At(Back-3.14+K*1.4,-Edge+1.5,Plinth+H),At(Back-3.14+K*1.4,-Edge+.49,Plinth+H),2.,Silver,true);
+            Beam(At(Back-1.74,-Edge+.5,Plinth+8.6),At(Back-1.74,-Edge-2.1,Plinth+8.6),1.2,Seal,true);
+            Beam(At(Back-1.74,-Edge+.5,Plinth+5.1),At(Back-1.74,-Edge+.23,Plinth+5.1),1.4,Graphite,true);
+            Block(Back-4.54,-Edge+.42,Plinth+8.6,1.3,.24,.9,Seal);
+            Block(Back-4.54,-Edge+.42,Plinth+5.1,1.3,.24,.6,Seal);
+            Block(Back-4.54,-Edge+.26,Plinth+5.1,.9,.13,.2,Silver);
+            Beam(At(Back-3.14,-Edge+1.5,Plinth+2.8),At(Back-3.14,-Edge+.5,Plinth+2.8),1.,Silver,true);
         }
         else if(Maxxi)
         {
@@ -80,19 +100,40 @@
             Disk(FaceX-.12,0.,Joint-18.9,.32,2.6,Light);
             Disk(FaceX-.44,0.,Joint-18.9,.12,1.99,Silver);
             for(int J=-12;J<=12;J++)Block(RearX+.34,1.1*J,Plinth+27.4,1.,.4,16.1,Steel);
+            Block(RearX+.5,0.,Plinth+13.2,1.3,4.8,9.5,Seal);
+            Block(RearX+1.2,0.,Plinth+14.8,.9,1.5,2.3,Silver);
+            Beam(At(RearX,0.,Plinth+5.7),At(RearX+.6,0.,Plinth+5.7),2.,Seal,true);
+            Beam(At(RearX+.6,0.,Plinth+5.7),At(RearX+.75,0.,Plinth+5.7),1.4,Silver,true);
             for(int J=0;J<3;J++){
                 const double V=Plinth+16.1-J*5.2;
                 for(double D:{-1.,1.}){
-                    Beam(At(RearX,D*10.5,V),At(RearX+1.16,D*10.5,V),2.,D<0.?Silver:0xa55239,true);
+                    Beam(At(RearX,D*10.5,V),At(RearX+1.16,D*10.5,V),2.,D>0.?Silver:0xa55239,true);
                     Beam(At(RearX+1.,D*10.5,V),At(RearX+1.4,D*10.5,V),1.68,Seal,true);
                     if(J<B.count)Cord(At(RearX+1.36,D*10.5,V),At(27.,D*9.,V+1.),At(26.,Socket(J),60.),At(2.,Socket(J),63.4),.55);
                 }
             }
-            for(double K:{-1.,1.})Beam(At(RearX,K*6.,Plinth+5.7),At(RearX+1.4,K*6.,Plinth+5.7),3.7,Seal,true);
+            for(double K:{-1.,1.}){
+                Block(RearX+.2,K*6.,Plinth+5.7,.6,3.6,3.6,Graphite);
+                Beam(At(RearX,K*6.,Plinth+5.7),At(RearX+1.4,K*6.,Plinth+5.7),3.,Seal,true);
+                for(double D:{-1.,1.})for(double A:{-1.,1.})
+                    Beam(At(RearX+1.4,K*6.+D*.5,Plinth+5.7+A*.5),At(RearX+1.55,K*6.+D*.5,Plinth+5.7+A*.5),.4,Silver,true);
+            }
             for(double K:{-12.8,0.,6.3,12.8})
                 Beam(At(Bias+17.,K,Joint+4.5),At(Bias+19.,K,Joint+4.5),K?3.2:5.58,Seal,true);
             Cord(At(RearX+1.37,-6.,Plinth+5.7),At(24.,-5.,Plinth+6.),At(23.,-11.,Joint+4.),At(Bias+18.,-12.8,Joint+4.5),1.14);
-            Beam(At(Bias+19.,-7.9,Joint+5.1),At(Bias+19.,-7.9,Joint+13.7),.97,Carbon,true);
+            Block(Bias+19.,0.,Joint+7.,.9,4.4,.8,Iron);
+            Block(Bias+18.9,12.8,Joint+4.5,1.4,5.3,2.7,Seal);
+            for(double K:{-1.,0.,1.}){
+                Beam(At(Bias+19.57,12.8+1.2*K,Joint+4.5),At(Bias+19.77,12.8+1.2*K,Joint+4.5),.5,Silver,true);
+                Beam(At(Bias+19.,6.3+.6*K,Joint+(K?4.1:5.1)),At(Bias+19.2,6.3+.6*K,Joint+(K?4.1:5.1)),.4,Silver,true);
+            }
+            for(double K:{-9.6,-5.8})
+                Beam(At(Bias+17.4,K,Joint+4.),At(Bias+18.7,K,Joint+4.),2.8,Graphite,true);
+            Block(Bias+18.7,-5.8,Joint+4.,.2,1.6,1.,Seal);
+            Beam(At(Bias+17.5,-9.6,Joint+7.6),At(Bias+18.,-9.6,Joint+7.6),2.4,Steel,true);
+            Beam(At(Bias+17.5,8.2,Joint+2.2),At(Bias+18.,8.2,Joint+2.2),.8,Seal,true);
+            Beam(At(Bias+17.,-7.9,Joint+6.4),At(Bias+19.,-7.9,Joint+6.4),1.2,Seal,true);
+            Beam(At(Bias+19.,-7.9,Joint+6.4),At(Bias+19.,-7.9,Joint+13.7),.97,Carbon,true);
         }
         else if(EET || Hoy)
         {
@@ -103,6 +144,7 @@
                 // keys, three status lamps, then a four-bar battery symbol.
                 // https://www.hoymiles.com/statics/5/hoymiles/picture/User-Manual_MS_A2_Global_EN_REV1.4.pdf
                 for(double V:{Plinth+1.48,TopZ-.48})Case(0.,0.,V,TD+.04,TW+.04,.96,.41,Carbon);
+                for(double K:{-1.,1.})Block(Front+.03,K*(Edge-1.),CenterZ,.37,.7,TH-2.8,Graphite);
                 const double DisplayZ=TopZ-13.8;
                 Cap(Front-.04,0.,DisplayZ,.22,6.8,16.8,.55,Seal);
                 for(double H:{5.6,2.3}){
@@ -126,6 +168,8 @@
                 for(int J=0;J<4;J++)Block(Front-.32,0.,DisplayZ-6.02+J*.61,.09,1.12,.38,Light);
                 Mark("HOYMILES",Front-.08,0.,Plinth+5.7,1.12,0.,White);
                 Block(0.,-Edge,TopZ-11.5,13.5,.15,10.,Iron);
+                for(double K:{-1.,1.})for(double D:{-1.,1.})
+                    Beam(At(D*6.1,-Edge,TopZ-11.5+K*4.4),At(D*6.1,-Edge-.2,TopZ-11.5+K*4.4),.4,Silver,true);
                 Block(0.,-Edge-.04,TopZ-23.7,11.8,.14,9.85,Silver);
                 Block(0.,-Edge-.12,TopZ-23.7,11.35,.09,9.4,0xbec1c5);
                 SideAC(2.1,-Edge,TopZ-10.,false);
@@ -134,7 +178,15 @@
             } else {
                 Cap(Front+.78,0.,CenterZ,2.,TW,TH-1.,2.,Pearl);
                 Mark("EET",Front-.41,0.,Plinth+6.5,1.98,0.,Steel);
-                Block(1.5,Edge,Plinth+17.2,8.2,.26,24.,Seal);
+                for(double D:{-1.,1.}){
+                    Block(1.5,D*Edge,Plinth+18.2,8.2,.26,24.,Seal);
+                    for(double K:{-1.,1.})Beam(At(1.6,D*Edge,Plinth+18.2+K*10.1),At(1.6,D*(Edge+.28),Plinth+18.2+K*10.1),.6,Silver,true);
+                }
+                Block(.7,Edge+.07,TopZ-23.4,2.3,.2,1.3,Iron);
+                Block(.7,Edge+.17,TopZ-23.4,1.2,.14,.5,Seal);
+                Beam(At(Back,-13.,Plinth+11.1),At(Back+.62,-13.,Plinth+11.1),1.9,Steel,true);
+                Beam(At(Back+.62,-13.,Plinth+11.1),At(Back+.82,-13.,Plinth+11.1),.8,Silver,true);
+                Block(Back,0.,Plinth+5.3,.2,11.4,3.5,Pearl);
                 Beam(At(1.,Edge,TopZ-8.),At(1.,Edge+.37,TopZ-8.),3.09,Silver,true);
                 for(int J=0;J<6;J++)Beam(At(1.,Edge,TopZ-12.4-J*1.6),At(1.,Edge+.32,TopZ-12.4-J*1.6),.65,Light,true);
                 for(double K:{-1.,1.}){
@@ -152,7 +204,7 @@
             const double Crease=Rise*(First?.665:.55),GlassH=First?.6:2.;
             const double Lower=Plinth+1.,Upper=Rise-Crease-GlassH;
             const double Belt=Lower+Crease+.5*GlassH;
-            Case(.52,0.,TopZ-Rise*.5,TD-2.08,TW,Rise,.53,0x51545b);
+            Case(.52,0.,TopZ-Rise*.5,TD-2.08,First?TW-9.6:TW,Rise,.53,0x51545b);
             PressedSheet(Front+.75,0.,Lower+Crease*.5,Width,Crease,-1.5/Crease,0x50535a);
             PressedSheet(Front+.75,0.,TopZ-Upper*.5,Width,Upper,1.5/Upper,First?0x777980:0x99989a);
             Block(Front,0.,Belt,.22,Width,GlassH,Screen);
@@ -172,13 +224,32 @@
                 // panel above the fold. Put the key and lamps on its surface.
                 const double KeyX=Front+1.5*(2.04-GlassH*.5)/Upper-.21;
                 Cap(KeyX,0.,Belt+2.04,.42,5.78,1.62,.77,Steel);
-                for(int J=-2;J<=2;J++)Disk(KeyX-.2,J*.63-.6,Belt+2.04,.09,.32,Light);
-                Disk(KeyX-.19,1.97,Belt+2.04,.15,1.1,Screen);
-                Disk(KeyX-.33,1.97,Belt+2.04,.08,.82,Silver);
+                for(int J=0;J<4;J++)Disk(KeyX-.2,(J-1.5)*.6,Belt+2.04,.09,.32,Light);
+                for(double D:{-1.,1.}){
+                    Disk(KeyX-.19,D*2.15,Belt+2.04,.15,1.1,Screen);
+                    Disk(KeyX-.33,D*2.15,Belt+2.04,.08,.82,Silver);
+                    Block(0.,D*(Edge-3.3),TopZ-1.5,TD-2.5,6.6,3.,Steel);
+                    Block(0.,D*(Edge-2.9),Lower+3.1,TD-2.6,5.8,6.2,Steel);
+                    Block(0.,D*(Edge-3.4),Lower+18.8,18.5,3.1,3.4,Carbon);
+                    for(double K:{-1.,1.})Block(K*(Back-2.3),D*(Edge-.85),TopZ-Rise*.5,1.6,1.6,Rise-.8,Steel);
+                    Part(At(0.,D*(Edge-2.5),Lower+11.85),{20.2,.22,std::hypot(4.6,11.5)},SlateGrey,
+                        Rot*FQuat(FVector::ForwardVector,D*std::atan2(4.6,11.5)));
+                    for(int J=-3;J<=3;J++)Block(J*2.4,D*(Edge-3.3),TopZ+.062,.8,3.9,.105,Carbon);
+                }
                 Mark("ANKER",Front+1.33-1.5*10.6/Crease,0.,Lower+10.6,2.,-1.5/Crease,Pearl);
                 Mark("S O L I X",Front+1.33-1.5*8.6/Crease,0.,Lower+8.6,1.,-1.5/Crease,Pearl);
-                Block(0.,-Edge,Lower+16.1,18.,.32,5.,Carbon);
-                for(int J=0;J<3;J++)SidePair(J==2?-1:J,(1-J)*5.6,-Edge,Lower+16.1,1.22,0.);
+                // E1600 Overview. Separate recessed input and output bays.
+                for(int J=0;J<3;J++)for(double D:{-1.,1.}){
+                    const double S=J==2?1.:-1.,X=(J==2?0.:(.5-J)*6.8)+D*1.7;
+                    const auto Tip=At(X,S*(Edge-1.4),Lower+14.6);
+                    Beam(At(X,S*(Edge-2.6),Lower+17.5),Tip,1.6,Seal,true);
+                    Beam(At(X,S*(Edge-2.6),Lower+17.5),At(X,S*(Edge-2.34),Lower+16.86),2.,Steel,true);
+                    if(J<2 && J<B.count){
+                        const auto Corner=At(X,-Edge-5.,Lower+13.);
+                        Cord(Tip,At(X,-Edge,Lower+11.),At(X,-Edge-3.,Lower+11.),Corner,.46,6);
+                        Cord(Corner,At(X,-Edge-7.,Lower+19.),At(18.,-Edge-7.,62.),At(2.,Socket(J)+D*.39,63.4),.49);
+                    }
+                }
             } else {
                 Block(Front-.16,0.,Belt,.14,23.3,.3,Light);
                 for(double D:{-1.,1.}){
@@ -188,15 +259,24 @@
                 }
                 Mark("ANKER",Front+1.3-4.35/Upper,0.,TopZ-2.9,2.,1.5/Upper,Pearl);
                 Mark("S O L I X",Front+1.3-7.05/Upper,0.,TopZ-4.7,1.,1.5/Upper,Pearl);
-                Mark(AC2?"SOLARBANK 2 AC":"SOLARBANK 2 PRO",Front+1.34-1.5*2.4/Crease,0.,Lower+2.4,.66,-1.5/Crease,Pearl);
+                Mark("SOLARBANK 2",Front+1.34-1.5*2.3/Crease,0.,Lower+2.3,.66,-1.5/Crease,Pearl);
+                Block(Front+1.31-1.5*1.3/Crease,0.,Lower+1.3,.15,2.6,.9,Carbon);
+                Mark(AC2?"AC":"PRO",Front+1.17-1.5*1.3/Crease,0.,Lower+1.3,.55,-1.5/Crease,Pearl);
                 for(int J=-17;J<=17;J++)Block(Back+.36,J*1.2,TopZ-Rise*.5,.92,.32,Rise-.9,Steel);
                 for(int J=0;J<TrialModel->inputs;J++)
                 {
                     const double Drop=AC2 ? 7.2*(J+1) : 3.4+5.*J;
-                    SidePair(J,8.3,-Edge-.18,TopZ-Drop,1.3,.9);
+                    Part(At(8.7,-Edge-.23,TopZ-Drop-.55),{6.34,.12,2.16},Steel,
+                        Rot*FQuat(FVector::RightVector,std::atan2(1.8,2.6)));
+                    SidePair(J,8.3,-Edge-.27,TopZ-Drop,-1.3,.9);
                 }
+                for(double K:{-1.,1.})if(AC2 || K>0.)
+                    Beam(At(8.3-K*.6,-Edge,Lower+1.9),At(8.3-K*.6,-Edge-.6,Lower+1.9),.94,Silver,true);
                 SideAC(8.3,Edge,TopZ-6.9,false);
-                SideAC(8.3,Edge,Lower+8.5,true);
+                if(AC2){
+                    Block(8.3,Edge+.5,Lower+7.5,5.5,.9,8.6,Steel);
+                    Block(8.3,Edge+.98,Lower+7.5,4.7,.22,7.3,Seal);
+                }else SideAC(8.3,Edge,Lower+6.3,true);
             }
         }
         else
@@ -208,42 +288,82 @@
             Block(0.,0.,Joint-.44,20.,35.,.87,Alloy);
             for(double D:{-1.,1.}){
                 Block(0.,0.,Plinth+1.+H*(.50+D*.215),20.03,35.04,.14,Steel);
-                for(double K:{-1.,1.})Block(K*5.7,D*18.,Joint-5.7,.74,.72,4.,Alloy);
+                for(double K:{-1.,1.}){
+                    Block(K*5.7,D*18.,Joint-5.7,.74,.72,4.,Alloy);
+                    Beam(At(K*5.7,D*17.3,Joint-4.),At(K*5.7,D*18.5,Joint-4.),2.2,Steel,true);
+                    Beam(At(K*8.6,D*16.1,Joint-.1),At(K*8.6,D*16.1,Joint+.04),.6,Steel,true);
+                }
                 Block(0.,D*18.,Joint-7.6,12.06,.83,.88,Alloy);
                 Block(0.,D*18.,Joint-7.6,8.09,1.14,1.24,Carbon);
             }
+            Block(0.,11.9,Plinth+1.,5.2,5.2,.12,Steel);
+            Beam(At(0.,11.9,Plinth+1.),At(0.,11.9,Plinth+.88),3.8,Carbon,true);
             Mark("ZENDURE",-10.15,0.,Plinth+1.+H*.519,1.64,0.,Pearl);
+            if(!Hub12)Mark("SUPERCHARGED",-10.15,0.,Plinth+1.+H*.462,.73,0.,Pearl);
             Mark(Hub12?"AB 1000":"AB 2000",-10.15,0.,Plinth+1.+H*.127,.86,0.,Pearl);
             if(Hyper){
                 Case(0.,0.,Joint+3.9,TD,TW,7.8,.85,0x95999f);
                 Block(0.,0.,Joint+.45,TD-.38,TW-.38,.88,Graphite);
                 for(int J=-16;J<=16;J++)Block(0.,J,TopZ-.04,TD-3.3,.32,.16,0x81878d);
-                Mark("ZENDURE",Front-.17,-11.1,Joint+3.8,1.09,0.,Pearl);
-                Cap(Front-.09,2.3,Joint+3.8,.19,11.2,.93,.42,Seal);
-                for(int J=0;J<5;J++)Block(Front-.23,-1.6+1.95*J,Joint+3.8,.14,1.7,.27,Light);
-                Disk(Front,13.5,Joint+3.8,.25,2.43,Carbon);
+                Mark("ZENDURE",Front-.17,-11.1,Joint+4.37,1.09,0.,Pearl);
+                Mark("SUPERCHARGED",Front-.17,-11.1,Joint+3.17,.54,0.,Pearl);
+                Block(Front-.06,0.,TopZ-1.4,.15,TW-1.9,.4,Graphite);
+                Cap(Front-.09,0.,Joint+.9,.19,TW*.64,1.7,.78,Seal);
+                Block(Front-.22,0.,Joint+.6,.1,TW*.596,.9,Light);
+                Disk(Front,11.3,Joint+4.37,.25,2.4,Carbon);
+                Beam(At(1.4,Edge-.1,Joint+2.6),At(1.4,Edge+.47,Joint+2.6),2.6,Steel,true);
+                // Hyper 2000 §5.2. The rear moulding carries two staggered
+                // rows of four tails. Keep them behind the battery case.
+                Block(Back+.7,9.9,Joint+2.2,1.6,9.6,3.3,Steel);
+                Block(Back+.7,-11.6,Joint+2.2,1.6,3.5,3.3,Steel);
+                auto HyperTail=[&](double Y,double Drop,bool GridTail){
+                    const double EndZ=Joint-Drop,X=Back+3.1,StartZ=Joint+1.7;
+                    const double Diameter=GridTail?2.2:1.,Length=GridTail?3.7:2.3;
+                    Beam(At(Back+1.3,Y,StartZ),At(Back+2.1,Y,StartZ),Diameter*.9,Seal,true);
+                    Cord(At(Back+1.9,Y,StartZ),At(X+.8,Y,StartZ),At(X,Y,Joint-2.),At(X,Y,EndZ+Length),Diameter*.49,6);
+                    Beam(At(X,Y,EndZ+Length),At(X,Y,EndZ),Diameter,Seal,true);
+                    Beam(At(X,Y,EndZ+Length*.72),At(X,Y,EndZ+Length*.72-.35),Diameter*1.08,Steel,true);
+                    return At(X,Y,EndZ);
+                };
                 for(int J=0;J<4;J++)for(double D:{-1.,1.}){
-                    const double Y=(J-1.5)*4.3,Z=Joint+3.9+D*1.3;
-                    Beam(At(Back,Y,Z),At(Back+1.15,Y,Z),1.81,D>0.?0xa84b3a:Carbon,true);
-                    if(J<B.count)Cord(At(Back+1.15,Y,Z),At(16.,Y,Z),At(17.,Socket(J),62.),At(2.,Socket(J),63.4),.49);
+                    const double Y=6.3+2.4*J+.6*D;
+                    const auto Tip=HyperTail(Y,J<2?13.2:9.5,false);
+                    if(J<B.count){
+                        const auto Return=At(Back+6.,Y,Joint-7.);
+                        Cord(Tip,At(Back+3.1,Y,Joint-17.),At(Back+6.,Y,Joint-17.),Return,.49,6);
+                        Cord(Return,At(Back+6.,Y,Joint+9.),At(17.,Socket(J),62.),At(2.,Socket(J)+D*.39,63.4),.49);
+                    }
                 }
-                Beam(At(Back,13.3,Joint+3.9),At(Back+1.93,13.3,Joint+3.9),3.4,Seal,true);
-                Beam(At(Back,-13.8,Joint+3.9),At(Back+5.64,-13.8,Joint+3.9),1.29,Carbon,true);
+                HyperTail(-11.6,9.5,true);
             } else {
                 constexpr double Wall=-8.02;
                 const double FX=Wall-3.2;
                 Case(Wall,0.,TopZ-12.3,6.4,TW,24.6,1.17,Hub20?0x70747b:0x43474d);
-                for(int J=0;J<4;J++)Block(FX,0.,TopZ-19.9+J*4.9,.14,TW-1.7,.19,Graphite);
+                for(double V:{4.7,8.8,15.8,19.9})Block(FX,0.,TopZ-V,.14,TW-.8,.19,Graphite);
                 for(double K:{-1.,1.}){
                     Block(Wall+3.3,K*12.9,TopZ-14.9,.69,2.39,29.4,Steel);
+                    Block(Wall+1.4,K*(Edge+.4),TopZ-12.3,.6,1.6,20.6,Steel);
                     for(double V:{1.4,11.9,23.2})Pin(FX-.08,K*(Edge-1.4),TopZ-V,.73);
+                    for(double V:{.7,23.9})Pin(FX-.08,K*5.3,TopZ-V,.73);
                 }
-                Mark("ZENDURE",FX-.15,0.,TopZ-12.1,1.52,0.,White);
-                Mark(Hub20?"HUB 2000":"HUB 1200",FX-.15,0.,TopZ-13.8,.77,0.,Pearl);
-                for(int J=-1;J<=1;J++)Disk(FX-.06,1.4*J,TopZ-16.7,.12,.43,Light);
+                Mark("ZENDURE",FX-.15,0.,TopZ-11.7,1.52,0.,White);
+                Mark(Hub20?"SUPERCHARGED":"SMART PVHUB 1200",FX-.15,0.,TopZ-13.5,.72,0.,Pearl);
+                if(Hub20)Mark("HUB 2000",FX-.15,0.,TopZ-6.6,.93,0.,Pearl);
+                for(int J=-1;J<=1;J++)Disk(FX-.06,2.1*J,TopZ-17.2,.12,.43,Light);
                 Block(FX-.11,0.,TopZ-18.2,.18,1.56,.89,0x46aa8e);
-                for(int J=0;J<2;J++)SidePair(J,Wall,-Edge,TopZ-6.4-J*11.3,0.,2.7);
-                SidePair(-1,Wall,Edge,TopZ-7.1,0.,2.7);
+                // Hub 2000 §5.2. The two DC outputs project from the
+                // right cheek, the four PV leads from the opposite side.
+                for(int J=-1;J<2;J++)for(double D:{-1.,1.}){
+                    const double S=J<0?1.:-1.,Z=TopZ-6.4-(J==1?11.9:0.)+D*2.6;
+                    const double Y=S*(Edge+10.1);
+                    Beam(At(Wall,S*Edge,Z),At(Wall,S*(Edge+.94),Z),1.4,Graphite,true);
+                    Cord(At(Wall,S*(Edge+.8),Z),At(Wall,S*(Edge+4.),Z-1.1),
+                         At(Wall,S*(Edge+6.),Z-1.1),At(Wall,S*(Edge+8.1),Z),.56,6);
+                    Beam(At(Wall,S*(Edge+8.1),Z),At(Wall,Y,Z),1.43,Seal,true);
+                    Beam(At(Wall,Y-S*.53,Z),At(Wall,Y-S*.26,Z),1.59,Steel,true);
+                    if(J>=0 && J<B.count)Cord(At(Wall,Y,Z),At(Wall,Y+S*6.,Z),At(18.,Y,62.),At(2.,Socket(J)+D*.39,63.4),.49);
+                }
+                Beam(At(Wall,-8.2,Joint+5.),At(Wall,-8.2,Joint+2.09),1.,Seal,true);
                 Beam(At(Wall,10.2,Joint+5.),At(Wall,10.2,Joint+3.),2.84,Carbon,true);
                 Beam(At(0.,11.9,Joint),At(0.,11.9,Joint+1.32),3.03,Carbon,true);
                 Cord(At(Wall,10.2,Joint+3.),At(Wall,10.2,Joint+1.),At(0.,11.9,Joint+3.),At(0.,11.9,Joint+1.3),1.1);

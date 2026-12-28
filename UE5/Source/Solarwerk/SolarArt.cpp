@@ -803,6 +803,37 @@ public:
         }
     }
 
+    // A close-up and the outdoor scene use the same tool clearance, toe,
+    // crown and course. Keyed pans have a rest pose for each of the four
+    // instances. The one-off cutaway has no animation or saved state.
+    void ClayPan(FVector Origin,FQuat Pitch,double Depth,double Spacing,double Lift,int32 Tone,int32 Key=-1)
+    {
+        using namespace solarpaint;
+        const double Half=Depth*.5-solar::roofhook::tileGap;
+        const FQuat Pan=Pitch*Tilt(-std::atan(1.48/Depth)/solar::rad);
+        const FQuat Nose=Pitch*Tilt(24.);
+        const auto RollRot=Pan*FQuat(FVector::RightVector,.5*UE_PI);
+        const auto At=[&](double A,double V,double N){return Origin+Pitch.RotateVector(FVector(A,V,N));};
+        Part(At(0.,0.,-1.27+Lift),FVector(Half*2.,Spacing-.32,1.08),Tone,Pan);
+        Part(At(-Half+.58,0.,-.19+Lift),FVector(.98,Spacing-.38,.63),Tone,Nose);
+        for(double Delta:{-.39,.0})
+            Part(At(0.,Spacing*Delta,-.44+Lift),FVector(1.86,5.08,Half*2.-.1),Tone,RollRot,1);
+        if(Key<0)return;
+        auto& ClayTile=Set.PanCells.Add(Key);
+        const auto& Plates=Queue.FindChecked(Tone);
+        const auto& Rolls=Queue.FindChecked(Tone|(1<<24));
+        ClayTile.Tint=Tone;
+        ClayTile.Plate=Plates.Num()-2;
+        ClayTile.Roll=Rolls.Num()-2;
+        ClayTile.Up=Pitch.RotateVector(FVector::ForwardVector);
+        ClayTile.Normal=Pitch.RotateVector(FVector::UpVector);
+        ClayTile.Hinge=At(Half,0.,-1.);
+        for(int K=0;K<2;++K)
+        {
+            ClayTile.Rest[K]=Plates[ClayTile.Plate+K];
+            ClayTile.Rest[K+2]=Rolls[ClayTile.Roll+K];
+        }
+    }
     void Gable(const solar::Home& H,double Y,int Wall,int Roof,bool Close,int SharedEnd=0,FExterior* Exterior=nullptr)
     {
         using namespace solarpaint;
@@ -815,9 +846,9 @@ public:
         const bool Boarding=!Close && Wall!=Klinker && (Roof==Brick || Roof==0x94452e);
         const int Fascia=Exterior && Exterior->Scheme.material==5?solar::exterior::oak:
             Wall==Klinker?Dark:Boarding?Timber:White;
-        const int Rows=std::max(1,int(std::round(Span/33.)));
-        const int Cols=std::max(1,int(std::round(Width/30.)));
-        const double Depth=Span/Rows,Spacing=Width/Cols;
+        const solar::roofhook::Grid Grid(H);
+        const int Rows=Grid.rows,Cols=Grid.cols;
+        const double Depth=Grid.depth,Spacing=Grid.spacing;
         // A 30 cm double-wave cover with a small headlap. The toe of each
         // course sits above the next head, within the original crest height.
         const double Lap=std::atan(1.48/Depth)/solar::rad;
@@ -830,8 +861,10 @@ public:
             const FVector Edge(Side<0.?H.left:H.right,Y,H.edgeZ);
             auto At=[&](double U,double V,double N)
             { return Edge+Pitch.RotateVector(FVector(-Side*U,V,N)); };
-            Part(At(Span*.5,0.,-14.),FVector(Span+2.,Width-2.,22.),0x574438,Pitch);
-            Part(At(Span*.5,0.,-3.9),FVector(Span+.5,Width,1.8),Roof==Brick?0x6d3b2b:Dark,Pitch);
+            // The top of the backing board and the membrane used to be
+            // coplanar. Keep both behind the exposed timber in the reveal.
+            Part(At(Span*.5,0.,-14.6),FVector(Span+2.,Width-2.,22.),0x574438,Pitch);
+            Part(At(Span*.5,0.,-4.15),FVector(Span+.5,Width,1.8),Roof==Brick?0x6d3b2b:Dark,Pitch);
             if(Close)
             {
                 for(int I=0;I<Rows;++I)
@@ -843,6 +876,11 @@ public:
                         const int Batch=(Roof==Brick || CustomRoof)?Rng.RandRange(0,39):0;
                         const int Tone=CustomRoof?solar::exterior::tint(Roof,Batch<5?-8:Batch>=36?6:0):Roof!=Brick?Roof:
                             Batch<(I==0?4:1)?0x894834:Batch<11?0x94452e:Batch>=36?0xb05d43:Brick;
+                        if(Exterior && Side<0. && Y==0.)
+                        {
+                            ClayPan(At(U,V,0.),Pitch,Depth,Spacing,Lift,Tone,(I<<16)|J);
+                            continue;
+                        }
                         Part(At(U,V,-1.98+Lift),FVector(Depth+.46,Spacing-.24,2.7),Tone,Pan);
                         // The lower edge and both rolls belong to the same
                         // casting. A bevel replaces the former bright stripe.
@@ -1435,9 +1473,9 @@ public:
     }
     void Module(const solar::Build& B,int I)
     {
-        Panel(B,solarpaint::P(B.center(I)),PoseOf(B,I),I);
+        Panel(B,solarpaint::P(B.center(I)),PoseOf(B,I),I,true);
     }
-    void Panel(const solar::Build& B,FVector Center,FQuat Rot,int I=0)
+    void Panel(const solar::Build& B,FVector Center,FQuat Rot,int I=0,bool Routed=false)
     {
         using namespace solarpaint;
         const bool Flexible=B.flex();
@@ -1498,27 +1536,80 @@ public:
         if(!Flexible)
         {
             Plate(0,0,Face-.43,H-1.2,W-1.2,.27,0x243443);
-            // Three split junction boxes straddle the half-cell boundary.
-            // Keep the outside cable takeoffs at the existing harness datum.
+            // The split boxes on a 6 x 18 half-cell laminate are on the
+            // central seam, two cell columns apart across the short side.
+            // Express the harness in laminate space, not in roof axes.
+            auto Local=[&](double X,double Y,double Z){
+                return Portrait?At(Y,-X,Z):At(X,Y,Z);
+            };
+            const double Pitch=(Portrait?W:H)/3.;
+            const bool Optimizer=Routed && B.optimized(I);
+            FVector Factory[2];
             for(double S:{-1.,0.,1.})
             {
-                const double T=S*7.7;
-                Plate(0,T,-.74,7.4,3.2,3.2,Dark);
-                Plate(0,T,-2.41,6.85,2.88,.18,Rubber);
-                Plate(-1.4,T,-2.54,2.65,1.84,.06,White);
-                for(int N=0;N<3;++N) Plate(1.9,T+(N-1)*.65,-2.54,1.24,.24,.08,Iron);
-                if(S!=0.) Beam(At(0.,S*9.3,-1.7),At(0.,S*12.7,-1.7),1.49,Rubber,true);
+                const double T=S*Pitch;
+                auto Lid=[&](double U,double V,double Z,double A,double L,double D,int32 Tone)
+                {
+                    if(Portrait) Plate(V,-T-U,Z,L,A,D,Tone);
+                    else Plate(T+U,V,Z,A,L,D,Tone);
+                };
+                Lid(0,0,-.015,7.6,3.,1.47,Dark);
+                Lid(0,0,-.85,7.1,2.7,.21,Rubber);
+                Lid(-1.6,0,-.996,2.65,1.66,.08,White);
+                for(int N=0;N<3;++N) Lid(1.9,(N-1)*.65,-1.,1.24,.24,.09,Iron);
+                if(S==0.)continue;
+                auto Tail=[&](double X,double Y,double Z){return Local(S*X,S*Y,Z);};
+                auto Last=Tail(Pitch+3.6,0.,-.16);
+                auto Feed=[&](double X,double Y,double Z,double D,int32 Tone)
+                {
+                    const auto End=Tail(X,Y,Z);
+                    Beam(Last,End,D,Tone,true);
+                    Last=End;
+                };
+                Feed(Pitch+5.4,0.,-.16,1.26,Rubber);
+                Feed(46.8,0.,-.16,.64,Rubber);
+                Feed(49.1,1.2,-.25,.64,Rubber);
+                Feed(50.1,3.5,-.35,.64,Rubber);
+                Feed(49.1,5.9,-.4,.64,Rubber);
+                Feed(46.8,7.,-.4,.64,Rubber);
+                if(Optimizer){
+                    Factory[S>0.?1:0]=Last;
+                    continue;
+                }
+                // Folded factory tails stay within the 30 mm transport
+                // frame. Only fitted modules feed the paid cable route.
+                const double Z=Routed?-1.35:-.42;
+                Feed(41.7,7.,Z,.64,Rubber);
+                Feed(40.1,7.,Z,1.34,Dark);
+                Feed(39.7,7.,Z,1.44,S>0.?0xab4231:0x8597ae);
+                Feed(35.3,7.,Z,1.34,Dark);
+                Feed(34.,7.,Z,S>0.?.8:1.15,Rubber);
+                if(Routed)
+                {
+                    Feed(29.,7.,-1.6,.64,Rubber);
+                    Feed(18.,5.,-1.85,.64,Rubber);
+                    Feed(9.,2.,-2.1,.64,Rubber);
+                    Feed(4.,1.,-3.1,.64,Rubber);
+                    Feed(.5,0.,-5.,.64,Rubber);
+                }
+            }
+            if(Optimizer)
+            {
+                #include "SolarTigo.inl"
             }
         }
         else
         {
-            // The junction boxes and leads belong to the flexible laminate.
-            // Only the fence fasteners depend on the supporting structure.
-            const double Band=H*.5-3.7;
-            for(double S:{-1.,0.,1.}) Plate(Band,S*36.3,1.08,1.9,6.,1.8,Dark);
+            // RFMM10NH6 top strip rotates with the laminate.
+            const double Band=(Portrait?W:H)*.5-3.7;
+            for(double S:{-1.,0.,1.})
+            {
+                if(Portrait) Plate(S*36.3,-Band,1.08,6.,1.9,1.8,Dark);
+                else Plate(Band,S*36.3,1.08,1.9,6.,1.8,Dark);
+            }
             for(double S:{-1.,1.})
             {
-                auto Point=[&](double X,double D){return At(Band-D,S*X,1.08);};
+                auto Point=[&](double X,double D){return Portrait?At(S*X,D-Band,1.08):At(Band-D,S*X,1.08);};
                 FVector Prev=Point(39.3,0.);
                 for(FVector2D P:{FVector2D(48.6,0.),FVector2D(51.8,1.1),FVector2D(52.3,3.6),
                                   FVector2D(51.2,5.3),FVector2D(47.,5.7),FVector2D(26.8,5.7)})
@@ -1530,6 +1621,29 @@ public:
                 Beam(Prev,Point(21.7,5.7),1.44,Dark,true);
                 Beam(Point(23.5,5.7),Point(23.,5.7),1.52,S>0.?0xab4231:0x8597ae,true);
                 Beam(Point(21.7,5.7),Point(20.4,5.7),S>0.?.8:1.2,Rubber,true);
+                if(Routed)
+                {
+                    // The factory plugs face the street. Route each mating
+                    // lead over the rim between straps, never through the foil.
+                    Beam(Point(20.8,5.7),Point(15.6,5.7),1.44,Dark,true);
+                    Beam(Point(18.8,5.7),Point(18.1,5.7),1.56,Rubber,true);
+                    Prev=Point(15.6,5.7);
+                    auto Guide=[&](double X,double D,double N)
+                    {
+                        const auto Next=Portrait?At(S*X,D-Band,N):At(Band-D,S*X,N);
+                        Beam(Prev,Next,.64,Rubber,true);
+                        Prev=Next;
+                    };
+                    Guide(12.8,5.7,1.08); Guide(10.9,4.1,1.08);
+                    Guide(10.5,.5,1.7); Guide(10.5,-3.7,2.1);
+                    Guide(10.5,-5.8,1.5); Guide(10.5,-6.4,.4);
+                    Guide(10.5,-5.8,-.6); Guide(10.5,-3.7,-.9);
+                    Guide(10.5,2.3,-.9); Guide(9.,Band-24.,-.9);
+                    Guide(1.7,Band-4.,-.9);
+                    const int Channel=solar::routing::channel(B,B.lines[I].port);
+                    const FVector Spread=B.branchCount(Channel)>1?YOffset(1):HMSPair(1);
+                    Beam(Prev,P(B.wireStart(I))+Spread*S,.64,Rubber,true);
+                }
             }
             const int32 Ties=B.panelSite(I)==solar::Site::Fence ? 12 : 0;
             for(int J=0;J<Ties;++J)
@@ -1612,8 +1726,82 @@ public:
         Beam(Heel,Heel+X*3.4,2.94,Iron);
     }
 
+    // The base and stem are one rigid part. A separate sliding saddle is
+    // seated only after the clay pan has returned to the roof.
+    void RoofHook(const solar::Build& B,int I,double U,double V,FVector Shift,double T=1.)
+    {
+        using namespace solarpaint;
+        using namespace solar::roofhook;
+        const auto Seat=locate(B,I,U,V);
+        const auto MotionNow=motion(T);
+        const auto Basis=PoseOf(B,I);
+        const double X=Seat.seam,Y=Seat.trough;
+        auto At=[&](double A,double L,double N){return P(B.local(I,X+A,Y+L,N-railPlane))+Shift;};
+        auto Steel=[&](double A,double L,double N,double Length,double Width,double Gauge,int32 Tint){
+            Part(At(A,L,N),{Length,Width,Gauge},Tint,Basis);
+        };
+        // The base plate is lowered onto a rafter. The folded shank
+        // clears the toe before the pan returns. Only the sliding rail
+        // shoe goes on after the roof is closed.
+        if(T>.06 && T<.81)
+        {
+            const Grid GridAtSeat(B.house());
+            const double Width=GridAtSeat.spacing;
+            const double Center=(Seat.col+.5-.5*GridAtSeat.cols)*Width;
+            const double RafterOffset=Center-B.local(I,X,Y,-railPlane).y;
+            const double Board=(Width-.6)/3.;
+            for(double D:{-1.,0.,1.})
+                Steel(15.6,RafterOffset+D*Board,-3.115,30.7,Board-.16,.27,Timber);
+        }
+        if(T<insertion)return;
+        const double Rise=MotionNow.drop*approachHeight;
+        if(T<.34)Shift-=P(B.upAxis(I))*approach(T);
+        Steel(5.3,0.,-2.7+Rise,9.9,13.4,.56,Iron);
+        Steel(.33,0.,-2.7+Rise,1.3,3.4,.56,Alloy);
+        Steel(0.,0.,1.04+Rise,2.*stemHalf,3.4,6.92,Zinc);
+        constexpr double Reach=-6.5;
+        // On the short module, seat the overhanging elbow together
+        // with the saddle so the lower pan can return unobstructed.
+        if(!B.flex() || T>=.82)
+        {
+            const double Shoulder=B.flex()?6.5*(1.-MotionNow.cap):Rise;
+            Steel(Reach*.5,0.,4.81+Shoulder,.64-Reach,3.4,.62,Zinc);
+            Steel(Reach,0.,6.67+Shoulder,.64,3.4,3.10,Zinc);
+        }
+        const auto Normal=P(B.normal(I));
+        // Two punched rows on the base plate. They disappear under the
+        // pan after seating, so the finished roof needs no extra instances.
+        if(T<.81)for(double D:{2.2,8.4})for(double Side:{-4.3,0.,4.3})
+        {
+            const auto Hole=At(D,Side,-2.42+Rise);
+            Beam(Hole,Hole+Normal*.047,1.08,Zinc,true);
+            Beam(Hole+Normal*.047,Hole+Normal*.083,.79,Shadow,true);
+        }
+        for(double S:{-1.,1.})
+        {
+            const double Head=-2.00+Rise+2.7*(1.-MotionNow.fix);
+            Beam(At(5.4,S*4.3,-2.42+Rise),At(5.4,S*4.3,Head-.36),.59,Iron,true);
+            if(T<1.) Hex(At(5.4,S*4.3,Head),Normal,Alloy,.58,MotionNow.fix*510.);
+            else Beam(At(5.4,S*4.3,Head-.36),At(5.4,S*4.3,Head),.91,Alloy,true);
+        }
+        if(T<.82)return;
+        const double Lift=6.5*(1.-MotionNow.cap);
+        const double Along=U+4.1-X,Cross=V-Y;
+        // The leg stays below the 9.165 cm rail bed, even at a row edge.
+        Steel(.5*(Along+Reach),0.,8.51+Lift,std::abs(Along-Reach)+1.4,3.4,.58,Zinc);
+        Steel(Along,.5*Cross,8.52+Lift,3.2,std::abs(Cross)+3.4,.58,Zinc);
+        Steel(Along-1.75,Cross,8.98+Lift,7.7,4.7,.35,Iron);
+        Steel(Along,Cross,9.34+Lift,2.77,4.7,.38,Zinc);
+        // Keep the clamp jaw on the uphill side of the rail (nearest edge
+        // at Along - 2.05 cm). The fastener stays under the panel frame.
+        Steel(Along-1.68,Cross,9.73+Lift,.61,4.7,1.15,Alloy);
+        // The socket tool drives the sole fastener head. This part is
+        // just its washer on top of the sliding adapter.
+        const auto Nut=At(Along,Cross,9.53+Lift);
+        Beam(Nut,Nut+Normal*.16,2.14,Iron,true);
+    }
     void Mount(const solar::Build& B,int I,bool ShowArms=true,const solar::Rig* Progress=nullptr,
-               const solar::Piece* Loose=nullptr,bool OnlyLoose=false,FVector Shift=FVector::ZeroVector,bool RailOnly=false)
+               const solar::Piece* Loose=nullptr,bool OnlyLoose=false,FVector Shift=FVector::ZeroVector,bool RailOnly=false,double HookTime=1.,int MovingFrom=-1,int BatchEnd=solar::energy::maxPanels)
     {
         using namespace solarpaint;
         if((B.panelSite(I)==solar::Site::Fence)) return;
@@ -1627,6 +1815,9 @@ public:
         auto Has=[&](PieceType Type,int Slot=0)
         {
             const bool Moving=Loose && Loose->covers(I) && Loose->type==Type && Loose->slot==Slot;
+            if(Type==PieceType::RoofHook && MovingFrom>=0 && Progress)
+                for(int K=MovingFrom;K<Progress->cursor;++K)
+                    if(Progress->pieces[K].panel==I && Progress->pieces[K].slot==Slot)return false;
             return OnlyLoose?Moving:!Moving && (!Progress || Progress->done(Type,I,Slot));
         };
         if(B.panelSite(I)!=solar::Site::Wall && Has(PieceType::Cable))
@@ -1678,17 +1869,11 @@ public:
                         if(B.neighbor(I,int(S))<0)
                             Block(U,S*(Edge+4.02),-3.54,4.32,.52,4.12,Rubber);
                     }
-                    const bool Shared=B.rowSize(I)>1;
+                    const bool Shared=B.rowSize(I,BatchEnd)>1;
                     if(S>0. && Shared) continue;
                     if(!Has(PieceType::RoofHook,Shared?Rail:2*Rail+(S>0.?1:0))) continue;
-                    const double V=B.hookPosition(I,int(S));
-                    // RH-0067 stepped hook, flange and adapter under each continuous rail.
-                    Block(U-7.5,V,-14.5,6.6,14.2,.58,Iron);
-                    Block(U-5.4,V,-12.8,.66,3.4,3.4,Iron);
-                    Block(U,V,-11.2,11.4,3.4,.62,Alloy);
-                    Block(U+5.33,V,-8.66,.68,3.4,5.25,Iron);
-                    Block(U+2.35,V,-5.95,7.7,4.7,.61,Alloy);
-                    Block(U+3.99,V,-5.46,2.8,4.7,.52,Iron);
+                    const double V=B.hookPosition(I,int(S),BatchEnd);
+                    RoofHook(B,I,U,V,FVector::ZeroVector,HookTime);
                 }
             }
             return;
@@ -1765,11 +1950,11 @@ public:
     }
 
     void Fastener(const solar::Build& B,int I,int J,solar::Step Phase,bool Done,
-                  FVector Shift=FVector::ZeroVector,solarwork::FStroke Stroke={})
+                  FVector Shift=FVector::ZeroVector,solarwork::FStroke Stroke={},int BatchEnd=solar::energy::maxPanels)
     {
         using namespace solarpaint;
         using solar::Hardware;
-        const auto Joint=B.fixed(I,J,Phase);
+        const auto Joint=B.fixed(I,J,Phase,BatchEnd);
         const FVector A=P(Joint.pos)+Shift,Axis=P(Joint.axis);
         const FVector Head=A+Axis*Stroke.Head;
         const auto R=PoseOf(B,I);
@@ -1864,7 +2049,7 @@ public:
         // The planner retains the paid route. In the commissioned view
         // raise the last elbow and plug with the rack, keeping the visible
         // jacket out of the expansion batteries at the old terminal height.
-        const bool Solix=solar::routing::solix(B) && Line.valid && !OpenString && Line.size>=4;
+        const bool Solix=solar::routing::solix(B) && solar::routing::tail(B,Slot) && Line.valid && !OpenString && Line.size>=4;
         const double Lift=Solix?0.:UpgradeStack(B,B.multiPV()?B.stationFor(I):0);
         if(!Split && (B.paired() || B.groupedPV() || B.dualHMS()) && Line.valid && !Plan)UpgradeWallDrop(B,I,Line);
         if(Lift>0. && Line.valid && Line.size>=3 && (B.groupedPV() || solar::routing::tail(B,B.lines[I].port))){
@@ -2009,7 +2194,7 @@ public:
         if(!Line.valid || OpenString || LooseTail) return;
         if(B.groupedPV() && !solar::routing::tail(B,B.lines[I].port) && Unplug<=0.) return;
         const auto End=P((Unplug>0. || Lift>0.) && Line.size>0?Line.points[Line.size-1]:B.wireFinish(I));
-        const auto Axis=B.unitAnchor().face==solar::Face::Facade?FVector::UpVector:P(B.out(B.unitAnchor().face));
+        const auto Axis=B.unitAnchor().face==solar::Face::Facade || B.solarbankMax()?FVector::UpVector:P(B.out(B.unitAnchor().face));
         Beam(End,End+Axis*2.9,2.68,Rubber,true);
         Beam(End+Axis*.55,End+Axis*1.41,2.92,Iron,true);
     }
@@ -2045,7 +2230,8 @@ public:
         }
     }
 
-    void Build(const solar::Game& G,bool Cover,int ExistingPanels=-1,bool HidePVLeads=false)
+    void Build(const solar::Game& G,bool Cover,int ExistingPanels=-1,bool HidePVLeads=false,
+               const solar::Build* CoupledRails=nullptr)
     {
         using namespace solarpaint;
         using solar::Step;
@@ -2072,17 +2258,22 @@ public:
         solar::routing::BranchPair Cutaway{};
         if(DetailPanel>=0 && DetailPanel<B.count)Cutaway=solar::routing::branchPair(B,G.leadPort(DetailPanel));
         if(!Cover && !Replacing && (All || G.step>=Step::Battery)) Equipment(G,All);
-        if(!Cover && !Replacing && !G.editing && G.live() && !G.acProfessional())
+        if(!Cover && !Replacing && !G.editing && G.live())
         {
             if(B.design.acFloor==solar::Face::Auto)
             {
-                ACAssembly(P(B.exteriorSocket()),1.,1.,false,false);
+                const auto Socket=P(B.exteriorSocket());
+                if(!G.acProfessional())ACAssembly(Socket,1.,1.,false,false);
+                if(!B.park() && HasServiceMeter(B))
+                    ServiceMeterPanel(Socket+FVector(7.28,0.,11.3),FQuat::Identity,ServiceMeterId(B),true);
             }
-            ACEquipmentLead(B);
+            if(!G.acProfessional())ACEquipmentLead(B);
         }
         for(int I=0;I<(ExistingPanels<0?B.count:ExistingPanels);++I)
         {
-            const auto Work=All?B:G.working(I);
+            const auto Work=CoupledRails?*CoupledRails:All?B:G.working(I);
+            const int BatchEnd=Work.panelSite(I)==solar::Site::Tile?
+                solar::retrofit::hookBatch(G.upgrade,I,ExistingPanels>=0?ExistingPanels:B.count):B.count;
             const bool Rigging=G.rigging() && !All;
             const bool Terrace=B.panelSite(I)==solar::Site::Balcony;
             const bool Fixed=All || ((!Rigging || Terrace) && I<G.index);
@@ -2115,12 +2306,13 @@ public:
                 const auto* Landing=Rigging && G.placement>0. && G.rig.cursor>0?&G.rig.pieces[G.rig.cursor-1]:nullptr;
                 const bool Moving=Terrace && I==G.index && !All &&
                     (G.step==Step::Receive || G.step==Step::Carry || G.step==Step::Align);
-                Mount(Work,I,Fixed || G.step>=Step::Brace,Rigging?&G.rig:nullptr,Landing,false,FVector::ZeroVector,Moving);
-                for(int J=0;J<Work.joints(I,Step::Bolts);++J)
+                Mount(Work,I,Fixed || G.step>=Step::Brace,Rigging?&G.rig:nullptr,Landing,false,FVector::ZeroVector,Moving,1.,
+                      Landing && G.placingRoofHook()?std::max(0,G.rig.cursor-G.movingHooks):-1,BatchEnd);
+                for(int J=0;J<Work.joints(I,Step::Bolts,BatchEnd);++J)
                 {
                     const bool Done=!Rigging || G.rig.done(solar::Part::Bolt,I,J);
                     if(Done || (G.step==Step::Bolts && I==G.index && J==G.fastener))
-                        Fastener(Work,I,J,Step::Bolts,Done);
+                        Fastener(Work,I,J,Step::Bolts,Done,FVector::ZeroVector,{},BatchEnd);
                 }
             }
             if(Positioned && !Cutaway.cuts(B,I))
@@ -2267,24 +2459,24 @@ public:
         const auto N=P(Active.axis);
         if(B.tile())
         {
-            // Continue the local roof plane behind the open channel, including
-            // the lip under which the hook foot sits. Remain below the rail.
-            const FQuat Rotation=PoseOf(B,I);
-            const auto Tile=[&](double X,double Y,double Z,FVector Size,int Finish)
-            {
-                Part(P(Active.pos)+Rotation.RotateVector(FVector(X,Y,Z-(Active.edge()?2.9:-4.8))),Size,Finish,Rotation);
-            };
-            Tile(0.,0.,-17.5,FVector(330.,330.,2.),0x643527);
+            // Project the ratchet view onto the real course grid. A second,
+            // flat patch of decorative clay here used to cut through the foot.
+            const auto H=B.house();
+            const solar::roofhook::Grid Grid(H);
+            const auto Pitch=PoseOf(B,I);
+            const auto Edge=FVector(H.left,0.,H.edgeZ);
+            const auto Anchor=Pitch.UnrotateVector(P(Active.pos)-Edge);
+            auto Surface=[&](double X,double Y,double Z){return Edge+Pitch.RotateVector(FVector(X,Y,Z));};
+            Part(Surface(Anchor.X,Anchor.Y,-3.9),FVector(383.,383.,1.8),0x6d3b2b,Pitch);
+            const int Row0=int(std::floor(Anchor.X/Grid.depth));
+            const int Col0=int(std::floor(Anchor.Y/Grid.spacing+.5*Grid.cols));
             static constexpr int Clay[]={0xb65c3b,0xb05a3b,0xab5537,0xb15938,0xb65a39};
-            for(int Row=-4;Row<=4;++Row)
-                for(int Col=-5;Col<=5;++Col)
+            for(int Row=Row0-5;Row<=Row0+5;++Row)
+                for(int Col=Col0-6;Col<=Col0+6;++Col)
                 {
-                    const double U=Row*33.6+6.2, V=Col*28.5+3.8;
-                    const int Finish=Clay[(Row*3+13*Col+100)%5];
-                    Tile(U,V,-15.86,FVector(33.25,28.27,1.51),Finish);
-                    Tile(U,V+11.85,-14.79,FVector(33.25,3.8,.99),Finish);
-                    Tile(U,V+9.47,-14.96,FVector(33.25,1.03,.58),0x96482e);
-                    Tile(U-16.18,V,-14.9,FVector(.88,28.2,.6),0x96482e);
+                    if(Row<0 || Row>=Grid.rows || Col<0 || Col>=Grid.cols)continue;
+                    const double U=(Row+.5)*Grid.depth,V=(Col+.5-.5*Grid.cols)*Grid.spacing;
+                    ClayPan(Surface(U,V,0.),Pitch,Grid.depth,Grid.spacing,0.,Clay[(Row*3+13*Col)%5]);
                 }
         }
         else if(Active.type==solar::Hardware::FootPlate)
@@ -2318,8 +2510,70 @@ void ASolarSet::ParkingCamera(const solar::Build& B,FVector& Eye,FRotator& Look)
 void ASolarSet::Environment(const solar::Build& B)
 {
     FSolarPainter Painter(*this);
+    PanCells.Reset();
+    OpenPans.Reset();
     Painter.Setting(B);
     Painter.Flush();
+}
+void ASolarSet::AnimateRoof(const solar::Game& G,double Progress)
+{
+    if(PanCells.IsEmpty())return;
+    using namespace solar::roofhook;
+    const auto& O=G.upgrade.offer;
+    const bool Work=G.placingRoofHook() && G.stage==solar::Stage::Work && !G.editing;
+    const bool Adding=G.upgrade.phase==solar::UpgradePhase::Place && O.addPanel() && O.site==solar::Site::Tile;
+    if(!Work && !Adding && OpenPans.IsEmpty())return;
+    const double T=Work?1.-G.placement:sequence(Progress,O.quantity,Adding).hook;
+    const auto Pose=motion(T);
+    TArray<int32,TInlineAllocator<24>> Active;
+    auto Open=[&](const solar::Build& B,int I,int Slot)
+    {
+        const auto Socket=B.fixed(I,Slot,solar::Step::Bolts);
+        const auto Seat=locate(B,I,Socket.row*.25*B.panelHeight(I),B.hookPosition(I,Slot%2?1:-1));
+        Active.AddUnique(Seat.key());
+    };
+    if(Pose.lift>0.)
+    {
+        if(Work)
+            for(int K=std::max(0,G.rig.cursor-G.movingHooks);K<G.rig.cursor;++K)
+            {
+                const auto& Piece=G.rig.pieces[K];
+                Open(G.cfg,Piece.panel,Piece.slot);
+            }
+        else if(Adding)
+        {
+            auto Next=G.cfg;
+            if(solar::retrofit::panelPreview(Next,O))
+                for(int I=O.panels;I<Next.count;++I)
+                    for(int J=0;J<Next.joints(I,solar::Step::Bolts);++J)Open(Next,I,J);
+        }
+    }
+    const FQuat Swing(FVector::RightVector,Pose.angle);
+    auto Apply=[&](int32 Key,bool Moving)
+    {
+        const auto* ClayTile=PanCells.Find(Key);
+        if(!ClayTile)return;
+        for(int Group=0;Group<2;++Group)
+        {
+            auto* Batch=Batches.Find(ClayTile->Tint|(Group<<24));
+            if(!Batch || !*Batch)continue;
+            for(int K=0;K<2;++K)
+            {
+                FTransform At=ClayTile->Rest[Group*2+K];
+                if(Moving)
+                {
+                    At.SetRotation(Swing*At.GetRotation());
+                    At.SetLocation(ClayTile->Hinge+Swing.RotateVector(At.GetLocation()-ClayTile->Hinge)+
+                                   ClayTile->Up*Pose.slide+ClayTile->Normal*Pose.lift);
+                }
+                (*Batch)->UpdateInstanceTransform((Group?ClayTile->Roll:ClayTile->Plate)+K,At,false,false,true);
+            }
+            (*Batch)->MarkRenderInstancesDirty();
+        }
+    };
+    for(int32 Key:OpenPans)if(!Active.Contains(Key))Apply(Key,false);
+    OpenPans.Reset();
+    for(int32 Key:Active){ Apply(Key,true); OpenPans.Add(Key); }
 }
 void ASolarSet::Additions(const solar::Game& G)
 {
@@ -2336,7 +2590,13 @@ void ASolarSet::LabProduct(const solar::Game& G)
     const auto& B=G.cfg;
     Painter.Equipment(G,true);
     const auto Basis=solarpaint::Tilt(B.inclination(B.unitAnchor().face));
-    Painter.Part(solarpaint::P(B.unitAt(0.,0.,-4.)),FVector(6500.,6500.,8.),0x8597a8,Basis);
+    // The test bench shows the actual support plane, including the drop
+    // under MAX's level tray. Otherwise the slope would cut through it.
+    const auto Ground=B.solarbankMax() && !B.maxWallMount()?
+        solarpaint::P(B.surface(B.unitAnchor()))-Basis.GetAxisZ()*4.:solarpaint::P(B.unitAt(0.,0.,-4.));
+    Painter.Part(Ground,FVector(6500.,6500.,8.),0x8597a8,Basis);
+    if(B.maxWallMount())
+        Painter.Part(solarpaint::P(B.unitAt(26.5,0.,74.)),FVector(4.,134.,148.),0x9ca6af,Basis);
     Painter.Flush();
 }
 void ASolarSet::Installation(const solar::Game& G,bool Cover,bool HidePVLeads)
@@ -2350,6 +2610,13 @@ void ASolarSet::Installation(const solar::Game& G,bool Cover,bool HidePVLeads)
         auto View=G;
         if(solar::retrofit::panelPreview(View.cfg,O)) Painter.Build(View,Cover,G.cfg.count);
         else Painter.Build(G,Cover);
+    }else if(O.addPanel() && O.site==solar::Site::Tile && G.upgrade.phase>=solar::UpgradePhase::Place &&
+             G.upgrade.phase<=solar::UpgradePhase::Test){
+        // Use the joined row for the old end caps during mounting too.
+        // Leave the actual string routing untouched until reconnection.
+        auto Next=G.cfg;
+        const bool Joined=solar::retrofit::panelPreview(Next,O);
+        Painter.Build(G,Cover,-1,HidePVLeads,Joined?&Next:nullptr);
     }else Painter.Build(G,Cover,-1,HidePVLeads);
     Painter.Flush();
 }

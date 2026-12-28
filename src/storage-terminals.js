@@ -1,3 +1,14 @@
+import {maxTerminals,maxPVSpread} from './solarbank-max.js'
+
+// HiBattery 4020 AC manual §§2.1, 4.1–4.2 (illustrated positions).
+// The off-grid inlet accepts the microinverter. The MS cable has its own
+// on-grid port. Keep the two socket faces distinct on the installed kit.
+export const hiBatterySize=[.520,.384,.199]
+export function hiBatterySockets(width,height){
+ const x=width/2,y=.010+(height-.010)*.804
+ return {ac:[x+.015,y,.006],offGrid:[x+.012,y,.057]}
+}
+
 // Visual socket centres in metres, relative to the bottom centre of the
 // case. The Web game and comparison models share a pair per MPPT.
 export function solarbankTerminals(four,w,h,d){
@@ -19,6 +30,7 @@ export function ultraTerminals(w,h,d){
 // Front view. SunEnergyXT 500 manual (pp. 7, 23), SolarFlow 2400 Pro
 // manual (pp. 7, 11). The offsets follow the illustrations, not CAD data.
 export function sideTerminals(id,w,h,d){
+ if(id==='sbmax'||id==='sbmaxac')return maxTerminals(id)
  if(id==='sxt500'||id==='sxt500pro'){
   const z=-d/2+.033
   const pv=Array.from({length:4},(_,i)=>[-w/2-.012,h-.045-i*.059,z])
@@ -39,7 +51,7 @@ export function sideTerminals(id,w,h,d){
 
 // Half the distance between the two sockets, in case-local Y and Z.
 export const rightPV=id=>['sf2400pro','zen','sf800pro2'].includes(id)
-export const sideOffset=id=>id==='sxt500'||id==='sxt500pro'?[.014,-.009]:rightPV(id)?[0,.014]:[.010,.010]
+export const sideOffset=id=>id==='sbmax'?[0,maxPVSpread]:id==='sxt500'||id==='sxt500pro'?[.014,-.009]:rightPV(id)?[0,.014]:[.010,.010]
 export function sidePair(id,up,facing){
  const [y,z]=sideOffset(id)
  if(y===z)return {up:up.clone().add(facing).normalize(),pitch:Math.SQRT2*.01}

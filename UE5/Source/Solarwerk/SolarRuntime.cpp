@@ -17,6 +17,7 @@
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerInput.h"
 #include "GameFramework/PlayerStart.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
@@ -207,6 +208,8 @@ void ASolarPawn::BeginPlay()
 
 void ASolarPawn::EndPlay(const EEndPlayReason::Type Reason)
 {
+    LabBackdrop(nullptr);
+    ReportWrite.Reset();
     if(SettingsOpen) SavePreferences();
     if(GraphicsProfile){GraphicsProfile->Restore();GraphicsProfile.Reset();}
     ClearFreight();
@@ -469,8 +472,13 @@ void ASolarPawn::Rebuild()
     Yard->Environment(Session.cfg);
     Surroundings->Additions(Session);
     Installed->Installation(Session,AtTitle() && Session.step==solar::Step::Select);
-    Moving->MobilePanel(Session.cfg);
-    Lift->Carriage(Session.cfg);
+    // Restored plants are already commissioned. Both installation props
+    // stay hidden until the next project, when StartLevel rebuilds them.
+    if(!Session.finished())
+    {
+        Moving->MobilePanel(Session.cfg);
+        Lift->Carriage(Session.cfg);
+    }
 }
 
 void ASolarPawn::Message(const TCHAR* What)
@@ -488,7 +496,7 @@ void ASolarPawn::ResetMenu()
     UpgradePlan=UpgradePanelSlot=0; UpgradeDragging=false;
     UpgradeChoice=UpgradeTask=0; UpgradeT=0.; UpgradeWalking=UpgradeError=UpgradeConfirm=false;
     DirectHouse=false;
-    Life={}; StartTime={}; LatestReport.Reset(); AppView=Arrival=MeterPage=0; FloorUp=ShowToday=false; ReviewPage=Report::Score;
+    Life={}; StartTime={}; ReportWrite.Reset(); LatestReport.Reset(); AppView=Arrival=MeterPage=0; FloorUp=ShowToday=false; ReviewPage=Report::Score;
     const int Budget=Session.budgetCents;
     Session.reset();
     Session.budgetCents=Session.balanceCents=Budget;
@@ -855,7 +863,8 @@ void ASolarPawn::Config(APlayerController* PC)
     {
         if(Click && quitHome.hit(X,Y)) { FPlatformMisc::RequestExit(false); return; }
         if(Press(EKeys::P)) { LaunchPark(); return; }
-        if(ArchiveLatest==-2) ScanArchives();
+        if(ArchiveLatest==-2 || !ArchivePreview) ScanArchives();
+        else WarmArchives();
         if(ArchiveLatest>=0 && ((Click && archiveQuick.hit(X,Y)) ||
            (Press(EKeys::F9) && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift)))))
         { LoadArchive(ArchiveLatest); return; }
@@ -1089,7 +1098,7 @@ void ASolarPawn::Config(APlayerController* PC)
         if(B.fence()) B.count=FMath::Min(2,B.count);
         if(B.wall() && B.wallAngle==90) B.wallAngle=70;
         const int Hit=B.hybrid(false);
-        if(Row==7 && PreviousPanels<12 && B.count>=12) B.unit=solar::mapSeries::first;
+        if(Row==7 && PreviousPanels<12 && B.count>=12 && !(B.solarbankMax() && B.solarbankMaxFits())) B.unit=solar::mapSeries::first;
         B.unit=DeviceMenu(B.count,Hit,B.flexUnit()).fit(B.unit,B.count,Hit,B.storage()>0.);
         B.configureStations();
         B.fitMeter();
@@ -2069,6 +2078,14 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
         }
         return;
     }
+    if(G.placingRoofHook())
+    {
+        const int Jobs=G.movingHooks;
+        G.tick(Dt);
+        if(Jobs>1 && !G.placingRoofHook())
+            Message(*FString::Printf(TEXT("Team   ·   %d Arbeitsschritte erledigt"),Jobs));
+        return;
+    }
     const bool FinishPanels=G.canFinishPanels();
     const bool CrewRequested=G.batchable() && Press(EKeys::X);
     // Let the hook reach the frame before switching to the other side of it.
@@ -2081,7 +2098,9 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
     }
     if(CrewRequested)
     {
+        const bool HookBatch=G.rigging() && !G.rig.finished() && G.rig.active().type==solar::Part::RoofHook;
         const int Jobs=G.crew();
+        if(Jobs && HookBatch) { G.movingHooks=Jobs; G.placement=1.; }
         if(Jobs)
         {
             Inspect=false;
@@ -2093,6 +2112,7 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
                 if(Tour) UE_LOG(LogTemp,Display,TEXT("SolarReveal panels=%d after=%s"),G.cfg.count,
                     FinishPanels?TEXT("mount"):TEXT("wiring"));
             }
+            else if(HookBatch) NoticeTime=0.f;
             else Message(*FString::Printf(TEXT("Team   ·   %d Arbeitsschritte erledigt"),Jobs));
         }
         return;
@@ -2414,7 +2434,21 @@ void ASolarPawn::UpdateInstallView(APlayerController* PC)
 
 void ASolarPawn::Tick(float DeltaSeconds)
 {
+    static const bool MeasureArchive=FParse::Param(FCommandLine::Get(),TEXT("SolarPerf"));
+    const double TickBegan=MeasureArchive?FPlatformTime::Seconds():0.;
+    if(MeasureArchive && bArchiveRebuilt)
+        UE_LOG(LogTemp,Display,TEXT("SolarPerf archive frameMs=%.3f"),(TickBegan-ArchiveFrameStart)*1000.);
+    bArchiveRebuilt=false;
+    ON_SCOPE_EXIT
+    {
+        if(MeasureArchive && bArchiveRebuilt)
+        {
+            ArchiveFrameStart=TickBegan;
+            UE_LOG(LogTemp,Display,TEXT("SolarPerf archive tickMs=%.3f"),(FPlatformTime::Seconds()-TickBegan)*1000.);
+        }
+    };
     Super::Tick(DeltaSeconds);
+    ON_SCOPE_EXIT { if(AppView==8 || LabCovered.IsValid()) LabBackdrop(Cast<APlayerController>(GetController())); };
     if(CaptureIndex>=0) { TickCapture(); return; }
     auto* PC=Cast<APlayerController>(GetController());
     if(!PC || !Yard || !Surroundings || !Installed || !Moving || !Tool || !Lift || !DetailView) return;
@@ -2425,6 +2459,20 @@ void ASolarPawn::Tick(float DeltaSeconds)
     {
         PC->bShowMouseCursor=false;
         PC->SetInputMode(FInputModeGameOnly());
+#if !UE_BUILD_SHIPPING
+        // UE's stock debug screenshot competes with F9 and Shift+F9 for
+        // loading a save. Only disable that exact binding for this player.
+        if(PC->PlayerInput)
+        {
+            for(auto& Bind:PC->PlayerInput->DebugExecBindings)
+            {
+                if(Bind.Key==EKeys::F9 && Bind.Command.Equals(TEXT("shot showui"),ESearchCase::CaseSensitive) &&
+                   !Bind.Control && !Bind.Shift && !Bind.Alt && !Bind.Cmd &&
+                   !Bind.bIgnoreCtrl && !Bind.bIgnoreShift && !Bind.bIgnoreAlt && !Bind.bIgnoreCmd)
+                    Bind.bDisabled=true; // Transient, never written to the player's Input.ini.
+            }
+        }
+#endif
         Configured=true;
     }
     if(MaterialsOpen) { MaterialsInput(PC); return; }
@@ -2549,12 +2597,15 @@ void ASolarPawn::Tick(float DeltaSeconds)
                 Desired=float(FMath::Lerp(87.,FMath::Clamp(F,RackLens?28.:39.,76.),Weight));
             }
         }
+        if(Session.placingRoofHook()) Desired=45.f;
         if(Setting && Session.placement<.21) RackLens=false;
         RackFov=FMath::Lerp(RackFov,Desired,float(1.-std::exp(-Dt*11.)));
     }
     if((Session.linkView() && (Session.links!=LinksBefore || Session.lead!=LeadBefore)) ||
         Session.cablePending()!=BenchBefore) Life.layoutDirty=true;
-    if(Session.stage!=solar::Stage::Order && Session.step!=solar::Step::Select && StepBefore!=solar::Step::Select &&
+    // AcceptArchive already built this installation. The values captured
+    // before input belong to a different household, even for Finish -> Finish.
+    if(!bArchiveRebuilt && Session.stage!=solar::Stage::Order && Session.step!=solar::Step::Select && StepBefore!=solar::Step::Select &&
        (Session.step!=StepBefore || Session.cablePending()!=BenchBefore || Session.fastener!=FastenerBefore || Session.links!=LinksBefore ||
         Session.lead!=LeadBefore || Session.branchPole!=BranchPoleBefore || Session.editing!=EditingBefore || Session.wallTravel!=TravelBefore ||
         (LandingBefore && Session.placement<=0.) || Session.holdingLadder!=HadLadder ||
@@ -2746,6 +2797,7 @@ void ASolarPawn::Animate()
         Surroundings->Additions(G);
         StudioFacadeDirty=false;
     }
+    Yard->AnimateRoof(G,UpgradeT);
     if(!SeeRooms) Surroundings->SurfaceWeather(RainLevel,DriftLevel,FlakeLevel,CloudLevel);
     if(SeeRooms!=(LastInterior>=0))
     {
@@ -2999,6 +3051,18 @@ void ASolarPawn::Animate()
             Look.Yaw-=CloseRoof?16.:13.;
         }
         else if(Select) Look.Yaw-=13.;
+    }
+    else if(G.placingRoofHook())
+    {
+        const auto& Hook=G.rig.pieces[G.rig.cursor-1];
+        const auto Hit=WorldPoint(Hook.point(B));
+        const auto Normal=WorldPoint(B.normal(Hook.panel));
+        const auto Up=WorldPoint(B.upAxis(Hook.panel));
+        WorkAim=Hit+Up*10.+Normal*6.;
+        WorkFace=B.panelFace(Hook.panel);
+        WorkNormal=B.normal(Hook.panel);
+        Eye=WorldPoint(solar::roofhook::camera(B,Hook.panel,{WorkAim.X,WorkAim.Y,WorkAim.Z}));
+        Look=(WorkAim-Eye).Rotation();
     }
     else if(B.balcony() && G.rigging() && G.placement>.10)
     {

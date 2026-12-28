@@ -1,10 +1,20 @@
 import {resolveScenario} from './lab-fleet.js'
 
-// Only the live game has this STREAM rule. Count identified modules, never
-// infer an expansion from a custom kWh entry or boost a separate PV inverter.
-export function liveRating(p,r,catalog,v){
+export function liveRating(p,r,catalog,v,approvedWatts){
+ // A dedicated circuit only changes the A17E2, not the retained PV
+ // inverter(s). A saved project limit is never an in-game signature.
+ if(v.acStorage==='sbmaxac'){
+  const max=v.i.id==='bdm600x'?v.acPvLimit:v.b.acOut
+  if(approvedWatts===p.limit&&approvedWatts>800&&approvedWatts<=max){
+   v.chargeLimit=v.b.acIn
+   v.dischargeLimit=v.acMeterLimit=approvedWatts
+  }
+  return max
+ }
  const full=resolveScenario({...p,limit:500000},r,catalog)
  let pv=full.ac,discharge=full.dischargeLimit
+ // Only the live game has this STREAM rule. Count identified modules, never
+ // infer an expansion from a custom kWh entry or boost a separate PV inverter.
  if(full.b?.id==='stream5000'){
   const extra=full.fleet?full.plant?.towers?.filter(t=>t.key==='stream5000'&&t.packs.includes('stream5000ext')).length:
    Number(full.units?.stream5000ext>0||!!full.extra&&full.selected?.id==='stream5000ext')
@@ -23,14 +33,15 @@ export function liveRating(p,r,catalog,v){
 
 const npc='Mila · Elektrikerin (NPC)'
 const heading='MINI POWER · SPIELSIMULATION · KEIN ECHTER NACHWEIS'
+export const acDeviceName=v=>v.acStorage?v.label:[!v.integrated&&v.i?.name,v.has&&v.label].filter(Boolean).join(' + ')
 function documentFor(lane,i,watts,date){
  const {p,run,acWatts}=lane,v=run.rig
- const hardware=[!v.integrated&&v.i?.name,v.has&&v.label].filter(Boolean).join(' + ')
  const towers=lane.pack.towers?.map((t,j)=>'Turm '+(j+1)+' · '+t.name+' · '+
   (t.rows.filter(r=>r.count).map(r=>r.name+' × '+r.count).join(', ')||'ohne Zusatzakku')).join('\n')
  const lines=[
   'Anlage '+'ABC'[i]+' · '+date+' (Spielzeit)',
-  hardware,towers,
+  acDeviceName(v),towers,
+  v.acStorage==='sbmaxac'&&'Eigener Stromkreis im Test',
   p.panels.length+' PV-Module · '+p.panels.reduce((s,x)=>s+x.wp,0)+' Wp',
   'AC-Grenze im Test · '+acWatts+' W → '+watts+' W',
   'Nur für diese Konfiguration im Spiel. Keine reale Unterschrift oder Anmeldung.'

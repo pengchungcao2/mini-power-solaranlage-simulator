@@ -21,6 +21,7 @@ const val=key=>'<b data-solar-value="'+key+'"></b>'
 const row=(label,key)=>'<div class="oa-row"><span>'+label+'</span>'+val(key)+'</div>'
 const backupLabels={absent:'kein Speicher',paused:'Speicher pausiert',unknown:'–',idle:'Keine Last',
  overload:'0 min · Last zu hoch',reserve:'0 min · Schutzgrenze'}
+export const backupSocketHint='Nur Geräte am Notstromanschluss · 3.500 W im Spiel'
 export function backupText({runtime,backupReason}){
  if(backupReason)return backupLabels[backupReason]
  const mins=Math.floor(runtime*60)
@@ -178,7 +179,8 @@ function apparatus(c,s,I){
   '<div class="oa-ledger"><strong>'+c.model+'</strong>'+row('Solarmodule','moduleTotal')+row('Wechselrichter','status')+
   (has?'<div class="oa-row oa-charge"><span>Ladestand</span><span>'+val('soc')+' · '+val('stored')+'</span></div>'+
    row(s.fault==='outage'?'Restlaufzeit':'Bei Netzausfall','backup')+
-   '<small data-solar-value="backupBasis"></small>':'')+'</div>'+
+   '<small data-solar-value="backupBasis"></small>'+
+   (c.backupLimitW>0?'<small>'+backupSocketHint+'</small>':''):'')+'</div>'+
   (has?'<div class="oa-label"><strong>Speicherbetrieb</strong></div><div class="oa-modes">'+
    modes.map(([key,title,desc])=>'<button'+act('mode-'+key)+' aria-pressed="'+(key===c.mode)+'"><span>'+title+'<small>'+desc+'</small></span>'+(key===c.mode?I('Check'):'')+'</button>').join('')+'</div>'+
    (c.mode==='direct'?'':'<div class="oa-reserve"><span class="oa-row">'+slider+'<output data-solar-pct>'+percent+' %</output></span>'+

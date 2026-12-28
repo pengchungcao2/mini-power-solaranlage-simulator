@@ -22,7 +22,8 @@ constexpr const char* units[]={"Hoymiles HMS-800-2WB","Hoymiles HMS-1600-4WB","A
     "Hoymiles HIT-15L-G3 + 10 kWh","Hoymiles HIT-20L-G3 + 10 kWh","EcoFlow STREAM 5000","Hoymiles HMS-2000-4WB",
     "2 × Hoymiles HMS-2000-4WB","Hoymiles HMS-800 + HMS-2000","Huawei SUN2000-15K-MB0",
     "Huawei SUN2000-15K-MB0 + LUNA2000-14-S1","SunEnergyXT 500","Zendure SolarFlow 2400 Pro","SunEnergyXT 500 PRO","NEP BDM-600X",
-    "Huawei SUN2000-MAP0","Huawei SUN2000-MAP0 + LUNA2000-7-S1","Huawei SUN2000-MAP0 + LUNA2000-14-S1","Huawei SUN2000-MAP0 + LUNA2000-21-S1"};
+    "Huawei SUN2000-MAP0","Huawei SUN2000-MAP0 + LUNA2000-7-S1","Huawei SUN2000-MAP0 + LUNA2000-14-S1","Huawei SUN2000-MAP0 + LUNA2000-21-S1",
+    "Anker SOLIX Solarbank MAX (AE111)"};
 constexpr const char* appliances[]={"Kühlschrank","Fernseher","Geschirrspüler","Waschmaschine","Stehlampe","Herd",
     "Computer","Ventilator","Trockner","Sofa","Bücherregal","Beistelltisch",
 #define SOLAR_APPLIANCE(Key,Label,...) Label,
@@ -228,6 +229,9 @@ struct Book
     const Game& g;
     const Life& l;
     const Build& b;
+    // Every comparison in this document starts at the same save instant.
+    // Keep that one annual baseline local to this report worker.
+    economics::Cache cache;
     economics::Report cost;
     std::vector<Page> pages;
     Text stamp,materialText;
@@ -239,7 +243,6 @@ struct Book
             stamp=Text(locations[int(b.site)])+"    /    "+to_string(b.count)+(b.count==1?" Modul":" Module");
             return;
         }
-        economics::Cache cache;
         cost=cache.live(g,g.settledPolicy,l);
         stamp=recordedDate(l,l.days,Life::minuteOfDay(l.hour));
     }
@@ -367,7 +370,7 @@ struct Book
         for(int s=0;s<b.stationCount();++s)
         {
             device("G"+to_string(s+1)+"     "+unitName(b.stationUnit(s),b.map0KW()),num(b.stationWh(s)*.001,3)+" kWh",true);
-            const int n=b.stationPacks(s);
+            const int n=b.hasACStore()?0:b.stationPacks(s);
             const Text extra=n?to_string(n)+" × "+storagePacks[b.stationPack(s)].name:"";
             device("         Position    "+point(b.unitAt(0.,b.stationOffset(s),0.))+" m",extra);
         }
@@ -375,8 +378,9 @@ struct Book
         if(b.hasACStore())
         {
             const auto& ac=acStores[b.acStore];
-            device(Text("AC     ")+ac.name,num(ac.wh*.001,3)+" kWh",true);
-            device("         Position    "+point(b.unitAt(0.,b.acStoreOffset,0.))+" m","Separater AC-Speicher");
+            device(Text("AC     ")+ac.name,num(b.acStorageWh()*.001,3)+" kWh",true);
+            device("         Position    "+point(b.acAt(0.,0.,0.))+" m",
+                   b.packs?to_string(b.packs)+" × "+storagePacks[b.pack].name:"Separater AC-Speicher");
         }
         if(b.luna()) device("LUNA2000-"+to_string(b.unit==21?14:7*b.map0Modules())+"-S1    /    Position",
                             point(b.unitAt(0.,b.stationOffset(1),0.))+" m");
@@ -501,17 +505,18 @@ struct Book
         {
             const auto& part=original.rows[i];
             const double quantity=part.amount*(part.byLength()?.5:1.);
-            row({initialPart(part,original,b.site),part.byLength()?num(quantity,1)+" m":to_string(part.amount),
-                part.cents?euro(.01*part.cents/quantity):"",part.cents?cash(part.cents):"inkl."});
+            const bool separate=part.kind==Supply::SmartMeter && original.unit==solarbankMaxUnit;
+            row({initialPart(part,original,b.site)+(separate?" (separat)":""),part.byLength()?num(quantity,1)+" m":to_string(part.amount),
+                part.cents?euro(.01*part.cents/quantity):"",part.cents?cash(part.cents):separate?"0 € im Spiel":"inkl."});
         }
         int index=0;
         auto upgradeRows=[&](const UpgradeOffer& order,bool planned)
         {
             std::vector<CostRow> lines;
-            auto add=[&](const Text& title,int amount,int cents)
+            auto add=[&](const Text& title,int amount,int cents,bool separate=false)
             {
-                if(amount>0) lines.push_back({title,to_string(amount),cents?euro(.01*cents/amount):"",
-                    cents?cash(cents):"inkl."});
+                if(amount>0) lines.push_back({title+(separate?" (separat)":""),to_string(amount),cents?euro(.01*cents/amount):"",
+                    cents?cash(cents):separate?"0 € im Spiel":"inkl."});
             };
             if(order.addPanel())
             {
@@ -532,13 +537,14 @@ struct Book
             }
             else if(order.addAC())
             {
-                add(acStores[order.acStore].name,1,order.priceCents);
+                add(acStores[order.acStore].name,1,order.priceCents-order.extraCents);
+                if(order.newPacks()) add(Text("AC / ")+order.packName(),order.newPacks(),order.packCents());
                 add(order.meterId==meterchoice::Id::Legacy && !planned?"Smart Meter für den AC-Speicher":
-                    meterchoice::name(order.meterProfile(),order.proposedMeter()),1,0);
+                    meterchoice::name(order.meterProfile(),order.proposedMeter()),1,0,order.acStore==solarbankMaxAC);
             }
             else
             {
-                const Text tower="G"+to_string(order.station+1)+" / ";
+                const Text tower=order.extendAC()?"AC / ":"G"+to_string(order.station+1)+" / ";
                 if(!order.expansion())
                     add(tower+units[order.unit],1,order.priceCents-order.dockCents-order.extraCents-order.cableCents);
                 if(order.newPacks()) add(tower+order.packName(),order.newPacks(),order.packCents());
@@ -803,7 +809,7 @@ std::string materials(const Game& game,const Life& home,int offer,int optimizerP
             if(offer>=game.upgradeCount()) return {};
             const auto q=game.upgradeOffer(offer);
             if(q.locked || !game.previewUpgrade(q,target) ||
-               (q.addAC() && !game.acStoreFits(offer,&home)) ||
+               ((q.addAC() || q.extendAC()) && !game.acStoreFits(offer,&home)) ||
                (q.includesMeter() && !game.replacementFits(offer,&home))) return {};
             book.purchases(&q,nullptr,&target);
         }

@@ -7,9 +7,10 @@ const url=pathToFileURL(path.resolve(process.env.SOLAR_TEST_HTML||'web-trial-202
 const key='mp.solarwerk.webtrial.20261225.v1'
 async function check(){
  const unavailable=process.argv.includes('--no-webgl')
- const browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true,args:[unavailable?'--disable-webgl':'--use-angle=swiftshader','--mute-audio']})
+ const browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true,args:['--mute-audio',...(unavailable?['--disable-webgl']:process.argv.includes('--hardware')?[]:['--use-angle=swiftshader'])]})
  try{
-  const p=await browser.newPage({offline:true,viewport:{width:1080,height:690}})
+  const context=await browser.newContext({offline:true,viewport:{width:1080,height:690}})
+  const p=await context.newPage()
   const errors=[]
   p.setDefaultTimeout(25000)
   p.on('pageerror',e=>errors.push(e.message))
@@ -50,6 +51,37 @@ async function check(){
   await click('pause');await click('saves');await click('saveSlot:1')
   await p.waitForSelector('[data-do="loadSlot:1"]')
   const saved=await game()
+  // Choosing the emergency option is an explicit 2D request for this reload.
+  await p.goto(url)
+  await p.reload()
+  await p.evaluate(()=>window.trialFailure('Test'))
+  await Promise.all([p.waitForEvent('load'),p.locator('#tryPlan').click()])
+  await p.selectOption('#quickSlot','free:0')
+  await ready()
+  assert.equal(await status(),'canvas2d')
+  assert.deepEqual((await game()).plan,saved.plan)
+  const current=await game()
+  await p.reload()
+  await p.selectOption('#quickSlot','free:1')
+  // An independent writer replaces the slot before the user confirms.
+  const second=await p.context().newPage()
+  await second.goto(url)
+  await second.evaluate(k=>{
+   const slot=JSON.parse(localStorage[k])
+   slot.name='Other tab'
+   localStorage[k]=JSON.stringify(slot)
+  },key+'.slot.free.1')
+  await second.close()
+  await click('readSlot:1')
+  await p.waitForFunction(()=>window.trialHalted||document.querySelector('#message')?.textContent.includes('Spielstand geändert'))
+  await p.waitForFunction(()=>window.trialHalted||document.getElementById('loading').hidden)
+  assert.equal(await p.evaluate(()=>!!window.trialHalted),false)
+  assert.deepEqual(await game(),current)
+  await click('loadSlot:1')
+  await click('readSlot:1');await ready()
+  assert.deepEqual((await game()).plan,saved.plan)
+  assert.deepEqual(errors,[])
+  console.log('Emergency 2D and cross-tab replacement retained a working scene.')
   // A URL left behind by the old error screen must not bind the saved game to 2D.
   await p.reload()
   await p.selectOption('#quickSlot','free:1')

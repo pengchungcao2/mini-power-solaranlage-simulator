@@ -89,16 +89,26 @@ void exercise(int id,int count,Site site)
             const auto run=b.branchCount(pin)>1?b.trunk(pin):b.route(i);
             assert(run.valid && run.size>=4);
             assert(same(run.points[run.size-4],port.foot(b)));
-            assert(same(run.points[run.size-2],port.sleeve(b,0.)));
-            assert(same(run.points[run.size-1],end));
+            if(port.sun()){
+                // Service length remains based on the original floor clips.
+                const double x=5.25-3.5*pin;
+                assert(same(run.points[run.size-3],b.unitAt(x,-29.65,32.85)));
+                assert(same(run.points[run.size-2],b.unitAt(x,-37.2,39.65)));
+                assert(same(run.points[run.size-1],b.unitAt(x,-27.5,39.65)));
+                assert(same(end,b.unitAt(15.65,-28.,41.85-5.9*pin)));
+                assert(same(port.sleeve(b,0.),b.unitAt(15.65,-37.7,41.85-5.9*pin)));
+            }else{
+                assert(same(run.points[run.size-2],port.sleeve(b,0.)));
+                assert(same(run.points[run.size-1],end));
+            }
             assert(same(g.socketAt(i),end));
             const auto delta=g.socketAt(i,3.65)-end;
             assert(same(delta,V{0.,port.onRight()?3.65:-3.65,0.}));
             const auto camera=routing::solixView(b,i,false,false);
             assert(port.onRight()?camera.eye.y>end.y:camera.eye.y<end.y);
             const auto perPole=port.seat(b,1)-port.seat(b,-1);
-            assert(std::abs(perPole.size()-3.02)<1.e-6);
-            const auto axis=port.horizontal()?b.unitAt(0.,0.,3.02):b.unitAt(3.02,0.,0.);
+            assert(std::abs(perPole.size()-(port.sun()?std::hypot(1.8,2.8):3.02))<1.e-6);
+            const auto axis=port.sun()?b.unitAt(1.8,0.,2.8):b.unitAt(3.02,0.,0.);
             assert(same(perPole,axis-b.unitPos()));
         }
         for(int n:{0,1,5}) enclosure(b,n);

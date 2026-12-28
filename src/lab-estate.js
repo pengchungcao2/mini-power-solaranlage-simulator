@@ -2,26 +2,30 @@
 // No renderer, light or clock lives here. All simulation values belong to the caller.
 import * as T from 'three'
 import {group,box,rod,V,rad} from './art.js'
-import {panel as gamePanel} from './equipment.js'
+import {panel as gamePanel,maxCarrier} from './equipment.js'
+import {importedTigoLead} from './tigo-model.js'
+import {maxMount,maxStudyPose} from './max-stand.js'
+import {maxRestraint} from './max-restraint.js'
 import {PANELS} from './rules.js'
 import {makeLabHardware} from './lab-hardware.js'
 import {acStand} from './retrofit-ac-scene.js'
-import {floor as acFloor} from './retrofit-ac-layout.js'
+import {floor as acFloor,acStudyBay} from './retrofit-ac-layout.js'
 import {mc4End} from './mc4.js'
 import {sidePair,rightPV} from './storage-terminals.js'
 import {branchEnd} from './pv-branches.js'
 import {collectorFrame} from './pv-collector.js'
 import {moduleFace} from './wiring.js'
+import {maxArray,maxStrings} from './solarbank-max-spec.js'
 import {retrofitHub} from './retrofit-parts.js'
 import {installedIds,installedStacks} from './lab-installed.js'
-import {spatialPlan,roofAt,railAt,panelTerminal,collectorPaths} from './lab-spatial.js'
+import {spatialPlan,roofAt,railAt,panelTerminal,collectorPaths,maxSeries} from './lab-spatial.js'
 import {grounds,building,room,batch,contact} from './lab-estate-building.js'
 
 const {PI,min,max,cos,sin,abs}=Math, clamp=T.MathUtils.clamp
 const xyz=p=>V(p.x,p.y,p.z)
 const fixed=(n,a=0)=>Number.isFinite(n)?n:a
 const signed=[-1,1]
-const sideBank=id=>['sb3pro','sb4pro','sxt500','sxt500pro','sf800pro2','sf2400pro'].includes(id)
+const sideBank=id=>['sb3pro','sb4pro','sbmax','sxt500','sxt500pro','sf800pro2','sf2400pro'].includes(id)
 const off=new T.Matrix4().makeScale(0,0,0)
 const faceGeo=new T.PlaneGeometry()
 const hitGeo=new T.BoxGeometry()
@@ -58,7 +62,7 @@ function moduleType(p){
  return PANELS.find(a=>a.id===id||a.model.toLowerCase()===id)
   ||PANELS.find(a=>a.wp===p.wp)||PANELS.find(a=>a.id==='joly')
 }
-function pvArray(parent,plan){
+function pvArray(parent,plan,project){
  const {house:h}=plan
  const structure=group(parent),proxies=group(parent),panels=[],bounds=new T.Box3()
  const skin=new Map()
@@ -84,9 +88,18 @@ function pvArray(parent,plan){
   if(!skin.has(m))skin.set(m,[])
   face.updateMatrix();frame.updateMatrix()
   skin.get(m).push({index,matrix:frame.matrix.clone().multiply(face.matrix)})
-  box(frame,0,0,-.001,w,height,th,body)
+  const optimized=!flex&&project.panels?.[index]?.tigo===true
+  if(optimized){
+   // The solid proxy would bury the clips and both module leads.
+   // Keep the instanced active skin and fit the same open frame underneath.
+   const fitted=gamePanel(parent,{...spec,tigo:true},portrait,true)
+   fitted.position.copy(frame.position);fitted.quaternion.copy(frame.quaternion)
+   fitted.userData.panelIndex=index
+   if(project.origin==='UE5')importedTigoLead(fitted)
+   box(frame,0,0,th/2-.002,w-.004,height-.004,.005,body)
+  }else box(frame,0,0,-.001,w,height,th,body)
   for(const s of signed){
-   if(!flex){
+   if(!flex&&!optimized){
     // Black anodised extrusion and shallow inner lip, with no central white seam.
     box(frame,s*(w/2-.011),0,.003,.022,height,th+.004,0x293138)
     box(frame,0,s*(height/2-.011),.003,w-.044,.022,th+.004,0x252f35)
@@ -216,6 +229,35 @@ function originalHardware(v,r){
   update(state){for(const unit of units)unit.update(state)},
   dispose(){for(const unit of units)unit.dispose();hub?.removeFromParent()}}
 }
+const lawnY=-.0175 // lab-estate-building.grounds, top of the turf
+// Lab hardware is bottom-centred. Use the actual modules in this lane
+// and the surveyed base, even after a comparison changes the tower height.
+function maxSupport(stand,obj,location,plan,floor){
+ const {id,units}=obj.userData
+ if(id!=='sbmax')return false
+ const packs=units?.bp7000??0
+ const battery={...location,...obj.position}
+ const pose=maxStudyPose({...plan,battery},packs,id)
+ const {house:h}=plan
+ if(!pose.vertical){
+  if(h.roof!=='flat'&&['roof','rearRoof'].includes(battery.face)){
+   pose.f.tilt=h.pitch
+   floor=roofAt(h,battery.z)
+  }else if(!floor)floor=lawnY
+  pose.base=max(0,battery.y-floor)
+  // A low reference platform has no room for adjustable legs.
+  if(pose.base<.024){
+   if(pose.base)box(stand,0,-pose.base/2,0,pose.size.width+.02,pose.base,pose.size.depth+.19,metal)
+   pose.base=0
+   maxRestraint(stand,maxMount(pose,packs,id))
+   return true
+  }
+ }
+ const fixing=maxMount(pose,packs,id)
+ if(!fixing.supported)return false
+ maxCarrier(group(stand,0,pose.size.height/2,0),pose,fixing)
+ return true
+}
 function equipment(parent,v,plan){
  const rig=v.installed&&!!v.microPair===!!plan.rig?.microPair&&plan.rig
  const hardware=rig?originalHardware(v,rig):makeLabHardware(v), {battery,inverter,aux,hub}=hardware
@@ -228,13 +270,15 @@ function equipment(parent,v,plan){
   obj.position.copy(pos);obj.rotation.set(-rad(tilt||0),rad(yaw||0),0,'YXZ')
   parent.add(obj)
  }
- const storage=plan.battery||d,origin=storage?xyz(storage):coords.clone()
+ const maxAC=battery?.userData.id==='sbmaxac'
+ const storage=maxAC?acStudyBay(plan,battery.userData.units?.bp7000,v.acStorage==='sbmaxac'):plan.battery||d
+ const origin=storage?xyz(storage):coords.clone()
  const yaw=storage?.yaw||0
  const axis=V(cos(rad(yaw)),0,-sin(rad(yaw)))
  const clearance=(size(inverter).x+size(battery).x)*.5+(inverter?.userData.mc4?.165:.13)
  if(rig?.primary==='hiAC'&&battery?.userData.restacked&&inverter)
   coords.y=origin.y+size(battery).y+.07
- const surveyed=v.acStorage&&plan.battery
+ const surveyed=maxAC||v.acStorage&&plan.battery
  const stacked=!surveyed&&plan.battery&&d&&coords.y-origin.y>=size(battery).y-.01
  if(!surveyed&&battery&&inverter&&!stacked&&origin.distanceTo(coords)<clearance){
    origin.addScaledVector(axis,coords.x>0?-clearance:clearance)
@@ -268,9 +312,17 @@ function equipment(parent,v,plan){
   const onFloor=pos.y-floor>=-.06&&pos.y-floor<.24
   if(surveyed&&obj===battery){
    const base=group(stand,0,-acFloor,0)
+   // The comparison lawn is 17.5 mm below zero. Keep the saved slab
+   // and its wiring fixed, extending only the footing to the visual grade.
+   if(maxAC&&storage.face!=='balcony'){
+    const gap=storage.y-acFloor-lawnY
+    if(gap>0)box(base,.09,-gap/2,0,storage.w+.32,gap,storage.d+.20,metal)
+   }
    const {lead}=acStand(base,obj,storage)
    acLead=lead.map(point=>base.localToWorld(point)).reverse()
-   contact(stand,-.09,-acFloor+.008,0,(w+.34)*1.32,(depth+.21)*1.36)
+   contact(stand,maxAC?.09:-.09,-acFloor+.008,0,(w+.34)*1.32,(depth+.21)*1.36)
+  }else if(obj===battery&&maxSupport(stand,obj,mountFace,plan,floor)){
+   if(onFloor)contact(stand,0,floor-pos.y+.009,0,w*1.52,depth*1.85)
   }else if(obj.userData.mc4&&['wall','left','right','back','rail','railIn','fence'].includes(mountFace?.face)){
    // The upper plate hangs from the rail. A shelf through the two
    // bottom glands would foul the descending PV leads.
@@ -346,6 +398,11 @@ function conductors(parent,plan,devices,native){
  const loom=group(parent),strings=group(parent),tips=group(parent),flows=[]
  const coupled=new Map(),collectors=new Map()
  const saved=new Map((plan.wires||[]).map(w=>[w.kind==='ac'?-1:w.index,w]))
+ // A comparison can switch a parallel bank to a Max. Keep matching
+ // surveys and crossed sockets, but never render Y adapters on AE111.
+ const series=main.userData.id==='sbmax'&&maxArray(panels.length)?maxStrings(panels.length):0
+ const inSeries=i=>Math.floor(i*series/panels.length)
+ if(series&&!maxSeries(plan,panels.length))for(let i=0;i<panels.length;i++)saved.delete(i)
  // The furnished comparison floor has planks and a tile layer above the
  // survey datum. Keep the insulation clear of both, in particular on CPU
  // depth buffers where a 4 mm wire can otherwise disappear into a tile.
@@ -477,7 +534,7 @@ function conductors(parent,plan,devices,native){
  }
  const terminal=p=>panelTerminal(p,native,plan.site)
  const usedInputs=new Map()
- for(const {trunk,leads} of collectorPaths(plan.wires||[])){
+ for(const {trunk,leads} of series?[]:collectorPaths(plan.wires||[])){
   const joint=xyz(trunk.points[0])
   const from=moduleFace({id:panels[trunk.index].site||plan.site})
   const slope=from==='roof'&&plan.house.roof!=='flat'?rad(plan.house.pitch):0
@@ -494,11 +551,15 @@ function conductors(parent,plan,devices,native){
  }
  for(const [i,p] of panels.entries()){
    const wire=saved.get(i)
+   if(series&&!wire&&inSeries(i)===inSeries(i+1)){
+    segment([terminal(p),terminal(panels[i+1])],i)
+    continue
+   }
    if(wire?.junction)continue
    const collector=collectors.get(i),startAt=collector?.joint??terminal(p)
    const unit=assigned(i),input=usedInputs.get(unit)||0
    if(!Number.isInteger(wire?.toPanel))usedInputs.set(unit,input+1)
-   const mapped=rig?.localPorts?.[i]||wire?.mppt
+   const mapped=series?wire?.mppt||(rig?.primary==='sbmax'&&rig.localPorts?.[i]):rig?.localPorts?.[i]||wire?.mppt
    let socket=mapped?mapped-1:input
    const route=wire?.points
    if(route?.length&&!mapped&&(unit.userData.mc4||sideBank(unit.userData.id))){
@@ -560,7 +621,16 @@ function conductors(parent,plan,devices,native){
  function lead(obj,key){
   const origin=port(obj,key),portAt=obj.worldToLocal(origin.clone())
   const {x:w}=obj.userData.size
-  const side=Math.abs(portAt.x)>.35*w
+  const dc=key==='dc'&&obj.userData.id
+  // The top recesses open upward. A downward first bend would cross the lid.
+  if(dc&&/^(fla48206wg1eu|fla48230eu|fla48280eu|hbp50|hbp80)$/.test(dc)){
+   const y=max(obj.userData.size.y,portAt.y)
+   return [origin,...[V(portAt.x,y+.019,portAt.z),V(portAt.x,y+.035,portAt.z-.016),
+    V(portAt.x,y+.035,-backDepth)].map(a=>obj.localToWorld(a))]
+  }
+  if(dc==='fla48280tg2eu'||dc==='fla48460tg2eu'||dc==='ths102')
+   return [origin,obj.localToWorld(V(portAt.x,portAt.y,-backDepth))]
+  const side=dc==='tbat58v2'||Math.abs(portAt.x)>.35*w
   const shape=portAt.clone()
   if(side)shape.x=Math.sign(portAt.x)*max(abs(portAt.x)+.016,w*.5+(hub?.021:.039))
   else shape.y-=.024
@@ -663,7 +733,7 @@ export function buildEstate(p,v,plan=spatialPlan(p)){
  const h=plan.house, balcony=plan.site==='balcony'
  const plot=grounds(garden,plan)
  const facade=building(houseRoot,rail,plan)
- const pv=pvArray(panelRoot,plan)
+ const pv=pvArray(panelRoot,plan,p)
  const devices=equipment(cabinet,v,plan),{hardware,battery,inverter,main,inside}=devices
  const flow=conductors(wires,plan,devices,p.origin==='UE5')
  const interior=room(homeRoot,p,plan,inside?devices.bounds:null,devices.level)

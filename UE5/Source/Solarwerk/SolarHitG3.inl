@@ -37,11 +37,12 @@
             Block(-13.64,Mid+S*26.28,46.47-1.11*I,I==4?3.5:5.24,.055,.21,Steel);
         if(!InCarton)Block((Rear+15.2)*.5,Mid+S*20.4,37.,15.2-Rear,2.18,4.3,Zinc);
     }
-    // Side-mounted DC switch on the right, two earth screws opposite.
-    Beam(At(-15.,Mid+25.95,26.4),At(-15.,Mid+27.75,26.4),3.7,Seal,true);
-    Block(-15.,Mid+27.9,26.4,1.29,.49,3.47,Frame);
+    // Fig. 4-1, front cover uppermost in the bottom view. DC switch
+    // beside the PV entries on the left, ground points opposite.
+    Beam(At(-15.,Mid-25.95,26.4),At(-15.,Mid-26.74,26.4),3.7,Seal,true);
+    Block(-15.,Mid-26.77,26.4,1.29,.36,3.47,Frame);
     for(double Z:{25.3,27.2})
-        Beam(At(-15.,Mid-26.,Z),At(-15.,Mid-26.7,Z),1.04,Alloy,true);
+        Beam(At(-15.,Mid+26.,Z),At(-15.,Mid+26.7,Z),1.04,Alloy,true);
     // Two multi-contact PV glands and the adjacent BAT−, BAT+, COM1,
     // COM2, DTS, GEN, EPS and GRID glands. Only PV feeds the player rail.
     Block(-17.54,Mid,7.44,12.42,38.93,.98,Silver);
@@ -49,11 +50,16 @@
         Beam(At(X,Mid+Y,7.02),At(X,Mid+Y,5.86),Dia,Frame,true);
         Beam(At(X,Mid+Y,5.86),At(X,Mid+Y,3.32),Dia*.81,Seal,true);
         Beam(At(X,Mid+Y,3.32),At(X,Mid+Y,3.),Dia*.7,Steel,true);
-        if(Pins)for(double U:{-.14,.14})for(double V:{-.14,.14})
-            Beam(At(X+U*Dia,Mid+Y+V*Dia,3.02),At(X+U*Dia,Mid+Y+V*Dia,2.94),Dia*.19,Carbon,true);
+        if(Pins)for(int Hole=0;Hole<6;++Hole){
+            const double A=UE_PI*Hole/3.;
+            const double U=X+.21*Dia*std::sin(A),V=Mid+Y+.21*Dia*std::cos(A);
+            Beam(At(U,V,3.02),At(U,V,2.94),Dia*.14,Carbon,true);
+        }
     };
     for(double X:{-20.28,-14.48})Gland(X,-15.8,4.82,true);
     for(double Y:{-9.61,-3.63})Gland(-20.28,Y,4.82,false);
+    for(double Y:{-9.61,-6.58})
+        Beam(At(-13.78,Mid+Y,7.05),At(-13.78,Mid+Y,6.42),1.64,Frame,true);
     for(double Y:{3.36,10.23})Gland(-20.28,Y,4.82,true);
     Gland(-20.28,16.56,2.97,false);
     for(double Y:{0.,7.14,14.4})Gland(-14.48,Y,4.82,false);

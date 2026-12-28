@@ -172,9 +172,9 @@ test('A full DC store must stay full in surplus instead of alternating charge an
 
 test('Only converted AC surplus charges an addition. Loss, clipping and reserve stay on the correct side of the meter',()=>{
  const origin=house('hms4',4)
- const cycles={streamac5000:.80,sf2400ac:.84,sf2400acplus:.845}
+ const cycles={streamac5000:.80,sf2400ac:.84,sf2400acplus:.845,sbmaxac:.835}
  const offers=retrofitOptions(origin).filter(o=>o.kind==='ac')
- assert.equal(offers.length,3)
+ assert.equal(offers.length,4)
  for(const q of offers){
   const c=config(previewRetrofit(origin,q)),balance=minuteBalance(c)
   const rte=cycles[q.id],limit=c.watts
@@ -200,12 +200,15 @@ test('Only converted AC surplus charges an addition. Loss, clipping and reserve 
   near(balance(756,1500,0,c.kwh).feed,756)
   near(minuteBalance({...c,mode:'direct'})(756,0,0,0).charge,0)
   const cut=balance(756,1500,900,c.kwh,true)
-  assert.deepEqual([cut.pv,cut.feed,cut.grid,cut.charge,cut.discharge,cut.shortfall],[0,0,0,0,800,100])
+  // The A17E2 backup outlet has its own rating. Its grid connection
+  // still shares the original 800 W limit tested above.
+  const backup=q.id==='sbmaxac'?900:800
+  assert.deepEqual([cut.pv,cut.feed,cut.grid,cut.charge,cut.discharge,cut.shortfall],[0,0,0,0,backup,900-backup])
  }
 })
 
 test('AC quotes and operating bills agree for one or two original microinverters and keep their original PV yield',()=>{
- for(const [dev,count,id] of [['hms',2,'streamac5000'],['hmsmix',6,'sf2400ac'],['hmsduo',8,'sf2400acplus']]){
+ for(const [dev,count,id] of [['hms',2,'streamac5000'],['hmsmix',6,'sf2400ac'],['hmsduo',8,'sf2400acplus'],['hms4',4,'sbmaxac']]){
   const g=house(dev,count),q=retrofitOptions(g).find(o=>o.id===id)
   const initial=structuredClone(g),next=previewRetrofit(g,q)
   const c=config(next),estimate=comparisonEconomics(g,q),live=quoteTest(g,q,true).live

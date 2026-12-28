@@ -1,6 +1,7 @@
 #include "SolarRuntime.h"
 #include "SolarArchive.h"
 #include "SolarFront.h"
+#include "Async/Async.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformApplicationMisc.h"
@@ -17,8 +18,61 @@ struct FSolarArchiveRecovery
     solar::Game Game;
     solar::Life Household;
     std::vector<solar::archive::MountChoice> Choices;
+    solar::archive::Selection SourceSlot;
     int Award=0,Selected=0;
     bool Main=false,AdjustedAC=false;
+};
+
+// One worker at a time, using only immutable slot data. Prioritize a
+// selected/edited slot, then warm numeric shortcuts while the menu is idle.
+struct FSolarArchivePreview
+{
+    static constexpr int Count=solar::archive::slotCount;
+    struct FRow
+    {
+        solar::archive::Selection File;
+        solar::archive::Preview Ready;
+        bool Tried=false;
+    };
+    FRow Rows[Count];
+    solar::archive::Selection Confirmed,Working;
+    TFuture<solar::archive::Preview> Pending;
+    int Busy=-1,Priority=-1;
+
+    void Refresh(int I,const TCHAR* Path)
+    {
+        auto Next=solar::archive::inspectSlot(Path,Rows[I].File);
+        if(Next!=Rows[I].File) Rows[I]=FRow{MoveTemp(Next),{},false};
+    }
+    void Collect()
+    {
+        if(Busy<0 || !Pending.IsReady()) return;
+        if(Rows[Busy].File==Working) Rows[Busy].Ready=Pending.Get();
+        Working.reset();
+        Pending=TFuture<solar::archive::Preview>();
+        Busy=-1;
+    }
+    void Queue(int Preferred=-1)
+    {
+        if(Preferred>=0) Priority=Preferred;
+        Collect();
+        if(Busy>=0) return;
+        auto Needed=[this](int I){return I>=0 && I<Count && Rows[I].File && !Rows[I].Tried;};
+        int Next=Priority;
+        Priority=-1;
+        if(!Needed(Next))
+        {
+            for(Next=0;Next<Count && !Needed(Next);++Next) {}
+            if(Next==Count) return;
+        }
+        Busy=Next;
+        Working=Rows[Next].File;
+        Rows[Next].Tried=true;
+        Pending=Async(EAsyncExecution::ThreadPool,[File=Working]()
+        {
+            return solar::archive::prepare(File->source);
+        });
+    }
 };
 
 namespace solararchiveui
@@ -57,16 +111,18 @@ void ASolarPawn::DescribeSlot(int I)
     const auto Path=ArchivePath(I);
     auto& Files=IFileManager::Get();
     const auto Backup=Path+TEXT(".bak");
-    solar::archive::Details Info;
-    const bool Main=solar::archive::inspect(*Path,Info);
-    SlotBackup[I]=!Main && solar::archive::inspect(*Backup,Info);
-    SlotExists[I]=Main || SlotBackup[I];
-    SlotRevision[I]=Info.revision;
+    ArchivePreview->Refresh(I,*Path);
+    const auto& File=ArchivePreview->Rows[I].File;
+    SlotExists[I]=bool(File);
+    SlotBackup[I]=File && File->backup;
+    SlotRevision[I]=File?File->info.revision:0;
     SlotStamp[I]=0;
     SlotName[I]=FString::Printf(TEXT("Anlage %02d"),I+1);
     SlotTime[I].Reset();
-    if(SlotExists[I])
+    if(File)
     {
+        const auto& Info=File->info;
+        const bool Main=!File->backup;
         const auto When=Files.GetTimeStamp(Main?*Path:*Backup);
         SlotStamp[I]=When.GetTicks();
         if(!Info.title.empty()) SlotName[I]=Info.title.c_str();
@@ -84,9 +140,21 @@ void ASolarPawn::DescribeSlot(int I)
         if(SlotExists[K] && (ArchiveLatest<0 || SlotStamp[K]>SlotStamp[ArchiveLatest])) ArchiveLatest=K;
 }
 
+void ASolarPawn::WarmArchives()
+{
+    if(ArchivePreview) ArchivePreview->Queue();
+}
+
 void ASolarPawn::ScanArchives()
 {
+    static const bool Measure=FParse::Param(FCommandLine::Get(),TEXT("SolarPerf"));
+    const double Start=Measure?FPlatformTime::Seconds():0.;
+    if(!ArchivePreview) ArchivePreview=MakeShared<FSolarArchivePreview>();
+    ArchivePreview->Confirmed.reset();
     for(int I=0;I<solararchiveui::count;++I) DescribeSlot(I);
+    ArchivePreview->Queue(ArchiveLatest);
+    if(Measure)
+        UE_LOG(LogTemp,Display,TEXT("SolarPerf archive scanMs=%.3f"),(FPlatformTime::Seconds()-Start)*1000.);
 }
 
 void ASolarPawn::OpenArchive()
@@ -107,22 +175,43 @@ void ASolarPawn::OpenArchive()
     AppView=9;
 }
 
+void ASolarPawn::ArchiveChanged(int I)
+{
+    ArchiveRecovery.Reset();
+    if(AppView!=9 || !ArchivePreview) OpenArchive();
+    else DescribeSlot(I);
+    ArchivePreview->Confirmed.reset();
+    ArchivePreview->Queue(I);
+    ArchiveRow=I;
+    ArchiveAction=10;
+}
+
 void ASolarPawn::LoadArchive(int I)
 {
+    static const bool Measure=FParse::Param(FCommandLine::Get(),TEXT("SolarPerf"));
+    const double Start=Measure?FPlatformTime::Seconds():0.;
     const auto Path=ArchivePath(I);
+    if(!ArchivePreview) { ArchiveChanged(I); return; }
+    ArchivePreview->Collect();
+    const auto& RowData=ArchivePreview->Rows[I];
+    const auto& Selected=RowData.File;
+    // Pin the exact row shown on the first click. Never discard an active
+    // household for a different file, even if its name or timestamp matches.
+    if(!Selected || SlotRevision[I]!=Selected->info.revision || SlotBackup[I]!=Selected->backup ||
+       (Life.active && (ArchiveAction!=2 || ArchiveRow!=I || ArchivePreview->Confirmed!=Selected)))
+    {
+        ArchiveChanged(I);
+        return;
+    }
     // Keep the live game intact until a player accepts a safe position.
     auto Pending=MakeShared<FSolarArchiveRecovery>();
-    auto Read=[&](const FString& File)
+    bool Reused=false;
+    Pending->Main=!Selected->backup;
+    Pending->SourceSlot=Selected;
+    if(!solar::archive::load(*Path,Pending->Game,Pending->Household,Pending->Award,&Pending->AdjustedAC,
+                             RowData.Ready,&Reused,Selected))
     {
-        return solar::archive::load(*File,Pending->Game,Pending->Household,Pending->Award,&Pending->AdjustedAC);
-    };
-    Pending->Main=Read(Path);
-    if(!Pending->Main && !Read(Path+TEXT(".bak")))
-    {
-        if(AppView!=9) OpenArchive();
-        else DescribeSlot(I);
-        ArchiveAction=7;
-        ArchiveRow=I;
+        ArchiveChanged(I);
         return;
     }
     if(Pending->Game.cfg.legacyEquipment)
@@ -135,7 +224,10 @@ void ASolarPawn::LoadArchive(int I)
         return;
     }
     ArchiveRecovery=Pending;
+    const double ReadEnd=Measure?FPlatformTime::Seconds():0.;
     AcceptArchive();
+    if(Measure)
+        UE_LOG(LogTemp,Display,TEXT("SolarPerf archive readMs=%.3f sceneMs=%.3f prepared=%d"),(ReadEnd-Start)*1000.,(FPlatformTime::Seconds()-ReadEnd)*1000.,int32(Reused));
 }
 
 void ASolarPawn::AcceptArchive()
@@ -144,6 +236,8 @@ void ASolarPawn::AcceptArchive()
     auto& Pending=*ArchiveRecovery;
     if(Pending.Game.cfg.legacyEquipment)
     {
+        if(!solar::archive::currentSlot(*ArchivePath(ArchiveRow),Pending.SourceSlot))
+        { ArchiveChanged(ArchiveRow); return; }
         if(Pending.Selected<0 || Pending.Selected>=int(Pending.Choices.size()) ||
            !solar::archive::confirmMount(Pending.Game,Pending.Household,Pending.Choices[Pending.Selected]))
         {
@@ -156,6 +250,10 @@ void ASolarPawn::AcceptArchive()
     Life=MoveTemp(Pending.Household);
     Award=Pending.Award;
     ArchiveRecovery.Reset();
+    // Reopening F9 checks file bytes again but need not decode unchanged
+    // rows. Refresh the latest timestamp on the next visit to Home.
+    ArchivePreview->Confirmed.reset();
+    ArchiveLatest=-2;
     ClearFreight();
     ++ForecastRevision;
     ArchiveReturn=0;
@@ -167,6 +265,7 @@ void ASolarPawn::AcceptArchive()
     Session.phone=Session.review.compare=false;
     AppView=Arrival=MeterPage=0;
     Paused=ShowToday=TigoConfirm=RoomDrag=Dragging=Nudging=false;
+    ReportWrite.Reset();
     LatestReport.Reset();
     Inspect=true;
     FloorUp=Session.cfg.unitAnchor().face==solar::Face::OG || Session.cfg.style()==4;
@@ -178,6 +277,7 @@ void ASolarPawn::AcceptArchive()
     RoomStorey=CarStamp=LastCover=-1;
     Life.layoutDirty=true;
     Rebuild();
+    bArchiveRebuilt=true;
     FString Status=Main?TEXT("Anlage geladen"):TEXT("Sicherungskopie geladen");
     if(Session.cfg.equipmentAdjusted) Status+=TEXT(" · Geräte auf derselben Fläche versetzt");
     else if(AdjustedAC) Status+=TEXT(" · AC-Speicher auf den nächsten freien Platz versetzt");
@@ -196,8 +296,9 @@ void ASolarPawn::WriteArchive(int I,const FString& Title)
     {
         const auto Previous=SlotRevision[I];
         const auto Stamp=SlotStamp[I];
+        const auto Before=ArchivePreview->Rows[I].File;
         DescribeSlot(I);
-        if(!Confirm || Previous!=SlotRevision[I] || Stamp!=SlotStamp[I])
+        if(!Confirm || Before!=ArchivePreview->Rows[I].File || Previous!=SlotRevision[I] || Stamp!=SlotStamp[I])
         {
             ArchiveAction=1;
             return;
@@ -206,6 +307,7 @@ void ASolarPawn::WriteArchive(int I,const FString& Title)
     const FString Name=Title.IsEmpty()?FString::Printf(TEXT("Anlage %02d"),I+1):Title;
     const bool Saved=solar::archive::save(*Path,Session,Life,Award,*Name);
     DescribeSlot(I);
+    ArchivePreview->Queue(I);
     ArchiveAction=Saved && SlotExists[I]?5:6;
 }
 
@@ -232,6 +334,7 @@ void ASolarPawn::EditArchiveInput(APlayerController* PC,bool Commit,bool Cancel)
         if(!SlotExists[I]) { WriteArchive(I,Name); return; }
         const bool Renamed=solar::archive::renameSlot(*ArchivePath(I),SlotRevision[I],*Name);
         DescribeSlot(I);
+        ArchivePreview->Queue(I);
         ArchiveAction=Renamed?8:9;
         return;
     }
@@ -318,6 +421,7 @@ void ASolarPawn::ArchiveInput(APlayerController* PC)
     if(ArchiveAction==3)
     {
         EditArchiveInput(PC,Press(EKeys::Enter) || On(archiveAccept),Back || On(archiveCancel));
+        WarmArchives();
         return;
     }
     if(Back || Press(EKeys::BackSpace)) { AppView=ArchiveReturn; return; }
@@ -329,6 +433,7 @@ void ASolarPawn::ArchiveInput(APlayerController* PC)
     if(Press(EKeys::Up) || Press(EKeys::Down))
     {
         ArchiveRow=(ArchiveRow+solararchiveui::count+(Press(EKeys::Up)?-1:1))%solararchiveui::count;
+        if(ArchivePreview) ArchivePreview->Queue(ArchiveRow);
         ArchiveAction=0;
         return;
     }
@@ -339,6 +444,7 @@ void ASolarPawn::ArchiveInput(APlayerController* PC)
         ArchiveRow=Number?Number-1:solararchiveui::count-1;
         ArchiveAction=0;
         if(!Life.active && SlotExists[ArchiveRow]) LoadArchive(ArchiveRow);
+        else if(ArchivePreview) ArchivePreview->Queue(ArchiveRow);
         return;
     }
     for(int I=0;I<solararchiveui::count;++I)
@@ -352,7 +458,12 @@ void ASolarPawn::ArchiveInput(APlayerController* PC)
         if(SlotExists[I] && (On(archiveRead(I)) || Enter))
         {
             if(Life.active && (!Chosen || ArchiveAction!=2))
-            { ArchiveRow=I; ArchiveAction=2; return; }
+            {
+                if(!ArchivePreview) { ArchiveChanged(I); return; }
+                ArchivePreview->Confirmed=ArchivePreview->Rows[I].File;
+                ArchivePreview->Queue(I);
+                ArchiveRow=I; ArchiveAction=2; return;
+            }
             LoadArchive(I);
             return;
         }
@@ -361,10 +472,16 @@ void ASolarPawn::ArchiveInput(APlayerController* PC)
             ArchiveAction=0;
             ArchiveRow=I;
             if(!Life.active && SlotExists[I]) LoadArchive(I);
-            else if(Life.active && X<540.f) EditArchive(I);
+            else
+            {
+                if(ArchivePreview) ArchivePreview->Queue(I);
+                if(Life.active && X<540.f) EditArchive(I);
+            }
             return;
         }
     }
+    // Arrange speculative work only after handling immediate loads.
+    WarmArchives();
 }
 
 void ASolarHUD::ArchivePanel(const ASolarPawn& P)
@@ -390,7 +507,8 @@ void ASolarHUD::ArchivePanel(const ASolarPawn& P)
         Label(534,150,FString::Printf(TEXT("%s   ·   Tag %d   ·   %.1f kWh erzeugt"),
             Pending.Main?TEXT("Spielstand"):TEXT("Sicherungskopie"),Saved.days+1,Saved.total.pv),20,Soft,689);
         Box(215,204,1010,1,Edge);
-        Label(215,233,System.hasACStore()?TEXT("Für Gerät und AC-Speicher fehlt am alten Standort Platz."):
+        Label(215,233,System.maxSupportWarning()?TEXT("Am Wandsockel sind bis zu 3 BP7000 möglich. Anlage auf den Boden versetzen."):
+            System.hasACStore()?TEXT("Für Gerät und AC-Speicher fehlt am alten Standort Platz."):
             TEXT("Am alten Standort fehlt Platz für die Geräte."),23,Warm,1008);
         auto Location=[&](solar::Face Face,double U,double V,int Offset)
         {
@@ -465,6 +583,7 @@ void ASolarHUD::ArchivePanel(const ASolarPawn& P)
         Action==7?TEXT("Spielstand konnte nicht geladen werden."):
         Action==8?TEXT("Name gespeichert. Der Anlagenstand ist unverändert."):
         Action==9?TEXT("Name nicht gespeichert. Bitte den Spielstand prüfen."):
+        Action==10?TEXT("Spielstand geändert oder nicht lesbar. Bitte erneut auswählen."):
         P.SlotBackup[Selected]?TEXT("Der letzte Stand ist beschädigt. Die Sicherungskopie ist verfügbar."):
         Active?TEXT("Mit „Name“ einen leeren Platz benennen und speichern. Bestehende Namen lassen sich getrennt ändern."):
         TEXT("Eine Zeile anklicken, um die Anlage fortzusetzen. Mit „Name“ änderst du nur die Bezeichnung.");

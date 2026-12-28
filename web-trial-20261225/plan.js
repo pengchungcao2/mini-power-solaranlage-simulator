@@ -4,6 +4,7 @@ import {size,isOn,watts,furniture,dividers,roomsFor,floorSize,wallSegments,doorR
 import {previewRoom} from '../src/house-interior.js'
 import {interiorFinish} from '../src/house-finishes.js'
 import {assemblyView} from './bench.js'
+import {roofAssembly} from './roof-assembly.js'
 import {batch} from '../src/assembly.js'
 import {blockingProp,dimensions,exclusionArea} from '../src/parcel.js'
 import {footprint} from '../src/layout.js'
@@ -13,10 +14,14 @@ import {roomOrigin} from '../src/living.js'
 import {silhouette} from './room-silhouettes.js'
 import {drawPark} from './park-drawing.js'
 import {dayShadows} from './day-shadows.js'
+import {diagramPanels} from './plan-frames.js'
 import {indoors,interiorPlan,equipmentFootprint} from '../src/surfaces.js'
 import {outletWorld} from '../src/ac-outlet.js'
 import {PANELS} from '../src/rules.js'
 import {acStorage} from '../src/ac-retrofit.js'
+import {maxCase,maxPitch,maxPVSpread,maxTerminals} from '../src/solarbank-max.js'
+import {maxMount,maxBraceGeometry} from '../src/max-stand.js'
+import {acMaxMount} from '../src/retrofit-ac-layout.js'
 import {localizeText} from '../src/languages.js'
 
 // Match the four numbered MPPTs in the wiring list and their Y pins.
@@ -146,29 +151,161 @@ export function drawPlan(c,T,state,camera){
   c.fillRect(x-w/2,y-14,w,28);c.strokeRect(x-w/2,y-14,w,28)
   c.fillStyle=color;c.fillText(text,x,y+5)
  }
+ // The screen and brushed cap are part of the head, not the BP7000s.
+ // Use the same proportions on the unpacking tray and at the final site.
+ function maxFace(at,w,h,edge,stroke=1){
+  rect(at,w,h,'#4e4d53',edge,stroke)
+  rect((x,y)=>at(x,y+h*.332),w*.994,h*.33,'#949599',null)
+  rect((x,y)=>at(x,y+h*.087),w*.994,h*.156,'#bfc4c8',null)
+  rect((x,y)=>at(x,y+h*.087),w*.69,h*.15,'#0c1016',null)
+  line(at(-.22*w,h*.05),at(.22*w,h*.05),mint,1.5)
+  const l=point(at(-w*.5,0)),r=point(at(w*.5,0))
+  if(!l||!r)return
+  const span=Math.hypot(l[0]-r[0],l[1]-r[1])
+  if(span<78)return
+  if(span>=96)for(const sign of [-1,1]){
+   rect((x,y)=>at(x+sign*w*.29,y+h*.087),w*.017,h*.032,'#ced4da',null)
+   for(let i=0;i<3;i++)rect((x,y)=>at(x+sign*w*(.052+i*.008),y+h*.087),w*.003,h*(.05-i*.009),'#c3edf1',null)
+  }
+  const label=point(at(0,h*.335))
+  if(!label)return
+  c.save()
+  c.translate(...label);c.rotate(Math.atan2(r[1]-l[1],r[0]-l[0]))
+  c.font='800 '+Math.max(8,Math.min(18,span*.061))+'px Manrope, sans-serif';c.textAlign='center'
+  c.textBaseline='middle';c.fillStyle='#fff';c.fillText('ANKER',0,0)
+  c.restore()
+ }
+ function maxBraces(at,mount){
+  if(!mount.supported||!mount.anchors.length)return
+  const {face,span,top,upright,rear}=maxBraceGeometry(mount)
+  const posts=mount.wallGap==null
+  if(posts)for(const y of [.042,...mount.anchors.map(h=>h+.044)])
+   rect((u,v)=>at(u,y+v,upright),span*2,.029,'#3b454e','#868f96',1)
+  for(const x of [-span,span]){
+   if(posts)rect((u,v)=>at(x+u,top/2+v,upright),.046,top,'#3b454e','#868f96',1)
+   for(const y of mount.anchors){
+    line(at(x,y,rear+.105),at(x,y,face),'#9aaab7',2)
+    rect((u,v)=>at(x+u,y+.037+v,face),.044,.069,'#bac2c8','#6a757f',1)
+   }
+  }
+ }
+ // Keep the handle recess, rear service strip and valve aligned with
+ // the 3D cabinet. At house scale only the silhouette is discernible.
+ function maxSide(at,id,sign,base,head){
+  const [w,,depth]=maxCase[id],[,h,d]=head?maxCase[id]:maxCase.bp7000
+  const side=(z,y)=>at(sign*w/2,base+y,depth/2-d+z)
+  const face=(z,y,b,a,fill,ink=null)=>rect((u,v)=>side(z+u,y+v),b,a,fill,ink,.7)
+  face(d/2,h/2,d,h,'#393b41','#98aab5')
+  const left=point(side(0,h/2)),right=point(side(d,h/2))
+  if(!left||!right||Math.hypot(right[0]-left[0],right[1]-left[1])<10)return
+  const seam=head?.098:.078,grip=d-seam-(head?.02:.001)
+  face(seam/2,h/2,seam-.008,h-.039,'#262b34','#596472')
+  face(seam+grip/2,h-(head?.070:.045),grip-.008,.043,'#10151f','#707c87')
+  if(sign<0)return
+  const round=(z,y,r)=>path(Array.from({length:10},(_,i)=>side(z+r*Math.cos(i*Math.PI/5),y+r*Math.sin(i*Math.PI/5))),'#161c25','#66727e',.7)
+  if(!head)return round(d/2-.104,h-.058,.020)
+  const [,y,z]=maxTerminals(id).ac,rear=z+d/2
+  round(rear,y,.019)
+  round(rear,.091,.025)
+  for(const [v,a] of [[.243,.039],[.174,.054]])face(rear,v,a,a,'#10151f','#555e68')
+ }
+ function maxCabinet(m){
+  const [w,h,d]=maxCase.sbmax,packs=m.rig?.first.packCount??0
+  const at=(x,y,z)=>m.local(V(x,y-m.size.height/2,z))
+  const eye=camera.position.clone().sub(m.center)
+  const side=Math.sign(eye.dot(m.right)),front=eye.dot(m.facing)>0
+  const mount=maxMount(m,packs),{stand}=mount
+  if(stand){
+   const {feet,top,plinth,floor}=stand,sign=front?1:-1
+   if(!plinth)rect((u,v)=>at(u,floor-top-v*Math.tan(stand.angle),v),w+.10,d+.10,'#030d17a3',null)
+   if(plinth){
+    const level=floor-top+plinth
+    rect((u,v)=>at(u,level,v),w+.03,d+.022,'#969997','#c1c6c6',1)
+    rect((u,v)=>at(u,level-plinth/2+v,sign*(d+.022)/2),w+.03,plinth,'#757c81','#9da6ac',1)
+   }
+   for(const {x,y,z} of feet){
+    const foot=y-top
+    rect((u,v)=>at(x+u,foot/2+v,z),.036,-foot,'#394958','#9cabb8',1)
+    rect((u,v)=>at(x+u,foot+.004+v,z),.060,.008,'#192531','#758088',1)
+   }
+   rect((u,v)=>at(u,-.009+v,sign*d/2),w,.018,'#444f58','#909ea9',1)
+  }else{
+   const back=-d/2-.031
+   for(const x of [-.272,.272]){
+    rect((u,v)=>at(x+u,.105+v,back),.066,.26,'#394958','#7a8998',1)
+    rect((u,v)=>at(x+u,-.009,v-.0155),.1,d+.031,'#58636b','#909ea9',1)
+   }
+   rect((u,v)=>at(u,-.009+v,d/2),w,.018,'#444f58','#909ea9',1)
+  }
+  if(front)maxBraces(at,mount)
+  for(let i=0;i<=packs;i++){
+   const head=i===packs,base=i*maxPitch,H=head?h:maxPitch,D=head?d:maxCase.bp7000[2]
+   const z=d/2-D/2,y=base+H/2
+   maxSide(at,'sbmax',side,base,head)
+   rect((u,v)=>at(u,base+H,z+v),w,D,'#747781','#98aab5',1)
+   if(!front){
+    rect((u,v)=>at(u,y+v,d/2-D),w,H,'#343940','#859398',1)
+    continue
+   }
+   const face=(u,v)=>at(u,y+v,d/2)
+   if(head)maxFace(face,w,H,'#b2c2ce')
+   else rect(face,w,H,'#595960','#a9b0ba',1)
+  }
+  if(!front)maxBraces(at,mount)
+  if(side<0)for(let i=0;i<3;i++){
+   const port=m.port(i)
+   line(port,port.clone().addScaledVector(m.right,.012),inputInk[i],3)
+  }
+  if(side>0)line(m.ac,m.ac.clone().addScaledVector(m.right,-.018),blue,3)
+ }
  // The close-up uses the storage station's own camera. Project the same
  // cabinet and AC cord, without overlaying the distant PV mounting plane.
  if(phase==='operation'&&g.retrofitScreen){
   const order=g.retrofit?.order
+  // The truck and lifting table are away from the original mounting site.
+  // The exterior plan alone would show an empty plot during these steps.
+  if(g.dev==='sbmax'&&fx?.retrofit?.root&&order&&
+     (order.kind==='pack'||order.kind==='panel'&&['delivery','unpack','isolate'].includes(order.phase)))
+   return assemblyView(c,T,fx.retrofit.root,camera)
   const item=g.retrofitScreen==='review'?g.retrofitChoice:g.retrofitScreen==='done'?g.retrofit?.history?.at(-1):order
-  const ac=item?.kind==='ac'&&acStorage(item.acStorage)
-  const cabinet=ac&&state.stage?.getObjectByName('AC-Speicher · '+ac.id)
+  const ac=item?.kind==='ac'&&acStorage(item.acStorage,item.acPacks)
+  // During an expansion preview the paid cabinet is still in the scene,
+  // hidden behind the proposed stack. Project only the visible station.
+  const cabinet=ac&&state.stage?.getObjectsByProperty('name','AC-Speicher · '+ac.id)
+   .find(unit=>unit.parent?.visible&&unit.parent.name==='AC · Speicherplatz')
   const bay=cabinet?.parent
   if(bay?.name==='AC · Speicherplatz'){
    const {width:w,height:h,depth:d}=cabinet.userData.size
    const at=(x,y,z)=>V(x,y,z).applyMatrix4(cabinet.matrixWorld)
    const fixed=(x,y,z)=>V(x,y,z).applyMatrix4(bay.matrixWorld)
-   const ink='#81ddff',side=-w/2-.186,rear=-d/2-.064
-   rect((x,z)=>fixed(x-.09,.07,z),w+.34,d+.22,'#425f71','#7090a4')
+   const sign=ac.id==='sbmaxac'?1:-1
+   const ink='#81ddff',side=sign*(w/2+.186),rear=-d/2-.064
+   rect((x,z)=>fixed(x+sign*.09,.07,z),w+.34,d+.22,'#425f71','#7090a4')
    line(fixed(side,.07,rear),fixed(side,.40,rear),'#a2bcca',6)
    rect((x,y)=>fixed(side+x,.40+y,rear+.05),.14,.19,'#cfdee5','#557b94')
    marker(fixed(side,.4,rear+.06),'AC',ink)
    const face=(x,y)=>at(x,y+h/2,d/2)
-   for(const x of [-w/2,w/2])rect((z,y)=>at(x,y+h/2,z),d,h,'#416075',ink)
-   rect((x,z)=>at(x,h,z),w,d,'#88a4b8',ink)
-   rect(face,w,h,'#163549',ink,2)
-   if(ac.id==='sf2400ac')line(face(-w/2,h*.2),face(w/2,h*.2),ink,2)
-   line(face(-w*.26,h*.34),face(w*.26,h*.34),order&&order.phase!=='test'?ink:mint,3)
+   if(ac.id==='sbmaxac'){
+    const [width,height,depth]=maxCase.sbmaxac,packs=ac.packs??0
+    maxBraces(at,acMaxMount(packs))
+    for(let n=0;n<=packs;n++){
+     const head=n===packs,H=head?height:maxPitch
+     const center=n*maxPitch+H/2
+     maxSide(at,'sbmaxac',1,n*maxPitch,head)
+     const front=(x,y)=>at(x,center+y,depth/2)
+     if(head)maxFace(front,width,H,'#b2c2ce')
+     else rect(front,width,H,'#595960','#a9b0ba')
+    }
+    rect((x,z)=>at(x,h,z),width,depth,'#747781','#98aab5')
+    const [sx,sy,sz]=cabinet.userData.ac
+    line(at(width/2,sy,sz),at(sx,sy,sz),'#12181e',7)
+   }else{
+    for(const x of [-w/2,w/2])rect((z,y)=>at(x,y+h/2,z),d,h,'#416075',ink)
+    rect((x,z)=>at(x,h,z),w,d,'#88a4b8',ink)
+    rect(face,w,h,'#163549',ink,2)
+    if(ac.id==='sf2400ac')line(face(-w/2,h*.2),face(w/2,h*.2),ink,2)
+    line(face(-w*.26,h*.34),face(w*.26,h*.34),order&&order.phase!=='test'?ink:mint,3)
+   }
    const cord=bay.getObjectByName('AC · Speicherleitung')
    const curve=cord?.geometry.parameters?.path
    if(cord?.visible&&curve){
@@ -176,7 +313,8 @@ export function drawPlan(c,T,state,camera){
     const pts=Array.from({length:25},(_,i)=>curve.getPointAt(fill*i/24).applyMatrix4(cord.matrixWorld))
     path(pts,null,'#071b29',6);path(pts,null,mint,2.4)
    }
-   marker(face(0,-h*.075),(ac.wh/1000).toLocaleString('de-DE')+' kWh',ink)
+   const labelY=ac.id==='sbmaxac'&&!ac.packs ? -h*.22 : -h*.075
+   marker(face(0,labelY),(ac.wh/1000).toLocaleString('de-DE')+' kWh',ink)
    return
   }
  }
@@ -184,6 +322,8 @@ export function drawPlan(c,T,state,camera){
   drawResidence(p,r.wx,camera,{V,path,line},night,true)
   return
  }
+ if(fx?.optimizer)return assemblyView(c,T,fx.optimizer,camera)
+ if(roofAssembly(c,T,state,camera))return
  if(['install','fix','wallAnchor','brace','balconyBase'].includes(phase)){
   if(phase==='wallAnchor'||phase==='brace'||p.id==='pitch'||phase==='install'){
    // Keep the contact surface in shot. Clip the background tiles against the
@@ -376,6 +516,10 @@ export function drawPlan(c,T,state,camera){
      const {w:a,h:b,at:q}=card(piece.bounds),kind=piece.kind
      const selected=g.freightRow===piece.index
      const outline=selected?gold:'#f1e4c9'
+     if(kind==='battery'&&g.receipt.model==='sbmax'){
+      maxFace((u,v)=>q(u-.026*a,-v),a*.91,b*.97,outline,selected?3:1.3)
+      continue
+     }
      rect(q,a*.97,b*.97,kind==='meter'?'#edf1ee':'#455965',outline,selected?3:1.3)
      if(['meter','device','battery'].includes(kind)){
       rect((u,v)=>q(u,v-.12*b),a*.67,b*.3,'#0c2232',mint)
@@ -571,6 +715,43 @@ export function drawPlan(c,T,state,camera){
   }
   const across=pose.size.sidePorts?pose.facing:pose.right
   const at=(x,y,z=0)=>socket.clone().addScaledVector(across,x).addScaledVector(pose.up,y).addScaledVector(axis,z)
+  if(g.dev==='sbmax'){
+   // Each of the three independent inputs is a pair on the left side.
+   // Place the hotspot between the two matching contacts, as in 3D.
+   const [w,h,d]=maxCase.sbmax
+   const shell=pose.center.clone().sub(socket)
+   const x=shell.dot(across),y=shell.dot(pose.up),wall=shell.dot(axis)+w/2
+   const plate=(u,v)=>at(x+u,y+v,wall)
+   rect(plate,d,h,'#57595e','#adb7bf',1.8)
+   rect((u,v)=>plate(u-d/2+.049,v),.098,h,'#36383e','#868b94')
+   rect((u,v)=>plate(u+.039,v+h/2-.07),.218,.042,'#15171a','#777e85')
+   const a=point(socket),b=point(at(0,.01,0))
+   if(!a||!b)return
+   const scale=Math.max(.6,Math.hypot(a[0]-b[0],a[1]-b[1])/10)
+   c.lineCap='butt'
+   for(let i=2;i>=0;i--){
+    const active=i+1===fx.port,live=g.cables.includes(i+1)
+    const level=pose.port(i).sub(socket).dot(pose.up)
+    for(const sign of [-1,1]){
+     const u=sign*maxPVSpread,band=sign>0?'#eb785c':'#bdc9d1'
+     const barrel=(start,end,size,ink)=>line(at(u,level,start),at(u,level,end),ink,size*scale)
+     barrel(wall,0,15,'#0c1017')
+     barrel(wall,-.008,17,active?gold:live?mint:'#626972')
+     barrel(-.004,0,15,band)
+     if(!live&&!(active&&fx.kind==='plug'))continue
+     const z=live?0:.067*(gap??1)
+     const turn=live&&level>0?1:-1
+     const tail=[at(u,level,z+.04),at(u,level,z+.055),at(u,level+turn*.012,z+.078),at(u*1.1,level+turn*.36,z+.135)]
+     path(tail,null,'#090d14',6*scale)
+     barrel(z-.007,z,7,'#c9d2d7')
+     barrel(z,z+.046,14,'#111a22')
+     barrel(z+.004,z+.008,15,band)
+     for(let j=0;j<3;j++)barrel(z+.028+j*.005,z+.03+j*.005,15,'#41515c')
+    }
+   }
+   if(fx.kind==='pv')marker(at(0,.023),fx.label,gold)
+   return
+  }
   const face=(x,y)=>at(x,y,-.035)
   rect(face,.42,.3,'#334958','#8ca7b7',2)
   const sleeve=(a,b,width,color)=>line(at(0,0,a),at(0,0,b),color,width)
@@ -615,22 +796,32 @@ export function drawPlan(c,T,state,camera){
  }
  const sunlight=phase==='day'&&g.sunview?dayShadows(c,g,r,V,point,state.stage?.userData?.weatherView):null
  sunlight?.ground(coords)
+ const draft=phase==='operation'&&['plan','review'].includes(g.retrofitScreen)&&g.retrofitPlan
+ const maxPreview=phase==='operation'&&g.retrofitScreen==='review'&&state.stage?.userData?.maxPreview
+ const order=phase==='operation'&&g.retrofit?.order
+ const upgrade=order?.kind==='panel'&&fx?.retrofit?.panels
+ const connecting=upgrade&&['connect','test'].includes(order.phase)
+ const focusPanel=connecting&&order.phase==='connect'?upgrade.first+order.connected:-1
  function routes(behind){
-  if(!loom)return
+  if(maxPreview||!loom&&!connecting)return
   const compare=phase==='wirePlan'
   const record=compare&&!g.priorView&&state.proposal?state.proposal.plan:g
   const focus=compare?g.lineFocus:null
   const joins=[]
   c.save()
   c.lineJoin='round'
-  for(const id of [...p.layout.keys(),'ac']){
-   if(id==='ac'?!compare&&!g.readyAC&&!g.ac:!record.cables?.[id])continue
+  for(const id of [...(connecting?upgrade.plan:p).layout.keys(),'ac']){
+   const next=connecting&&id!=='ac'
+   if(id==='ac'){
+    if(!loom||!compare&&!g.readyAC&&!g.ac)continue
+   }else if(next?focusPanel>=0&&id>focusPanel:!record.cables?.[id])continue
    const sibling=focus!=null&&focus!==id
    if(sibling&&(id==='ac'||focus==='ac'||record.cables[id]!==record.cables[focus]))continue
-   const route=loom.run(id,record)
+   const route=next?upgrade.loom.run(id):loom.run(id,record)
    if(!route?.pts?.length||sibling&&!route.trunk)continue
-   const ink=behind?'#7ea5b47a':id==='ac'?blue:inputInk[route.mppt-1]??gold
-   path(route.pts,null,ink,behind?1.5:3)
+   const mppt=g.dev==='sbmax'?(next?order.cablesAfter:record.cables)?.[id]:route.mppt
+   const ink=behind?'#7ea5b47a':id==='ac'?blue:inputInk[mppt-1]??gold
+   path(route.pts,null,id===focusPanel?mint:ink,id===focusPanel?4:behind?1.5:3)
    // The first branch owns the common run, including when a different
    // module in that group has focus. Older point-to-point saves have none.
    if(route.trunk&&!route.branch.slot){
@@ -676,8 +867,10 @@ export function drawPlan(c,T,state,camera){
   for(let x=left-(bottom-top);x<right;x+=11){c.moveTo(x,bottom);c.lineTo(x+bottom-top,top)}
   c.stroke();c.restore()
  }
- for(const [i,piece] of p.layout.entries()){
-  const f=sunlight?.panes[i]??slot(i,piece.model),active=i===g.pick,edit=i===g.edit&&phase==='layout'
+ const panes=connecting?upgrade.frames:sunlight?.panes??diagramPanels(r,p,slot,draft?.slots)
+ for(const [i,f] of panes.entries()){
+  const piece=p.layout[i],proposed=draft&&i>=p.count
+  const active=proposed?draft.selected===i-p.count:i===focusPanel||i===g.pick,edit=i===g.edit&&phase==='layout'
   const ink=edit||active?gold:mint
   let at=(x,y)=>f.at(x,y,.035)
   if(active&&phase==='align'){
@@ -685,7 +878,7 @@ export function drawPlan(c,T,state,camera){
    at=fx?.hooks?(x,y)=>fx.m.localToWorld(V(x,y,.046)):(x,y)=>f.at(x+g.dx,y+g.dy,.046)
   }else if(active&&fx?.kind==='lift')at=(x,y)=>fx.panelLift.localToWorld(V(x,y,0))
   const ghost=!g.built[i]&&!active&&['rack','slot','safety','access'].includes(phase)
-  rect(at,f.w,f.h,ghost?'#16496299':sunlight?.color??'#08263f',ghost?blue:ink,edit||active?3:2)
+  rect(at,f.w,f.h,proposed?'#125d70be':ghost?'#16496299':sunlight?.color??'#08263f',ghost?blue:ink,edit||active?3:2)
   for(let j=1;j<8;j++){
    const k=j/8-.5
    line(at(k*f.w,-f.h/2),at(k*f.w,f.h/2),'#5094bf99',.9)
@@ -704,13 +897,15 @@ export function drawPlan(c,T,state,camera){
    }
   }
   if((phase==='layout'||phase==='plan')&&p.count<=12)marker(warning??at(0,0),'M'+(i+1),warning?'#ff9983':ink)
+  if(proposed)marker(at(0,0),String(i-p.count+1),ink)
  }
+ if(upgrade&&order.phase==='place')assemblyView(c,T,fx.retrofit.root,camera)
  if(!sunlight)routes(false)
  if(phase==='route'&&loom){
   const route=loom.pending().current
   if(route?.pts?.length)path(route.pts,null,mint,3)
  }
- const mounted=phase==='deviceXY'&&g.custom?A.getPose(g.custom):A.pose
+ const mounted=phase==='deviceXY'&&g.custom?A.getPose(g.custom):maxPreview||A.pose
  if(mounted?.center){
   if(mounted.rig?.towers.length>1){
    const {towers,hub}=mounted.rig
@@ -724,8 +919,9 @@ export function drawPlan(c,T,state,camera){
    }
    for(const [i,tower] of towers.entries())cabinet(tower.at,tower.size,String(i+1))
    if(hub)cabinet(hub.position,hub.userData.size,'AC')
-  }else if(phase!=='wirePlan'||g.lineFocus==null)marker(mounted.center,'PV',gold)
-  if(phase!=='wirePlan'||g.lineFocus==null)marker(r.ac,'AC',blue)
+  }else if(g.dev==='sbmax')maxCabinet(mounted)
+  else if(phase!=='wirePlan'||g.lineFocus==null)marker(mounted.center,'PV',gold)
+  if(!(phase==='operation'&&g.dev==='sbmax'&&g.retrofitScreen)&&(phase!=='wirePlan'||g.lineFocus==null))marker(r.ac,'AC',blue)
  }
  const wx=state.stage?.userData?.weatherView
  if(wx&&(phase==='day'||phase==='operation'&&g.operation?.view==='outside')){

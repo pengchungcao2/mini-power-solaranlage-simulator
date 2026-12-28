@@ -33,7 +33,7 @@ struct Rect
 };
 struct Strip
 {
-    static constexpr int maxRects=capacity+16;
+    static constexpr int maxRects=capacity+18; // includes both MAX anti-tip rails
     static constexpr int maxPins=4*maxRects+2;
     struct Fold { V p{}; double s=0.; };
     Fold knots[16]{};
@@ -131,9 +131,20 @@ struct Strip
             const auto o=panes[i];
             block({Face::Facade,(o.top()+o.base())*.5,o.y},(o.top()-o.base())*.5+2.,o.halfWidth()+2.);
         }
-        if(mount.face==Face::Facade) block(mount,35.5,42.);
+        if(mount.face==Face::Facade)
+        {
+            block(mount,35.5,42.);
+            if(b.solarbankMax() && !b.legacyEquipment)
+            {
+                // Reserve the two upper tie lanes up front. A later third
+                // pack must not put its backing plates through a paid lead.
+                constexpr double lo=35.5,hi=maxbank::base+maxbank::postHeight(maxbank::wallPacks)+3.-35.;
+                for(double y:{-maxbank::postY,maxbank::postY})
+                    block({mount.face,mount.u+(lo+hi)*.5,mount.v+y},(hi-lo)*.5,5.);
+            }
+        }
         else if(!Build::indoor(mount.face) && b.has(mount.face))
-            block(mount,25.*std::cos(b.inclination(mount.face)*rad),45.);
+            block(mount,25.*std::cos((b.legacyEquipment?b.inclination(mount.face):b.unitInclination())*rad),45.);
         // A ground lead runs 3 cm above the lawn. The 48 cm walls are
         // solid even when a straight line would pass between the plants.
         if(b.hasPlanters())
@@ -330,23 +341,25 @@ struct SolixPort
     static constexpr double separation=1.51;
     static constexpr double travel=3.65,face=-24.61;
     static constexpr double height(int unit){
-        return Sun500::supports(unit)?Sun500::height:unit==Flow2400::id?Flow2400::height:unit==4?33.85:26.25;
+        return unit==solarbankMaxUnit?maxbank::height(false):Sun500::supports(unit)?Sun500::height:unit==Flow2400::id?Flow2400::height:unit==4?33.85:26.25;
     }
-    static constexpr double axis(int unit){ return unit==Flow2400::id?Flow2400::pvX:unit==4?9.72:6.92; }
+    static constexpr double axis(int unit){ return unit==solarbankMaxUnit?maxbank::pv(0).x:unit==Flow2400::id?Flow2400::pvX:unit==4?9.72:6.92; }
     static constexpr double row(int unit,int input){
-        if(Sun500::supports(unit))return Sun500::pvZ;
+        if(unit==solarbankMaxUnit)return maxbank::pv(input).z;
+        if(Sun500::supports(unit))return Sun500::row(input);
         if(unit==Flow2400::id)return Flow2400::pvZ(input);
         return height(unit)*(unit==4?.725-input*.147:.804-input*.192);
     }
-    bool horizontal() const { return Sun500::supports(model); }
+    bool sun() const { return Sun500::supports(model); }
     bool onRight() const { return model==Flow2400::id; }
-    bool routedToClip() const { return horizontal() || onRight(); }
-    double x() const { return horizontal()?Sun500::pvX(pin):axis(model); }
-    double z() const { return (station?13.:horizontal()?Sun500::base:model==4?15.65:19.65)+row(model,pin); }
+    bool routedToClip() const { return model==solarbankMaxUnit || sun() || onRight(); }
+    double x() const { return sun()?Sun500::gridX:axis(model); }
+    double z() const { return (model==solarbankMaxUnit?maxbank::base:station?13.:sun()?Sun500::base:model==4?15.65:19.65)+row(model,pin); }
     // Each occupied cabinet row receives just one positive/negative pair.
     static constexpr double channelY=-30.85;
     V seat(const Build& b,int pole=0,double gap=0.,double lift=0.) const {
-        if(horizontal())return b.unitAt(x(),offset+Sun500::pvSide-gap,z()+pole*separation+lift);
+        if(model==solarbankMaxUnit)return b.unitAt(x()+pole*maxbank::pvSpread,offset+maxbank::pv(pin).y-gap,z()+lift);
+        if(sun())return b.unitAt(x()+pole*Sun500::poleX,offset+Sun500::pvSide-gap,z()+pole*Sun500::poleZ+lift);
         if(onRight())return b.unitAt(x()+pole*separation,offset+Flow2400::pvSide+gap,z()+lift);
         return b.unitAt(x()+pole*separation,offset+face-gap,z()+lift);
     }
@@ -357,12 +370,13 @@ struct SolixPort
     V foot(const Build& b) const {
         // Keep the drop outside the folded 56 cm tray, also on a short
         // peer stand. Each row has its own lane down to the floor clip.
+        if(model==solarbankMaxUnit)return b.unitAt(16.2-pin*1.62,offset-38.4,4.35);
         if(onRight())return b.unitAt(12.1-pin*1.62,offset+29.65,4.35);
-        return b.unitAt(horizontal()?x():14.86-pin*1.62,offset-29.65,4.35);
+        return b.unitAt(sun()?Sun500::clipX(pin):14.86-pin*1.62,offset-29.65,4.35);
     }
 };
 // Shared side plug animation, independent of smart meter brand.
-inline bool solix(const Build& b){ return b.unit==2 || b.unit==4 || Sun500::supports(b.unit) || b.unit==Flow2400::id; }
+inline bool solix(const Build& b){ return b.solarbankMax() || b.unit==2 || b.unit==4 || Sun500::supports(b.unit) || b.unit==Flow2400::id; }
 inline SolixPort solixPort(const Build& b,int i)
 {
     const int station=b.stationFor(i);
@@ -377,8 +391,8 @@ inline SolixView solixView(const Build& b,int i,bool overview,bool inlet,double 
     const bool branches=overview || (inlet && port.ways>1);
     auto aim=branches?port.inlet(b,0,1.3,lift):port.seat(b,0,3.8,lift);
     if(overview){
-        const double midZ=.5*(SolixPort::row(port.model,0)+SolixPort::row(port.model,3));
-        aim=b.unitAt(port.horizontal()?0.:port.x()-12.7,port.offset+sign*SolixPort::channelY,
+        const double midZ=.5*(SolixPort::row(port.model,0)+SolixPort::row(port.model,b.solarbankMax()?maxbank::mppts-1:3));
+        aim=b.unitAt(port.x()-12.7,port.offset+sign*SolixPort::channelY,
             port.z()-SolixPort::row(port.model,port.pin)+midZ+lift);
     }
     // On a side balcony stay inside the guard. On an indoor cutaway the
@@ -388,8 +402,8 @@ inline SolixView solixView(const Build& b,int i,bool overview,bool inlet,double 
     // Keep a stable view of the four rows while engaging the cabinet plugs.
     // A close side guard leaves room only for the individual-row shot.
     if(!inlet && !overview && limit<=-47.){
-        const double midZ=.5*(SolixPort::row(port.model,0)+SolixPort::row(port.model,3));
-        const auto center=aim+move(port.horizontal()?-port.x():-6.9,0.,midZ-SolixPort::row(port.model,port.pin)-.62);
+        const double midZ=.5*(SolixPort::row(port.model,0)+SolixPort::row(port.model,b.solarbankMax()?maxbank::mppts-1:3));
+        const auto center=aim+move(-6.9,0.,midZ-SolixPort::row(port.model,port.pin)-.62);
         const double depth=b.inclination(mount.face)==0.?58.3:70.;
         const auto camera=center+move(-34.,sign*std::max(limit,-depth),4.2);
         if(mount.face!=Face::Terrace || camera.x>=14.)return {camera,center};
@@ -417,7 +431,7 @@ inline void clearSidePosts(const Build& b,Wire& wire,int i,double rise)
        b.unitAnchor().face!=Face::Facade || wire.size<(hms||shared?3:4)) return;
     const auto base=b.unitPos();
     const auto port=solixPort(b,i);
-    const double high=rise+(rail?64.:hms?54.:port.horizontal()?Sun500::base+Sun500::height-6.:
+    const double high=rise+(rail?64.:hms?54.:port.sun()?Sun500::base+Sun500::height-6.:
         Flow2400::base+Flow2400::height-6.);
     Strip posts;
     for(double side:{-16.,16.})
@@ -494,11 +508,11 @@ struct BranchPair
             auto corner=[&](V a,V b,V c){
                 const V left=a-b,right=c-b;
                 const double radius=std::min({2.8,left.size()*.36,right.size()*.36});
-                const V p=b+left*(radius/std::max(.01,left.size()));
+                const V entry=b+left*(radius/std::max(.01,left.size()));
                 const V q=b+right*(radius/std::max(.01,right.size()));
                 for(int k=0;k<=3;++k){
                     const double t=k/3.,s=1.-t;
-                    emit(p*(s*s)+b*(2.*s*t)+q*(t*t));
+                    emit(entry*(s*s)+b*(2.*s*t)+q*(t*t));
                 }
                 return q;
             };
@@ -778,7 +792,8 @@ inline V branchPoint(const Build& b,int slot,double gap=0.)
 inline V terminal(const Build& b,int slot,double lift=0.)
 {
     if(b.microPV())return hmsTail(b,slot).at(b,0,0.,lift);
-    if(Sun500::supports(b.unit))return b.unitAt(Sun500::pvX(b.localInput(slot)),Sun500::pvSide,Sun500::base+Sun500::pvZ+lift);
+    if(b.solarbankMax())return SolixPort{b.unit,b.localInput(slot),0,0,0.}.seat(b,0,0.,lift+b.packs*maxbank::pitch);
+    if(Sun500::supports(b.unit))return b.unitAt(Sun500::clipX(b.localInput(slot)),Sun500::serviceSide,Sun500::base+Sun500::serviceZ+lift);
     if(b.unit==Flow2400::id)return b.unitAt(Flow2400::pvX,Flow2400::pvSide,Flow2400::base+Flow2400::pvZ(b.localInput(slot))+lift);
     const double y=socketY(b,slot);
     if(b.groupedPV() && !tail(b,slot)) return b.unitAt(5.,y,72.+lift);
@@ -860,6 +875,13 @@ inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
     const auto foot=b.unitAt(x,y,0.);
     const double height=std::min(unit.u+38.,b.limits(unit.face).hi);
     Anchor last{unit.face,wall?height:foot.x,unit.v+(wall?offset:y)};
+    // A paid pre-levelling rack could sit within 28 cm of a roof edge.
+    // Validate its original cable entry until a supported point is chosen.
+    if(b.legacyEquipment && b.solarbankMax() && b.inclination(unit.face)!=0.)
+    {
+        const double tilt=b.inclination(unit.face)*rad;
+        last.u=unit.u+std::cos(tilt)*x-1.55*std::sin(tilt);
+    }
     if(target>=0)
     {
         const auto p=b.wireStart(target);
@@ -895,16 +917,39 @@ inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
         current=next;
     }
     if(target>=0) { w.add(b.wireStart(target)); return w; }
-    if(Sun500::supports(b.unit) || b.unit==Flow2400::id)
+    if(b.solarbankMax() || Sun500::supports(b.unit) || b.unit==Flow2400::id)
     {
         // The final three points price the flexible lead. SolixTail draws
         // that section in the installed scene and follows any added stores.
         const SolixPort port{b.unit,b.localInput(lead.port),0,0,0.};
         const double sign=port.onRight()?-1.:1.;
-        if(wall) w.add(b.unitAt(21.3,sign*(-20.4-port.pin*1.53),4.35));
+        if(b.solarbankMax())
+        {
+            // Enter the PV clips outside the rear anti-tip posts. A wall
+            // base has only a narrow passage between its rails and the fins.
+            const double lane=-38.4;
+            if(wall)
+            {
+                w.add(b.unitAt(18.35,-18.-port.pin*1.55,4.35));
+                w.add(b.unitAt(18.35,lane,4.35));
+            }
+            else if(lead.feed>=0)
+            {
+                const double back=room?-23.5:23.5;
+                if(lead.feed>0) w.add(b.unitAt(back,y,4.35));
+                w.add(b.unitAt(back,lane,4.35));
+            }
+        }
+        else if(wall) w.add(b.unitAt(21.3,sign*(-20.4-port.pin*1.53),4.35));
         w.add(port.foot(b));
-        w.add(port.foot(b)+b.unitAt(0.,0.,port.z()-6.8-4.35)-b.unitPos());
-        w.add(port.sleeve(b,0.));
+        // The last three points are replaced by the flexible tail at draw
+        // time. Keep their surveyed length for current and saved orders.
+        // The fixed floor clip stays put on the MAX. Raise the complete
+        // flexible section to the installed head for quoting AND export.
+        const double rise=b.solarbankMax()?b.packs*maxbank::pitch:0.;
+        const double serviceZ=port.sun()?Sun500::base+Sun500::serviceZ:port.z()+rise;
+        w.add(port.foot(b)+b.unitAt(0.,0.,serviceZ-6.8-4.35)-b.unitPos());
+        w.add(port.sun()?b.unitAt(Sun500::clipX(port.pin),Sun500::serviceSide-9.7,serviceZ):port.sleeve(b,rise));
         w.add(socket);
         return w;
     }

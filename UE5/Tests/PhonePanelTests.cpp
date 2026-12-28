@@ -54,7 +54,6 @@ int rgb(int hex,float=1.f){return hex;}
 constexpr int Ink=0x071c2b,Teal=0x114443,Snow=0xf7fbff,Gold=0xffbf3f,Mint=0x67edc5;
 constexpr const TCHAR* Months[]={L"Jan",L"Feb",L"Mär",L"Apr",L"Mai",L"Jun",L"Jul",L"Aug",L"Sep",L"Okt",L"Nov",L"Dez"};
 constexpr const TCHAR* Policies[]={L"Eigenverbrauch",L"Reserve",L"Direktversorgung"};
-constexpr const TCHAR* Cities[]={L"München",L"Berlin",L"Hamburg"};
 constexpr const TCHAR* Faults[]={L"Schatten auf der Modulfläche",L"Gateway offline",L"Temperaturwarnung",L"Schutzabschaltung"};
 struct Model
 {
@@ -71,6 +70,7 @@ FString Num(double n,int digits=1)
     return t;
 }
 }
+#include "SolarTestCity.h"
 struct ASolarPawn
 {
     solar::Game Session;
@@ -383,7 +383,7 @@ int main()
         h.frame(p);
         assert(h.button(adjust(-1))==(value>10) && h.button(adjust(1))==(value<90));
     }
-    click(nav(2)); assert(h.has(L"Keine Störung") && h.has(L"2000 Wp"));
+    click(nav(2)); assert(h.has(L"Keine Störung") && h.has(L"2000 Wp") && h.has(L"München"));
     assert(l.trigger(Fault::Offline,Life::Connection::Api));
     click(nav(0)); assert(!h.wires && h.has(L"Keine aktuellen Daten") && !h.has(L"0 W"));
     click(nav(1)); assert(h.has(L"Steuerung offline") && !h.button(slider) && !h.button(mode(0)));
@@ -426,5 +426,35 @@ int main()
     assert(l.trigger(Fault::Trip));
     click(nav(0));assert(h.has(L"Kein Notstrom ohne Speicher"));
     click(nav(1));assert(h.has(L"Kein Notstrom verfügbar.") && !h.has(L"Überschüsse"));
+    // Both MAX variants use the separate 3.5 kW socket. The grid-tied
+    // limit of the original microinverter must never appear here.
+    for(bool ac:{false,true})
+    {
+        g.cfg=ac?Build{Site::Garden,0,0,2}:Build{Site::Tile,0,solarbankMaxUnit,8};
+        if(ac) g.cfg.acStore=solarbankMaxAC;
+        g.cfg.pack=bp7000Pack;
+        g.cfg.packs=1;
+        g.cfg.resetPose();
+        g.settledPolicy=Policy::Self;
+        l.begin(g.cfg,g.settledPolicy,2028,7,1,1.);
+        l.stored=g.cfg.storage();
+        for(int i=0;i<l.installed;++i) l.setMode(i,-1);
+        const double base=l.load;
+        l.setMode(0,1);
+        assert(l.setWatts(0,int(std::lround(1500.-base))));
+        EVConfig cfg;
+        cfg.enabled=true;
+        cfg.mode=EVMode::Immediate;
+        assert(l.setEV(cfg) && l.load>3500.);
+        click(nav(1));
+        assert(h.has(L"Notstromanschluss") && h.has(L"3.500 W im Spiel") && h.has(L"Notstrom bei 1500 W"));
+        assert(!h.has(L"Überlast") && h.has(solarui::BackupDuration(l.minutesLeft()).s));
+        assert(l.trigger(Fault::Trip) && l.toggleBackup());
+        h.frame(p);
+        assert(h.has(L"Notstromanschluss aktiv.") && h.has(L"Grenze 3500 W") && !h.has(L"versorgt das Haus"));
+        assert(l.setWatts(0,4000));
+        h.frame(p);
+        assert(h.has(L"Überlast · Geräte ausschalten") && !h.has(L"ca. ") && !h.has(L"Notstromanschluss aktiv."));
+    }
     std::printf("Phone HUD: %d frames, %d text boxes, no overlaps, 4 display scales, live + preview + tutorials OK\n",h.frames,h.labels);
 }

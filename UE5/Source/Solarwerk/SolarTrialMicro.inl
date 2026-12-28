@@ -1,5 +1,5 @@
 // Trial microinverters in rack centimetres. The rear plane is X=15.
-// Keep the original side plugs in DeviceBody independent of the covers.
+// Each trial's connector orientation is drawn in DeviceBody.
 {
     const double FrontX=15.-TD;
     const double CX=Deye?3.425:0.,CoverW=TW-2.*CX;
@@ -11,8 +11,8 @@
         Disk(FrontX+.06,Y,Z,.12,Size,Seal);
         Disk(FrontX-.05,Y,Z,.053,Size*.49,Light);
     };
-    // Two folded ears with an open centre. Height includes the ears on
-    // all but the Q0, for which Deye specifies the casing dimensions.
+    // Height includes the hanger on all but the Q0, for which Deye
+    // specifies the casing dimensions.
     auto Ear=[&](double Y,double W,double H,int Tone){
         for(double K:{-1.,1.})Block(14.63,Y+K*W*.372,Shoulder+H*.5-.25,.71,W*.256,H+.5,Tone);
         Block(14.62,Y,Shoulder+H-.44,.72,W*.58,.88,Tone);
@@ -21,7 +21,8 @@
     if(Deye){
         // SUN-M80G4-EU-Q0. The relay is a separate black housing. The
         // main casting is aluminium throughout, with uninterrupted fins.
-        Ear(CX,5.6,1.8,Iron);
+        for(double K:{-1.,1.})Block(14.63,CX+K*1.64,Shoulder+1.93,.7,2.27,4.36,Iron);
+        Block(14.63,CX,Shoulder+.86,.7,1.32,2.1,Iron);
         for(int J=-9;J<=9;++J)
             Block(FrontX+.82,CX+1.03*J,44.,1.64,.18,18.75,0xd3d5d6);
         for(double S:{-1.,1.}){
@@ -37,29 +38,45 @@
             Block(11.91,-7.2,47.+S*2.15,1.22,1.95,.82,Iron);
             Pin(11.27,-7.2,47.+S*2.15,.62);
         }
-        Mark("DEYE",10.93,-10.6,47.,1.03,0.,Pearl);
+        Block(15.05,CX,44.,.12,14.7,8.7,Pearl);
         Disk(FrontX+Relief,-3.18,48.4,Relief,.94,Alloy);
         Eye(-3.18,48.4,.74);
     }else{
-        const double EarY=Neo?7.1:EZ?9.:8.6;
+        const double EarY=7.1;
         for(double S:{-1.,1.}){
-            Ear(S*EarY,Neo?5.6:EZ?4.2:7.3,TH-CoverH,Seal);
+            if(Neo)Ear(S*EarY,5.6,TH-CoverH,Seal);
+            else if(EZ){
+                // Central open notch above a carrying slot.
+                Block(14.63,S*7.08,Shoulder+.86,.57,4.52,2.39,Seal);
+                Block(14.63,S*4.02,Shoulder+3.03,.57,7.24,2.14,Seal);
+            }
+            else{
+                Block(14.61,S*6.1,Shoulder+1.42,.51,7.8,3.54,Silver);
+                Disk(14.32,S*6.1-.72,Shoulder+1.41,.11,1.46,Steel);
+                Block(14.27,S*6.1+.08,Shoulder+1.41,.11,1.37,.64,Steel);
+                Block(14.26,S*6.1+.76,Shoulder+1.41,.12,.43,1.87,Steel);
+            }
             for(int J=-1;J<=1;++J)
                 Pin(FrontX+Relief,S*(TW*.5-.7),44.+J*(CoverH*.5-1.42),.59);
         }
-        if(!Neo)Block(14.63,0.,Shoulder+TH-CoverH-.43,.72,2.*EarY,.81,Seal);
+        if(Neo)Block(14.63,0.,Shoulder+TH-CoverH-.43,.72,2.*EarY,.81,Seal);
+        if(EZ){
+            Block(14.63,0.,Shoulder+.07,.57,10.3,.67,Seal);
+            Block(14.63,0.,Shoulder+2.18,.57,1.31,.45,Seal);
+        }
         if(Neo){
-            // Growatt NEO 800M-X EU. A tall central spine interrupts the
-            // two banks of vertical ribs. The round lens sits on the spine.
+            // Growatt NEO 800M-X EU manual §3.3: two vertical fin banks,
+            // a diagonal left bank and relief under the top-left wordmark.
             Cap(FrontX+.68,0.,44.,.4,25.5,19.6,.7,0x32383d);
-            for(double S:{-1.,1.}){
-                for(int J=0;J<8;++J)
-                    Block(FrontX+.27,S*(4.+1.19*J),44.,.54,.41,18.8-std::max(0,J-5)*.6,0x454b50);
-                Block(FrontX+.36,S*3.,44.,.35,.49,19.1,SlateGrey);
+            for(int J=0;J<16;++J)
+                Block(FrontX+.27,-1.7+.79*J,44.,.54,.31,18.76,0x454b50);
+            for(int J=0;J<17;++J){
+                const double T=J*1.31;
+                Beam(At(FrontX+.29,-10.31+std::max(0.,T-14.9),34.63+std::min(T,14.9)),
+                     At(FrontX+.29,-10.31+std::min(7.78,T+.81),34.63+std::max(0.,T-6.97)),.39,SlateGrey,true);
             }
-            Cap(FrontX+.27,0.,44.,.55,4.8,19.3,.33,0x292f33);
-            Eye(0.,44.35,2.58);
-            Mark("GROWATT",FrontX-.055,0.,42.1,.68,0.,White);
+            Cap(FrontX+.27,-6.45,51.58,.55,7.83,3.88,.39,0x292f33);
+            Mark("GROWATT",FrontX-.055,-6.45,51.58,.72,0.,White);
         }else if(EZ){
             // APsystems EZ1-M. Bevelled shield and paired cast traces.
             Cap(FrontX+.47,0.,44.,.51,23.7,15.8,.57,0x343b40);
@@ -74,7 +91,7 @@
             // EMEA EZ1-M: blue face label, white manufacturer and series.
             Cap(FrontX-.092,0.,43.76,.18,17.42,8.48,.57,0x294a9e);
             Mark("APSYSTEMS",FrontX-.27,0.,46.32,.81,0.,White);
-            Mark("MICRO",FrontX-.27,-4.24,44.11,.79,0.,White);
+            Mark("MICROINVERTER",FrontX-.27,-4.24,44.11,.79,0.,White);
             Mark("SERIES",FrontX-.27,-4.24,42.56,1.12,0.,White);
             Mark("EZ1",FrontX-.31,4.23,43.32,2.24,0.,White);
             Disk(FrontX+.26,7.5,50.43,.27,.87,Iron);

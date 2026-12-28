@@ -26,7 +26,7 @@ struct TestBench
         using Cycle=StorageCycle;
         if(b.hasACStore())
         {
-            constexpr Cycle::Source lab[]={Cycle::ComputerBildAC,Cycle::EnergienerdsAC,Cycle::TechtestAC};
+            constexpr Cycle::Source lab[]={Cycle::ComputerBildAC,Cycle::EnergienerdsAC,Cycle::TechtestAC,Cycle::EnergienerdsAC};
             static_assert(sizeof(lab)/sizeof(lab[0])==acStoreCount);
             return {lab[b.acStore],acStores[b.acStore].roundTrip};
         }
@@ -180,6 +180,7 @@ struct TestBench
         const auto& b=setup(col);
         // Comparison rules for the shared house connection. Extra storage
         // does not multiply the number of grid connections.
+        if(b.solarbankMaxACStore()) return b.nep()?int(b.installedACW()):maxACDedicatedW;
         if(const auto* model=b.labModel();model && model->coupling!=1) return model->ac;
         switch(b.unit)
         {
@@ -407,7 +408,7 @@ private:
         options[0]=base.unit; // the original includes commissioned packs and peers
         auto offer=[&](int unit)
         {
-            if(unit!=base.unit || base.paired() || base.packs) options[count++]=unit;
+            if(unit!=base.unit || base.paired() || base.packs || base.hasACStore()) options[count++]=unit;
         };
         if(proposal)
         {
@@ -427,6 +428,7 @@ private:
             }
             offer(base.hybrid(false));
             offer(base.hybrid(true));
+            if(base.solarbankMaxFits()) offer(solarbankMaxUnit);
             if(base.count>=12 && !base.tigoMask)
             {
                 for(int i=0;i<mapSeries::models;++i)
@@ -610,10 +612,8 @@ private:
         }
     }
 
-public:
-    bool restore(int col)
+    void restoreSetup(int col)
     {
-        if(!valid(col) || upgradeView()) return false;
         auto& t=trials[col];
         if(requestedColumn==col) cancelAC();
         t.system=base;
@@ -621,6 +621,22 @@ public:
         t.mode=original;
         t.choice=0;
         t.clearPacks();
+    }
+
+public:
+    bool restore(int col)
+    {
+        if(!valid(col) || upgradeView()) return false;
+        restoreSetup(col);
+        replay();
+        return true;
+    }
+    bool restoreAll()
+    {
+        if(!count || upgradeView()) return false;
+        // All three changes belong to the same click. Only the final
+        // comparison is observable, at the exact same calendar instant.
+        for(int i=0;i<3;++i) restoreSetup(i);
         replay();
         return true;
     }
@@ -646,7 +662,7 @@ public:
         b.pack=b.peerPack=b.thirdPack=-1;
         b.packs=b.peerPacks=b.thirdPacks=0;
         t.clearPacks();
-        if(b.unit!=base.unit || model) b.fitMeter();
+        if(b.unit!=base.unit || model || base.hasACStore()) b.fitMeter();
         // A new connection family cannot inherit out-of-range port
         // assignments from the old inverters. Keep array poses unchanged.
         if(base.unit!=b.unit && !(base.groupedPV() && b.groupedPV() && base.inputs()<=b.inputs()))
@@ -654,14 +670,16 @@ public:
         replay();
         return true;
     }
+    // HIT and Huawei select a different kit ID to change storage. MAX
+    // uses a stack of ordinary expansion packs on the same base unit.
+    static bool storageInKit(const Build& b) { return b.stringInverter() && !b.solarbankMax(); }
     int batteryFamilies(int col,int station=0) const
     {
         if(!validStation(col,station) || upgradeView() || setup(col).labModel()) return 0;
         const auto& b=setup(col);
-        // Each string inverter has a single compatible storage family.
-        if(b.stringInverter()) return station==0?1:0;
+        if(storageInKit(b)) return station==0?1:0;
         int n=0;
-        for(int p=0;p<storagePackCount;++p) n+=stackLimit(b.stationUnit(station),p)>0;
+        for(int p=0;p<storagePackCount;++p) n+=b.stationPackLimit(station,p)>0;
         return n;
     }
     bool canBattery(int col,int station=0) const { return batteryFamilies(col,station)>0; }
@@ -670,13 +688,12 @@ public:
     // efficiency rules, where a missing pack must always have ID -1.
     int batteryPack(int col,int station=0) const
     {
-        if(!validStation(col,station) || setup(col).stringInverter()) return -1;
+        if(!validStation(col,station) || storageInKit(setup(col))) return -1;
         const auto& b=setup(col);
-        const int unit=b.stationUnit(station);
         if(b.stationPacks(station)>0) return b.stationPack(station);
         const int preferred=trials[col].preferred[station];
-        if(stackLimit(unit,preferred)>0) return preferred;
-        for(int p=0;p<storagePackCount;++p) if(stackLimit(unit,p)) return p;
+        if(b.stationPackLimit(station,preferred)>0) return preferred;
+        for(int p=0;p<storagePackCount;++p) if(b.stationPackLimit(station,p)) return p;
         return -1;
     }
     int batteryPacks(int col,int station=0) const
@@ -684,21 +701,21 @@ public:
         if(!validStation(col,station)) return 0;
         const auto& b=setup(col);
         if(b.map0()) return b.map0Modules();
-        return b.stringInverter()?int(b.storage()>0.):b.stationPacks(station);
+        return storageInKit(b)?int(b.storage()>0.):b.stationPacks(station);
     }
     int batteryLimit(int col,int station=0) const
     {
         if(!validStation(col,station)) return 0;
         const auto& b=setup(col);
         if(b.map0() && !station) return 3;
-        return b.stringInverter()?int(station==0):stackLimit(b.stationUnit(station),batteryPack(col,station));
+        return storageInKit(b)?int(station==0):b.stationPackLimit(station,batteryPack(col,station));
     }
     bool setBattery(int col,int pack,int quantity,int station=0)
     {
         if(!canBattery(col,station) || quantity<0) return false;
         auto& t=trials[col];
         auto& b=t.system;
-        if(b.stringInverter())
+        if(storageInKit(b))
         {
             if(pack!=-1 || quantity>batteryLimit(col,station) || quantity==batteryPacks(col,station)) return false;
             if(b.map0()) b.unit=mapSeries::first+quantity;
@@ -713,7 +730,7 @@ public:
         else
         {
             if(pack==-1 && !quantity) pack=batteryPack(col,station);
-            const int limit=stackLimit(b.stationUnit(station),pack);
+            const int limit=b.stationPackLimit(station,pack);
             if(!limit || quantity>limit) return false;
             int& current=station==0?b.pack:station==1?b.peerPack:b.thirdPack;
             int& n=station==0?b.packs:station==1?b.peerPacks:b.thirdPacks;
@@ -738,7 +755,7 @@ public:
         const auto& b=setup(col);
         int pack=batteryPack(col,station);
         do pack=(pack+storagePackCount+(delta>0?1:-1))%storagePackCount;
-        while(!stackLimit(b.stationUnit(station),pack));
+        while(!b.stationPackLimit(station,pack));
         return setBattery(col,pack,batteryPacks(col,station),station);
     }
     // Legacy keyboard and replay controls traverse every family/count
@@ -749,19 +766,18 @@ public:
         const auto& b=setup(col);
         const int n=batteryPacks(col,station);
         if(b.map0()) return setBattery(col,-1,(n+(delta>0?1:3))%4,station);
-        if(b.stringInverter()) return setBattery(col,-1,1-n,station);
-        const int unit=b.stationUnit(station);
+        if(storageInKit(b)) return setBattery(col,-1,1-n,station);
         int size=1,index=0;
         for(int p=0;p<storagePackCount;++p)
         {
             if(p==b.stationPack(station) && n>0) index=size+n-1;
-            size+=stackLimit(unit,p);
+            size+=b.stationPackLimit(station,p);
         }
         index=(index+size+(delta>0?1:-1))%size;
         if(!index) return setBattery(col,-1,0,station);
         for(int p=0;p<storagePackCount;++p)
         {
-            const int limit=stackLimit(unit,p);
+            const int limit=b.stationPackLimit(station,p);
             if(index<=limit) return setBattery(col,p,index,station);
             index-=limit;
         }

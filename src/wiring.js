@@ -18,7 +18,7 @@ export function bothMicros(g){
 export function portLabel(g,id){
  const split=splitAt(device(g.dev))
  if(split)return 'Gerät '+(id>split?2:1)+' · PV '+(id>split?id-split:id)
- if(groupedInputs(g))return 'MPPT '+id
+ if(groupedInputs(g)||g.dev==='sbmax')return 'MPPT '+id
  return initialTowerCount(g)>1?'Gerät '+(1+Math.floor((id-1)/4))+' · PV '+(1+(id-1)%4):'PV '+id
 }
 export const isAC=g=>g.activeCable==='ac'
@@ -89,7 +89,7 @@ export function wiring(g,wx,points,ac,pose,anchor,d){
   if(cache.has(key))return cache.get(key)
   // Sparse saved bend lists contain null after a JSON round trip.
   const opt={plan,wx,legacyEntry,preview:!!g.demo,index:acLine?4:i,track,bends:(bends??[]).map(b=>({...b,face:wireFace(b.face||'ground')}))}
-  const mc4=acLine?null:reverse?plug():mc4Frame(pose,port-1)
+  const mc4=acLine?null:reverse||d.id==='sbmax'&&terminal(i)?plug():mc4Frame(pose,port-1)
   const endpoints=acLine?{
    start:pose.ac,startDir:gridDirection,from:face,end:ac,endDir:socketAxis,to:socket.face
   }:!terminal(i)?{
@@ -99,6 +99,11 @@ export function wiring(g,wx,points,ac,pose,anchor,d){
   }
   const route=cableRoute({...opt,...endpoints,equipment:true})
   if(acLine&&g.loc===0)shelterLead(route,pose)
+  if(acLine&&route.available&&pose.size?.hiAC){
+   const {grid,offGrid}=pose.size.hiAC
+   route.hiAC={grid:pose.local(grid.clone()),offGrid:pose.local(offGrid.clone()),
+    right:pose.right,hmsAxis:gridDirection,wall:pose.vertical}
+  }
   if(pose.size?.sidePorts||pose.size?.rearPorts){
    route.rack=rack??=cableRack(pose,g.loc===0)
    if(!acLine)route.lane=(d.rig?.localPorts?.[i]||port||1)-1
@@ -159,7 +164,7 @@ export function wiring(g,wx,points,ac,pose,anchor,d){
   const pv=dc.reduce((s,n)=>s+(n||0),0)+junctions.reduce((s,j)=>s+j.meters,0)
   return {dc,pv,net,total:pv+net,complete:dc.every(n=>n!==null),count:dc.filter(n=>n!==null).length,
    ...(!legacyEntry?{entryVersion:2}:{}),...(junctions.length?{junctions}:{}),
-   ...(groups?{mppt:[...record.cables]}:{})}
+   ...(groups||d.id==='sbmax'?{mppt:[...record.cables]}:{})}
  }
  function optimize(){
   const was=lengths(),ends=points.map((_,i)=>i).filter(terminal)

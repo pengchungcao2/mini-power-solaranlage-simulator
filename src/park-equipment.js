@@ -111,22 +111,29 @@ export function parkEquipment(p,batch,cube,metal,own,tile,shadow){
     for(let i=0;i<12;i++)piece(-.43+i*.048,.013,-.012,.025,.026,.067,vent,true)
    }
   }else if(!container){
-   piece(0,h/2,-.019,w-.012,h-.012,d-.038)
-   piece(0,.079,0,w,.158,d,gray)
+   // 215-2S10 manual figures 2-2/3. One pressure relief panel, two
+   // recessed fork pockets per side and a separate filter at the inlet.
+   piece(0,1.126,-.019,w-.012,h-.164,d-.038)
+   piece(0,.121,0,w,.078,d,gray)
+   for(const a of [-.719,.719])piece(0,.041,a,w,.082,.362,gray)
+   piece(0,.041,0,w,.082,.198,gray)
+   piece(0,h-.006,0,.812,.008,1.355,gray,true)
+   piece(0,h-.001,0,.79,.002,1.335,white,true)
    piece(0,1.135,front-.022,w-.018,1.91,.039)
-   for(const a of [-.38,.38])cover(a,.07,.174,.072,dark)
-   grille(.015,.84,.64,1.07);grille(-.416,.635,.126,.666)
-   grille(-.416,1.31,.126,.112)
-   label('brand',0,1.698,.561,.164)
-   label('warning',.424,1.299,.099,.099)
-   label('plate',-.195,.233,.175,.057)
-   cover(-.416,1.129,.098,.172,dark);trim(-.416,1.17,.029,.035,0xb03d26)
-   cover(.463,1.093,.037,.199,dark)
-   cover(-.016,1.963,.641,.062,dark)
-   lights.push([x+.068,y+1.964,z+front-.001,.39,.016,.004])
+   grille(.035,1.125,.64,.491);grille(.035,.589,.64,.558)
+   grille(-.416,.644,.124,.672);grille(-.416,1.331,.124,.091)
+   cover(-.416,1.125,.084,.192,dark)
+   trim(-.416,1.106,.029,.035,0xb03d26);trim(-.416,1.185,.018,.018,gray)
+   cover(.47,1.119,.042,.183,dark)
+   piece(.47,1.119,front+.011,.023,.146,.024,steel,true)
+   cover(0,1.963,.636,.047,dark)
+   if(first){
+    for(let i=0;i<10;i++)lights.push([x+(i-4.5)*.029,y+1.963,z+front-.001,.024,.009,.004])
+    lights.push([x+.296,y+1.963,z+front-.001,.016,.016,.004])
+    trim(-.296,1.963,.016,.016,steel)
+   }
    for(const side of [-1,1]){
     piece(side*(w*.5-.004),1.147,.819,.008,1.866,.012,gray,true)
-    piece(side*(w*.5-.004),.092,-.54,.008,.077,.32,steel,true)
    }
   }else{
    piece(0,h/2,-.01,w-.061,h-.082,d-.082,gray)

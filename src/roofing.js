@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {hookLayer,panProfile as profile} from './roof-hooks.js'
 import weather from '../public/bau-weathering.jpg'
 
 // The pitched game surface is defined at y=0. Keep the highest crest below
@@ -6,9 +7,6 @@ import weather from '../public/bau-weathering.jpg'
 // Geometry is shared for both slopes and all pitch angles, UVs in metres.
 const {PI,sin,cos}=Math
 function profiledPan(){
- const profile=[[-.151,.031],[-.141,.03],[-.13,.021],[-.115,.005],[-.095,.001],
-  [-.066,0],[-.042,.002],[-.028,.01],[-.015,.026],[0,.032],[.015,.026],
-  [.028,.01],[.042,.002],[.066,0],[.095,.001],[.115,.006],[.13,.022],[.141,.03],[.15,.029]]
  const pos=[],uv=[],colors=[],index=[]
  // A dim contact strip underneath each upper course. The end face is bevelled
  // and has a sharp normal break so the lip reads even in shadow.
@@ -38,7 +36,7 @@ export function makeTiles(load){
  tile.onBeforeCompile=shader=>{
   // Contact follows the actual overlap of the courses. Shade the channels
   // more than the rounded crests, without tessellating every pan again.
-  shader.vertexShader='varying vec2 tileProfile;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+  shader.vertexShader='attribute vec2 clayProfile;\nvarying vec2 tileProfile;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
    #include <uv_vertex>
    tileProfile=position.yz;
    #ifdef USE_INSTANCING
@@ -46,6 +44,8 @@ export function makeTiles(load){
     vMapUv+=vec2(.93,-.95)*corner+.22*sin(corner.yx*42.);
     vBumpMapUv=vMapUv;
     tileProfile.y-=.087;
+   #else
+    tileProfile=clayProfile;
    #endif
   `)
   shader.fragmentShader='varying vec2 tileProfile;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
@@ -56,13 +56,17 @@ export function makeTiles(load){
    roughnessFactor*=1.08-.25*crown;
   `)
  }
- tile.customProgramCacheKey=()=> 'rolled-clay-2'
+ tile.customProgramCacheKey=()=> 'rolled-clay-3'
  return tile
 }
 export function tileLayer(roof,width,length,tile,random){
  const cols=Math.round(width/.3),rows=Math.round(length/.331)
  const across=width/cols,delta=length/rows
  const batch=new T.InstancedMesh(pan,tile,cols*rows),tr=new T.Object3D(),color=new T.Color()
+ if(roof.rotation.y===0){
+  batch.name=hookLayer
+  batch.userData.courses={cols,rows,across,delta}
+ }
  batch.castShadow=batch.receiveShadow=true
  tr.scale.x=across/.30
  tr.scale.z=delta/.331

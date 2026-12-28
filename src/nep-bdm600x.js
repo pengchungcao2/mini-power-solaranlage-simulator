@@ -11,24 +11,34 @@ export function nepTerminals(){
 export function nepBody(s){
  const alu=0xc8cdcf,edge=0x8a9599,gasket=0x3e4547,boot=0x1b2024
  const [w,h,d]=nepSize
- // Mounting plate, slot and separate gasket under the cast front cover.
+ // BDM-600X DE sheet p. 1: a solid plate with two open mounting slots.
+ // Keep the 132 mm packing height and the lead exits on the same datum.
+ s.box(0,.110,-.021,.132,.018,.006,boot)
+ s.box(0,.1255,-.021,.073,.013,.006,boot)
  for(const side of [-1,1]){
-  s.box(.062*side,.106,-.021,.021,.047,.006,gasket,.002)
-  s.box(.062*side,.12,-.0179,.007,.013,.0007,0x14191c,.003)
+  s.box(.0555*side,.1255,-.021,.021,.013,.006,boot)
+  s.pin(.047*side,.112,-.018,.003,.001,edge)
+  s.pin(.047*side,.112,-.0174,.0016,.0006,gasket)
  }
- s.box(0,.128,-.021,.146,.008,.006,gasket,.001)
  s.box(0,.053,-.007,w,.106,d-.014,edge,.006,'alloy')
  s.box(0,.053,.011,w-.003,.103,.003,gasket,.001)
  s.box(.043,.053,.017,.136,.102,.01,alu,.004,'alloy')
  s.box(-.068,.053,.013,.084,.099,.009,edge,.002,'alloy')
- s.offset(-.068,.006,.016,()=>s.fins(.081,.094,.009,17,alu))
+ for(let k=0;k<17;k++){
+  const x=-.068+(k-8)*.00475
+  if(Math.abs(x+.085)<.012){
+   for(const sign of [-1,1])s.box(x,.053+sign*.029,.0205,.0035,.036,.009,alu)
+  }else s.box(x,.053,.0205,.0035,.094,.009,alu)
+ }
+ s.box(-.085,.053,.020,.019,.022,.006,alu)
+ s.pin(-.085,.053,.0236,.0059,.0015,gasket)
+ s.pin(-.085,.053,.0246,.0032,.0007,0xffffff,'z','led')
  for(const x of [-.018,.104])for(const y of [.01,.096]){
   s.pin(x,y,.022,.003,.0015,gasket,'z','alloy',10)
   s.pin(x,y,.023,.0021,.001,edge,'z','alloy',6)
  }
  s.label('NEP',.044,.056,.0224,.061,.021,'#a62727')
  s.label('BDM-600X',.044,.038,.0224,.057,.008,'#3f505b')
- s.pin(.089,.017,.022,.002,.001,0xffffff,'z','led')
  const {ac,port}=nepTerminals()
  // BDM-600X DE sheet p. 1. The four short PV connectors are on
  // the right. Dress their leads back to the existing game targets.

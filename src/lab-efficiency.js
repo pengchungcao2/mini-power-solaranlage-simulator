@@ -1,6 +1,7 @@
 import {detailsOf} from './lab-offers.js'
 import {map0Pair} from './huawei-map0.js'
 import {bankHead,inputWatts,sxtWarning,isSXT} from './bank-spec.js'
+import {maxArray,maxStrings,maxWarning} from './solarbank-max-spec.js'
 import evidence from './lab-evidence.json' with {type:'json'}
 import advanced from './lab-advanced.json' with {type:'json'}
 // Daily yield depends on the test stand. Only the comparable measured
@@ -62,7 +63,7 @@ export function pvCheck(spec,voltage,withDcBattery=false){
  return {lo,hi,label,maxV,caution}
 }
 export function resolveRig(p,r,catalog){
- const {b,selected,extra,host,choices,options,kit,capacity,combo,useful,nominal,expansion}=detailsOf(r,catalog)
+ const {b,selected,extra,host,choices,options,kit,capacity,combo,useful,nominal,expansion,offer}=detailsOf(r,catalog)
  const i=catalog.inverters.find(x=>x.id===r.inv)
  const has=!!r.bat,auto=b?.coupling||(b?.kind==='ac'||(!b&&r.bat!=='custom')?'ac':'dc')
  let route=has?r.route==='auto'?auto:r.route:'pv'
@@ -100,7 +101,7 @@ export function resolveRig(p,r,catalog){
  else if(host)notices.push('Ein Zusatzakku ist im Gesamtwert berücksichtigt. Ohne eigenen Test gilt der Wirkungsgrad des Grundsystems.')
  if(useful&&useful!==nominal&&!r.capacity)notices.push('Nutzbare Energie laut Hersteller statt Nennenergie. Die eingestellte Reserve geht zusätzlich ab.')
  if(b?.bus==='commercial')notices.push('Gewerbespeicher. Ein Haushaltsprofil bildet einen Gewerbebetrieb nur bedingt ab.')
- if(!host&&kit?.kwh>b?.nominal&&!kit.dcCharge&&!kit.dcDischarge)notices.push('Die Setkapazität ist berücksichtigt. Für Leistungsgrenzen und Wirkungsgrad bleibt das Basisgerät maßgeblich. Eine zusätzliche Einheit erhöht im Modell nicht die Anschlussleistung.')
+ if(!host&&kit?.kwh>b?.nominal&&!kit.dcCharge&&!kit.dcDischarge&&!combo.dcCharge&&!combo.dcDischarge)notices.push('Die Setkapazität ist berücksichtigt. Für Leistungsgrenzen und Wirkungsgrad bleibt das Basisgerät maßgeblich. Eine zusätzliche Einheit erhöht im Modell nicht die Anschlussleistung.')
  if(kit?.available===false||b?.availability==='unavailable'||(!integrated&&i?.availability==='unavailable'))notices.push('Mindestens ein Artikel war beim Abruf nicht verfügbar. Für vorhandene Anlagen lässt er sich weiterhin berechnen.')
  if(!integrated&&i?.kind==='hybrid'&&b?.kind==='rack'&&i?.bus&&b.bus&&i.bus!==b.bus)errors.push('Spannungsklassen des Akkus und des Wechselrichters stimmen nicht überein.')
  if(route==='dc'&&!integrated&&has&&!map0)notices.push('Die Kombination mit dem PV-Wechselrichter ist rein rechnerisch. Herstellerfreigabe separat prüfen.')
@@ -109,6 +110,11 @@ export function resolveRig(p,r,catalog){
  if(!Number.isFinite(pvMax))notices.push('Keine feste PV-Leistungsgrenze hinterlegt. Spannung, Strom und Stränge separat prüfen.')
  else if(p.panels.reduce((s,v)=>s+v.wp,0)>pvMax)notices.push('Generator größer als der erfasste PV-Wert. Das Modell begrenzt die Leistung.')
  const parallel=integrated&&bankHead(b.id)&&(p.panels.some(a=>a.mppt)||isSXT(b.id)&&p.panels.length>4)
+ if(integrated&&b.id==='sbmax'){
+  notices.push(maxWarning)
+  if(!maxArray(p.panels.length))notices.push('Außerhalb des Spielbereichs von 8–20 Modulen. Nur theoretischer Vergleich.')
+  else if(p.strings!==maxStrings(p.panels.length))notices.push('Im Max-Modell werden die Module auf '+maxStrings(p.panels.length)+' Stränge verteilt.')
+ }
  if(parallel){
   const third=b.id==='sb3pro'
   if(isSXT(b.id))notices.push(sxtWarning)
@@ -137,6 +143,7 @@ export function resolveRig(p,r,catalog){
  const label=expansion?b.name+' + '+expansion.name+' × '+expansion.count:host?.virtual?host.name:host?baseName+' + '+selected.name:b?.name.includes(' + ')?baseName+' · '+String(+cap.toFixed(3)).replace('.',',')+' kWh':b?.name||(has?'Eigener Speicher':i?.name)
  if(expansion)notices.unshift('Zusatzakku: '+expansion.name+' × '+expansion.count+' · '+String(nominal).replace('.',',')+' kWh gesamt. Ohne separate Leistungsdaten gelten die Grenzen des Grundgeräts.')
  const price=r.price??null
- const parts=expansion?{expansion,units:{[b.id]:1,[expansion.id]:expansion.count+expansion.included}}:{}
+ const parts=expansion?{expansion,units:{[b.id]:1,[expansion.id]:expansion.count+expansion.included}}:
+  offer?{units:{...offer.units},...(r.offerVariant?{offerVariant:r.offerVariant}:{})}:{}
  return {i,b,selected,extra,choices,host,options,kit,has,integrated,voltage,route,cap,nominal,useful,usable:cap*(1-p.reserve/100),ac,pvMax,inverterMax,chargeLimit,dischargeLimit,direct,cycle,notices,errors,label,price,...parts}
 }

@@ -4,6 +4,7 @@ import {doorRect,wallSegments,size as itemSize,titleFor} from './room-plan.js'
 import {Vector3} from 'three'
 import {retrofitSurface} from './retrofit-surfaces.js'
 import {neighbourMetrics} from './neighbour.js'
+import {maxMount,maxMountIssue,maxShelfPacks,oldMaxSurvey,possibleMaxFloor} from './max-stand.js'
 const {cos,sin,abs,min,max}=Math, rad=n=>n*Math.PI/180
 const V=(...a)=>new Vector3(...a)
 export const props={
@@ -429,6 +430,10 @@ export function placementIssue(p,c,d,fp,faces=surfaces(p)){
  const height=atGround(c.face)?c.y-floorY(p,c.x,c.z):V().copy(c).sub(f.origin).dot(f.normal)
  if(!Number.isFinite(dx+dy+height+u+v)||abs(height)>.001||abs(dx)+u>f.width/2+.001||
     abs(dy)+v>f.height/2+.001||!canTurn(f)&&c.yaw)return 'Gerät und Halterung passen nicht auf die Fläche.'
+ if(d.id==='sbmax'&&f.normal.y<.001&&!p[oldMaxSurvey]){
+  const issue=maxMountIssue(maxMount(machinePose(f,c,d),d.rig?.first.packCount??0))
+  if(issue)return issue
+ }
  const span=deckWidth(p)
  const side=c.face==='left'||c.face==='right'
  if(p.scenery?.some(item=>item.kind==='house')){
@@ -547,9 +552,12 @@ export function findPlacement(p,f,d,anchor,fp,faces){
  if(!placementIssue(p,anchor,d,fp,faces))return anchor
  const [x,y]=uv(f,anchor),pad=equipmentFootprint(f,d,0)
  const choices=[]
- for(let v=-f.height*.5+pad.v;v<=f.height*.5-pad.v;v+=.15)
+ const needsFloor=d.id==='sbmax'&&d.rig?.first.packCount>maxShelfPacks&&f.normal.y<.001&&!p[oldMaxSurvey]
+ for(let v=-f.height*.5+pad.v;v<=f.height*.5-pad.v;v+=.15){
+  if(needsFloor&&!possibleMaxFloor(f,f.origin.y+v*f.up.y-d.size[1]/2))continue
   for(let u=-f.width*.5+pad.u;u<=f.width*.5-pad.u;u+=.15)
    choices.push([u,v,(u-x)**2+(v-y)**2])
+ }
  choices.sort((a,b)=>a[2]-b[2])
  for(const [u,v] of choices){
   const c={...fitPoint(p,f,u,v,pad.u,pad.v),yaw:0}

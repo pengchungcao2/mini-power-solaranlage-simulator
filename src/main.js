@@ -18,7 +18,7 @@ import {resetMeter,installedMeter} from './smart-meter.js'
 import {acStation,bindAC,needsMeter,readyForAC,restoreAC,wiredForAC} from './ac-connection.js'
 import './ac-connection.css'
 import {newBench,doBench,cableStation,crimpMotion} from './cable-bench.js'
-import {autoSave,gameSlots,gameMode,playable,progressLabel,slots,slotName} from './game-saves.js'
+import {autoSave,gameSlots,gameMode,playable,progressLabel,slots,slotName,slotDetail} from './game-saves.js'
 import {saveFile,readSaveFile,modeName} from './game-transfer.js'
 import './game-saves.css'
 import './cable-bench.css'
@@ -48,7 +48,9 @@ import {makeMonitor} from './monitor.js'
 import {wireRoomEditor} from './home-editor.js'
 import {enterHome} from './room-plan.js'
 import {ensure,problems,addPanel,attachNearest,position,totals,pinned,rotatable,fitModel,regular} from './layout.js'
-import {ballast,preparation} from './construction.js'
+import {ballast,preparation,pendingRoofHooks} from './construction.js'
+import {hookPose,hookSeat,hookSeconds,hookIntro} from './roof-hooks.js'
+import {placementDuration} from './retrofit-pv-scene.js'
 import {canFinishArray,finishArray,arrayShortcut} from './array-completion.js'
 import {batch,partName,isFix,byBack,byBand,kindName,description,tally,restoreBalconyFix} from './assembly.js'
 import {fasteningMotion} from './hardware.js'
@@ -731,7 +733,6 @@ function saveWarning(mode,loading=false){
 const saveModes=()=>parkUnlocked(profile)?['free','career','park']:['free','career']
 const safeName=name=>slotName(name).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const slotTitle=(index,name)=>name?index+' · '+safeName(name):'Spielstand '+index
-const slotDetail=game=>progressLabel(game)+(device(game.dev)?.short?' · '+device(game.dev).short:'')
 const slotInput=(id,index,name='',act='')=>'<input type="text" class="slotName" id="'+id+'" maxlength="40" aria-label="Name für Spielstand '+index+
  '" placeholder="Name (optional)" autocomplete="off" spellcheck="false" value="'+safeName(name)+'"'+(act?' data-slot-enter="'+act+'"':'')+'>'
 // Keep the main menu compact. Only populated slots appear in the quick
@@ -744,11 +745,11 @@ function saveMenu(icon){
   const auto=data.ongoing[mode]
   const resume=playable(auto,mode)?'<option value="'+mode+':0">Automatisch · '+slotDetail(auto)+'</option>':''
   const entries=slots.map(index=>{
-   const slot=archive.read(mode,index)
-   if(!slot.game)return ''
+   const slot=archive.overview(mode,index)
+   if(!slot.detail)return ''
    const id=mode+':'+index
    quickRecords.set(id,slot.raw)
-   return '<option value="'+id+'"'+(slot.name?' translate="no"':'')+'>'+slotTitle(index,slot.name)+' · '+slotDetail(slot.game)+'</option>'
+   return '<option value="'+id+'"'+(slot.name?' translate="no"':'')+'>'+slotTitle(index,slot.name)+' · '+slot.detail+'</option>'
   }).join('')
   return resume||entries?'<optgroup label="'+modeName(mode)+'">'+resume+entries+'</optgroup>':''
  }).join('')
@@ -774,17 +775,17 @@ function savesPanel(){
  const tabs=saveModes()
  const switcher=play?'':actionRow(tabs.map(tag=>B('saves:'+tag,modeName(tag),'',saveTab===tag?'sel':'')))
  const auto=data.ongoing[saveTab]
- slotList=slots.map(index=>archive.read(saveTab,index))
- const rows=slotList.map(({game,saved,invalid,name},i)=>{
+ slotList=slots.map(index=>archive.overview(saveTab,index))
+ const rows=slotList.map(({detail,saved,invalid,name},i)=>{
   const index=i+1
-  const info=invalid?'Nicht lesbar':game?slotDetail(game)+'<br>'+new Date(saved).toLocaleString('de-DE'):'Frei'
-  const transfer=invalid?'':game?B('exportSlot:'+index,'Export','Download','bare',false,'Spielstand '+index+' exportieren'):
+  const info=invalid?'Nicht lesbar':detail?detail+'<br>'+new Date(saved).toLocaleString('de-DE'):'Frei'
+  const transfer=invalid?'':detail?B('exportSlot:'+index,'Export','Download','bare',false,'Spielstand '+index+' exportieren'):
    B('importSlot:'+index,'Import','ArrowUpFromLine','bare',false,'Spielstand '+index+' aus Datei importieren')
-  const rename=game?B('renameSlot:'+index,'Umbenennen','','slotRename'):''
-  const details=!game&&!invalid&&play?slotInput('slotName'+index,index,'','saveSlot:'+index):'<small>'+info+'</small>'
+  const rename=detail?B('renameSlot:'+index,'Umbenennen','','slotRename'):''
+  const details=!detail&&!invalid&&play?slotInput('slotName'+index,index,'','saveSlot:'+index):'<small>'+info+'</small>'
   return '<div class="saveRow" id="slotRow'+index+'"><div><div class="slotTitle"><b'+(name?' translate="no"':'')+'>'+slotTitle(index,name)+'</b>'+rename+'</div>'+details+'</div>'+transfer+
    (play?B('saveSlot:'+index,'Speichern','','',!!invalid):'')+
-   (game?B('loadSlot:'+index,'Laden','','tertiary'):'')+'</div>'
+   (detail?B('loadSlot:'+index,'Laden','','tertiary'):'')+'</div>'
  }).join('')
  return switcher+saveWarning(saveTab)+'<div role="status" id="saveFileStatus"></div>'+
   (play?'<p>'+slotDetail(g)+'</p>':ongoing(saveTab)||'<small>'+(auto?'Automatischer Spielstand nicht lesbar.':'Noch kein automatischer Spielstand.')+'</small>')+
@@ -823,9 +824,9 @@ function fileAction(k,index){
   return message(ok?'Spielstand '+index+' importiert. Mit „Laden“ öffnen.':'Import fehlgeschlagen. Freien Platz und Browserspeicher prüfen.')
  }
  if(menuPage!=='saves')return
- if(k==='exportSlot'&&slot.game){
+ if(k==='exportSlot'&&slot.detail){
   const current=archive.read(mode,index)
-  if(current.raw!==slot.raw)return message('Spielstand geändert. Bitte neu auswählen.')
+  if(!current.game||current.raw!==slot.raw)return message('Spielstand geändert. Bitte neu auswählen.')
   downloadSave(mode,index,current)
  }else if(k==='importSlot'&&slot.raw===null){
   const input=document.createElement('input'),sheetElement=$('saveFileStatus')
@@ -861,8 +862,18 @@ function confirmSaved(index,message){
 }
 function saveAction(k,index){
  if(!slots.includes(index))return
- const slot=slotList[index-1],write=k==='saveSlot'||k==='overwrite'
- if(!slot||slot.invalid||write&&(screen!=='play'||g.demo||status()!==saveTab)||!write&&!slot.game)return
+ const write=k==='saveSlot'||k==='overwrite'
+ let slot=slotList[index-1]
+ if(!slot||slot.invalid||write&&(screen!=='play'||g.demo||status()!==saveTab))return
+ if(slot.detail&&['loadSlot','saveSlot','renameSlot'].includes(k)){
+  const fresh=archive.read(saveTab,index)
+  if(!fresh.game||fresh.raw!==slot.raw){
+   openSaves(saveTab)
+   return tell('Spielstand geändert oder nicht lesbar. Bitte erneut auswählen.')
+  }
+  slot=slotList[index-1]=fresh
+ }
+ if(!write&&!slot.game)return
  if(k==='renameSlot'){
   if(menuPage!=='saves')return
   selectedSlot=index
@@ -973,8 +984,10 @@ let arrayCut=null
 function tickArrayCut(dt){
  if(!arrayCut)return
  arrayCut.time+=Math.max(0,Math.min(.1,dt))
- if(arrayCut.time>=1.55)endArrayCut()
- else if(arrayCut.time>1.31)document.body.dataset.arrayCut='exit'
+ const extra=arrayCut.hooks?hookIntro:0
+ if(extra&&arrayCut.time<extra+.11)w.update(Math.min(1,arrayCut.time/extra))
+ if(arrayCut.time>=extra+1.55)endArrayCut()
+ else if(arrayCut.time>extra+1.31)document.body.dataset.arrayCut='exit'
 }
 function endArrayCut(){
  if(!arrayCut)return
@@ -991,8 +1004,9 @@ function phase(ph,snap=false,reveal=false){
  if(g.phase==='day'&&ph!=='day')sunView.stop()
  stop();g.phase=ph
  if(reveal&&screen==='play'){
-  arrayCut={owner:g,phase:ph,time:0}
-  w.setPhase({...g,phase:'arrayShot',dev:null,loc:null},'play',true)
+  const hooks=reveal.hooks
+  arrayCut={owner:g,phase:ph,time:0,hooks}
+  w.setPhase({...g,phase:'arrayShot',dev:null,loc:null,pendingHooks:hooks},'play',true)
   checkpoint()
   render()
   return
@@ -1157,7 +1171,25 @@ const clamp=(v,min,max)=>Math.max(min,Math.min(v,max))
 function step(change){
  g.step=clamp(g.step+change,0,8);sound('step');phase(g.step===8?'slot':'climb')
 }
-function stop(){if(hold){if(hold.lift)stopLift();if(hold.label)hold.label.textContent=hold.idle;if(hold.crimp)crimpMotion(ui,0);hold=null;w.update(0);if($('progress'))$('progress').style.width='0%'}}
+function stop(){
+ if(!hold)return
+ if(hold.lift)stopLift()
+ if(hold.label)hold.label.textContent=hold.idle
+ if(hold.hook){
+  setHookIcon('ArrowUpFromLine')
+  if(hold.group)hold.group.row.innerHTML=hold.group.idle
+ }
+ if(hold.crimp)crimpMotion(ui,0)
+ hold=null;w.update(0)
+ if($('progress'))$('progress').style.width='0%'
+}
+function setHookIcon(name){
+ const icon=hold.label?.previousElementSibling
+ if(icon&&hold.icon!==name){
+  icon.outerHTML=I(name)
+  hold.icon=name
+ }
+}
 function beginHold(){
  if(hold||menuPage||w.walkActive||screen!=='play')return
  if(g.phase==='cableBench'){
@@ -1176,8 +1208,10 @@ function beginHold(){
  }
  if(g.phase==='install'){
   const {q}=preparation(g)
-  sound(q.kind==='joints'?'tool':'lock')
-  hold={prep:true,t:performance.now(),length:q.kind==='stones'?850:q.kind==='joints'?1280:q.seats?1020:710,auto:false}
+  const hook=q.kind==='hooks',label=hook?ui.querySelector('.bt.hold span'):null
+  if(!hook)sound(q.kind==='joints'?'tool':'lock')
+  hold={prep:true,hook,label,idle:label?.textContent,t:performance.now(),
+    length:hook?hookSeconds*1000:q.kind==='stones'?850:q.kind==='joints'?1280:q.seats?1020:710,auto:false}
   return
  }
  const lift=g.phase==='lift'
@@ -1194,13 +1228,14 @@ function release(){
  let time=performance.now()-hold.t,ratio=time/hold.length
  if(time<240){hold.auto=true;return}
  if(hold.crimp){if(ratio>.98)finish();else{stop();tell('Bis zum Anschlag halten oder einmal kurz tippen.')}return}
+ if(hold.hook&&ratio>.9){hold.auto=true;return}
  if(hold.prep){if(ratio>.9)finish();else stop();return}
  if(hold.lift){if(ratio>=.98)return finish();stop();tell('Beim nächsten Hub bis oben halten oder kurz tippen.');return}
  if(ratio>=.52&&(ratio<=.93||owned('drive')&&!byBand(g.plan)))finish()
  else{stop();fail('fix',ratio<.52?'Noch zu locker. Im grünen Feld loslassen.':'Zu weit. Versuche es erneut.')}
 }
 function finish(){
- const {lift,prep,access,crimp,plug}=hold;hold=null
+ const {lift,prep,access,crimp,plug,allHooks}=hold;hold=null
  if(plug){
   if(seatLead(g,plug)){
    sound('plug');phase('wire',true)
@@ -1214,7 +1249,7 @@ function finish(){
  }
  if(crimp)return advanceBench('crimp')
  if(prep){
-  return advancePreparation(false)
+  return advancePreparation(!!allHooks)
  }
  if(lift){stopLift();g.dx=.12;g.dy=-.06;phase('align');return}
  lockPoint()
@@ -1229,6 +1264,20 @@ function advancePreparation(all){
 }
 function assist(){
  if(g.phase==='install'&&preparation(g).count>1){
+  // Keep the entire hook group in the same animation and save transaction.
+  if(preparation(g).q.kind==='hooks'){
+   beginHold()
+   if(hold?.hook){
+    hold.allHooks=hold.auto=true
+    const a=preparation(g),row=ui.querySelector('.taskmeta[data-stage="hooks"]')
+    if(row&&!hold.group&&a.index+1<a.count){
+     hold.group={row,idle:row.innerHTML}
+     row.querySelector('span').textContent='Dachhaken'
+     row.querySelector('b').textContent=(a.index+1)+'–'+a.count+' / '+a.count
+    }
+   }
+   return
+  }
   sound('lock');advancePreparation(true)
  }else if(isFix(g.phase)&&batch(g).length>1){
   // Use the ordinary final-fastener transition. Wall anchors, braces,
@@ -1241,14 +1290,22 @@ function assist(){
 function progress(t){
  acTask?.tick(t)
  if(!hold)return
- const v=clamp((t-hold.t)/hold.length,0,1)
+ const elapsed=clamp((t-hold.t)/hold.length,0,1)
+ // A slow frame must not hide an entire lift, seat or return.
+ const v=hold.hook?Math.min(elapsed,(hold.lastPose??0)+.1):elapsed
+ if(hold.hook){
+  if(v>=hookSeat&&(hold.lastPose??0)<hookSeat)sound('lock')
+  hold.lastPose=v
+ }
  if($('progress'))$('progress').style.width=v*100+'%'
  if(hold.crimp){crimpMotion(ui,v);if(v>=1)finish();return}
  if(hold.label){
-  const verb=v>=.52&&(hold.auto||owned('drive'))?'Sitzt fest':fasteningMotion(hold.kind,v).verb
-  if(verb!==hold.label.textContent)hold.label.textContent=verb
+  const hook=hold.hook&&hookPose(v)
+  if(hook)setHookIcon(hook.icon)
+  const verb=hook?hook.verb:v>=.52&&(hold.auto||owned('drive'))?'Sitzt fest':fasteningMotion(hold.kind,v).verb
+  if(verb!==sourceText(hold.label))hold.label.textContent=verb
  }
- w.update(v)
+ w.update(v,hold.allHooks)
  if(hold.prep||hold.access||hold.plug){if(v>=1)finish();return}
  if(v>=(hold.lift?1:.7)&&(hold.lift||hold.auto||owned('drive')&&!byBand(g.plan)))finish()
  else if(v>=1){stop();fail('fix','Zu fest. Lass im grünen Bereich los.')}
@@ -1387,7 +1444,7 @@ function updateUpgrade(act,fromAC=false){
 }
 const upgradeDuration={delivery:12,unpack:2.4,isolate:1.55,remove:1.8,place:2.5,connect:1.6,test:2.15}
 const swapDuration={...upgradeDuration,collect:.25,approach:2.9,disconnect:2.2,grid:1.65}
-const panelDuration={...upgradeDuration,place:3.8,connect:2.8,test:3}
+const panelDuration={...upgradeDuration,connect:2.8,test:3}
 function runUpgrade(dt){
  const o=g.retrofit?.order
  if(o?.kind==='swap'&&o.phase==='test'&&o.progress>=1)return updateUpgrade('retrofit:next:test:'+o.connected,true)
@@ -1395,7 +1452,8 @@ function runUpgrade(dt){
  let seconds=(o.kind==='panel'?panelDuration:o.kind==='swap'?swapDuration:upgradeDuration)[o.phase]
  if(!seconds)return
  if(o.phase==='delivery'&&o.kind==='parallel'&&o.ship==='parcel'&&o.parts?.[1]&&!o.parts[1].pack)seconds+=12
- if(o.kind==='panel'&&o.qty>1)seconds+=(o.qty-1)*(o.phase==='place'?1.15:o.phase==='unpack'?.28:0)
+ if(o.kind==='panel'&&o.qty>1&&o.phase==='unpack')seconds+=(o.qty-1)*.28
+ if(o.kind==='panel'&&o.phase==='place')seconds=placementDuration(o.qty??o.slots?.length??1,o.site??o.slots?.[0]?.site??g.plan.id)
  o.progress=Math.min(1,(o.progress||0)+Math.max(0,dt)/seconds)
  w.retrofitFrame()
  paintRetrofit(g,ui)
@@ -1485,9 +1543,10 @@ function route(a){
  if(k==='finishArray'){
   if(screen!=='play'||menuPage||!canFinishArray(g))return
   stop()
+  const reveal={hooks:pendingRoofHooks(g)}
   finishArray(g)
   sound('lock')
-  if(!useDesign(true))phase('device',true,true)
+  if(!useDesign(reveal))phase('device',true,reveal)
   return
  }
  if(hold&&k!=='pause'&&k!=='home'&&k!=='help')return

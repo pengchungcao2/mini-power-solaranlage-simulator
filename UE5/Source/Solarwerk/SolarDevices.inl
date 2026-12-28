@@ -6,11 +6,13 @@ static double UpgradePitch(int Pack)
 }
 static double UpgradeStack(const solar::Build& B,int Station)
 {
+    if(B.hasACStore()) return 0.; // the new stack is on its own AC rack
     return UpgradePitch(B.stationPack(Station))*B.stationPacks(Station);
 }
 static double UpgradePackX(int Unit,int Pack)
 {
     // Front edges remain flush even when the stores have different depths.
+    if(Pack==solar::bp7000Pack)return solar::maxbank::packOffset(Unit!=solar::solarbankMaxUnit);
     if(Pack==5)return -16.9+13.35;
     if(Pack==solar::Sun500::pack)return solar::Sun500::packOffset;
     if(Pack==solar::Flow2400::pack)return solar::Flow2400::packOffset;
@@ -27,11 +29,14 @@ void UpgradeWallDrop(const solar::Build& B,int I,solar::Wire& Line)
     const auto Mount=B.unitAnchor();
     if(!B.roof() || Mount.face!=solar::Face::Ground || B.lines[I].bends)return;
     const auto House=B.house();
-    const double X=House.front-3.,Top=House.edgeZ-29.;
+    // Stand the trunking off the two-storey facade. The continuous
+    // metal belt extends 8 cm from the wall at the floor joint.
+    const double WallX=House.front-3.,Top=House.edgeZ-29.;
+    const double X=WallX-(B.upperFloor()?9.:0.);
     int High=-1,Low=-1;
     for(int K=0;K<Line.size;++K){
         const auto Point=Line.points[K];
-        if(std::abs(Point.x-X)>.01)continue;
+        if(std::abs(Point.x-WallX)>.01)continue;
         if(std::abs(Point.z-Top)<.01)High=K;
         if(High>=0 && std::abs(Point.z-3.)<.01){Low=K;break;}
     }
@@ -67,6 +72,7 @@ void UpgradeWallDrop(const solar::Build& B,int I,solar::Wire& Line)
     for(double S:{-1.,1.})Box(X-1.64,Axis+S*(Width*.5-.1),Mid,1.35,.49,Top-3.,Iron);
     for(double H=18.;H<Top-8.;H+=85.){
         Box(X+.15,Axis,H,5.63,Width+1.1,1.92,Iron);
+        if(X<WallX)Box(X+7.5,Axis,H,9.,Width-.8,1.75,Iron);
         for(double S:{-1.,1.})
             Beam({X-2.63,Axis+S*(Width*.5-.62),H},{X-2.94,Axis+S*(Width*.5-.62),H},.83,Alloy,true);
     }
@@ -143,6 +149,12 @@ void UpgradePlinth(FVector Center,FQuat Q,int Station)
 }
 // STREAM 5000 and its store share the same side rails and silver door.
 // The recess is open below the solid handle. Only the head carries glass.
+// Local seat of the grid or parallel plug. The Ultra's ports straddle the
+// two loads at one height. The 5000 has a single grid/gateway connector.
+static FVector StreamSocket(int Id,bool Parallel=false)
+{
+    return Id==7?FVector(12.50,Parallel?8.52:-8.52,40.70):FVector(13.78,10.,45.13);
+}
 void StreamShell(FVector Bottom,FQuat Q,bool Extension)
 {
     using namespace solarpaint;
@@ -156,7 +168,7 @@ void StreamShell(FVector Bottom,FQuat Q,bool Extension)
     Plate(X+.4,0.,(H-6.3)*.5,D-3.1,29.5,H-6.3,CaseTone);
     Plate(X+.4,0.,H-3.15,D-3.1,24.3,6.3,0x414448);
     Plate(X+.4,0.,H-1.,D-3.1,29.5,2.,CaseTone);
-    Plate(Rear-.72,0.,H*.5,1.44,27.7,H-1.1,Graphite);
+    Plate(Rear-1.,0.,H*.5,.92,27.7,H-1.1,Graphite);
     const double Shoulder=(D-3.1-14.4)*.5;
     for(double S:{-1.,1.}){
         Plate(X+.4,S*12.18,H-4.1,14.4,.15,4.2,Graphite);
@@ -178,7 +190,19 @@ void StreamShell(FVector Bottom,FQuat Q,bool Extension)
     }
     Plate(Front+.05,0.,.32,.19,27.8,.56,Graphite);
     Plate(X+.4,0.,H-.06,D-3.31,26.8,.18,Extension?Graphite:0x414448);
-    if(Extension)return;
+    if(Extension){
+        for(double S:{-1.,1.}){
+            Plate(X-.6,10.9*S,H-.05,19.7,3.8,.14,0x414448);
+            for(double K:{-1.,1.})Plate(X-.6+K*8.7,10.9*S,H,1.2,3.2,.08,Graphite);
+        }
+        for(int I=-9;I<=9;++I){
+            Plate(Rear-.38,I*1.39,16.1,.76,.35,21.8,Iron);
+            Plate(Rear-.38,I*1.39,38.9,.76,.35,I<-6?19.9:21.8,Iron);
+        }
+        Plate(Rear-2.1,-11.1,H-1.51,4.2,5.6,2.9,Graphite);
+        Plate(Rear-2.1,-11.1,H-.08,3.3,4.6,.18,0x414448);
+        return;
+    }
     // A continuous canted display above the brushed metal door.
     const double Rake=std::atan2(1.9,6.5);
     Part(Bottom+Q.RotateVector({Front+1.11,0.,Face+3.25}),
@@ -187,13 +211,23 @@ void StreamShell(FVector Bottom,FQuat Q,bool Extension)
     for(double S:{-1.,1.})
         Part(Bottom+Q.RotateVector({Front+1.29,S*14.35,Face+3.25}),
              {.68,.42,std::hypot(1.9,6.5)},CaseTone,Q*FQuat(FVector::RightVector,Rake));
-    for(int I=-6;I<=6;++I)Plate(Rear-.24,I*1.72,H*.55,.64,.52,19.4,Iron);
+    for(int I=-9;I<=9;++I){
+        Plate(Rear-.38,I*1.39,21.8,.76,.35,11.1,Iron);
+        Plate(Rear-.38,I*1.39,33.9,.76,.35,11.9,Iron);
+        if(I<5)Plate(Rear-.38,I*1.39,43.7,.76,.35,7.7,Iron);
+    }
+    Plate(Rear-1.2,-11.1,1.6,2.4,5.7,3.2,Graphite);
+    Plate(Rear-2.2,-11.1,.21,3.9,5.1,.42,0x272b31);
 }
-void UpgradeModule(FVector Bottom,FQuat Q,int Pack,bool On)
+void UpgradeModule(FVector Bottom,FQuat Q,int Pack,bool On,bool Exposed=false)
 {
     using namespace solarpaint;
     const double H=UpgradePitch(Pack);
     if(H<=0.) return;
+    if(Pack==solar::bp7000Pack){
+        SolarMaxPack(Bottom,Q,On,Exposed);
+        return;
+    }
     if(Pack==5){
         StreamShell(Bottom+Q.RotateVector({3.55,0.,0.}),Q,true);
         return;
@@ -222,10 +256,37 @@ void UpgradeModule(FVector Bottom,FQuat Q,int Pack,bool On)
             if(WhiteCase){
                 Plate(0.,S*(Width*.5+.035),H-4.9,13.,.11,3.8,Iron);
                 Plate(0.,S*(Width*.5+.105),H-3.65,13.4,.15,1.52,Alloy);
-                for(int K=-1;K<=1;++K) Plate(0.,S*(Width*.5+.04),H-9.+K*.91,15.2,.11,.34,Alloy);
+                for(double Z:{2.2,H-2.3})
+                    Beam(At(Depth*.5-1.1,S*Width*.5,Z),At(Depth*.5-1.1,S*(Width*.5+.15),Z),.52,Iron,true);
             }else{
-                Plate(0.,S*(Width*.5+1.66),H-2.54,14.1,3.4,1.6,0x249b8d);
+                for(double K:{-1.,1.})Plate(K*5.7,S*(Width*.5+1.7),H-2.54,2.1,3.4,1.7,0x249b8d);
+                Plate(0.,S*(Width*.5+2.9),H-2.54,12.3,1.,1.7,0x249b8d);
                 Plate(0.,S*(Width*.5+3.32),H-2.54,9.4,.17,.54,Graphite);
+            }
+        }
+        if(WhiteCase){
+            // The B500's four indicators and four segments differ from the
+            // six indicators on its head. Only the free top plug is visible.
+            const double Face=-Depth*.5-.07;
+            for(int K=0;K<4;++K){
+                Plate(Face,(K-1.5)*3.6,H*.695,.16,3.2,.3,On?0x43c3fb:0x426375);
+                Beam(At(Face,(K-1.5)*2.8,H*.695-2.3),At(Face-.1,(K-1.5)*2.8,H*.695-2.3),.52,Iron,true);
+            }
+            DeviceLettering(At,"SUN",Face-.05,-.8,5.2,1.15,0.,Graphite);
+            DeviceLettering(At,"ENERGY XT",Face-.05,0.,3.5,1.19,0.,Graphite);
+            Plate(8.1,-14.2,.015,7.5,13.,.08,Graphite);
+            Plate(8.1,-14.2,-.035,3.3,9.1,.07,Dark);
+            if(Exposed){
+                Plate(0.,0.,H+.1,Depth-2.9,Width-10.8,.3,Alloy);
+                Plate(8.1,-14.2,H+1.9,6.,12.1,4.,Iron);
+                Plate(8.1,-14.2,H+3.8,5.1,11.2,.4,Graphite);
+                Plate(8.1,-14.2,H+4.,3.6,9.3,.3,Dark);
+            }
+        }else{
+            DeviceLettering(At,"AB3000L",-Depth*.5-.06,0.,H*.105,.78,0.,White);
+            if(Exposed){
+                Plate(0.,11.18,H+.32,4.8,4.8,1.03,Graphite);
+                Beam(At(0.,11.18,H+.64),At(0.,11.18,H+1.3),3.8,Dark,true);
             }
         }
         return;
@@ -248,8 +309,15 @@ void UpgradeModule(FVector Bottom,FQuat Q,int Pack,bool On)
                 Plate((D*.5-1.1)*K,21.75*S,H-4.4,1.84,2.5,5.3,0x46494e);
             Plate(0.,19.8*S,H-.08,D*.69,1.85,.19,Rim);
         }
-        Plate(-D*.5-.04,0.,1.64,.07,5.7,.31,Alloy);
-        Plate(-D*.5-.04,0.,1.03,.07,3.54,.18,0x9ca3a6);
+        DeviceLettering(At,"ANKER SOLIX",-D*.5-.09,0.,1.4,.70,0.,Alloy);
+        if(Exposed){
+            auto Lid=[&](double X,double Y,double Z){return At(Z,Y,H+.06-X);};
+            DeviceLettering(Lid,"ANKER",0.,0.,1.3,2.4,0.,Dark);
+            DeviceLettering(Lid,"S O L I X",0.,0.,-1.4,1.35,0.,Dark);
+            const double Rise=Pack==1?2.75:1.25;
+            Plate(D*.35,-12.79,H+Rise*.412,3.9,6.6,Rise*.94,Iron);
+            Plate(D*.35,-12.79,H+Rise*.9,3.3,6.1,Rise*.2,Dark);
+        }
         return;
     }
     if(AB){
@@ -260,23 +328,36 @@ void UpgradeModule(FVector Bottom,FQuat Q,int Pack,bool On)
         Plate(0.,0.,H-.27,D-.9,Body-.56,.54,Graphite);
         Plate(0.,0.,.22,D-1.6,Body-.72,.44,Dark);
         for(double Side:{-1.,1.}){
-            for(double X:{-6.,6.})
-                Plate(X,Side*(W+Body)*.25,H-4.1,2.1,(W-Body)*.5,2.8,Graphite);
-            Plate(0.,Side*(W*.5-.76),H-4.1,10.,1.52,2.8,Graphite);
-            Plate(0.,Side*(W*.5-.17),H-3.8,10.3,.34,.72,0x36c0ae);
+            for(double X:{-4.97,4.97})
+                Plate(X,Side*(W+Body)*.25,H-2.1,1.9,(W-Body)*.5,2.1,0x249b8d);
+            Plate(0.,Side*(W*.5-.4),H-2.1,10.94,.8,2.1,0x249b8d);
         }
-        Plate(-D*.5-.09,0.,H*.71,.2,Body-.37,.12,Iron);
-        Plate(-D*.5-.08,-9.6,3.21,.18,6.53,1.34,0xf2f3f2);
+        for(double Level:{.253,.685})Plate(-D*.5-.05,0.,H*Level,.1,Body-1.1,.15,Alloy);
+        DeviceLettering(At,"ZENDURE",-D*.5-.1,0.,H*.413,1.03,0.,White);
+        DeviceLettering(At,"AB2000L",-D*.5-.1,0.,H*.123,.68,0.,White);
+        if(Exposed){
+            Plate(0.,11.9,H+.5,4.5,4.5,1.2,Graphite);
+            Beam(At(0.,11.9,H+.9),At(0.,11.9,H+1.3),3.4,Dark,true);
+        }
         return;
     }
     if(HB){
         Plate(.14,0.,H*.5,D-.28,51.42,H-.36,Graphite);
         Plate(-9.7,0.,H*.5,.36,51.66,H-.72,0xb4bdc6);
-        Plate(-9.9,-18.7,2.36,.1,5.91,.54,0xe9ebed);
+        DeviceLettering(At,"HOYMILES",-9.9,-18.7,2.36,.91,0.,0xe9ebed);
         Plate(0.,0.,H-.13,D-1.6,49.8,.26,Iron);
         Plate(0.,0.,.13,D-1.6,49.8,.26,Dark);
         for(double S:{-1.,1.})for(int J=-7;J<=7;++J)
             Plate(J*1.16,25.81*S,H*.5,.38,.38,H-1.82,Graphite);
+        Beam(At(0.,25.95,H-3.4),At(0.,26.45,H-3.4),3.81,Iron,true);
+        Beam(At(0.,26.45,H-3.4),At(0.,26.84,H-3.4),2.37,Graphite,true);
+        Plate(0.,-18.8,.03,7.1,5.3,.12,Graphite);
+        if(Exposed){
+            for(int J=-6;J<=6;J++)Plate(J*1.4,3.4,H-.04,.6,42.,.12,Graphite);
+            Plate(0.,-18.8,H-.05,8.3,5.5,.1,Alloy);
+            Plate(0.,-18.8,H+.02,5.5,3.9,.05,Graphite);
+            for(double S:{-1.,1.})Beam(At(S*1.3,-18.8,H),At(S*1.3,-18.8,H+.08),1.4,Dark,true);
+        }
         return;
     }
     Plate(0.,0.,H*.5,D,W-2.6,H-.64,Tone);
@@ -335,6 +416,7 @@ void DeviceLettering(const PositionFn& At,const char* Word,double X,double Y,dou
             case 'N': Path="600882"; break;
             case 'O': case '0': Path="02288660"; break;
             case 'P': Path="60022553"; break;
+            case 'Q': Path="0228866048"; break;
             case 'R': Path="6002255348"; break;
             case 'S': case '5': Path="2003355886"; break;
             case 'T': Path="0217"; break;
@@ -348,7 +430,13 @@ void DeviceLettering(const PositionFn& At,const char* Word,double X,double Y,dou
             case '3': Path="02283568"; break;
             case '4': Path="033528"; break;
             case '6': Path="2006688535"; break;
+            case '7': Path="0227"; break;
             case '8': Path="0228866035"; break;
+            case '9': Path="3002283568"; break;
+            case '-': Path="35"; break;
+            case '/': Path="26"; break;
+            case 'm': Path="63354758"; break;
+            case 'z': Path="355668"; break;
             default:break;
         }
         auto Pen=[&](char Ordinal){
@@ -360,12 +448,16 @@ void DeviceLettering(const PositionFn& At,const char* Word,double X,double Y,dou
     }
 }
 
+#include "SolarMaxArt.inl"
+
 // Local centimetres in the movable equipment frame. Stands and harness
 // bends are visual details independent of real service clearances.
 void Equipment(const solar::Game& G,bool Preview,const FUpgradeSample* Sample=nullptr)
 {
     DeviceBody(G.cfg,&G,Preview,Sample);
-    if(!Sample && G.cfg.hasACStore()) ACStoreInstalled(G.cfg,Preview || G.live());
+    const auto Stage=G.upgrade.phase;
+    const bool ServicingAC=G.upgrade.offer.extendAC() && Stage>=solar::UpgradePhase::Isolate && Stage<solar::UpgradePhase::Done;
+    if(!Sample && G.cfg.hasACStore() && !ServicingAC) ACStoreInstalled(G.cfg,Preview || G.live());
 }
 void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FUpgradeSample* Sample,int MountedStation=0)
 {
@@ -374,7 +466,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
     // A trial shows one cabinet even when the underlying AC source is a pair.
     if(!Sample && !MountedStation && B.dualHMS() && !B.labModel()) DeviceBody(B,G,Preview,nullptr,1);
     const auto Face=B.unitAnchor().face;
-    const FQuat Rot=Sample?Sample->Rotation:Tilt(B.inclination(Face));
+    const FQuat Rot=Sample?Sample->Rotation:Tilt(B.unitInclination());
     const bool InCarton=Sample && Sample->InCarton;
     const bool Mounted=Face==solar::Face::Facade;
     // An AC retrofit leaves the original microinverter and its bracket intact.
@@ -392,6 +484,50 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
     constexpr int Carbon=0x1e2025, Seal=0x111318, Screen=0x101a22, Silver=0x9ea0a6,
         Steel=0x67696e, SlateGrey=0x55575c, Ice=0x59d5ff, Pearl=0xdedfdc, CableGrey=0x22262b;
     const bool Powered=Sample?Sample->Powered:Preview || (G && G->live());
+    if(Id==solar::solarbankMaxUnit){
+        // Keep inspection models and carton inserts free of mounting parts.
+        if(Sample){
+            SolarMaxUnit(Sample->Bottom,Rot,false,Powered);
+            return;
+        }
+        auto Point=[&](double X,double Y,double Z){return P(B.unitAt(X,Y,Z));};
+        constexpr double Seat=solar::maxbank::base;
+        const int Packs=B.stationPacks(MountedStation);
+        const double Slope=B.inclination(Face);
+        const auto PadQ=Tilt(Slope);
+        // Keep the paid rack anchor. The tray reaches the rear uprights,
+        // and the load rests on a dedicated wall base or four levelled feet.
+        Part(Point(1.,0.,Seat-.51),{40.,72.,1.02},Zinc,Rot);
+        for(double S:{-1.,1.}){
+            const double Y=S*solar::maxbank::postY;
+            Part(Point(1.,Y,.99),{40.,4.,1.98},Dark,Rot);
+            if(Mounted){
+                Part(Point(22.75,Y,11.),{3.5,6.6,22.},Iron,Rot);
+                for(double Offset:{-2.54,2.54})
+                    Beam(Point(21.,Y+Offset,7.),Point(20.52,Y+Offset,7.),.96,Zinc,true);
+                if(ShowPack){
+                    const double H=Seat+solar::maxbank::postHeight(Packs)-2.;
+                    Part(Point(22.75,Y,H),{3.5,4.7,4.},Iron,Rot);
+                    Part(Point(24.2,Y,H),{.6,6.,5.},Zinc,Rot);
+                }
+                continue;
+            }
+            for(double X:{-14.,14.}){
+                const double Gap=solar::maxbank::clearance(Slope,X);
+                const double Sole=std::min(Gap,.65);
+                const auto Center=Point(X,Y,-Gap)+PadQ.GetAxisZ()*(Sole*.5);
+                Part(Center,{5.6,4.4,Sole},Rubber,PadQ);
+                if(Gap>Sole)Beam(Center,Point(X,Y,.15),2.85,Zinc,true);
+                if(Gap>8.)Beam(Center,Point(0.,Y,.33),1.6,Iron);
+            }
+        }
+        if(ShowPack){
+            const auto Bottom=Point(0.,0.,Seat);
+            SolarMaxSupport(Bottom,Rot,false,Packs,Mounted);
+            SolarMaxUnit(Bottom,Rot,false,Powered,Packs,G && !G->editing && G->live() && G->acProfessional());
+        }
+        return;
+    }
     const int Light=Powered?Ice:0x426375;
     const double Plinth=Hybrid?3.:Id==6?3.5:Id==7 || Id==16?8.:Id==4 || Id==5 || solar::Sun500::supports(Id)?14.:18.;
     const double FootZ=HasPack?Plinth+(Id==16?0.:1.65):NEP?37.1:Id==0?36.6:34.7;
@@ -431,13 +567,13 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             for(double K:{-1.,1.})Ellipsoid(At(X+S*A,Y+J*C,Z+K*E),FVector(2.*Radius),Tone);
         }
     };
-    auto Cord=[&](FVector Start,FVector C1,FVector C2,FVector End,double Size,int Count=8){
+    auto Cord=[&](FVector Start,FVector C1,FVector C2,FVector End,double Size,int Count=8,int Tone=0){
         FVector Prev=Start;
         for(int K=1;K<=Count;K++){
             const double U=double(K)/Count,V=1.-U;
             const auto Point=Start*(V*V*V)+C1*(3.*V*V*U)+C2*(3.*V*U*U)+End*(U*U*U);
             const auto Overhang=(Point-Prev).GetSafeNormal()*(Size*.085);
-            Beam(Prev-Overhang,Point+Overhang,Size,CableGrey,true);
+            Beam(Prev-Overhang,Point+Overhang,Size,Tone?Tone:CableGrey,true);
             Prev=Point;
         }
     };
@@ -630,29 +766,32 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         // enclosure changes, using the physical dimensions of the variant.
         const double TW=TrialModel->width, TH=TrialModel->height, TD=TrialModel->depth;
         const auto IsTrial=[&](const char* Key){ return FCStringAnsi::Strcmp(TrialModel->key,Key)==0; };
-        auto SideTrialPorts=[&](bool SingleColumn){
-            // Front view: DC on the rear edge of the left cheek. A Jackery
-            // has a single vertical line of contacts, the others two.
+        auto SideTrialPorts=[&](bool Jackery){
+            // Front view: DC in a vertical row on the left rear edge.
             const double Half=TW*.5,Back=TD*.5;
             for(int J=0;J<TrialModel->inputs;++J){
-                const double Z=Plinth+TH-4.8-J*(SingleColumn?5.4:3.72);
+                const double Z=Jackery?Plinth+TH-7.4-J*8.8:Plinth+27.8-J*6.1;
                 for(double Pole:{-1.,1.}){
-                    const double X=Back-3.49+(SingleColumn?0.:1.19*Pole);
-                    const double H=Z+(SingleColumn?1.26*Pole:0.);
-                    Beam(At(X,-Half+.48,H),At(X,-Half-1.42,H),1.85,Seal,true);
-                    Beam(At(X,-Half-1.42,H),At(X,-Half-1.71,H),1.52,Pole>0.?0xab4231:Steel,true);
+                    const double X=Back-(Jackery?5.4:2.5);
+                    const double H=Z+(Jackery?2.2:1.3)*Pole;
+                    const double Tip=-Half+(Jackery?.8:-.2);
+                    Beam(At(X,-Half+(Jackery?2.04:1.2),H),At(X,Tip+.29,H),1.85,Seal,true);
+                    Beam(At(X,Tip+.29,H),At(X,Tip,H),1.52,(Pole>0.)!=(Jackery && J==1)?0xab4231:Steel,true);
                     if(J>=B.count) continue;
                     const double Lane=-Half-4.-J*1.35+Pole*.36;
                     const auto Corner=At(Back+2.,Lane,Z+Pole*.49);
-                    Cord(At(X,-Half-1.71,H),At(X,Lane,H),At(Back,Lane,Z+Pole*.49),Corner,.54);
+                    Cord(At(X,Tip,H),At(X,Lane,H),At(Back,Lane,Z+Pole*.49),Corner,.54);
                     Cord(Corner,At(Back+4.,Lane,Z+9.),At(14.,Socket(J)+Pole,57.),
                          At(2.,Socket(J)+Pole*.46,63.4),.54);
                 }
             }
             for(int J=0;J<2;++J){
-                const double H=Plinth+TH-5.3-J*7.;
-                Beam(At(Back-4.6,Half-.38,H),At(Back-4.6,Half+1.43,H),4.6,Seal,true);
-                if(J)Block(Back-4.6,Half+1.52,H,5.2,.43,5.21,SlateGrey);
+                const double H=Jackery?Plinth+TH-6.4-J*11.5:Plinth+26.8-J*8.4;
+                const double X=Back-(Jackery?(J?4.2:2.7):2.5),Y=Half-(Jackery?1.9:1.2);
+                Beam(At(X,Y-.38,H),At(X,Y+1.43,H),J?4.6:3.4,Seal,true);
+                if(J)Block(X,Y+1.52,H,5.2,.43,5.21,SlateGrey);
+                else for(double K:{-1.,0.,1.})
+                    Beam(At(X+K*.6,Y+1.43,H+(K?-.3:.5)),At(X+K*.6,Y+1.75,H+(K?-.3:.5)),.33,Silver,true);
             }
         };
         auto PressedSheet=[&](double X,double Y,double Z,double Width,double Height,double Slope,int Tone){
@@ -681,9 +820,21 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             }
             for(int K=-12;K<=12;++K)
                 Block(Rear-1.,K*1.35,Plinth+12.9,1.99,.26,22.,0x42495f);
-            Block(-4.4,-Half+1.26,Plinth+9.65,7.23,.54,15.2,0x474e63);
+            // SolidFlex §4.1. On the left wall the projecting radio is
+            // forward of PV1–4. The LAN/RS485 caps are below Wi-Fi.
+            Block(-3.7,-Half+.06,Plinth+9.3,7.8,1.72,14.5,0x545e76);
+            Block(-3.7,-Half-.8,Plinth+8.9,5.4,.15,7.2,0x747e97);
+            for(double D:{-1.,1.}){
+                Beam(At(-3.7+D*2.1,-Half-.78,Plinth+2.9),At(-3.7+D*2.1,-Half-1.14,Plinth+2.9),1.4,Graphite,true);
+                Block(-3.7+D*2.1,-Half-1.14,Plinth+2.9,.9,.13,.6,Seal);
+                for(double Zp:{3.,9.3,15.6})
+                    Beam(At(-3.7+D*3.2,-Half-.78,Plinth+Zp),At(-3.7+D*3.2,-Half-.96,Plinth+Zp),.6,Steel,true);
+            }
+            for(int N=0;N<3;++N)for(int T=-3;T<=3;++T)
+                Block(-3.7+T*.55,-Half-.89,Plinth+9.2+N*.8-.087*T*T,.58,.11,.21,Graphite);
+            Block(-3.7,-Half+.7,Plinth+17.4,7.1,2.18,2.4,0x747e97);
+            Beam(At(-3.7,-Half-.39,Plinth+17.7),At(-3.7,-Half-.7,Plinth+17.7),1.25,0x79f0c3,true);
             Block(3.38,-Half+.98,Plinth+8.8,7.42,.96,14.8,0x545e76);
-            Beam(At(3.4,-Half+.84,Plinth+17.7),At(3.4,-Half+.04,Plinth+17.7),1.25,0x79f0c3,true);
             Block(3.4,Half-1.22,Plinth+9.65,7.2,.54,15.42,0x474e63);
             for(int J=0;J<2;++J)
             {
@@ -695,11 +846,11 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             }
             for(int J=0;J<TrialModel->inputs;++J)
             {
-                const double Zc=Plinth+4.1+J*3.48;
-                const auto Guide=At(-4.5,-Half-3.6,Zc+.78);
+                const double Zc=Plinth+15.-J*3.5;
+                const auto Guide=At(4.,-Half-3.6,Zc+.78);
                 for(int K=0;K<2;++K)
                 {
-                    const double Xc=-5.7+K*2.42,Zp=Zc+K*1.51;
+                    const double Xc=5.2-K*2.4,Zp=Zc+K*1.6;
                     const auto Port=At(Xc,-Half-.7,Zp);
                     Beam(At(Xc,-Half+1.,Zp),Port,1.64,Carbon,true);
                     Beam(Port,At(Xc,-Half-.83,Zp),.93,0x080a0f,true);
@@ -738,13 +889,24 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
                     for(double Pn:{-1.,1.})
                         Beam(At(Rear-.22,Y+Pn*.86,TopZ-5.55),At(Rear-.02,Y+Pn*.86,TopZ-5.45),.61,0x080a0b,true);
                 }
-                for(int J=0;J<2;++J)
-                    Block(Rear-3.24,Half-.2,Plinth+13.5+J*10.,3.2,2.3,5.9,Seal);
+                // Two branch leads provide four string inputs, as shown
+                // in the Lyra kit. The two rear AC outlets remain separate.
+                for(int J=0;J<2;++J){
+                    const double HubZ=Plinth+21.1-J*7.;
+                    Block(8.6,Half-.8,HubZ,3.5,.8,4.,Graphite);
+                    Beam(At(8.6,Half-1.,HubZ),At(8.6,Half+.6,HubZ),3.2,Seal,true);
+                    Beam(At(8.6,Half+.6,HubZ),At(8.6,Half+1.1,HubZ),2.6,Iron,true);
+                }
+                Beam(At(8.6,Half-1.,Plinth+28.4),At(8.6,Half+.7,Plinth+28.4),3.5,Seal,true);
+                Beam(At(8.6,Half-1.,Plinth+32.3),At(8.6,Half+.24,Plinth+32.3),1.8,Silver,true);
+                Beam(At(8.6,Half-1.,Plinth+5.9),At(8.6,Half+.24,Plinth+5.9),2.8,Graphite,true);
             }
             else
             {
                 // One CBE main unit, without the optional stack modules.
-                Case(0.,0.,Plinth+TH*.5+.35,TD,TW,TH-.7,1.13,0x6a6d75);
+                Case(-2.2,0.,Plinth+TH*.5+.35,TD-4.4,TW,TH-.7,1.13,0x6a6d75);
+                Case(Rear-2.5,0.,Plinth+18.6,4.1,TW-2.5,32.2,.9,Carbon);
+                for(int J=0;J<40;++J)Block(Rear-.61,(J-19.5)*1.22,Plinth+18.55,1.25,.4,30.3,Graphite);
                 Cap(FX-.1,0.,TopZ-5.2,.43,TW-.38,9.86,.57,0x090b0f);
                 Block(FX-.18,0.,TopZ-10.43,.35,TW-.65,.53,0xdfebf5);
                 Mark("SOC",FX-.39,0.,TopZ-5.2,1.63,0.,0xe9f1fb);
@@ -753,43 +915,66 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
                 for(double D:{-1.,1.})
                 {
                     Block(-.3,D*Half,TopZ-5.4,21.,.19,7.8,Seal);
+                    Block(-.3,D*(Half+.11),TopZ-5.4,17.4,.12,5.9,SlateGrey);
+                    Block(-.3,D*(Half+.21),TopZ-5.1,16.3,.12,4.5,Carbon);
                     for(int J=-9;J<=9;++J)
                         Block(J*1.14,D*(Half+.09),Plinth+12.8,.43,.32,20.5,SlateGrey);
                 }
             }
-            if(!Tower){ SideTrialPorts(false); return; }
+            if(!Tower){
+                SideTrialPorts(false);
+                for(double Zp:{15.7,19.6}){
+                    Beam(At(Rear-7.3,Half-.2,Plinth+Zp),At(Rear-7.3,Half+.91,Plinth+Zp),2.8,Graphite,true);
+                    Block(Rear-7.3,Half+.96,Plinth+Zp,1.4,.13,1.,Seal);
+                }
+                Beam(At(Rear-7.3,Half-.2,Plinth+24.7),At(Rear-7.3,Half+.91,Plinth+24.7),1.8,Steel,true);
+                Beam(At(Rear-4.6,Half-.2,Plinth+10.3),At(Rear-4.6,Half+.91,Plinth+10.3),2.2,Graphite,true);
+                return;
+            }
             for(int J=0;J<TrialModel->inputs;++J)
             {
-                const double Y=(J-1.5)*7.;
-                const auto Port=Tower?At(Rear-3.24,Half+.88,Plinth+12.5+(J/2)*10.+(J%2)*2.):At(Rear,Y,TopZ-5.6);
-                const auto Guide=Tower?At(Rear+3.,Half+2.,Plinth+11.+J*5.):At(Rear+2.,Y,TopZ-5.6);
-                Beam(Port,Guide,1.22,Carbon,true);
+                const double HubZ=Plinth+21.1-(J/2)*7.,TipZ=HubZ+(J%2?-1.6:1.6);
+                const auto Guide=At(17.,15.7,TipZ);
+                for(double D:{-1.,1.}){
+                    const double TipY=15.7+D*1.1;
+                    Cord(At(8.6-D*.7,Half+.8,HubZ),At(8.6-D*.7,15.7,TipZ),At(9.8,TipY,TipZ),At(12.6,TipY,TipZ),.52,5);
+                    Beam(At(12.6,TipY,TipZ),At(14.2,TipY,TipZ),1.6,Seal,true);
+                    Beam(At(13.8,TipY,TipZ),At(14.1,TipY,TipZ),1.8,D>0.?0x94352a:Iron,true);
+                    Beam(At(14.2,TipY,TipZ),At(15.3,TipY,TipZ),1.2,Carbon,true);
+                    if(J<B.count)Beam(At(15.3,TipY,TipZ),Guide,.46,Carbon,true);
+                }
                 if(J<B.count) Cord(Guide,Guide+Rot.RotateVector({4.,0.,0.}),At(19.,Socket(J),60.),At(2.,Socket(J),63.4),.84);
             }
         }
-        else if(IsTrial("hp2000ultra") || IsTrial("avocadoorbitm"))
+        else if(IsTrial("hp2000ultra"))
         {
-            const bool Orange=IsTrial("hp2000ultra");
-            const int Trim=Orange?0xf37926:0x9bc96b;
-            const double BodyZ=Plinth+TH*.5,FrontX=-TD*.5;
-            Case(0.,0.,BodyZ,TD,TW,TH,1.5,Orange?0xe1e4e6:0xadafb2);
-            const double Band=Plinth+(Orange?20.5:12.9);
-            Block(FrontX-.14,0.,Band,.29,TW-2.,Orange?1.1:1.55,Orange?Steel:Seal);
-            const double ReadoutZ=Plinth+(Orange?9.1:18.);
-            Cap(FrontX-.17,0.,ReadoutZ,.37,Orange?13.4:31.8,2.4,.95,Screen);
-            for(int J=0;J<5;++J) Block(FrontX-.39,J*1.2-2.4,ReadoutZ,.12,.87,.43,Light);
-            Mark(Orange?"JACKERY":"AVOCADO",FrontX-.13,0.,Plinth+(Orange?14.9:7.8),1.72,0.,Orange?Trim:Carbon);
-            Mark(Orange?"2000 ULTRA":"ORBIT M",FrontX-.14,0.,Plinth+(Orange?12.58:5.48),.87,0.,Steel);
-            if(!Orange) for(int J=-21;J<=21;++J)
-                Block(0.,J*.88,Plinth+TH-.12,TD-2.,.34,1.3,Silver);
+            // HomePower 2000 Ultra, EU manual §§3.2–3.3. Continuous
+            // light at the top bevel, with the key at its right end.
+            constexpr int Trim=0xe67434;
+            const double BodyZ=Plinth+TH*.5+.5,FrontX=-TD*.5,Rear=TD*.5,TopZ=Plinth+TH;
+            Case(-4.3,0.,BodyZ,TD-8.6,TW,TH-1.,1.5,0xe1e4e6);
+            Case(Rear-3.9,0.,BodyZ,9.6,TW-3.8,TH-1.3,.8,0xcacdd0);
+            Cap(FrontX+.75,0.,BodyZ,1.8,TW-5.7,TH-1.,.7,0xf0f1f0);
+            Cap(FrontX-.19,-.4,TopZ-1.3,.12,30.6,.7,.33,Steel);
+            Block(FrontX-.28,-.4,TopZ-1.3,.11,30.3,.4,Trim);
+            Disk(FrontX-.19,16.9,TopZ-1.3,.12,1.6,Steel);
+            Disk(FrontX-.29,16.9,TopZ-1.3,.12,1.2,Silver);
+            Mark("JACKERY",FrontX-.28,0.,Plinth+17.,2.34,0.,Trim);
+            Mark("HOMEPOWER 2000 ULTRA",FrontX-.28,0.,Plinth+7.34,.66,0.,Steel);
+            for(int J=0;J<34;++J)Block(Rear-.2,(J-16.5)*1.1,BodyZ,.4,.4,TH-2.1,Silver);
             for(double Sign:{-1.,1.})
             {
-                Block(0.,Sign*TW*.5,Band-2.,TD*.52,.7,1.9,Seal);
-                if(Orange) Block(0.,Sign*(TW*.5+.2),Band-.6,TD*.52,.51,.75,Trim);
-                for(int J=0;J<9;++J) Block(J*1.4-5.6,Sign*(TW*.5+.07),BodyZ-2.,.57,.21,7.,Carbon);
+                Block(-3.7,Sign*TW*.5,TopZ-7.5,13.6,.19,7.5,Silver);
+                Block(-3.7,Sign*(TW*.5+.11),TopZ-7.7,11.4,.19,4.8,SlateGrey);
+                Block(-3.7,Sign*(TW*.5+.12),TopZ-6.4,11.2,.57,2.,Trim);
+                for(double D:{-1.,1.})
+                    Beam(At(-3.7+4.6*D,Sign*(TW*.5+.39),TopZ-6.4),At(-3.7+4.6*D,Sign*(TW*.5+.53),TopZ-6.4),1.,Steel,true);
+                Block(Rear-3.9,Sign*(TW*.5-1.),Plinth+3.2,7.,2.,4.1,Pearl);
                 for(double Xs:{-1.,1.}) Block(Xs*(TD*.5-3.),Sign*(TW*.5-3.),Plinth+.34,4.,4.,.68,Rubber);
             }
-            SideTrialPorts(Orange);
+            Beam(At(Rear-6.4,TW*.5-2.,TopZ-6.4),At(Rear-6.4,TW*.5-.8,TopZ-6.4),2.2,Seal,true);
+            Beam(At(Rear-2.7,TW*.5-2.,TopZ-10.5),At(Rear-2.7,TW*.5-.9,TopZ-10.5),2.2,Graphite,true);
+            SideTrialPorts(true);
         }
         else
         {
@@ -798,22 +983,38 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             const bool Deye=IsTrial("sunm80g4"), Neo=IsTrial("neo800mx"), EZ=IsTrial("ez1m");
             if(!Deye && !Neo && !EZ && !IsTrial("evt800b"))return;
             #include "SolarTrialMicro.inl"
-            if(EZ){
-                for(int J=0;J<4;++J){
-                    const double Y=(J-1.5)*3.25;
-                    Beam(At(13.,Y,35.22),At(13.,Y,31.72),1.53,Seal,true);
-                    Beam(At(13.,Y,32.66),At(13.,Y,32.25),1.77,J%2?Steel:Iron,true);
+            if(EZ || Deye || Neo){
+                // Q0, NEO and EZ1 have downward DC pairs. The Q0 AC
+                // tail descends from the relay, not from the silver case.
+                const double Centre=Deye?3.425:0.,Base=44.-(Neo?20.9:EZ?17.7:TH)*.5;
+                for(double S:{-1.,1.})for(double K:{-1.,1.}){
+                    const double Y=Centre+S*(Deye?7.2:Neo?7.9:4.4)+K*(Deye?1.05:Neo?1.6:1.3);
+                    Beam(At(13.,Y,Base+.12),At(13.,Y,Base-1.36),1.78,Seal,true);
+                    Beam(At(13.,Y,Base-1.34),At(13.,Y,Base-3.37),1.32,Carbon,true);
+                    Beam(At(13.,Y,Base-3.37),At(13.,Y,Base-3.52),.82,K>0.?Steel:Iron,true);
                 }
-                Beam(At(13.,-TW*.5,48.45),At(13.,-TW*.5-3.68,48.45),1.71,Seal,true);
+                Beam(At(13.,Centre,Base+.12),At(13.,Centre,Base-3.88),1.28,Seal,true);
+                if(Deye){
+                    Beam(At(13.,-10.6,42.),At(13.,-10.6,31.),1.02,Carbon,true);
+                    Beam(At(13.,-10.6,31.2),At(13.,-10.6,27.1),2.57,Seal,true);
+                    Beam(At(13.,-10.6,27.8),At(13.,-10.6,26.83),2.83,Carbon,true);
+                }else{
+                    const double Y=-TW*.5,Z=Neo?48.55:48.74;
+                    Beam(At(13.,Y+.15,Z),At(13.,Y-4.01,Z),1.03,Carbon,true);
+                    Beam(At(13.,Y-3.91,Z),At(13.,Y-7.15,Z),2.14,Seal,true);
+                    Beam(At(13.,Y-6.64,Z),At(13.,Y-7.31,Z),2.46,Carbon,true);
+                }
                 return;
             }
             for(double Sign:{-1.,1.})
             {
                 const double Side=Sign*TW*.5;
-                for(double Z:{40.9,45.1})
+                for(double K:{-1.,1.})
                 {
-                    Beam(At(13.,Side,Z),At(13.,Side+Sign*2.7,Z),1.5,Seal,true);
-                    Beam(At(13.,Side+Sign*2.2,Z),At(13.,Side+Sign*3.1,Z),1.19,Zinc,true);
+                    const double Z=44.9+K*1.14;
+                    Beam(At(13.,Side,44.9+K*.46),At(13.,Side+Sign*4.86,Z),.64,Seal,true);
+                    Beam(At(13.,Side+Sign*4.75,Z),At(13.,Side+Sign*7.39,Z),1.38,Carbon,true);
+                    Beam(At(13.,Side+Sign*7.3,Z),At(13.,Side+Sign*7.82,Z),1.07,Seal,true);
                 }
             }
         }
@@ -834,6 +1035,11 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         // MB0 and MAP0 share a separate S1 tower. Every E1 contributes
         // 360 mm below the single 150 mm C1, including the carton view.
         const int Modules=Map0?Id-solar::mapSeries::first:Id==21?2:0;
+        // A single datum for each socket and its mating connector.
+        auto SunPort=[&](int J,double Pole){
+            return Map0?FVector(-2.83-1.91*Pole,-15.71+3.1*J,6.5):
+                        FVector(-3.74-1.92*Pole,-13.6+3.45*J,6.7);
+        };
         const double LidZ=10.5+36.*Modules;
         const double Bank=InCarton?67.:B.stationOffset(1);
         const double S=Bank>0.?1.:-1.;
@@ -855,25 +1061,67 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
                 Cap(-14.18,Bank,Z,.38,57.85,34.21,1.24,0xf2f1ee);
                 Block(-1.5,Bank,Z+17.9,24.3,57.3,.24,Iron);
                 for(double Edge:{-1.,1.}){
-                    Block(1.7,Bank+Edge*29.48,Z,12.4,.31,22.2,Trim);
-                    for(int N=0;N<6;++N)
-                        Block(2.,Bank+Edge*29.68,Z+N*2.35-5.88,10.6,.15,.47,Steel);
+                    // Vertical flutes span the E1 side trim under each C1.
+                    Block(-1.5,Bank+Edge*29.48,Z,22.2,.12,33.2,Trim);
+                    for(int N=-10;N<=10;++N)
+                        Block(-1.5+N,Bank+Edge*29.58,Z,.4,.10,32.8,Zinc);
+                    Beam(At(-9.9,Bank+Edge*29.51,Z+13.64),
+                        At(-9.9,Bank+Edge*29.67,Z+13.64),.6,Ink,true);
                 }
             }
             Case(-1.5,Bank,LidZ,25.5,59.,14.98,1.47,Shell);
-            Cap(-14.23,Bank,LidZ-.76,.48,18.3,6.41,3.05,Trim);
-            Cap(-14.51,Bank,LidZ-.76,.23,17.92,6.10,2.98,Pearl);
-            Mark("HUAWEI",-14.72,Bank,LidZ-.38,.88,0.,Steel);
-            Block(-14.73,Bank,LidZ-2.1,.2,3.25,.32,Ready?Light:Steel);
+            for(double Edge:{-1.,1.}){
+                for(int N=-10;N<=10;++N)
+                    Block(-1.5+N,Bank+Edge*29.55,LidZ-.5,.4,.12,11.,Zinc);
+                if(Edge>0.) Beam(At(2.7,Bank+29.43,LidZ+2.8),At(2.7,Bank+29.78,LidZ+2.8),2.4,Ink,true);
+                else {
+                    // Left-hand C1 service panel. The second pair remains capped.
+                    Block(1.05,Bank-29.65,LidZ+.35,8.35,.4,7.58,Trim);
+                    for(double Pole:{-1.,1.}){
+                        const double Tip=LidZ+.35+Pole*1.96;
+                        Beam(At(3.,Bank-29.8,Tip),At(3.,Bank-31.35,Tip),2.08,Ink,true);
+                        Beam(At(3.,Bank-31.35,Tip),At(3.,Bank-32.05,Tip),1.77,Seal,true);
+                        Beam(At(-1.,Bank-29.8,Tip),At(-1.,Bank-30.52,Tip),2.08,Ink,true);
+                    }
+                }
+                Beam(At(-14.58,Bank+Edge*4.6,LidZ-1.1),
+                    At(-14.72,Bank+Edge*4.6,LidZ-1.1),.8,Trim,true);
+            }
+            Cap(-14.23,Bank,LidZ-1.1,.48,13.9,4.6,2.28,Trim);
+            Cap(-14.51,Bank,LidZ-1.1,.23,13.6,4.3,2.13,Pearl);
+            Mark("HUAWEI",-14.72,Bank,LidZ-1.,.88,0.,Steel);
+            Block(-14.73,Bank,LidZ-2.9,.2,3.2,.3,Ready?Light:Steel);
             if(Ready && !InCarton){
-                // Covered link between the two independent floor stands.
-                const double Width=std::abs(Bank)-29.5;
-                Block(15.,S*Width*.5,4.64,4.2,Width,3.54,Iron);
-                Block(15.,S*Width*.5,6.52,4.48,Width,.32,Trim);
-                Block(14.,Bank-S*28.,LidZ*.5+1.75,3.55,3.19,LidZ-5.5,Iron);
-                Cord(At(14.,Bank-S*28.,LidZ-1.5),At(13.,Bank-S*31.,LidZ+3.5),
-                    At(7.,Bank-S*32.,LidZ+.5),At(3.,Bank-S*29.,LidZ-.5),1.8);
-                Cord(At(15.,0.,6.),At(15.,0.,15.),At(1.,0.,3.),At(-1.,0.,10.),1.65);
+                // LUNA2000-S1 figs. 2-6, 5-1 and 5-4. BAT+/BAT- are
+                // on the left of the C1 even when it stands on the left
+                // of the inverter. A single tower uses BAT1 on the MB0.
+                const double StartY=SunPort(Map0?2:4,1.).Y;
+                const double EndY=Bank-28.,Entry=StartY+S*3.;
+                const double Length=std::abs(EndY-Entry),MidY=(EndY+Entry)*.5;
+                Block(14.55,MidY,4.59,3.54,Length,3.31,Iron);
+                Block(14.55,MidY,6.32,3.74,Length,.18,Trim);
+                Block(14.55,EndY,LidZ*.5,3.54,3.3,LidZ-8.8,Iron);
+                for(double Pole:{-1.,1.}){
+                    const auto Port=SunPort(Map0?2:4,Pole);
+                    const int Color=Pole>0.?0xab3224:0x151619;
+                    const double X=Port.X,Y=Port.Y,Z=Port.Z;
+                    const double Low=Pole>0.?3.45:4.48,Guide=14.55+Pole*.68;
+                    const double Lane=Y-S*Pole*.71;
+                    Beam(At(X,Y,Z),At(X,Y,Z-.89),1.37,Seal,true);
+                    Beam(At(X,Y,Z-.89),At(X,Y,Z-1.23),1.25,Color,true);
+                    Cord(At(X,Y,Z-1.23),At(X,Y,Low),At(X+1.6,Lane,Low),At(8.7,Lane,Low),.61,12,Color);
+                    Cord(At(8.7,Lane,Low),At(13.2,Lane,Low),At(Guide,Entry-S*1.52,4.59),
+                        At(Guide,Entry,4.59),.61,10,Color);
+                    Beam(At(Guide,Entry,4.59),At(Guide,EndY,4.59),.61,Color,true);
+                    Beam(At(Guide,EndY,4.59),At(Guide,EndY,LidZ-5.),.61,Color,true);
+                    const double Tip=LidZ+.35+Pole*1.96;
+                    Cord(At(Guide,EndY,LidZ-5.),At(Guide,EndY,Tip),At(Guide,Bank-35.8,Tip),
+                        At(9.7,Bank-35.8,Tip),.61,12,Color);
+                    Cord(At(9.7,Bank-35.8,Tip),At(5.2,Bank-35.8,Tip),At(3.,Bank-35.8,Tip),
+                        At(3.,Bank-33.44,Tip),.61,9,Color);
+                    Beam(At(3.,Bank-33.44,Tip),At(3.,Bank-33.05,Tip),1.31,Color,true);
+                    Beam(At(3.,Bank-33.05,Tip),At(3.,Bank-32.05,Tip),1.62,Seal,true);
+                }
             }
         }
         if(!Ready)return;
@@ -888,18 +1136,32 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
                 Beam(At(X-.13,U*.42,32.91),At(X-.13,U*1.28,34.87-U*U*1.16),.29,Pearl,true);
             }
             Mark("HUAWEI",X-.18,0.,32.22,.62,0.,Pearl);
-            Block(X-.13,0.,33.-H*.5+.28,.12,3.04,.27,Light);
+            for(int J=-1;J<=1;++J)Block(X-.13,1.1*J,33.-H*.5+.48,.12,.8,.27,Light);
+        };
+        // SUN2000 MAP0 fig. 2-8 / MB0 fig. 2-11. The left DC isolator
+        // and right grounding screws are recessed behind the white fascia.
+        auto SunIsolator=[&](double X,double Edge,double Z){
+            Beam(At(X,-Edge+1.91,Z),At(X,-Edge+.26,Z),4.,Ink,true);
+            Beam(At(X,-Edge+.26,Z),At(X,-Edge+.13,Z),3.,Carbon,true);
+            Block(X,-Edge+.15,Z,1.,.31,3.4,Seal);
+            Block(X,-Edge,Z+.9,.21,.08,.8,Silver);
+            for(double K:{-1.,1.})
+                Beam(At(X,Edge-1.94,Z+K),At(X,Edge-.25,Z+K),.86,Alloy,true);
         };
         if(Map0){
             // SUN2000-5/6/8/10/12K-MAP0. Bracket to face 130 mm.
             // The two DC pairs leave underneath and rise behind the case.
-            Case(-.54,0.,33.,8.81,47.7,44.8,2.9,0x93989b);
+            Case(-.54,0.,33.,8.81,46.,44.8,2.9,0x93989b);
             Cap(-5.41,0.,33.,5.18,49.,46.,3.31,0xe9ebed);
             Cap(-8.04,0.,33.,.16,47.1,44.1,3.42,0xf2f2f2);
             SunWindow(-8.16,14.5,5.7);
+            SunIsolator(.38,24.45,18.4);
             for(int N=-15;N<=15;N++)Block(3.83,1.28*N,32.65,2.31,.32,38.5,Steel);
+            // A central mounting plate with upper and lower hooks.
+            Block(4.47,0.,33.,1.05,9.85,27.12,Alloy);
             for(double K:{-1.,1.}){
-                Block(4.41,14.3*K,33.,1.18,3.12,43.,Alloy);
+                Block(4.57,0.,33.+K*13.4,.91,12.6,1.97,Steel);
+                for(double P0:{-3.9,3.9})Beam(At(4.82,P0,33.+K*13.4),At(5.1,P0,33.+K*13.4),.84,Carbon,true);
                 if(!InCarton)Block(10.27,14.3*K,36.,10.65,3.7,4.2,Zinc);
             }
             const int KW=B.map0KW();
@@ -910,11 +1172,14 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             Block(-2.2,0.,10.51,8.9,41.8,1.43,0xc0c1bf);
             Beam(At(-.58,-19.67,9.83),At(-.58,-19.67,8.94),2.07,Ink,true);
             Beam(At(-.58,-19.67,8.94),At(-.58,-19.67,8.76),1.53,Alloy,true);
+            for(int J=-1;J<=1;++J)Block(-.58,-19.67+J*.41,8.74,.94,.13,.06,Seal);
             for(int J=0;J<3;++J)for(double Pole:{-1.,1.}){
-                const double X=-2.83-1.91*Pole,Y=-15.71+3.1*J;
+                const auto PinAt=SunPort(J,Pole);
+                const double X=PinAt.X,Y=PinAt.Y;
                 Beam(At(X,Y,9.88),At(X,Y,8.4),2.13,J==2?Steel:Ink,true);
                 Beam(At(X,Y,8.4),At(X,Y,6.85),1.61,Seal,true);
-                Beam(At(X,Y,6.85),At(X,Y,6.5),1.43,Pole>0.?0x923625:Steel,true);
+                Beam(At(X,Y,6.85),At(X,Y,PinAt.Z),1.43,Pole>0.?0x923625:Steel,true);
+                Beam(At(X,Y,6.51),At(X,Y,6.46),Pole>0.?.87:1.04,Seal,true);
                 if(J==2 || J>=Channels || InCarton)continue;
                 // Front row passes under the rear row before entering its
                 // own lane. The two measured player sockets stay unchanged.
@@ -922,7 +1187,9 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
                 const auto Turn=At(7.8,Lane,Low),Bend=At(9.5,Lane,12.);
                 Cord(At(X,Y,6.5),At(X,Y,Low),At(X+2.,Lane,Low),Turn,.54);
                 Cord(Turn,At(9.5,Lane,Low),At(9.5,Lane,9.),Bend,.54);
-                Cord(Bend,At(9.5,Lane,39.),At(9.5,Socket(J)+Pole,60.),At(1.,Socket(J)+Pole*.45,62.6),.54);
+                // Bring both pairs towards the centre before they pass
+                // the left mounting arm. Preserve plug spacing and polarity.
+                Cord(Bend,At(9.5,Lane+6.,39.),At(9.5,Socket(J)+Pole,60.),At(1.,Socket(J)+Pole*.45,62.6),.54);
             }
             // Smart Dongle (4G/FE), COM and AC have different footprints.
             Block(-4.68,-5.27,9.51,1.96,2.93,.64,Seal);
@@ -936,24 +1203,27 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             }
             return;
         }
-        Case(1.9,0.,33.,16.,53.9,45.64,2.75,Ink);
+        Case(1.9,0.,33.,16.,51.6,45.64,2.75,Ink);
         for(double Edge:{-1.,1.}){
-            for(int J=0;J<19;++J)Block(5.3,Edge*26.99,15.+J*1.96,9.42,.55,.49,0x44484a);
+            for(int J=0;J<19;++J)Block(5.3,Edge*25.94,15.+J*1.96,9.42,.55,.49,0x44484a);
             if(!InCarton)Block(12.4,Edge*17.,36.,7.14,3.7,4.2,Zinc);
         }
         Cap(-9.45,0.,33.,6.9,54.6,46.,3.47,Shell);
         Cap(-12.9,0.,33.,.47,52.6,44.1,2.95,0xf1f0eb);
         SunWindow(-13.19,14.9,6.1);
+        SunIsolator(-2.31,27.24,20.5);
         Mark("15K",-13.26,19.1,14.1,.84,0.,Steel);
         // SUN2000-15K-MB0 manual, fig. 2-11. The two MPPTs share
         // four PV pairs. BAT1 and BAT2 have separate sockets beside PV4.
         // Route only the active PV leads back to the existing game rail.
         for(int J=0;J<6;++J)for(double Pole:{-1.,1.}){
             const bool BatteryPort=J>=4;
-            const double X=-3.74-1.92*Pole,Y=-13.6+3.45*J;
+            const auto PinAt=SunPort(J,Pole);
+            const double X=PinAt.X,Y=PinAt.Y;
             Beam(At(X,Y,10.45),At(X,Y,8.85),2.32,BatteryPort?Steel:Ink,true);
             Beam(At(X,Y,8.85),At(X,Y,7.15),1.81,Seal,true);
-            Beam(At(X,Y,7.15),At(X,Y,6.7),1.51,Pole>0.?0x923625:Steel,true);
+            Beam(At(X,Y,7.15),At(X,Y,PinAt.Z),1.51,Pole>0.?0x923625:Steel,true);
+            Beam(At(X,Y,6.71),At(X,Y,6.66),Pole>0.?.87:1.04,Seal,true);
             if(!BatteryPort && J<Channels && !InCarton){
                 const double Zlow=Pole>0.?3.78:5.21;
                 const auto Turn=At(10.3,Y+Pole*.62,Zlow);
@@ -969,14 +1239,16 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         BottomFan(4.79,0.,10.25,7.85);
         for(int N=0;N<6;++N)for(double Sign:{-1.,1.})
             Block(4.79,Sign*(5.2+N*1.1),10.02,6.95,.42,.49,Rim);
-        // Underside ventilation valve, COM and the keyed AC housing.
-        for(double Y:{-20.4,13.4}){
-            Beam(At(.6,Y,10.45),At(.6,Y,8.95),4.15,Ink,true);
-            Beam(At(.6,Y,8.95),At(.6,Y,7.4),3.49,Seal,true);
-        }
-        Block(.6,20.2,9.34,7.4,6.7,2.14,Ink);
-        Block(.6,20.2,7.95,6.45,5.83,.71,Seal);
-        Beam(At(.6,20.2,7.68),At(.6,20.2,5.47),4.22,Iron,true);
+        // Drawing items 14, 6 and 5: capped 4G/WLAN-FE left of PV1,
+        // narrow keyed COM beside BAT2, rectangular AC shell to its right.
+        Beam(At(-3.74,-17.6,10.45),At(-3.74,-17.6,8.95),3.12,Ink,true);
+        Beam(At(-3.74,-17.6,8.95),At(-3.74,-17.6,8.34),2.52,Seal,true);
+        Block(-3.74,7.35,9.12,4.91,3.71,2.22,Ink);
+        Block(-3.74,7.35,7.88,4.37,3.14,.47,Seal);
+        Block(-3.74,7.35,7.61,2.61,.64,.12,Steel);
+        Block(-3.74,15.2,9.34,6.4,8.7,2.14,Ink);
+        Block(-3.74,15.2,7.95,5.86,7.83,.71,Seal);
+        Beam(At(-3.74,15.2,7.68),At(-3.74,15.2,5.47),4.22,Iron,true);
         return;
     }
     if(Hybrid){
@@ -1005,40 +1277,72 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         const double Foot=Id==7 || Id==16?10.:Id==solar::Flow2400::id?12.:Id==3?14.:17.;
         Shift=0.;
         for(double S:{-1.,1.})for(double J:{-1.,1.}){
-            Beam(At(-2.+J*8.2,S*Foot,Plinth),At(-2.+J*8.2,S*Foot,Base+.32),3.2,Carbon,true);
+            // The shallower BP2700 aligns with the Solarbank 4 front edge.
+            // Keep each foot within the common footprint of both packs.
+            const double PadX=(Id==4?-5.9:-2.)+J*8.2;
+            Beam(At(PadX,S*Foot,Plinth),At(PadX,S*Foot,Base+.32),3.2,Carbon,true);
         }
         Shift=Lift;
     }
     #include "SolarSideStorage.inl"
-    auto StreamRear=[&](double Rear,double Spacing,double Lower,double Upper){
-        Beam(At(Rear-.37,10.,Upper),At(Rear+.64,10.,Upper),4.15,Carbon,true);
-        Beam(At(Rear+.64,10.,Upper),At(Rear+.88,10.,Upper),2.87,Seal,true);
-        if(Id==7){
-            // Ultra: two covered AC outlets and the separate parallel port.
-            Block(Rear-.04,-1.7,Upper,.49,18.6,6.38,Carbon);
-            for(double Y:{-6.,2.55}){
-                Beam(At(Rear+.09,Y,Upper),At(Rear+.64,Y,Upper),5.24,Seal,true);
-                Block(Rear+.53,Y,Upper+2.5,.51,3.8,.59,Steel);
+    auto StreamRear=[&](double Spacing,double Lower){
+        const auto Grid=StreamSocket(Id);
+        const double Rear=Grid.X-.88,Upper=Base+Grid.Z;
+        const bool Ultra=Id==7;
+        Beam(At(Rear-.37,Grid.Y,Upper),At(Rear+.64,Grid.Y,Upper),3.7,Carbon,true);
+        Beam(At(Rear+.64,Grid.Y,Upper),At(Grid.X,Grid.Y,Upper),2.87,Seal,true);
+        if(Ultra){
+            const auto Parallel=StreamSocket(Id,true);
+            Beam(At(Rear-.37,Parallel.Y,Upper),At(Rear+.64,Parallel.Y,Upper),3.7,Carbon,true);
+            Beam(At(Rear+.64,Parallel.Y,Upper),At(Parallel.X,Parallel.Y,Upper),2.87,Seal,true);
+            Block(Rear-.04,0.,Upper,.53,21.2,5.91,Carbon);
+            for(double Y:{-3.1,3.1}){
+                Block(Rear+.22,Y,Upper,.21,5.99,5.74,Steel);
+                for(double A:{-1.,1.})for(double B2:{-1.,1.})
+                    Beam(At(Rear+.31,Y+A*2.38,Upper+B2*2.3),At(Rear+.46,Y+A*2.38,Upper+B2*2.3),.47,Seal,true);
+                Beam(At(Rear+.30,Y,Upper),At(Rear+.64,Y,Upper),5.24,Seal,true);
+                Block(Rear+.67,Y,Upper+2.35,.49,3.8,.59,Carbon);
+                Block(Rear+.69,Y,Upper-2.11,.41,1.9,.63,Carbon);
             }
-            Beam(At(Rear-.11,-10.65,Upper-5.5),At(Rear+.86,-10.65,Upper-5.5),3.51,Seal,true);
+            Block(Rear+.31,0.,Upper+2.87,.67,3.3,.83,Seal);
+            Block(Rear+.68,0.,Upper+2.87,.11,2.38,.26,Steel);
+            for(int I=-9;I<=9;++I){
+                Block(Rear+.36,1.23*I,Base+18.74,.81,.34,10.43,Graphite);
+                Block(Rear+.36,1.23*I,Base+30.76,.81,.34,12.21,Graphite);
+            }
+            for(double Y:{-11.12,11.12})for(double H:{15.4,24.3,33.})
+                Beam(At(Rear,Y,Base+H),At(Rear+.87,Y,Base+H),1.11,Carbon,true);
+            Block(Rear+.56,0.,Lower-2.22,1.51,24.48,.41,Seal);
         }else{
-            Block(Rear-.06,0.,Lower,.36,26.8,4.2,Carbon);
-            Beam(At(3.,14.19,Upper-6.),At(3.,15.14,Upper-6.),5.12,Seal,true);
-            Block(3.,15.21,Upper-6.,5.34,.32,5.45,Graphite);
+            // The appliance socket is on the right, behind the handle.
+            const double X=Rear-4.7;
+            Block(X,14.68,Base+31.8,7.7,.34,20.2,Seal);
+            Block(X,14.91,Base+31.5,6.9,.33,15.4,Graphite);
+            Block(X,15.11,Base+24.3,2.6,.19,.6,Carbon);
+            Beam(At(X-2.95,15.,Base+38.9),At(X+2.95,15.,Base+38.9),.61,Carbon,true);
+            Beam(At(X,14.74,Base+40.3),At(X,15.19,Base+40.3),.89,Steel,true);
+            for(int I=0;I<5;I++)Block(X,14.78,Base+10.4+I*1.8,5.9,.25,.6,Graphite);
         }
+        // Paired flying leads rise from the cable glands. The Ultra also
+        // has a transverse retaining comb. No change to the priced rail.
         for(int J=0;J<Channels;++J){
-            const double Y=(J-1.5)*Spacing;
+            const double Y=(Ultra?1.5-J:J-1.5)*Spacing;
             const bool Used=Ready && UsedInput(J);
             const auto Join=At(Rear+3.63,Y,Lower+3.45);
+            Block(Rear+.17,Y,Base+3.2,1.1,Ultra?3.5:4.9,2.22,Carbon);
             for(double S:{-1.,1.}){
-                Beam(At(Rear-.25,Y+S*1.1,Lower),At(Rear+.83,Y+S*1.1,Lower),1.81,Seal,true);
-                Beam(At(Rear+.83,Y+S*1.1,Lower),At(Rear+.97,Y+S*1.1,Lower),1.45,S>0.?0x9b4436:Steel,true);
+                const double U=Y+S*(Ultra?1.63:1.2),Tip=Lower+(Ultra?S*.5:0.);
+                const double L=Rear+.63;
+                Beam(At(L,U,Base+3.37),At(L,U,Tip-6.02),.62,Carbon,true);
+                Beam(At(L,U,Tip-6.16),At(L,U,Tip),1.57,Carbon,true);
+                Beam(At(L,U,Tip-5.73),At(L,U,Tip-5.15),1.72,Seal,true);
+                Beam(At(L,U,Tip-.69),At(L,U,Tip),1.79,Seal,true);
                 if(Used){
-                    const auto End=At(Rear+2.52,Y+S*1.1,Lower);
-                    Beam(At(Rear+.96,Y+S*1.1,Lower),End,1.4,Carbon,true);
-                    Cord(End,At(Rear+3.6,Y+S*1.1,Lower),At(Rear+3.63,Y+S*.58,Lower+1.7),
+                    const auto End=At(L,U,Tip+1.25);
+                    Beam(At(L,U,Tip-.04),End,1.4,Carbon,true);
+                    Cord(End,At(L,U,Tip+2.66),At(Rear+3.63,Y+S*.58,Lower+1.7),
                         Join+Rot.RotateVector({0.,S*.22,0.}),.57,3);
-                }else Beam(At(Rear+.95,Y+S*1.1,Lower),At(Rear+1.29,Y+S*1.1,Lower),1.21,Seal,true);
+                }else Beam(At(L,U,Tip),At(L,U,Tip+.14),1.21,Graphite,true);
             }
             if(Used){
                 const auto Up=Rot.RotateVector(FVector::UpVector);
@@ -1059,7 +1363,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         Beam(Key-Normal*.21,Key-Normal*.34,1.69,Light,true);
         Beam(Key-Normal*.32,Key-Normal*.4,1.28,Carbon,true);
         Part(Key-Normal*.44,{.09,.14,.62},Light,Rake);
-        StreamRear(12.9,6.37,Base+12.42,Base+45.13);
+        StreamRear(6.37,Base+12.42);
         return;
     }
     if(ShowPack && Solix){
@@ -1135,6 +1439,9 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         Mark("S O L I X",LabelX-Grade*2.49,0.,LabelZ-2.49,1.22,Grade,White);
         const double ModelZ=Base+2.11,ModelX=EdgeX-2.11*1.52/Lower-.19;
         Mark(Four?"SOLARBANK 4":"SOLARBANK 3",ModelX,0.,ModelZ,.78,-1.52/Lower,Silver);
+        const double BadgeX=ModelX+.95*1.52/Lower;
+        Block(BadgeX,0.,ModelZ-.95,.10,2.8,.8,Silver);
+        Mark("PRO",BadgeX-.12,0.,ModelZ-.95,.56,-1.52/Lower,Graphite);
         const double LampZ=Four?Belt+1.51:Belt;
         const double LampX=Front+(Four?1.52*1.51/Upper:0.)-.25;
         Block(LampX,0.,LampZ,.18,25.,.43,Powered?Blue:Screen);
@@ -1146,8 +1453,10 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             Disk(X-.075,S*15.07,Z,.10,1.09,Screen);
             if(S<0.)Block(X-.18,S*15.07,Z+.34,.09,.15,.65,Light);
             else Disk(X-.18,S*15.07,Z,.08,.28,Light);
+            if(!Four)Block(X-.15,S*15.07,Z-1.06,.08,.8,.14,Light);
             if(Four){
                 const auto Faceplate=Rot*FQuat(FVector::RightVector,FMath::Atan(1.52/Upper));
+                Mark(S<0.?"PV":"AC",X-.12,S*9.45,Z+1.17,.54,1.52/Upper,Silver);
                 for(int J=0;J<4;J++)
                     Part(At(X-.12,S*(6.13+J*1.15),Z),{.14,.66,.86},Powered?White:Screen,Faceplate);
                 Part(At(X-.12,S*1.12,Z),{.14,1.64,.35},Light,Faceplate);
@@ -1179,6 +1488,28 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             }
         }
 
+        // E2700 Pro p. 6 and E5000 Pro p. 6: only generation four
+        // has a separate communications collar and low relief valve.
+        const double GroundZ=Base+H*.119;
+        const double EarthX=PanelX+(Four?1.6:0.);
+        Beam(At(EarthX,-23.,GroundZ),At(EarthX,-23.32,GroundZ),1.5,Silver,true);
+        Beam(At(EarthX,-23.32,GroundZ),At(EarthX,-23.68,GroundZ),.85,Iron,true);
+        if(Four){
+            Beam(At(PanelX-1.2,-23.,GroundZ),At(PanelX-1.2,-23.52,GroundZ),2.,Carbon,true);
+            Beam(At(PanelX-1.2,-23.52,GroundZ),At(PanelX-1.2,-23.76,GroundZ),1.6,Steel,true);
+            const double DataZ=Base+H*.661,ValveZ=Base+H*.223;
+            Beam(At(Rear-3.4,22.,DataZ),At(Rear-3.4,23.8,DataZ),2.6,Carbon,true);
+            Block(Rear-3.4,23.83,DataZ,1.4,.11,1.,Silver);
+            Block(Rear-3.4,23.9,DataZ,1.2,.09,.8,Seal);
+            Beam(At(Rear-3.4,22.4,ValveZ),At(Rear-3.4,23.3,ValveZ),5.2,Steel,true);
+            Beam(At(Rear-3.4,23.3,ValveZ),At(Rear-3.4,23.5,ValveZ),4.4,Carbon,true);
+            for(int J=-3;J<=3;++J)
+                Block(Rear-3.4,23.57,ValveZ+.5*J,3.7-.16*J*J,.16,.2,Steel);
+        }else{
+            for(int I=-6;I<=6;++I)for(double C:{.165,.866})
+                Block(Rear-3.4+I*.4,23.12,Base+H*C,.10,.08,H*(C<.5?.22:.14),SlateGrey);
+            Beam(At(Rear-3.4,23.,Base+H*.556),At(Rear-3.4,23.31,Base+H*.556),.6,Silver,true);
+        }
         for(double Z:{Base+H*(Four?.478:.385),Base+H*(Four?.847:.692)}){
             Beam(At(Rear-3.4,22.,Z),At(Rear-3.4,23.5,Z),4.79,Carbon,true);
             Beam(At(Rear-3.4,23.5,Z),At(Rear-3.4,23.9,Z),3.89,Seal,true);
@@ -1188,47 +1519,58 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         return;
     }
     if(ShowPack && Id==3){
-        // SolarFlow 800 Pro 2: satin two-piece shell with contrasting clips.
-        const double JointZ=Base+17.31;
-        Case(-1.,0.,Base+8.65,23.63,39.27,17.3,1.04,Silver);
-        Block(-12.82,0.,Base+11.8,.12,37.,.19,Steel);
+        // ZDA2503. The 392.7 mm width includes the rails, as in the
+        // comparison model. Bare casting and terminal offsets are estimates.
+        const double JointZ=Base+17.31,Half=17.75;
+        Case(-1.,0.,Base+8.65,23.63,2.*Half,17.3,1.04,Silver);
+        Block(-12.82,0.,Base+11.8,.12,33.41,.19,Steel);
         Mark("SOLARFLOW",-12.92,0.,Base+3.09,.77,0.,White);
         for(double S:{-1.,1.}){
-            Block(-1.,S*19.85,JointZ-1.11,14.,1.6,2.4,Carbon);
-            Block(-1.,S*20.78,JointZ-1.11,13.,.37,2.,0x209d91);
+            Block(-1.,S*Half,JointZ-1.6,10.6,.47,1.91,Carbon);
+            for(double A:{-1.,1.})Block(-1.+A*4.47,S*18.6925,JointZ-1.6,1.6,1.885,1.91,0x209d91);
+            Block(-1.,S*19.335,JointZ-1.6,10.42,.60,1.91,0x209d91);
+            Block(8.27,S*Half,JointZ-1.6,4.7,.44,3.38,Steel);
+            Block(10.47,S*(Half+.86),JointZ-1.6,.38,1.72,3.38,Steel);
+            for(double A:{-1.,1.})Disk(10.38,S*(Half+.86),JointZ-1.6+.81*A,.21,.56,Seal);
         }
+        Block(-1.,11.91,Base+.06,5.1,5.3,.17,Graphite);
+        Beam(At(-1.,11.91,Base+.12),At(-1.,11.91,Base-.07),3.7,Seal,true);
         if(!Ready)return;
-        Case(-1.,0.,JointZ+4.25,23.63,39.27,8.48,1.,0xb7b9be);
-        Case(-1.,0.,JointZ+8.5,23.7,39.6,1.11,.53,Silver);
-        Block(-1.,0.,JointZ+.14,23.8,39.7,.64,Steel);
+        Case(-1.,0.,JointZ+4.25,23.63,2.*Half,8.48,1.,0xb7b9be);
+        Case(-1.,0.,JointZ+8.5,23.7,35.9,1.11,.53,Silver);
+        Block(-1.,0.,JointZ+.14,23.8,36.4,.64,Steel);
         Cap(-12.91,0.,JointZ+4.2,.48,10.5,2.98,1.46,Screen);
         for(int J=0;J<5;J++)Block(-13.19,-1.7+.85*J,JointZ+4.2,.08,.51,.81,Light);
-        Mark("ZENDURE",-12.94,-12.,JointZ+4.2,.84,0.,Steel);
-        Disk(-12.75,13.3,JointZ+4.2,.53,2.,Iron);
-        Disk(-13.27,13.3,JointZ+4.2,.1,1.56,Alloy);
-        // SolarFlow 800 Pro 2 section 6.2: two 2x2 PV banks flank the
-        // antenna and auxiliary DC port. Each pair feeds one rail jacket.
+        Mark("ZENDURE",-12.94,-11.,JointZ+4.2,.84,0.,Steel);
+        Disk(-12.75,12.1,JointZ+4.2,.53,2.,Iron);
+        Disk(-13.27,12.1,JointZ+4.2,.1,1.56,Alloy);
+        for(double S:{-1.,1.})for(int I=0;I<5;I++)
+            Block(-1.,S*(16.38-I*.49),JointZ+9.07,18.1,.14,.08,Steel);
+        // Manual §6.2: two 2x2 PV banks flank a flat radio cover and a
+        // capped DC fan socket. Each horizontal pair feeds one rail jacket.
         const double Row=JointZ+4.25;
-        for(double S:{-1.,1.})Block(-1.+S*6.57,19.63,Row,5.85,.32,5.02,Seal);
+        for(double X:{4.9,-7.5})Block(X,Half,Row,5.85,.32,5.61,Seal);
         for(int J=0;J<4;++J){
-            const double X=J==0?6.88:J==1?4.26:J==2?-6.26:-8.88;
-            Beam(At(X,19.76,Row-1.15),At(X,21.21,Row-1.15),1.81,Carbon,true);
-            Beam(At(X,21.19,Row-1.15),At(X,21.52,Row-1.15),1.48,Seal,true);
+            const double X=J<2?4.9:-7.5,Z=Row+(J%2?-1.35:1.35);
+            Beam(At(X-1.4,Half+.12,Z),At(X-1.4,Half+1.57,Z),1.81,Carbon,true);
+            Beam(At(X-1.4,Half+1.55,Z),At(X-1.4,Half+1.88,Z),1.48,Seal,true);
             if(J<Channels){
-                Lead(J,X,19.77,Row+1.15,7.3+J);
-                if(!InCarton)Cord(At(X,21.52,Row-1.15),At(X,22.95,Row-1.15),
-                    At(X,22.67,Row+.25),At(X,22.67,Row+1.15),.53,5);
-            }else Beam(At(X,19.76,Row+1.15),At(X,21.52,Row+1.15),1.81,Carbon,true);
+                Lead(J,X+1.4,Half+.12,Z,7.3+J);
+                if(!InCarton)Cord(At(X-1.4,Half+1.88,Z),At(X-1.4,Half+3.24,Z),
+                    At(X+.16,Half+3.02,Z),At(X+1.4,Half+3.02,Z),.53,5);
+            }else Beam(At(X+1.4,Half+.12,Z),At(X+1.4,Half+1.88,Z),1.81,Carbon,true);
         }
-        Beam(At(-2.2,19.49,Row),At(-2.2,20.96,Row),1.87,Seal,true);
-        Beam(At(-2.2,20.96,Row),At(-2.2,22.78,Row),1.06,Carbon,true);
-        Beam(At(.41,19.49,Row),At(.41,20.47,Row),1.77,Steel,true);
-        Beam(At(.41,20.47,Row),At(.41,20.71,Row),1.2,Seal,true);
-        Block(-5.71,-19.67,Row,6.52,.46,6.45,Steel);
-        Beam(At(-5.71,-19.86,Row),At(-5.71,-21.1,Row),5.58,Silver,true);
-        Block(-5.71,-20.4,Row+2.86,4.27,1.31,.59,Carbon);
-        Beam(At(3.82,-19.4,Row),At(3.82,-21.1,Row),3.49,Carbon,true);
-        Beam(At(3.82,-21.1,Row),At(3.82,-21.37,Row),2.71,Seal,true);
+        Block(-2.1,Half+.21,Row,4.6,.56,4.32,Graphite);
+        Block(-2.1,Half+.53,Row,4.11,.15,3.84,Silver);
+        for(double A:{-1.,1.})for(double S:{-1.,1.})
+            Beam(At(-2.1+A*1.71,Half+.6,Row+S*1.58),At(-2.1+A*1.71,Half+.74,Row+S*1.58),.37,Carbon,true);
+        Beam(At(1.11,Half-.08,Row),At(1.11,Half+.87,Row),1.77,Steel,true);
+        Beam(At(1.11,Half+.87,Row),At(1.11,Half+1.07,Row),1.2,Seal,true);
+        Block(-7.1,-Half,Row,6.52,.46,6.45,Steel);
+        Beam(At(-7.1,-Half-.17,Row),At(-7.1,-Half-1.38,Row),5.58,Silver,true);
+        Block(-7.1,-Half-.68,Row+2.86,4.27,1.31,.59,Carbon);
+        Beam(At(3.9,-Half+.13,Row),At(3.9,-Half-1.55,Row),3.49,Carbon,true);
+        Beam(At(3.9,-Half-1.55,Row),At(3.9,-Half-1.8,Row),2.71,Seal,true);
         return;
     }
     if(ShowPack && Id==7){
@@ -1252,7 +1594,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         };
         DeviceLettering(VerticalLogo,"ECOFLOW",-15.96,0.,0.,1.43,0.,Rim);
         for(int J=0;J<12;J++)Block(-2.51+.61*J,0.,CenterZ+22.07,.31,21.5,.18,Seal);
-        StreamRear(11.62,5.5,Base+10.,Base+38.);
+        StreamRear(6.52,Base+11.33);
         return;
     }
     if(ShowPack && (Id==5 || Id==6)){
@@ -1264,8 +1606,10 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         Disk(-12.43,0.,CenterZ-4.,.1,6.78,Pearl);
         Mark("H",-12.63,0.,CenterZ-4.,3.68,0.,Silver);
         Mark("HOYMILES",-12.62,0.,CenterZ-9.76,1.19,0.,White);
+        for(int I=-6;I<=6;++I)Block(-2.+I*1.4,0.,Base+36.42,.61,49.6,.59,Graphite);
         for(double S:{-1.,1.}){
-            Block(-2.,S*25.96,CenterZ+11.,12.,.35,3.2,Seal);
+            Block(-2.,S*25.96,CenterZ+11.,17.24,.35,6.21,Seal);
+            for(double K:{-1.,1.})Beam(At(-2.+K*7.8,S*25.84,Base+34.8),At(-2.+K*7.8,S*26.32,Base+34.8),.8,Iron,true);
             for(int J=0;J<10;J++)Block(7.5-J*1.21,S*26.15,CenterZ-3.,.33,.41,20.,Rim);
         }
         if(!Ready)return;
@@ -1280,19 +1624,26 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             Beam(At(-7.3+K*1.18,26.,CenterZ+11.),At(-7.3+K*1.18,26.45,CenterZ+11.),.74,Seal,true);
         }
         // Right cheek: backup, grid, fan, data connector, pressure valve.
-        Block(-7.32,26.25,CenterZ+11.,4.21,.39,3.98,Graphite);
+        if(Id==6 && !Sample){
+            // HiBattery 4020 AC, manual §4.1. Open flap above the dedicated
+            // microinverter socket. The neighbouring grid outlet stays free.
+            Block(-7.32,28.27,CenterZ+13.28,4.21,3.94,.39,Graphite);
+            Beam(At(-7.32,26.,CenterZ+11.),At(-7.32,26.57,CenterZ+11.),3.96,Carbon,true);
+        }else Block(-7.32,26.25,CenterZ+11.,4.21,.39,3.98,Graphite);
+        Block(-7.32,26.5,CenterZ+13.01,3.78,.52,.57,Steel);
         for(int J=0;J<3;++J){
             const double X=-2.83+3.46*J;
             Beam(At(X,25.9,CenterZ+11.),At(X,26.81,CenterZ+11.),J==1?2.16:2.86,Seal,true);
             Beam(At(X,26.81,CenterZ+11.),At(X,26.91,CenterZ+11.),1.56,Steel,true);
+            if(J)Block(X,26.88,CenterZ+12.,.62,.28,.97,Graphite);
         }
         Beam(At(-2.,25.86,CenterZ+5.33),At(-2.,26.84,CenterZ+5.33),3.39,Seal,true);
         Beam(At(-2.,26.84,CenterZ+5.33),At(-2.,26.98,CenterZ+5.33),2.68,Steel,true);
         if(Id==5){
-            // X only: four vertically paired contacts on the left.
+            // X only, §2.1: four staggered pairs on the left.
             for(int J=0;J<4;++J){
-                const double X=-7.4+3.59*J;
                 for(double Pole:{-1.,1.}){
+                    const double X=-7.1+3.4*J-.4*Pole;
                     const double H=CenterZ+11.57+Pole*1.24;
                     Beam(At(X,-25.9,H),At(X,-27.15,H),1.69,Seal,true);
                     Beam(At(X,-27.15,H),At(X,-27.49,H),1.57,Pole>0.?0x923625:Steel,true);
@@ -1314,25 +1665,34 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         // EU BDM-600X, 227 × 132 × 50 mm. The small service loops are
         // illustrated in rack coordinates, shared by the hands and leads.
         constexpr double FaceX=-5.15,Half=11.35;
-        Cap(-2.825,0.,43.7,4.65,22.7,13.2,.72,0xb6bcbf);
+        // The 132 mm packing height includes the two open strap slots.
+        // The 106 mm casting and lead exits share the Web mounting datum.
+        constexpr double Centre=42.4;
+        Cap(-2.825,0.,Centre,4.65,22.7,10.6,.72,0xb6bcbf);
         // EU 600X front: two aluminium fields with a narrow darker
         // division, a small inspection lens at left and the red wordmark.
-        Cap(FaceX+.04,4.47,43.7,.26,13.27,12.92,.48,0xd8dbdb);
-        Cap(FaceX+.04,-7.2,43.7,.26,7.89,12.92,.48,0xc0c5c6);
-        Block(FaceX-.04,-2.72,43.7,.24,1.08,13.18,0x878d91);
-        for(double K:{-1.,1.})Block(FaceX-.15,-2.72+K*.46,43.7,.1,.11,13.,0xadb3b5);
+        Cap(FaceX+.04,4.47,Centre,.26,13.27,10.32,.48,0xd8dbdb);
+        Cap(FaceX+.04,-7.2,Centre,.26,7.89,10.32,.48,0xc0c5c6);
+        Block(FaceX-.04,-2.72,Centre,.24,1.08,10.58,0x878d91);
+        for(double K:{-1.,1.})Block(FaceX-.15,-2.72+K*.46,Centre,.1,.11,10.4,0xadb3b5);
+        for(int J=0;J<17;++J){
+            const double Y=-10.64+J*.43;
+            if(std::abs(Y+8.29)<1.17){
+                for(double S:{-1.,1.})Block(FaceX-.15,Y,Centre+S*2.9,.13,.28,3.6,0xd4d8da);
+            }else Block(FaceX-.15,Y,Centre,.13,.28,9.4,0xd4d8da);
+        }
+        Block(-.81,0.,48.1,.48,13.2,1.8,Carbon);
+        Block(-.81,0.,49.65,.48,7.3,1.3,Carbon);
         for(double S:{-1.,1.})
         {
             if(!Sample)Block(8.02,S*7.31,44.,17.08,1.56,2.1,Iron);
-            Block(-.81,S*7.31,51.25,.48,1.68,3.77,Carbon);
-            Block(-.81,S*4.97,51.23,.48,1.22,3.8,Carbon);
-            Block(-.81,S*6.09,53.01,.48,2.54,.63,Carbon);
-            for(double T:{-1.,1.})Pin(FaceX-.12,S*10.83,43.7+T*5.98,.49);
+            Block(-.81,S*5.55,49.65,.48,2.1,1.3,Carbon);
+            Pin(-1.06,S*4.7,48.3,.56);
+            for(double T:{-1.,1.})Pin(FaceX-.12,S*10.83,Centre+T*4.5,.49);
         }
-        Block(-.81,0.,52.83,.48,10.33,1.,Carbon);
-        Mark("NEP",FaceX-.23,4.37,43.7,2.96,0.,0xac2726);
-        Disk(FaceX-.07,-8.29,43.7,.12,1.14,Seal);
-        Disk(FaceX-.18,-8.29,43.7,.1,.69,Light);
+        Mark("NEP",FaceX-.23,4.37,Centre+.28,2.96,0.,0xac2726);
+        Disk(FaceX-.11,-8.29,Centre,.12,1.14,Seal);
+        Disk(FaceX-.22,-8.29,Centre,.1,.69,Light);
         Mark("BDM 600X",FaceX-.14,4.37,39.38,.67,0.,0x60676a);
         for(int J=0;J<Channels;++J)
         {
@@ -1386,36 +1746,49 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
     // HMS-800-2WB, HMS-1600-4WB and HMS-2000-4WB. The bridge above is an
     // actual opening with slotted ears, visible from both sides of the rack.
     const bool Quad=Id!=0;
-    // HiFlow Pro 4WB and 2WB. The lid, ribs and folded bracket are
-    // included in the rated case envelope, the cable tails are separate.
+    // HiFlow Pro 4WB and 2WB. The folded bracket rises above the rated
+    // lid and ribs. Both the bracket and the leads project from the case.
     const double Width=Quad?33.1:26.1, Depth=Quad?3.18:2.49;
-    // Both 4WB variants share a 218 mm case. Raise only the bracket on
-    // the AC bundle to clear the storage lid. HMSTail stays on its datum.
+    // Both 4WB variants share a 218 mm case. The AC bundle sits above
+    // the storage lid. HMSTail stays on its original datum.
     const double Height=Quad?21.8:18.;
     const double Z0=Id==6?53.6:43.7, Top=Z0+Height*.5, Side=Width*.5;
     const double Front=-3.-Depth*.5, Back=-3.+Depth*.5;
+    // Both HiFlow Pro drawings §3.2 give the hanger rise separately.
+    // The Wi-Fi stub is on the left of the 4WB and right of the 2WB
+    // when the AC lead is on the right. Bluetooth is on the left of both.
+    const double Rise=Quad?4.298:4.5,Slot=Quad?7.323:7.6,HalfBar=Quad?10.84:10.498;
     Cap(-3.,0.,Z0,Depth,Width,Height,.98,Carbon);
     for(double S:{-1.,1.}){
         if(!Sample)Block((16.59+Back)*.5,S*8.15,Z0,16.61-Back,1.71,2.72,Iron);
-        Block(Back,S*6.28,Top+1.6,.57,1.79,4.,Rim);
-        Block(Back,S*10.19,Top+1.31,.57,1.79,3.02,Rim);
-        Block(Back,S*8.17,Top+.52,.57,4.3,1.24,Rim);
-        Block(Back,S*10.34,Top+3.22,.57,1.47,.83,Rim);
-        Block(Back,S*7.54,Top+3.22,.57,1.45,.83,Rim);
-        Block(Back-.13,S*10.34,Top+3.65,.78,1.47,.29,Iron);
-        Pin(Back-.31,S*8.15,Top+.47,.75);
+        const double Inner=Quad?5.1:4.8;
+        const double Left=Slot-.427,Right=Slot+.427;
+        Block(Back,S*(Inner+Left)*.5,Top+Rise*.5-.13,.57,Left-Inner,Rise+.26,Rim);
+        Block(Back,S*(HalfBar+Right)*.5,Top+Rise*.5-.13,.57,HalfBar-Right,Rise+.26,Rim);
+        Block(Back,S*Slot,Top+.26,.57,1.12,.91,Rim);
+        Block(Back-.13,S*(HalfBar-.47),Top+Rise-.18,.78,.94,.36,Iron);
+        Pin(Back-.31,S*Slot,Top+.29,.57);
     }
-    Block(Back,0.,Top+3.17,.57,13.62,1.04,Rim);
-    Block(Back-.09,0.,Top+3.65,.76,16.54,.29,Iron);
-    Pin(Back-.29,0.,Top+3.17,.7);
+    Block(Back,0.,Top+Rise-.68,.57,Slot*2.-.96,1.35,Rim);
+    Block(Back-.09,0.,Top+Rise-.21,.76,Slot*2.-1.38,.36,Iron);
+    Pin(Back-.29,0.,Top+Rise-.76,.7);
+    const double RFSign=Quad?-1.:1.,RFZ=Z0+Height*(Quad?.361:.048);
+    Beam(At(-3.,RFSign*(Side-.11),RFZ),At(-3.,RFSign*(Side+3.17),RFZ),1.19,Seal,true);
+    Beam(At(-3.,RFSign*(Side+3.15),RFZ),At(-3.,RFSign*(Side+3.4),RFZ),.97,Carbon,true);
+    Block(-3.,-Side-.73,Z0,1.84,1.74,2.94,Seal);
+    Block(-3.93,-Side-.73,Z0,.13,1.27,2.49,Rim);
     if(Quad){
-        Cap(Back+.06,0.,Z0,.24,Width-.16,Height-.13,.92,Silver);
+        Cap(Back+.06,0.,Z0,.24,Width-.16,Height-.13,.92,Carbon);
+        for(int J=-5;J<=5;J++)if(J)
+            Block(Back+.23,0.,Z0+1.48*J,.22,Width-2.67,.31,0x35373a);
+        Disk(Back+.39,-9.83,Z0,.23,.95,Seal);
+        Disk(Back+.45,-9.83,Z0,.07,.45,Light);
         const int Fins=21;
         for(int J=0;J<Fins;J++)
             Block(Front-.14,0.,Z0+(Height-1.43)*(J/(Fins-1.)-.5),.44,
                   Width-((J==0||J==Fins-1)?2.44:.74),.38,0x2d3034);
         for(int J=-9;J<=9;J++)
-            Block(-3.+.14,J*1.62,Top-.34,Depth-.38,.46,1.18,0x2d3034);
+            Block(-3.+.14,J*1.62,Top-.51,Depth-.38,.46,1.02,0x2d3034);
         for(double S:{-1.,1.})
             Block(Front-.10,S*(Side-.34),Z0,.32,.49,Height-1.27,0x2d3034);
         for(double S:{-1.,1.})for(double K:{-1.,1.})
@@ -1431,8 +1804,6 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         Block(Front-.32,-3.15,LabelZ,.21,12.37,2.58,Rim);
         Block(Front-.431,-3.15,LabelZ,.044,12.1,2.28,Carbon);
         Mark(Id==17?"HMS 2000":"HMS 1600",Front-.513,-2.62,LabelZ,1.28,0.,Pearl);
-        Disk(Front-.44,-8.17,LabelZ,.11,.73,Seal);
-        Disk(Front-.54,-8.17,LabelZ,.07,.45,Light);
     } else {
         Cap(Front-.08,0.,Z0,.44,Width-.21,Height-.21,.83,0xc4c8ca);
         Block(Front-.31,0.,Z0,.13,Width-2.27,Height-2.29,Zinc);
@@ -1443,8 +1814,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         for(int J=0;J<3;++J)Block(Front-.473,-6.27,Z0+1.36-J*.82,.059,5.78-J*.37,.21,Iron);
         for(int J=0;J<6;++J)
             Block(Front-.471,-2.28+J*.54,Z0+.32,.065,J%3?.16:.26,2.31,Carbon);
-        Disk(Front-.39,10.15,Z0+4.42,.09,.83,Seal);
-        Disk(Front-.47,10.15,Z0+4.42,.065,.51,Light);
+        Disk(Front-.39,10.15,Z0+4.42,.09,1.95,Alloy);
         // 2WB section 3.2: light rear plate, dark finned opposite face.
         // The latter faces up in the insert. Give each rib a distinct lip
         // so the grooves survive flat lighting in the unboxing view.
@@ -1455,14 +1825,11 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             Block(Back+.12,0.,Z0+J*.89,.29,W,.36,0x2d3034);
             Block(Back+.255,0.,Z0+J*.89+.12,.07,W-.27,.093,SlateGrey);
         }
-        Block(Back+.23,-5.7,Z0+1.66,.15,6.42,2.3,Iron);
-        Block(Back+.30,-5.7,Z0+1.66,.063,5.86,1.84,Carbon);
-        for(int J=0;J<3;J++)Block(Back+.335,-5.7,Z0+1.18+J*.46,.06,4.7-J*.79,.12,0xc4c8ca);
-        Disk(Back+.4,-7.55,Z0-5.15,.22,.85,Seal);
-        Disk(Back+.415,-7.55,Z0-5.15,.046,.46,Light);
+        Block(Back+.28,-7.75,Z0,.13,2.31,2.46,Rim);
+        Disk(Back+.4,-7.75,Z0,.14,.95,Seal);
+        Disk(Back+.46,-7.75,Z0,.07,.46,Light);
         for(int J=-8;J<=8;++J)
-            Block(-3.+.08,J*1.39,Top-.22,Depth-.38,.37,.96,0x2d3034);
-        Beam(At(Back+.22,Side-.26,Z0+2.7),At(Back+.22,Side+1.55,Z0+2.7),.76,Carbon,true);
+            Block(-3.+.08,J*1.39,Top-.48,Depth-.38,.37,.96,0x2d3034);
         for(double S:{-1.,1.}){
             for(int J=-1;J<=1;J++)Pin(Front-.31,J*8.7,Z0+S*(Height*.5-.54),.63);
             for(int J=-1;J<=1;J++)Pin(Front-.31,S*(Side-.55),Z0+J*(Height-2.02)*.45,.63);
@@ -1475,7 +1842,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         const double S=Jack.sign();
         const auto Out=Rot.RotateVector(FVector::RightVector)*S;
         for(int K:{-1,1}){
-            const double Z=(Id==6?51.6:Z0)-(Quad?4.:2.)+(Quad?(J%2)*3.58:0.)+K*.78;
+            const double Z=Z0-Height*(Quad?.358-.144*(J%2):.273)+K*.78;
             const auto End=At(-3.,Jack.face(K)-S*(InCarton?1.95:0.),Jack.z(K)-(InCarton?1.06:0.));
             const auto Tail=End-Out*HMSLength(K>0);
             Beam(At(-3.,S*(Side-.11),Z),At(-3.,S*(Side+1.),Z),1.27,Seal,true);
@@ -1505,13 +1872,26 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
     }
     Coupling(10.76,11.48,2.87,Carbon);
     Coupling(11.47,12.29,1.93,Seal);
+    if(Id==6 && ShowPack)
+    {
+        const double Level=Base+18.36+11.;
+        const auto Grip=At(-7.32,31.72,Level);
+        Beam(At(-7.32,26.48,Level),At(-7.32,27.23,Level),3.78,Graphite,true);
+        Beam(At(-7.32,27.2,Level),At(-7.32,30.54,Level),3.32,Carbon,true);
+        Beam(At(-7.32,30.49,Level),Grip,1.66,Seal,true);
+        // Keep the drop in front of the separate grid lead, with straight
+        // strain reliefs on both plugs. Both ends move with the tower.
+        const auto Bend=At(-7.32,37.7,Level+6.);
+        Cord(At(-3.,Side+12.21,ACZ),At(-3.,Side+23.,ACZ),At(-7.32,37.7,ACZ-3.),Bend,1.07,14);
+        Cord(Bend,At(-7.32,37.7,Level+2.6),At(-7.32,35.1,Level),Grip,1.07);
+        return;
+    }
     // Turn the AC lead behind the case before it drops. This keeps the
     // right-hand PV pair clear over its entire insertion stroke.
     const auto ACBack=At(12.,Side+10.,ACZ-3.);
     Cord(At(-3.,Side+12.21,ACZ),At(-3.,Side+18.,ACZ),At(12.,Side+15.,ACZ),ACBack,1.07);
-    Cord(ACBack,At(12.,Side+5.,ACZ-6.),At(14.,16.,Id==6?32.:16.),At(14.,16.,Id==6?21.:4.),1.07);
-    if(Id==6)Beam(At(14.,16.,21.),At(7.,16.,21.),2.73,Carbon,true);
-    else Block(14.,16.,4.18,6.7,3.34,3.21,Carbon);
+    Cord(ACBack,At(12.,Side+5.,ACZ-6.),At(14.,16.,16.),At(14.,16.,4.),1.07);
+    Block(14.,16.,4.18,6.7,3.34,3.21,Carbon);
 }
 
 #include "SolarBranch.inl"

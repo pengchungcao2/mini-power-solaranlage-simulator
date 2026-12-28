@@ -19,6 +19,7 @@ static double UpgradeHeight(int Unit)
         case 6: return 53.8;
         case 7: return 44.1;
         case 16: return 48.9;
+        case solar::solarbankMaxUnit: return SolarMaxHeight(false);
         case solar::Sun500::id: case solar::Sun500::pro: return solar::Sun500::height;
         case solar::Flow2400::id: return solar::Flow2400::height;
         default: return 36.;
@@ -171,10 +172,19 @@ void UpgradeDock(FVector C,FQuat Q,int Dock,double Connected,bool On)
             Beam(At(-6.35,Y,Z),At(-6.49,Y,Z),.79,Iron,true);
         }
         if(AE){
+            // AE100 overview. Hinged blue and red covers in a framed
+            // recess on opposite sides, behind the interactive strip.
             Plate(X,S*W*.5,5.16,{11.13,.14,13.43},Graphite);
+            for(double T:{-1.,1.}){
+                Plate(X+T*5.25,S*(W*.5+.14),5.16,{.65,.23,13.43},Iron);
+                Plate(X,S*(W*.5+.14),5.16+T*6.37,{10.3,.23,.69},Iron);
+            }
             Beam(At(X,S*W*.5,5.16),At(X,S*(W*.5+.67),5.16),8.62,Dark,true);
+            const int Cover=S>0.?0x923629:0x264f74;
             Beam(At(X,S*(W*.5+.67),5.16),At(X,S*(W*.5+.99),5.16),7.52,
-                 S>0.?0x923629:0x264f74,true);
+                 Cover,true);
+            Plate(X,S*(W*.5+.61),9.03,{4.38,.8,1.34},Cover);
+            Plate(X,S*(W*.5+.65),1.25,{2.22,.7,1.52},Cover);
         }
     }
     if(AE){
@@ -182,15 +192,31 @@ void UpgradeDock(FVector C,FQuat Q,int Dock,double Connected,bool On)
         DeviceLettering(At,"ANKER",-6.59,0.,9.2,1.83,0.,White);
         DeviceLettering(At,"SOLIX",-6.55,0.,6.38,1.18,0.,White);
         Plate(-6.38,0.,-9.08,{.18,W-2.13,15.1},Rim);
-        Beam(At(X,15.9,H*.5-.04),At(X,15.9,H*.5+2.01),5.07,Graphite,true);
+        Beam(At(X,15.9,H*.5-.04),At(X,15.9,H*.5+1.79),6.39,Graphite,true);
+        Beam(At(X,15.9,H*.5+1.79),At(X,15.9,H*.5+2.01),5.94,Dark,true);
+        Plate(X,15.9,H*.5+2.02,{5.32,.14,.08},Graphite);
+        Beam(At(-6.43,0.,-10.67),At(-6.64,0.,-10.67),1.62,Iron,true);
+        Beam(At(-6.64,0.,-10.67),At(-6.74,0.,-10.67),1.21,Graphite,true);
+        Plate(-6.55,0.,-11.98,{.2,.37,.37},On?0x4ab9fc:Iron);
+        // Two separate glands, aligned front-to-back under the antenna.
+        for(double T:{-1.,1.}){
+            const double GX=X+T*3.48,Dia=T>0.?4.26:3.64;
+            Beam(At(GX,13.65,-H*.5+.08),At(GX,13.65,-H*.5-1.42),Dia,Rim,true);
+            Beam(At(GX,13.65,-H*.5-1.42),At(GX,13.65,-H*.5-2.85),Dia*.86,Graphite,true);
+            Beam(At(GX,13.65,-H*.5-2.85),At(GX,13.65,-H*.5-3.34),Dia*.72,Dark,true);
+        }
         for(int K=0;K<6;++K)Plate(-6.54,(K-2.5)*5.82,-13.66,{.2,1.89,.36},On?0x4ab9fc:Iron);
     }else{
         Plate(-6.38,0.,.5,{.18,W-1.42,H-2.13},0xbfc1c3);
+        Plate(-6.46,0.,-H*.5+1.04,{.14,W-1.56,1.13},Iron);
+        for(double S:{-1.,1.})Plate(-6.33,S*(W*.5-.8),.5,{.39,.24,H-2.19},Graphite);
         DeviceLettering(At,"ECOFLOW",-6.55,-13.33,-9.41,.84,0.,Iron);
         Beam(At(X,W*.5-.09,1.8),At(X,W*.5+1.54,1.8),3.61,Graphite,true);
         Beam(At(X,W*.5+1.54,1.8),At(X,W*.5+1.83,1.8),3.36,Zinc,true);
         for(double Y:{5.16,12.41}){
-            Beam(At(X,Y,-H*.5+.09),At(X,Y,-H*.5-2.91),4.13,Rim,true);
+            Beam(At(X,Y,-H*.5+.09),At(X,Y,-H*.5-.53),4.99,Rim,true);
+            Beam(At(X,Y,-H*.5-.53),At(X,Y,-H*.5-1.31),3.7,Graphite,true);
+            Beam(At(X,Y,-H*.5-1.31),At(X,Y,-H*.5-2.91),4.13,Rim,true);
             Beam(At(X,Y,-H*.5-2.91),At(X,Y,-H*.5-3.31),3.31,Graphite,true);
         }
     }
@@ -220,7 +246,7 @@ void UpgradeCable(FVector Head,FQuat Q,int Unit,FVector Hub,int Dock,int Station
     const auto X=Q.RotateVector(FVector::ForwardVector),Y=Q.RotateVector(FVector::RightVector);
     const auto Z=Q.RotateVector(FVector::UpVector);
     const bool Eco=Unit==16 || Unit==7;
-    const auto Start=Head+Q.RotateVector(Unit==16?FVector(13.78,10.,45.13):Unit==7?FVector(12.5,10.,38.):
+    const auto Start=Head+Q.RotateVector(Eco?StreamSocket(Unit,true):
         Unit==4?FVector(9.55,23.9,33.85*.847):FVector(6.75,23.9,26.25*.692));
     const auto Axis=Eco?X:Y;
     const auto Exit=Start+Axis*(Eco?1.54:4.2);
@@ -338,25 +364,36 @@ static double UpgradeAddedHeight(const solar::UpgradeOffer& Offer)
 }
 static double UpgradeBoxHeight(const solar::UpgradeOffer& Offer,double Open=0.)
 {
-    if(Offer.addAC()) return 7.+ACStoreHeight(Offer.acStore);
     const double Stack=UpgradeAddedHeight(Offer);
-    const double Full=7.+Stack+(Offer.expansion()?0.:UpgradeHeight(Offer.unit));
+    const double Full=7.+Stack+(Offer.addAC()?ACStoreHeight(Offer.acStore):Offer.expansion()?0.:UpgradeHeight(Offer.unit));
     if(Offer.newPacks()<=int(Offer.expansion())) return Full;
     // Take the upper sleeves off first, leaving only the bottom flaps to
     // unfold. A two-metre carton wall cannot swing through the service bay.
     return FMath::Lerp(Full,7.+UpgradePitch(Offer.newPack()),UpgradeEase(Open,.23,.48));
 }
 
-void UpgradeIncoming(const solar::UpgradeOffer& Offer,FVector Bottom,bool On)
+void UpgradeIncoming(const solar::UpgradeOffer& Offer,FVector Bottom,bool On,bool Exposed=true)
 {
     const int Pack=Offer.newPack();
     const double Offset=Offer.expansion()?0.:UpgradePackX(Offer.unit,Pack);
     for(int I=0;I<Offer.newPacks();++I)
-        UpgradeModule(Bottom+FVector(Offset,0.,I*UpgradePitch(Pack)),FQuat::Identity,Pack,On);
+        UpgradeModule(Bottom+FVector(Offset,0.,I*UpgradePitch(Pack)),FQuat::Identity,Pack,On,
+            Exposed && Offer.expansion() && I+1==Offer.newPacks());
 }
 
+static bool UpgradeWideCarton(const solar::UpgradeOffer& Offer)
+{
+    return Offer.unit==solar::solarbankMaxUnit || Offer.acStore==solar::solarbankMaxAC ||
+           Offer.newPack()==solar::bp7000Pack;
+}
+static double UpgradeBoxWidth(const solar::UpgradeOffer& Offer)
+{
+    // Allow room on both sides for the grid socket and the PV collars.
+    return UpgradeWideCarton(Offer)?76.:65.;
+}
 static double UpgradeBoxDepth(const solar::UpgradeOffer& Offer)
 {
+    if(UpgradeWideCarton(Offer))return 42.;
     return Offer.newDock()?55.:solar::Sun500::supports(Offer.unit)?42.:39.;
 }
 static double StrapHeight(double H) { return std::max(16.5,H*.59); }
@@ -365,7 +402,7 @@ static double StrapOffset(double Extended) { return 1.48+5.25*Extended; }
 void UpgradeCarton(FVector Base,FQuat Q,const solar::UpgradeOffer& Offer,double Open,double Extended=0.)
 {
     using namespace solarpaint;
-    const double D=UpgradeBoxDepth(Offer),W=65.,H=UpgradeBoxHeight(Offer,Open);
+    const double D=UpgradeBoxDepth(Offer),W=UpgradeBoxWidth(Offer),H=UpgradeBoxHeight(Offer,Open);
     constexpr int Kraft=0xbc8b55, Edge=0x9d6d3e;
     auto At=[&](double X,double Y,double Z){return Base+Q.RotateVector(FVector(X,Y,Z));};
     auto Panel=[&](double X,double Y,double Z,FVector Size,int Ink){Part(At(X,Y,Z),Size,Ink,Q);};
@@ -842,7 +879,7 @@ void UpgradeVan(const solar::Game& G,double T,double Depart=0.)
     const auto Side=FVector(Facing.Y,-Facing.X,0.);
     const double Half=UpgradeBoxDepth(O)*.5;
     const auto Grip=BoxAt-Facing*(Half-12.)+FVector(0.,0.,StrapHeight(UpgradeBoxHeight(O)));
-    const double Span=32.5+StrapOffset(Extended);
+    const double Span=UpgradeBoxWidth(O)*.5+StrapOffset(Extended);
     const auto GripLeft=Grip-Side*Span,GripRight=Grip+Side*Span;
     FCourierMove Delivery;
     Delivery.Hold=UpgradeEase(T,.315,.364)*(1.-UpgradeEase(Depart,.065,.19));
@@ -941,6 +978,7 @@ static double UpgradeHalfWidth(int Unit)
         case 5:case 6:return 26.;
         case 7:return 12.75;
         case 16:return 14.75;
+        case solar::solarbankMaxUnit:return solar::maxbank::width*.5;
         case solar::Sun500::id: case solar::Sun500::pro:return solar::Sun500::width*.5;
         case solar::Flow2400::id:return solar::Flow2400::width*.5;
         default:return 22.65;
@@ -1121,12 +1159,12 @@ void UpgradeScene(const solar::Game& G,double Progress)
         const FUpgradeSample Piece{Unit,At,FQuat::Identity,Power};
         Equipment(G,true,&Piece);
     };
-    UpgradeIncoming(O,NewPos,Test>.70);
+    UpgradeIncoming(O,NewPos,Test>.70,!B.solarbankMax() || Lift.Lock<.70);
     if(!Extra)Sample(O.unit,NewPos+Up*Pitch,Test>.70);
     if(O.newDock())UpgradeDock(DockPos,FQuat::Identity,Dock,Links,Test>.7);
 
     auto Platform=[&](FVector A){
-        Part(A-Up*1.1,{44.,60.,2.2},Zinc);
+        Part(A-Up*1.1,{44.,UpgradeWideCarton(O)?72.:60.,2.2},Zinc);
         for(double J:{-1.,1.})
         {
             Part(A+FVector(0.,J*19.,-8.8),{38.,4.,13.2},Dark);
@@ -1143,6 +1181,12 @@ void UpgradeScene(const solar::Game& G,double Progress)
                 Part(Seat+FVector(-22.53,2.4*(N-.5*S),-1.1),{.16,1.3,1.5},Graphite);
         }
         if(S>=B.stationCount() || Swap)continue;
+        if(B.solarbankMax()){
+            // Unlock the old stack before lifting, then secure the new
+            // top and (where required) the third battery before testing.
+            const int Packs=B.packs+(Lift.Take>0.?O.newPacks():0);
+            SolarMaxSupport(Seat,FQuat::Identity,false,Packs,false,0.,Lift.Take==0. || Lift.Lock>=1.);
+        }
         UpgradeStackPieces(B,S,Seat,FQuat::Identity,On);
         const auto Head=S==Active?Main:Seat+Up*UpgradeStack(B,S);
         Sample(B.stationUnit(S),Head,On);
@@ -1192,7 +1236,7 @@ void UpgradeScene(const solar::Game& G,double Progress)
                     UpgradeEase(T,.0,.12)*(1.-UpgradeEase(T,.86,.98)),94.);
     }
 
-    const auto Switch=Base+FVector(Swap?-29.:-9.,Total>1?Span+36.:36.,18.);
+    const auto Switch=Base+FVector(Swap?-29.:-9.,Total>1?Span+36.:UpgradeWideCarton(O)?42.:36.,18.);
     Part(Switch+FVector(4.,0.,-16.),{4.,6.,35.},Zinc);
     Part(Switch,{9.,12.,16.},0xd8dbda);
     Part(Switch-F*4.8,{1.7,7.,12.},Graphite);
@@ -1340,7 +1384,9 @@ static void UpgradeCamera(const solar::Game& G,double Progress,FVector& Eye,FRot
         double Offset[4]{},Height[4]{};
         for(int S=0;S<Count;++S){
             Offset[S]=S==MainCount?View.acStoreOffset:View.stationOffset(S);
-            Height[S]=S==MainCount?68.:View.luna() && S?View.lunaHeight()+4.:(S==0 || View.separateRacks()?76.:63.)+UpgradeStack(View,S);
+            Height[S]=S==MainCount?std::max(68.,solar::acrack::top+ACStoreHeight(View.acStore,View.packs)):
+                View.solarbankMax()?View.equipmentHeight(S):
+                View.luna() && S?View.lunaHeight()+4.:(S==0 || View.separateRacks()?76.:63.)+UpgradeStack(View,S);
             Left=std::min(Left,Offset[S]);
             Right=std::max(Right,Offset[S]);
             Top=std::max(Top,Height[S]);
@@ -1353,12 +1399,21 @@ static void UpgradeCamera(const solar::Game& G,double Progress,FVector& Eye,FRot
             Left=Right=Offset[Spot];
             Top=Height[Spot];
         }
-        Aim=solarpaint::P(View.unitAt(0.,(Left+Right)*.5,Top*.5));
+        const bool LevelAC=View.solarbankMaxACStore() && (!Single || Spot==MainCount);
+        const double Mid=(Left+Right)*.5;
+        Aim=solarpaint::P(LevelAC?View.acAt(0.,Mid-View.acStoreOffset,Top*.5):View.unitAt(0.,Mid,Top*.5));
+        if(LevelAC && !Single){
+            const double Plinth=View.acAt(0.,0.,0.).z,Micro=View.unitPos().z;
+            double High=Plinth+Height[MainCount];
+            for(int S=0;S<MainCount;++S) High=std::max(High,Micro+Height[S]);
+            Aim.Z=(std::min(Plinth,Micro)+High)*.5;
+        }
         const double Pitch=std::max(0.,View.inclination(View.unitAnchor().face))*solar::rad;
         // On a terrace the railing and the modules are in front of the
         // cabinet. Keep the sight line inside or above that railing.
-        const bool Terrace=View.unitAnchor().face==solar::Face::Terrace;
-        const double Rise=Terrace?std::max(1.47,151./std::max(13.,View.unitAnchor().u-24.)):
+        const auto Focus=LevelAC?View.acStoreAnchor():View.unitAnchor();
+        const bool Terrace=Focus.face==solar::Face::Terrace;
+        const double Rise=Terrace?std::max(1.47,151./std::max(13.,Focus.u-24.)):
             (Single?.24:.37)+std::tan(Pitch);
         const double SideAngle=Single?std::tan(Angle*solar::rad):Terrace?.08:Count>1?-.22:-.38;
         const auto Direction=(solarpaint::P(View.unitAt(-1.,SideAngle,Rise))-
@@ -1367,7 +1422,10 @@ static void UpgradeCamera(const solar::Game& G,double Progress,FVector& Eye,FRot
         const auto Up=FVector::CrossProduct(Direction,Side);
         double Distance=Single?122.:165.;
         for(int S=0;S<Count;++S)if(!Single || S==Spot)for(double X:{-23.,23.})for(double Y:{-30.,30.})for(double Z:{0.,Height[S]}){
-            const auto Point=solarpaint::P(View.unitAt(X,Offset[S]+Y,Z))-Aim;
+            const bool Tower=S==MainCount && LevelAC;
+            const double Floor=(Tower || View.solarbankMax()) && Z==0.?solar::maxbank::clearance(View.inclination(View.unitAnchor().face),X):0.;
+            const auto Point=solarpaint::P(Tower?View.acAt(X,Y*solar::acrack::maxHalfWidth/30.,Z-Floor):
+                                          View.unitAt(X,Offset[S]+Y*(View.solarbankMax()?1.2:1.),Z-Floor))-Aim;
             const double Lateral=FVector::DotProduct(Point,Side),Vertical=FVector::DotProduct(Point,Up);
             const double Fit=std::max(std::abs(Lateral)/(Lateral<0.?350.:289.),std::abs(Vertical)/267.);
             Distance=std::max(Distance,1477.*Fit+FVector::DotProduct(Point,Direction));

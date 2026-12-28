@@ -47,7 +47,7 @@ inline int equipmentCents(const Build& b)
     for(int s=0;s<b.stationCount();++s)
     {
         const int unit=b.stationUnit(s),n=b.stationPacks(s),pack=b.stationPack(s);
-        if(unit<0 || unit>=deviceCount || n<0 || n>stackLimit(unit,pack)) return -1;
+        if(unit<0 || unit>=deviceCount || n<0 || n>b.stationPackCapacity(s,pack)) return -1;
         if(s && !b.dualHMS()) amount+=devicePrices[unit];
         if(n) amount+=n*storagePacks[pack].cents;
     }

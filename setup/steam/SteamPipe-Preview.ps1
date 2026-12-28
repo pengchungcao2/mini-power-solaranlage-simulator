@@ -29,7 +29,7 @@ $manifest=@"
 "AppBuild"
 {
  "AppID" "$AppID"
- "Desc" "Solarwerk 1.004 Windows"
+ "Desc" "Solarwerk 1.005 Windows"
  "Preview" "1"
  "ContentRoot" ".\Windows"
  "BuildOutput" ".\BuildCache"

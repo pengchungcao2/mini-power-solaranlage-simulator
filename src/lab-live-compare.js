@@ -139,7 +139,7 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
  const bases=projects.map(p=>structuredClone(p.rigs[0]))
  // An existing installation keeps its commissioned rating. Limits from
  // another study or a re-edited comparison cannot import an NPC signature.
- if(!upgrade)for(const p of projects)if(p.limit>800&&(useVariants||!game||p.origin!=='Spiel'||p.rigs[0].study?.limit)){
+ if(!upgrade)for(const p of projects)if(p.limit>800&&(useVariants||!game||p.origin!=='Spiel'||p.rigs[0].study?.limit||p.acStorage==='sbmaxac')){
   p.limit=800
   p.rigs[0].study={...p.rigs[0].study,limit:p.limit}
  }
@@ -170,17 +170,17 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
  const ac=upgrade?null:acApprovals(live,(i,watts)=>{
   const {p,rig}=lanes[i]
   p.limit=watts
-  load(i,{...rig,study:{...rig.study,limit:watts}})
+  load(i,{...rig,study:{...rig.study,limit:watts}},watts)
   seek(live.elapsed,i)
   rigChanged(i)
  })
- function load(i,r){
+ function load(i,r,approvedWatts=ac?.current(i)?.watts){
   const p=projects[i],v=resolveScenario(p,r,catalog)
   p.rigs[0]=r
   const error=v.errors.join(' ')
   const lane=lanes[i]??={}
   if(ac){
-   lane.acMax=error?0:liveRating(p,r,catalog,v)
+   lane.acMax=error?0:liveRating(p,r,catalog,v,approvedWatts)
    lane.acWatts=Math.min(lane.acMax,p.limit)
   }
   Object.assign(lane,{p,rig:r,run:{plan:p,rig:v,year:!error},error,integrated:v.integrated,name:v.label,pack:packMenu(r,v,catalog)})
@@ -266,7 +266,7 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
   const next=newRig(r.inv,id)
   // Match the detailed editor. Adding storage to a PV-only system keeps
   // the existing PV inverter when the selected battery has a rated AC input.
-  const integratedHead=(passForModel(id)||['sb4pro','stream5000','sxt500','sxt500pro','sf2400pro','sf800pro2'].includes(id))&&r.inv==='hms8002wb'
+  const integratedHead=(passForModel(id)||['sb4pro','sbmax','stream5000','sxt500','sxt500pro','sf2400pro','sf800pro2'].includes(id))&&r.inv==='hms8002wb'
   if(!integratedHead&&b?.kind==='integrated'&&b.acIn&&(!r.bat||current.run.rig.route==='ac'))next.route='ac'
   return next
  }

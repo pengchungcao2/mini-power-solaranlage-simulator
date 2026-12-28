@@ -27,6 +27,7 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
             Project=FString(UTF8_TO_TCHAR(solar::acStores[O.acStore].name))+TEXT("   ·   ")+
                 (G.cfg.dualHMS()?FString(TEXT("Beide Wechselrichter bleiben angeschlossen")):
                  FString(Units[O.from])+TEXT(" bleibt angeschlossen"));
+        else if(O.extendAC()) Project=FString::Printf(TEXT("Solarbank Max AC   +   %d × BP7000"),O.newPacks());
         else if(O.valid())
         {
             Project=FString::Printf(TEXT("Gerät %d   ·   %s"),O.station+1,Units[O.unit]);
@@ -34,6 +35,8 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
             if(O.newDock()) Project+=FString(TEXT("   +   "))+UTF8_TO_TCHAR(O.dockName());
         }
     }
+    if(!Optimizer && Q.Offer.addAC() && Q.Offer.newPacks())
+        Project+=FString::Printf(TEXT("   +   %d × BP7000"),Q.Offer.newPacks());
     Box(0,0,1440,810,rgb(0x071723));
     const auto Back=solarupgrade::catalog::back;
     Chip(Back.x,Back.y,Back.w,Back.h,TEXT("Zurück   ·   Esc"),false,true);
@@ -125,8 +128,8 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
         FString(TEXT("Beide Varianten starten mit derselben Energiemenge in Wh und nutzen denselben Haushalt und Wetterverlauf.")),20,Soft,1341);
     if(MoreStorage)
     {
-        Label(46,749,TEXT("Mehr Speicher spart nur dann Stromkosten, wenn Überschüsse später Netzstrom ersetzen."),19,Soft,960);
-        Label(1165,749,TEXT("Entladung")+FString(TEXT("   "))+Num(D.prior.discharge,2)+TEXT(" → ")+Num(D.planned.discharge,2)+TEXT(" kWh"),18,Mint,410,true);
+        Label(46,749,TEXT("Mehr Speicher spart nur dann Stromkosten, wenn Überschüsse später Netzstrom ersetzen."),19,Soft,898);
+        Label(1165,749,FString(TEXT("Entladung   "))+Num(D.prior.discharge,2)+TEXT(" › ")+Num(D.planned.discharge,2)+TEXT(" kWh"),18,Mint,410,true);
     }
-    Label(46,MoreStorage?775:754,TEXT("Modell ohne Zufallsstörungen, Finanzierung, Alterung oder Wartung. Die tatsächlichen Erträge können abweichen."),19,Soft,1341);
+    Label(46,MoreStorage?775.f:754.f,TEXT("Modell ohne Zufallsstörungen, Finanzierung, Alterung oder Wartung. Die tatsächlichen Erträge können abweichen."),19,Soft,1341);
 }

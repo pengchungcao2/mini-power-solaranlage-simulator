@@ -168,30 +168,35 @@ void ParkCabinet(solar::V Origin,bool Near)
     using namespace solarpaint;
     const double X=Origin.x,Y=Origin.y,Z=16.;
     Box(X,Y,7.,237.,162.,18.,0x92979a);
-    Box(X,Y,Z+7.,178.,114.,14.,0xc4c8ca);
-    Box(X,Y,Z+14.,179.,114.,2.,Iron);
-    Box(X+1.,Y,Z+112.5,178.,115.,195.,White);
-    Box(X-88.,Y,Z+112.,3.2,113.,193.,White);
-    Box(X-89.7,Y+3.,Z+84.,.84,66.,111.,Dark);
-    Box(X-89.7,Y-42.,Z+84.,.84,13.,111.,Dark);
-    Box(X-89.8,Y,Z+196.,1.,62.,5.,Graphite);
-    Box(X-90.4,Y,Z+196.,.54,34.,1.8,Mint);
-    Box(X-90.,Y+48.,Z+111.,1.8,4.,19.,Graphite);
+    // Huawei figures 2-2/3. Fork pockets open on the sides only.
+    Box(X,Y,Z+12.1,180.,115.,7.8,0xc4c8ca);
+    for(double S:{-1.,1.})Box(X+S*71.9,Y,Z+4.1,36.2,115.,8.2,0xc4c8ca);
+    Box(X,Y,Z+4.1,19.8,115.,8.2,0xc4c8ca);
+    Box(X+1.,Y,Z+112.6,178.,115.,193.2,White);
+    Box(X-88.,Y,Z+112.,3.2,113.,191.,White);
+    Box(X-89.7,Y+3.5,Z+112.5,.84,64.,49.1,Dark);
+    Box(X-89.7,Y+3.5,Z+58.9,.84,64.,55.8,Dark);
+    Box(X-89.7,Y-41.6,Z+64.4,.84,12.4,67.2,Dark);
+    Box(X-89.7,Y-41.6,Z+133.1,.84,12.4,9.1,Dark);
+    Box(X-89.8,Y,Z+196.3,1.,63.6,4.7,Graphite);
+    Box(X-90.,Y+47.,Z+111.9,1.8,4.2,18.3,Graphite);
     if(!Near) return;
-    Box(X-90.24,Y-42.,Z+113.,.65,15.,32.,White);
-    Box(X-90.7,Y-42.,Z+113.,.75,8.,19.,Graphite);
-    Box(X-91.24,Y-42.,Z+108.,.52,4.,3.,Brick);
-    Box(X-90.7,Y+47.,Z+128.,.8,5.,5.,Gold);
-    for(int I=1;I<16;++I) Box(X-90.18,Y-30.+I*4.1,Z+84.,.35,.8,110.,Zinc);
-    for(int J=1;J<25;++J) Box(X-90.1,Y+3.,Z+28.5+J*4.4,.4,66.,.87,Iron);
+    Box(X-90.7,Y-41.6,Z+112.5,.75,8.4,19.2,Graphite);
+    Box(X-91.24,Y-41.6,Z+110.6,.52,3.4,3.4,Brick);
+    Box(X-91.24,Y-41.6,Z+118.5,.52,1.8,1.8,Zinc);
+    Box(X-91.5,Y+47.,Z+111.9,2.4,2.3,14.6,Iron);
+    // Ten rectangular SOC segments flanked by alarm and status lamps.
+    for(int I=0;I<10;++I) Box(X-90.4,Y+(I-4.5)*2.9,Z+196.3,.54,2.4,.9,Mint);
+    Box(X-90.4,Y-29.6,Z+196.3,.54,1.6,1.6,Iron);
+    Box(X-90.4,Y+29.6,Z+196.3,.54,1.6,1.6,Mint);
+    for(int I=1;I<16;++I) Box(X-90.18,Y-28.5+I*4.,Z+84.,.35,.8,105.6,Zinc);
+    for(int J=1;J<13;++J) Box(X-90.1,Y+3.5,Z+31.+J*4.3,.4,64.,.87,Iron);
+    for(int J=1;J<6;++J) Box(X-90.1,Y+3.5,Z+88.+J*8.15,.4,64.,.73,Iron);
+    for(int J=1;J<13;++J) Box(X-90.1,Y-41.6,Z+30.8+J*5.17,.4,12.4,.72,Iron);
     for(double S:{-1.,1.})
-    {
-        Box(X+18.,Y+S*57.14,Z+5.,104.,1.2,9.,Dark);
-        Box(X+18.,Y+S*57.24,Z+5.,26.,1.3,10.,0xc4c8ca);
         Box(X-80.,Y+S*57.38,Z+112.,1.4,.59,192.,Zinc);
-        Box(X+S*44.,Y,Z+210.13,54.,65.,1.1,0xc4c8ca);
-        Box(X+S*44.,Y,Z+210.88,49.,60.,.63,White);
-    }
+    Box(X,Y,Z+209.5,135.5,81.2,.8,0xc4c8ca);
+    Box(X,Y,Z+209.9,133.5,79.,.2,White);
 }
 
 // LUNA2000-2.0MWH-2H1. Use the 20-foot, six-leaf enclosure shown in

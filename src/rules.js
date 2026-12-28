@@ -2,7 +2,7 @@ import {layoutCap,ensure,problems,panelLimit,widthLimit,allowsPanel} from './lay
 import {MOUNTS} from './mounts.js'
 import {simulate,bankInputs} from './energy.js'
 import {newFarm,operateFarm,validFarm,farmBatches} from './solar-park.js'
-import {bankGroups} from './retrofit-towers.js'
+import {bankGroups,retrofitPacks} from './retrofit-towers.js'
 import {occluders,panelSurface} from './shadows.js'
 import {retrofitSurface} from './retrofit-surfaces.js'
 import {tigoLayoutOK} from './tigo.js'
@@ -11,6 +11,7 @@ import {acStorage} from './ac-retrofit.js'
 import {inputWatts,maxBranches,isSXT} from './bank-spec.js'
 import {nepSize} from './nep-bdm600x.js'
 import {map0Device,map0Options} from './huawei-map0.js'
+import {solarbankMax,maxArray,maxStrings,maxBatteryPower,maxBackupW} from './solarbank-max-spec.js'
 export const byID=id=>document.getElementById(id)
 export const SITES=[
  {id:'fence',name:'Gartenzaun',title:'Die erste Kilowattstunde',icon:'fence',count:1,width:3.1,depth:1.55,desc:'Ein flexibles Modul außen am Gartenzaun neben der Einfahrt.'},
@@ -104,6 +105,7 @@ export function devicesFor(p){
  const wp=ensure(p).reduce((s,a)=>s+mod(a.model).wp,0)
  const rating=cabinets.find(d=>d.watts>=wp)?.watts
  const options=cabinets.filter(d=>d.watts===rating)
+ if(maxArray(p.count)&&wp<=solarbankMax.pvWatts&&!p.acStorage)options.push(solarbankMax)
  if(p.count>=12&&p.count<=40)options.push(...map0Options(wp),...huawei.filter(d=>wp<=d.pvWatts))
  options.push(...microPairs.filter(d=>p.count<=d.ports))
  options.push(...DEVICES.filter(d=>groupedPV(p,d.id)))
@@ -125,8 +127,8 @@ export function parkPlan(profile){
  return parkUnlocked(profile)?{...defaultPlan('park',true),flow:1,street:false}:null
 }
 export const site=k=>SITES.find(s=>s.id===k), mod=k=>PANELS.find(p=>p.id===k)
-export const device=k=>k===flexMicro.id?flexMicro:DEVICES.find(p=>p.id===k)||microPairs.find(p=>p.id===k)||cabinets.find(p=>p.id===k)||huawei.find(p=>p.id===k)||map0Device(k)
-export const seriesCount=(n,id)=>map0Device(id)?Math.min(n,2):Math.ceil(n/10)
+export const device=k=>k===solarbankMax.id?solarbankMax:k===flexMicro.id?flexMicro:DEVICES.find(p=>p.id===k)||microPairs.find(p=>p.id===k)||cabinets.find(p=>p.id===k)||huawei.find(p=>p.id===k)||map0Device(k)
+export const seriesCount=(n,id)=>id===solarbankMax.id?maxStrings(n):map0Device(id)?Math.min(n,2):Math.ceil(n/10)
 export const num=(n,d=0)=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d})
 export const free=()=>({version:1,wallet:0,owned:[],records:{},park:{rows:1,next:0,income:0,reduced:0},trophies:[],fixed:[],completed:0})
 export const defaultPlan=(id,career=false)=>{const s=site(id);return {id,city:'munich',azimuth:0,tilt:MOUNTS[id==='park'?'garden':id].angle,count:s.count,width:s.width,depth:s.depth,budget:50000,demand:3200,model:id==='fence'?'flex':career?'ulica':'joly',rate:.3797,career}}
@@ -151,8 +153,12 @@ const dcHeads={
  solix:[3600,1800],solix4:[5000,2512],hiX:[4000,2000],eco:[2000,960],
  eco5:[5000,2500],zen:[2640,1440],huawei15b:[22500,7000],sxt500:[2500,2400],sxt500pro:[2500,2400],sf2400pro:[3000,2400]
 }
-function storageInput(d,initial,extra){
+function storageInput(d,initial,extra,g){
  if(!d.kwh||d.acOnly)return {}
+ if(d.id===solarbankMax.id){
+  const {dcCharge,dcDischarge}=maxBatteryPower(retrofitPacks(g))
+  return {dcInputW:d.pvWatts,dcChargeW:dcCharge,batteryLimitW:Math.min(dcDischarge,d.watts)}
+ }
  if(d.map0)return {dcInputW:d.pvWatts,dcChargeW:d.dcCharge,batteryLimitW:d.dcDischarge}
  if(/^hit(10|12|15|20)b$/.test(d.id))return {dcInputW:2*d.watts,dcChargeW:d.kwh*500}
  const head=dcHeads[d.id]
@@ -187,16 +193,19 @@ export function config(g){
  const extra=g.retrofit?.history?.filter(x=>x.kind==='parallel')||[]
  const initial=g.receipt?g.receipt.rig:initialRig(p,g.dev)
  const name=initial?initial.count+' × '+d.name+' + '+(initial.hub==='gateway'?'Gateway':'Power Dock'):d.name
- const ac=acStorage(p.acStorage)
+ const kwh=retrofitCapacity(g)
+ const ac=acStorage(p.acStorage,p.acPacks)
  const model=[name,...extra.map(x=>device(x.dev).short),ac?.name].filter(Boolean).join(' + ')
  return {city:p.city,azimuth:p.azimuth,tilt:p.tilt,panels,pvStep:'minute',...(scenery?.length?{scenery}:{}),
   // Match laboratory and native MAP0 values. A single loss term replaces
   // the generic 14% estimate with 5% other losses and EU efficiency.
   ...(d.map0?{physics:{otherLoss:100*(1-.95*(d.euroEfficiency/100))}}:{}),
-  ...(mppt||isSXT(g.dev)||g.dev==='sf2400pro'?{inputLimitW:inputWatts(g.dev)}:{}),
-  ...storageInput(d,initial,extra),...(g.dev==='huawei15b'?{batteryLimitW:7000}:{}),
-  ...(ac?{acStorage:ac.id,batteryEta:ac.eta,batteryLimitW:ac.watts}:{}),
-  ...(series?{series:seriesCount(panels.length,g.dev)}:{}),watts:d.watts,kwh:retrofitCapacity(g),model,demand:p.demand,rate:p.rate,...weatherDefault}
+  ...(mppt||isSXT(g.dev)||g.dev==='sf2400pro'||d.inputWatts?{inputLimitW:inputWatts(g.dev)}:{}),
+  ...storageInput(d,initial,extra,g),...(g.dev==='huawei15b'?{batteryLimitW:7000}:{}),
+  ...(g.dev===solarbankMax.id||ac?.id==='sbmaxac'?{backupLimitW:maxBackupW}:{}),
+  ...(ac?{acStorage:ac.id,...(ac.packs?{acPacks:ac.packs}:{}),batteryEta:ac.eta,batteryLimitW:ac.watts,
+   ...(ac.id==='sbmaxac'?{batteryChargeLimitW:ac.charge}:{})}:{}),
+  ...(series?{series:seriesCount(panels.length,g.dev)}:{}),watts:d.watts,kwh,model,demand:p.demand,rate:p.rate,...weatherDefault}
 }
 export const assessment=g=>{
  const c=config(g),r=simulate(c),y=r.year

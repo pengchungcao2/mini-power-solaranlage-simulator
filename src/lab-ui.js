@@ -3,6 +3,7 @@ import {settingsButton,settingsOpen} from './settings-session.js'
 import {supplierLinks} from './material-list.js'
 import {radio} from './radio.js'
 import {products,evaluateProducts,fold,adopt,matching,screenShelf,batchCsv} from './lab-products.js'
+import {previewController} from './lab-controllers.js'
 import catalog,{lockedStorage,storageHint} from './lab-home-catalog.js'
 import {labPass} from './lab-unlocks.js'
 import {withPack} from './lab-expansion.js'
@@ -514,6 +515,7 @@ export function openLab(game,cfg,raw=null,err='',force3D=false,compareSecond=fal
   if(!act)return
   const [k,v]=act.split(':'),j=+v,p=s.p
   if(k==='exit'){root.close();return}
+  if(k==='controller'&&s.tab===9){previewController(root,products().get(v));return}
   if(k==='advanced'&&s.tab===-1){advanced();return}
   const invalid=root.querySelector('input:invalid')
   if(invalid){invalid.closest('details')?.setAttribute('open','');invalid.focus();invalid.reportValidity();return}

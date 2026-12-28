@@ -1,7 +1,7 @@
 #pragma once
 
 #include <vector>
-#include "SolarLayout.h"
+#include "SolarRoofHook.h"
 
 namespace solar
 {
@@ -22,7 +22,8 @@ struct Piece
             case Part::RoofHook:
             {
                 const auto socket=b.fixed(i,slot,Step::Bolts);
-                return b.local(i,socket.row*.25*b.panelHeight(i),b.hookPosition(i,side),-8.3);
+                const auto seat=roofhook::locate(b,i,socket.row*.25*b.panelHeight(i),b.hookPosition(i,side));
+                return b.local(i,seat.seam,seat.trough,-8.3);
             }
             case Part::Rail:
             {

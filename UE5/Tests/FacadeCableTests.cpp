@@ -71,6 +71,36 @@ void check(const Build& b,int i)
 int main()
 {
     using namespace solar;
+    // The string run across a two-storey roof facade skirts both the
+    // flower trough brackets and the horizontal belt below the windows.
+    for(const double center:{-277.,279.}) for(const double sign:{-1.,1.})
+    {
+        Build b{Site::Tile,0,1,10};
+        b.homeStyle=0;
+        b.resetPose();
+        assert(b.upperFloor());
+        const routing::JacketClearance clearance(b);
+        const auto anchor=center+53.*sign;
+        const V first{12.,center+77.*sign,351.},end{12.,center-89.5*sign,252.5};
+        const V low{10.5,anchor-2.5,329.05},high{15.5,anchor+2.5,352.55};
+        assert(crosses(first,end,low,high));
+        const auto checkTrim=[&](V a,V c){
+            for(double y:{center-53.,center+53.}){
+                assert(!crosses(a,c,{10.5,y-2.5,329.05},{15.5,y+2.5,352.55}));
+                assert(!crosses(a,c,{-26.,y-2.5,328.5},{14.,y+2.5,331.5}));
+            }
+            assert(!crosses(a,c,{7.,-620.,282.},{17.,620.,295.}));
+        };
+        for(V target:{end,V{12.,center-77.*sign,351.},V{12.,first.y,252.5}}){
+            V previous=first;
+            clearance.span(first,target,[&](V a,V c){
+                assert((a-previous).size()<1.e-6);
+                checkTrim(a,c);previous=c;
+            });
+            assert((previous-target).size()<1.e-6);
+            for(int pole:{-1,1})clearance.pair(first,target,{.4,.42,0.},pole,checkTrim);
+        }
+    }
     for(int id:{6,16})for(int count:{4,5,8,12})for(int pitch:{20,25,30,35,40,45})
     for(int stack=1;stack<=(id==6?3:2);++stack)for(double edge:{-1.,1.})for(bool pin:{false,true})
     {

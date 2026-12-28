@@ -39,7 +39,7 @@ inline bool portsIntact(const Build& b)
     {
         const int unit=b.stationUnit(s), pack=b.stationPack(s), n=b.stationPacks(s);
         if(s>=stations && unit!=-1) return false;
-        if(n<0 || n>stackLimit(unit,pack) || (!n && pack!=-1)) return false;
+        if(n<0 || n>b.stationPackCapacity(s,pack) || (!n && pack!=-1)) return false;
     }
     bool taken[energy::maxPanels]{};
     for(int i=0;i<b.count;++i)
@@ -83,6 +83,13 @@ inline void appendSlot(Build& b,int port)
     b.pose[n]={};
     b.lines[n]={};
     b.lines[n].port=port;
+}
+
+inline int hookBatch(const Upgrade& u,int panel,int count)
+{
+    for(const auto& order:u.history)
+        if(order.addPanel() && order.panels>panel)return order.panels;
+    return count;
 }
 
 inline bool panelPreview(Build& next,const UpgradeOffer& q)
@@ -246,7 +253,7 @@ inline bool placePanel(Build& next,Site site)
 // the existing pieces. The R059 kit price already covers these components.
 struct RoofParts
 {
-    int rails=0, mid=0, end=0, hooks=0, joins=0;
+    int rails=0, mid=0, end=0, joins=0;
     explicit RoofParts(const Build& b)
     {
         Rig rig;
@@ -254,7 +261,6 @@ struct RoofParts
         for(const auto& part:rig.pieces)
         {
             rails+=int(part.type==Part::Rail);
-            hooks+=int(part.type==Part::RoofHook);
             joins+=int(part.type==Part::Join);
         }
         for(int i=0;i<b.count;++i)
@@ -309,7 +315,9 @@ inline UpgradeOffer panelBatch(const Build& b,const Build& next)
         q.rails=std::max(0,after.rails-old.rails);
         q.midClamps=std::max(0,after.mid-old.mid);
         q.endClamps=std::max(0,after.end-old.end);
-        q.roofHooks=std::max(0,after.hooks-old.hooks);
+        // The end clamp may be reused, but the original anchors stay
+        // seated under their pans. Count the new rail supports directly.
+        for(int i=b.count;i<next.count;++i)q.roofHooks+=next.joints(i,Step::Bolts);
         q.railJoins=std::max(0,after.joins-old.joins);
     }
     q.panelCents=modulePrices[b.panel]*q.quantity;
@@ -382,10 +390,78 @@ inline bool revisePanel(Game& g,int j,double u,double v,int turn)
     return true;
 }
 
+// On AE111, moving the head changes both the length to the outlet and
+// the last vertical leg of each string. Re-quote from the installed cuts
+// for every quantity. A short cut is replaced whole, never spliced.
+inline UpgradeOffer maxLeads(const Build& b,UpgradeOffer q,const Game* game)
+{
+    if(!q.maxExpansion()) return q;
+    if(!b.solarbankMax() || q.quantity<1 || b.packs+q.quantity>b.stationPackLimit(0,q.pack)) return {};
+    auto next=b;
+    next.pack=q.pack;
+    next.packs+=q.quantity;
+    int paidAC=0;
+    bool changedStrings=false;
+    if(game)
+    {
+        for(int i=0;i<game->receipt.size;++i)
+            if(game->receipt.rows[i].kind==Supply::AC) paidAC=game->receipt.rows[i].amount;
+        for(const auto& order:game->upgrade.history)
+        {
+            if(order.addPanel()) changedStrings=true;
+            if(order.acCents) paidAC=std::max(paidAC,order.acHalfMetres);
+        }
+    }
+    if(!paidAC) paidAC=b.acHalfMetres(b.outletAnchor());
+    const int ac=next.acHalfMetres(next.outletAnchor());
+    if(!ac) return {};
+    // Remove a previous single-pack quotation before changing quantity.
+    q.priceCents-=q.cableCents;
+    q.dueCents-=q.cableCents;
+    q.acHalfMetres=ac>paidAC?ac:0;
+    q.acCents=q.acHalfMetres*50;
+    q.cableCents=q.acCents;
+    q.newRuns=0;
+    q.cableCm=0.;
+    double needed[maxbank::mppts]{},cuts[maxbank::mppts]{};
+    for(int i=0;i<next.count;++i)
+    {
+        const int run=routing::channel(next,next.lines[i].port);
+        if(run<0 || run>=next.strings()) return {};
+        const auto lead=next.route(i);
+        if(!lead.valid || !std::isfinite(lead.cm) || !(lead.cm>0.)) return {};
+        needed[run]+=lead.cm;
+    }
+    for(int run=0;run<next.strings();++run)
+    {
+        // Only the riser grows. Retain surplus from the original cut
+        // until a panel order changes the actual string assignments.
+        double paid=needed[run]-q.quantity*maxbank::pitch;
+        if(game && !changedStrings && run<game->receipt.schedule.runs)
+        {
+            const double original=game->receipt.schedule.cutCm[run];
+            paid=b.packs?std::max(paid,original):original;
+        }
+        if(needed[run]<=paid+1.e-7) continue;
+        cuts[q.newRuns++]=needed[run];
+        q.cableCm+=needed[run];
+    }
+    if(q.newRuns)
+    {
+        const auto plan=cablePlan(cuts,q.newRuns);
+        if(plan.cents<0) return {};
+        q.cableCents+=plan.cents+2*mc4Pair*q.newRuns;
+    }
+    q.priceCents+=q.cableCents;
+    q.dueCents+=q.cableCents;
+    return q.valid()?q:UpgradeOffer{};
+}
+
 inline UpgradeOffer describe(const Game& g,int unit,int pack,int dock=-1,int station=0)
 {
     const auto& b=g.cfg;
-    if(b.hasACStore() || !portsIntact(b) || dock < -1) return {};
+    if((b.hasACStore() && (station!=0 || dock!=-1 || !acStackLimit(b.acStore,pack))) ||
+       !portsIntact(b) || dock < -1) return {};
     UpgradeOffer q;
     q.from=b.unit;
     q.unit=unit;
@@ -427,8 +503,15 @@ inline UpgradeOffer describe(const Game& g,int unit,int pack,int dock=-1,int sta
     }
     else
     {
-        if(q.pair() || station<0 || station>=b.stationCount() || unit!=b.stationUnit(station)) return {};
-        q.maxPacks=stackLimit(unit,pack);
+        // A dual-HMS receipt uses its kit ID, distinct from either head.
+        if(q.pair() || station<0 || station>=b.stationCount() ||
+           unit!=(b.hasACStore()?b.unit:b.stationUnit(station))) return {};
+        q.maxPacks=b.stationPackLimit(station,pack);
+        if(b.hasACStore())
+        {
+            q.acStore=b.acStore;
+            q.acStoreOffset=b.acStoreOffset;
+        }
         const int installed=b.stationPacks(station);
         if(installed>=q.maxPacks || (installed && pack!=b.stationPack(station))) return {};
         const auto& item=storagePacks[pack];
@@ -437,7 +520,7 @@ inline UpgradeOffer describe(const Game& g,int unit,int pack,int dock=-1,int sta
         q.afterWh=q.beforeWh+item.wh;
     }
     q.dueCents=q.priceCents-q.creditCents;
-    return q.valid()?q:UpgradeOffer{};
+    return q.valid()?maxLeads(b,q,&g):UpgradeOffer{};
 }
 
 // The storage device sits on its own AC branch. Keeping the original PV
@@ -448,11 +531,11 @@ inline bool acceptsAC(const Game& g)
     return acceptsACStore(b.unit) && !b.hasACStore() && !b.storage() &&
            g.receipt.unit==b.unit && portsIntact(b);
 }
-inline int acLocation(const Build& b)
+inline int acLocation(const Build& b,int model=0)
 {
     const int inward=b.unitAnchor().v<0.?1:-1;
     auto preview=b;
-    preview.acStore=0; // same game footprint for all three storage systems
+    preview.acStore=b.nep()?solarbankMaxAC:model;
     for(int distance=1;distance<=acrack::slots;++distance) for(int direction:{inward,-inward})
     {
         preview.acStoreOffset=direction*distance*acrack::pitch;
@@ -462,14 +545,15 @@ inline int acLocation(const Build& b)
 }
 inline UpgradeOffer acQuote(const Game& g,int id)
 {
-    if(id<0 || id>=acStoreCount || !acceptsAC(g)) return {};
+    if(id<0 || id>=acStoreCount || !acceptsAC(g) || !acceptsACStore(g.cfg.unit,id)) return {};
     const auto& product=acStores[id];
     UpgradeOffer q;
     q.from=q.unit=g.cfg.unit;
     q.panels=g.cfg.count;
     q.acStore=id;
     if(g.upgrade.meterProfile==q.meterProfile()) q.meterId=g.upgrade.selectedMeter;
-    q.acStoreOffset=g.upgrade.acStoreOffset;
+    else if(id==solarbankMaxAC) q.meterId=meterchoice::Id::Solix2;
+    q.acStoreOffset=id==solarbankMaxAC?g.upgrade.maxACOffset:g.upgrade.acStoreOffset;
     q.priceCents=q.dueCents=product.cents;
     q.afterWh=product.wh;
     q.grams=product.grams;
@@ -477,12 +561,13 @@ inline UpgradeOffer acQuote(const Game& g,int id)
 }
 inline bool acSpace(const Build& b,const UpgradeOffer& q,const Life* household)
 {
-    if(!q.addAC() || !q.acStoreOffset) return false;
+    if((!q.addAC() && !q.extendAC()) || !q.acStoreOffset) return false;
     // The quote can outlive a change in furniture, obstacles or wiring.
     // Recheck the quoted slot instead of silently buying a different one.
     auto preview=b;
     preview.acStore=q.acStore;
     preview.acStoreOffset=q.acStoreOffset;
+    if(q.newPacks()) { preview.pack=q.newPack(); preview.packs+=q.newPacks(); }
     if(!preview.acStorePositionOK() || !preview.sceneOK()) return false;
     const auto at=b.unitAnchor();
     return !household || !household->active || !Build::indoor(at.face) ||
@@ -494,18 +579,22 @@ inline bool acSpace(const Build& b,const UpgradeOffer& q,const Life* household)
 // installed system every time so changing quantities never compounds costs.
 inline int packLimit(const Build& b,const UpgradeOffer& base,int pack)
 {
-    if(!base.valid() || base.addPanel() || base.addAC() || pack<0 || pack>=storagePackCount) return 0;
+    if(!base.valid() || base.addPanel() || pack<0 || pack>=storagePackCount) return 0;
+    if(base.addAC()) return acStackLimit(base.acStore,pack);
     if(base.expansion())
-        return base.pack==pack?stackLimit(base.unit,pack)-b.stationPacks(base.station):0;
+        return base.pack==pack?std::max(0,b.stationPackLimit(base.station,pack)-b.stationPacks(base.station)):0;
     return stackLimit(base.unit,pack);
 }
 
-inline UpgradeOffer bundle(const Build& b,UpgradeOffer base,int pack,int count)
+inline UpgradeOffer bundle(const Build& b,UpgradeOffer base,int pack,int count,const Game* game=nullptr)
 {
-    if(!base.valid() || base.addPanel() || base.addAC()) return {};
+    if(!base.valid() || base.addPanel()) return {};
     if(!base.expansion() && pack==-1 && !count) return base;
     const int limit=packLimit(b,base,pack);
     if(limit<=0 || count>limit || count<int(base.expansion())) return {};
+    // Returning to zero on the AC tab must restore the bare appliance,
+    // without a BP7000 identifier on the invoice or in the archive.
+    if(base.addAC() && !count) return base;
     const auto& item=storagePacks[pack];
     const int added=count-int(base.expansion());
     if(base.expansion()) base.quantity=count;
@@ -519,13 +608,13 @@ inline UpgradeOffer bundle(const Build& b,UpgradeOffer base,int pack,int count)
     base.priceCents+=added*item.cents;
     base.dueCents+=added*item.cents;
     base.grams+=added*item.grams;
-    return base.valid()?base:UpgradeOffer{};
+    return base.valid()?maxLeads(b,base,game):UpgradeOffer{};
 }
 
 inline UpgradeOffer rebuild(const Game& g,const UpgradeOffer& q)
 {
-    if(q.addAC()) return acQuote(g,q.acStore);
-    return bundle(g.cfg,describe(g,q.unit,q.pack,q.dock,q.station),q.newPack(),q.newPacks());
+    if(q.addAC()) return bundle(g.cfg,acQuote(g,q.acStore),q.newPack(),q.newPacks());
+    return bundle(g.cfg,describe(g,q.unit,q.pack,q.dock,q.station),q.newPack(),q.newPacks(),&g);
 }
 
 // An exchange keeps the roof, outlet, PV ports and outdoor waypoints.
@@ -665,12 +754,14 @@ inline bool verifyExchange(const Game& g,const UpgradeOffer& q,const Life* house
 inline bool prepare(Build& next,const UpgradeOffer& q,const Life* household=nullptr)
 {
     if(!q.valid()) return false;
-    if(q.addAC())
+    if(q.addAC() || q.extendAC())
     {
-        if(next.unit!=q.from || next.count!=q.panels || next.storage() || !q.acStoreOffset) return false;
+        if(next.unit!=q.from || next.count!=q.panels || next.storage()!=q.beforeWh ||
+           (q.extendAC() && (next.acStore!=q.acStore || next.acStoreOffset!=q.acStoreOffset)) ||
+           !acSpace(next,q,household)) return false;
         next.acStore=q.acStore;
         next.acStoreOffset=q.acStoreOffset;
-        next.chooseMeter(q.meterId);
+        if(q.addAC()) next.chooseMeter(q.meterId);
     }
     else if(q.addPanel())
     {
@@ -689,16 +780,16 @@ inline bool prepare(Build& next,const UpgradeOffer& q,const Life* household=null
         if(next.stationPacks(q.station) && next.stationPack(q.station)!=q.pack) return false;
     }
     else if(!swapPreview(next,q)) return false;
-    if((q.pair() || q.expansion()) && q.newPacks())
+    if((q.pair() || q.expansion() || q.addAC()) && q.newPacks())
     {
-        if(next.stationPacks(q.station)+q.newPacks()>stackLimit(q.unit,q.newPack())) return false;
+        if(next.stationPacks(q.station)+q.newPacks()>next.stationPackLimit(q.station,q.newPack())) return false;
         if(q.station==0) { next.pack=q.newPack(); next.packs+=q.newPacks(); }
         else if(q.station==1) { next.peerPack=q.newPack(); next.peerPacks+=q.newPacks(); }
         else { next.thirdPack=q.newPack(); next.thirdPacks+=q.newPacks(); }
     }
     // The original floor plan can differ from the live furnishings. Check
     // the same station both before payment and at the commissioning test.
-    if((q.pair() || q.expansion()) && occupied(next,household,q.station)) return false;
+    if((q.pair() || (q.expansion() && !q.extendAC())) && occupied(next,household,q.station)) return false;
     return next.validMeter() && portsIntact(next) && next.storage()==q.afterWh &&
            next.layoutOK() && next.wireLength()>=0.;
 }
@@ -717,6 +808,7 @@ inline int list(const Game& g,int wanted,UpgradeOffer& result)
     {
         for(const auto& item:swaps) add(describe(g,item.unit,-1));
     }
+    else if(g.cfg.solarbankMaxACStore()) add(describe(g,g.cfg.unit,bp7000Pack));
     else if(!g.cfg.hasACStore())
     {
         for(int s=0;s<g.cfg.stationCount();++s)
@@ -742,6 +834,7 @@ inline int list(const Game& g,int wanted,UpgradeOffer& result)
 inline void Game::refreshPanelOffer()
 {
     upgrade.acStoreOffset=retrofit::acceptsAC(*this)?retrofit::acLocation(cfg):0;
+    upgrade.maxACOffset=upgrade.acStoreOffset?retrofit::acLocation(cfg,solarbankMaxAC):0;
     upgrade.panelOptions=retrofit::panelOptions(cfg);
     upgrade.selectedQuantity=1;
     upgrade.confirmedPanel={};
@@ -858,7 +951,7 @@ inline UpgradeOffer Game::upgradeOffer(int indexOfOffer) const
     UpgradeOffer result;
     retrofit::list(*this,indexOfOffer,result);
     if(upgrade.packOffer>=0 && upgrade.packOffer==indexOfOffer)
-        result=retrofit::bundle(cfg,result,upgrade.selectedPack,upgrade.selectedPacks);
+        result=retrofit::bundle(cfg,result,upgrade.selectedPack,upgrade.selectedPacks,this);
     if(replacement.confirmed && replacement.offer==indexOfOffer && result.includesMeter() &&
        result.unit==replacement.quote.unit && result.from==replacement.quote.from)
         return replacement.quote;
@@ -895,7 +988,7 @@ inline bool Game::setUpgradePacks(int indexOfOffer,int pack,int count)
     if(!retrofit::canPlan(*this) || replacement.active || indexOfOffer<0) return false;
     UpgradeOffer item;
     retrofit::list(*this,indexOfOffer,item);
-    const auto base=retrofit::bundle(cfg,item,pack,count);
+    const auto base=retrofit::bundle(cfg,item,pack,count,this);
     if(!base.valid()) return false;
     if(replacement.confirmed && replacement.offer==indexOfOffer)
     {
@@ -1055,7 +1148,6 @@ inline bool Game::orderUpgrade(int indexOfOffer,const Life* household)
     if(environment.active || replacement.active || upgrade.phase!=UpgradePhase::Idle || !beginUpgrade()) return false;
     const auto q=upgradeOffer(indexOfOffer);
     if(q.includesMeter() && !retrofit::verifyExchange(*this,q,household)) return false;
-    if(q.addAC() && !retrofit::acSpace(cfg,q,household)) return false;
     auto next=cfg;
     if(q.addPanel() && (!panelPlanConfirmed() || !retrofit::verifyPanel(cfg,q))) return false;
     if(!q.valid() || q.locked || q.dueCents>balanceCents || !retrofit::prepare(next,q,household)) return false;

@@ -12,6 +12,8 @@ import {upgradeFigures} from './economics-ui.js'
 import {quoteActions,shopLinks} from './material-list.js'
 import {acStorage} from './ac-retrofit.js'
 import {surfaces} from './surfaces.js'
+import {maxSiteMount,maxSiteWarning} from './retrofit-layout.js'
+import {maxShelfPacks} from './max-stand.js'
 
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const svg=([tag,attrs,children=[]])=>'<'+tag+' '+Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')+'>'+children.map(svg).join('')+'</'+tag+'>'
@@ -55,7 +57,8 @@ const mountType=id=>MOUNTS[id==='park'?'garden':id].name
 const mounts=(g,o)=>(o.mounts??quantity(o))+' × '+esc(mountType(o.model==='flex'?'fence':o.site??g.plan.id))
 const cableRun=o=>number.format(o.metres)+' m Kabelweg'
 const third=o=>o.kind==='parallel'&&towerNumber(o)===3
-const title=o=>third(o)?'Drittes Hauptgerät':groups[o.kind][0]
+const packOnly=o=>o.kind==='pack'||o.kind==='ac'&&!!o.pack
+const title=o=>third(o)?'Drittes Hauptgerät':groups[packOnly(o)?'pack':o.kind][0]
 const limit={
  dock:'Power Dock · Im Spiel bis zu 3 Hauptgeräte. Anker nennt bis zu 4 mit passendem Dock.',
  gateway:'STREAM Gateway · Bis zu 3 Hauptgeräte pro Gateway.',
@@ -120,11 +123,15 @@ function towerGroup(t,options){
   '<small>'+packs+(rows.length?'':' · Voll ausgebaut')+'</small>'+
   rows.map(o=>offer(o,true)).join('')+'</div>'
 }
+function oldMountAlert(g){
+ const warning=maxSiteWarning(g)
+ return warning?'<p class="rt-error" role="alert"><b>Alter Spielstand · Montage prüfen</b> <span>'+esc(warning)+'</span></p>':''
+}
 function shop(g,options){
  const budget=retrofitBudget(g),current=retrofitCapacity(g)
  const link=retrofitParallel(g),towers=link?retrofitTowers(g):[]
  const category=g.retrofitCategory,show=kind=>!category||category===kind
- const ac=acStorage(g.plan.acStorage)
+ const ac=acStorage(g.plan.acStorage,g.plan.acPacks)
  const summary=link?towers.length+' Hauptgeräte · '+capacity(current*1000)+' gesamt':deviceName(g.dev)+(ac?' + '+esc(ac.name):'')+(current?' · '+capacity(current*1000):'')
  const body=Object.entries(groups).map(([kind,[,symbol]])=>{
   if(!show(kind==='panel'?'panel':kind==='parallel'?'hub':'storage'))return ''
@@ -143,7 +150,7 @@ function shop(g,options){
  return box('shop','<div class="rt-head"><div><small>Mini Power · Spielshop</small><h2>Anlage erweitern</h2></div>'+close()+'</div>'+
   '<div class="rt-balance">'+row('Spielbudget',money(budget))+'<small>'+summary+'</small></div>'+
   navigation(g)+'<div class="rt-scroll">'+(link&&show('hub')?'<small class="rt-limit">'+limit[link.hub]+'</small>':'')+
-  (body||'<p>'+empty+'</p>')+shopLinks+'</div>','rt-panel')
+  oldMountAlert(g)+(body||'<p>'+empty+'</p>')+shopLinks+'</div>','rt-panel')
 }
 function describe(o){
  if(o.kind==='ac')return 'Der AC-Speicher lädt mit überschüssigem Solarstrom aus dem Hausnetz. Die Module bleiben am bisherigen Wechselrichter angeschlossen.'
@@ -164,6 +171,7 @@ function items(g,o){
   '<span data-rt-reused="'+p.reused+'">'+p.reused+' × <span>Y-Stecker</span> '+p.branch+'→1 · <span>Paar (+ und −)</span></span>'+
   '<small>Bestand</small>',money(0))).join('')
  return lines.map((p,i)=>{
+  if(p.lead)return row(esc(p.name),money(p.price))
   if(p.branch)return row(esc(p.qty)+' × <span>Y-Stecker</span> '+esc(p.branch)+'→1 · <span>Paar (+ und −)</span>'+
    '<small>Paar à '+money(p.price/p.qty)+' · In der Kabelkiste · geschätzter Spielpreis</small>',money(p.price))
   if(o.quantity>1||o.extraPacks>1){
@@ -174,7 +182,7 @@ function items(g,o){
   const detail=o.kind==='panel'&&(i===1?mounts(g,o):i===2&&o.metres?cableRun(o):'')
   return row((detail?'<strong '+(i===1?'data-rt-mounts':'data-rt-cable')+'>'+detail+'</strong><small>'+esc(p.name)+'</small>':esc(p.name))+
    '<small>'+(p.estimated?'ca. ':'')+number.format(p.kg)+' kg mit Verpackung</small>',money(p.price))
- }).join('')+reused+(meter?row(meter,'inklusive'):'')
+ }).join('')+reused+(meter?row(meter,o.acStorage==='sbmaxac'||o.dev==='sbmax'?'0 € im Spiel':'inklusive'):'')
 }
 function connections(o){
  if(o.cablesAfter){
@@ -245,7 +253,7 @@ function swapLeads(o){
 function batteries(g,o){
  const options=retrofitChoices(g,o)
  if(!options.length)return ''
- const single=o.kind==='pack'
+ const single=packOnly(o)
  const heading=single?'Anzahl der Zusatzakkus':'Zusatzakkus mitbestellen'
  const chosen=single?options[0]:options.find(p=>p.id===o.extraPack)
  const qty=single?o.quantity??1:o.extraPacks
@@ -271,6 +279,19 @@ function meterReview(o){
    return button('meter:'+key,meters[key],'rt-meter','aria-pressed="'+(o.meterId===key)+'"')+(note?'<small>'+esc(note)+'</small>':'')
   }).join('')+'</details>'
 }
+function mountReview(g,o){
+ if(o.acStorage==='sbmaxac'&&o.acPacks)return row('Montageort','Bodensockel mit Stützrahmen')
+ if(!o.installedAt)return ''
+ const location=row('Montageort',esc(surfaces(g.plan)[o.installedAt.face].label))
+ if(o.dev!=='sbmax')return location
+ const mount=maxSiteMount(g,o)
+ const support=mount.type==='wall'?'Wandsockel · bis 3 BP7000':
+  mount.wallGap==null?'Bodensockel mit Stützrahmen':'Bodensockel mit Wandsicherung'
+ const moved=mount.packs>maxShelfPacks&&mount.type==='floor'&&maxSiteMount(g).type==='wall'
+ const leads=o.siteVersion===3&&o.lengths?row('Leitungswege','DC '+metres(o.lengths.pv)+' · AC '+metres(o.lengths.net))+
+  '<small>'+(o.wiringCents?'Neue Leitungen · '+money(o.wiringCents):'Vorhandene Leitungen')+'</small>':''
+ return location+'<small>'+support+'</small>'+(moved?'<p role="status">Für 4 oder 5 BP7000 wechselt die Anlage auf einen Bodensockel.</p>':'')+leads
+}
 function review(g,o){
  const swap=o.kind==='swap',available=canBuy(o)
  const trade=o.kind==='swap'?row('Rücknahme · 50 %<small>'+deviceName(o.from)+' · Kaufpreis '+money(o.original)+'</small>',money(-o.credit),'rt-credit'):''
@@ -279,8 +300,9 @@ function review(g,o){
  return box('review','<div class="rt-head">'+button('back',icon(ChevronLeft),'rt-icon','aria-label="Zur Auswahl"')+
   '<h2>Bestellung prüfen</h2>'+close()+'</div><div class="rt-scroll">'+
   '<div class="rt-label">'+icon(groups[o.kind][1])+(o.kind==='ac'?esc(o.name)+' · '+capacity(o.wh):title(o))+(o.kind==='pack'?' für '+target(o):'')+'</div>'+
-  (swap?swapSite(o):'')+(o.kind==='ac'?row('Bleibt installiert',deviceName(o.dev)):'')+meterReview(o)+batteries(g,o)+
-  (o.installedAt?row('Montageort',esc(surfaces(g.plan)[o.installedAt.face].label)):'')+(available?upgradeFigures(g,o):'')+
+  (swap?swapSite(o):'')+(o.kind==='ac'?row('Bleibt installiert',deviceName(o.dev)+(o.pack?' + Solarbank Max AC':'')):'')+
+  (o.acStorage==='sbmaxac'?row('AC-Limit',number.format(o.watts)+' W'):'')+meterReview(o)+batteries(g,o)+
+  mountReview(g,o)+(available?upgradeFigures(g,o):'')+
   (third(o)?row(hubs[o.hub]+' vorhanden',money(0),'rt-credit'):'')+
   '<div class="rt-lines">'+items(g,o)+trade+swapLeads(o)+'</div>'+row('Lieferung',freight(o))+row('Speicher danach',capacity(o.wh))+
   (available?row('Restbudget',money(o.left))+'<p>'+describe(o)+'</p>'+quoteActions(g,o):'')+
@@ -292,6 +314,7 @@ function inbox(g,o,opened){
  const ship=o.ship==='pallet'?'Die Spedition bringt deine Bestellung auf einer Palette.':'Deine Bestellung kommt mit dem Paketdienst.'
  return box('mail','<div class="rt-head"><div class="rt-label">'+icon(Mail)+' Mini Power</div><small>Posteingang</small></div>'+
   '<div class="rt-scroll"><h2>Bestellung bestätigt</h2><p>'+(o.kind==='pack'?packLabel(o)+' für '+target(o)+' · ':third(o)?'Drittes Hauptgerät · ':'')+ship+'</p><div class="rt-lines">'+items(g,o)+'</div>'+
+  (oldMountAlert(g)||mountReview(g,o))+
   (o.kind==='panel'?row('Montageort',esc(site(o.site??g.plan.id).name))+row('PV danach',arrayAfter(o)):'')+
   (o.kind==='swap'&&o.label?row('Montageort',esc(o.label))+swapLeads(o):'')+
   (o.credit?row('Gutschrift',money(-o.credit),'rt-credit'):'')+row('Bezahlt',money(o.cents))+
@@ -305,7 +328,7 @@ function connection(o,index){
  if(o.kind==='panel')return 'Modul '+(o.nextCount-quantity(o)+index)
  if(o.kind==='swap')return 'Modul '+index
  if(o.kind==='parallel')return 'Gerät '+index
- return o.quantity>1?'Zusatzakku '+index:'Zusatzakku'
+ return o.connections===1?packLabel(o):'Zusatzakku '+index
 }
 function swapStage(o,g){
  const next=o.connected+1,part=device(o.from).short,unit=device(o.dev).short+packText(o)
@@ -332,19 +355,21 @@ function stage(o,g){
  const modules=panel&&(quantity(o)===1?connection(o,1):moduleCount(quantity(o)))
  const hooks=panel&&o.site==='balcony'&&o.model!=='flex'
  const hardware=panel&&(o.mountName?(o.mounts??quantity(o))+' × '+esc(o.mountName==='Haltebänder'?'Bandset':o.mountName):'Montageset')
- const place=panel?modules+' montieren':pack?packLabel(o)+' einsetzen':parallel?target(o)+' aufstellen':'Speicher aufstellen'
- const item=(pack||parallel?target(o)+' · ':'')+(o.quantity>1?o.quantity+' × '+esc(parts(o)[0].name):o.extraPacks?esc(device(o.dev).short)+packText(o):esc(o.name))
+ const place=panel?modules+' montieren':packOnly(o)?packLabel(o)+' einsetzen':parallel?target(o)+' aufstellen':'Speicher aufstellen'
+ const item=(pack||parallel?target(o)+' · ':'')+(o.quantity>1?o.quantity+' × '+esc(parts(o)[0].name):o.extraPacks&&o.kind!=='ac'?esc(device(o.dev).short)+packText(o):esc(o.name))
  const count=parts(o).length
  const branches=parts(o).filter(x=>x.branch).map(x=>x.qty+' × '+x.branch+'→1')
- const delivery=panel?item+' · '+hardware+' · Kabel'+(branches.length?' · Y-Stecker '+branches.join(', '):''):item
+ const delivery=panel?item+' · '+hardware+' · Kabel'+(branches.length?' · Y-Stecker '+branches.join(', '):''):
+  o.siteVersion===3&&o.wiringCents?item+' · Kabel':item
  switch(o.phase){
-  case 'delivery':return [Truck,freight(o)+' unterwegs',panel?delivery:count>1?count+' Artikel · '+item:item,'']
+  case 'delivery':return [Truck,freight(o)+' unterwegs',panel?delivery:count>1?count+' Artikel · '+delivery:item,'']
   case 'unpack':return [PackageOpen,'Lieferung auspacken',delivery,'Anlage sichern lassen','Lieferung ausgepackt']
   case 'isolate':return [ShieldCheck,'Anlage sichern','Freischaltung durch den Fachbetrieb',place,'Anlage freigeschaltet']
   case 'place':return panel?[PanelTop,place,hooks?'Haken am Modul befestigen, am Geländer einhängen und unten sichern.':(o.site?esc(site(o.site).name)+' · ':'')+hardware+' · '+esc(o.name),'Bestätigen & verbinden',modules+' montiert']:
    [Package,place,item,connection(o,1)+' verbinden',pack?packLabel(o)+' eingesetzt':parallel?target(o)+' aufgestellt':'Speicher aufgestellt']
   case 'connect':return o.kind==='ac'?[Cable,'AC-Speicher anschließen','Anschluss ans Hausnetz durch den Fachbetrieb · PV-Leitungen unverändert','Anlage prüfen','AC-Speicher angeschlossen']:[Cable,connection(o,next)+' verbinden',
-   (panel?pvInput(o,slots(o)[next-1]):parallel?hubs[o.hub]:pack?target(o):'Direkt am Speicher')+' · '+next+' von '+o.connections,
+   pack&&o.connections===1?target(o)+' · '+packLabel(o):
+    (panel?pvInput(o,slots(o)[next-1]):parallel?hubs[o.hub]:pack?target(o):'Direkt am Speicher')+' · '+next+' von '+o.connections,
    next<o.connections?connection(o,next+1)+' verbinden':'Anlage prüfen',connection(o,next)+' verbunden']
   case 'test':return [ShieldCheck,'Systemtest',(panel?arrayAfter(o):capacity(o.wh)+' Speicher')+' · '+number.format(o.watts)+' W AC-Limit'+(o.kind==='swap'?' · Smart Meter':''),o.kind==='swap'?'':'Test abschließen','Systemtest bestanden']
  }
@@ -414,21 +439,33 @@ function reviewed(o){
  const equipment={id,cents,left,kind:o.kind,dev,ok:o.ok,tower,quantity:o.quantity??1,extraPack:o.extraPack??null,extraPacks:o.extraPacks??0}
  if(o.meterId)equipment.meterId=o.meterId
  if(o.meterRequired)equipment.meterRequired=true
- if(o.kind==='ac')return {...equipment,acStorage:o.acStorage,wh:o.wh}
- if(o.installedAt)return {...equipment,location:JSON.stringify(o.installedAt)}
+ if(o.kind==='ac')return {...equipment,acStorage:o.acStorage,acPacks:o.acPacks,wh:o.wh,
+  acFace:o.acAt?.face,acX:o.acAt?.x,acY:o.acAt?.y,acZ:o.acAt?.z}
+ if(o.installedAt)return {...equipment,location:JSON.stringify(o.installedAt),
+  ...(o.siteVersion===3?{routes:JSON.stringify([o.lengths,o.replacedDC,o.replacedAC,o.wiringCents,o.parts])}:{})}
  if(o.kind==='swap')return {...equipment,loc:o.loc,relocated:o.relocated,
   location:JSON.stringify(o.anchor),routes:JSON.stringify([o.lengths,o.replacedDC,o.replacedAC,o.wiringCents])}
  return o.kind==='panel'?{id,cents,left,nextCount,totalWp,dev,tower,port,u,v,yaw,qty,mounts,mountName,site:o.site,
   allocation:JSON.stringify([o.slots,o.cablesAfter,!!o.bankGroups]),materials:JSON.stringify(o.parts)}:equipment
 }
 const sameOffer=(g,o)=>Object.entries(reviewed(o)).every(([k,v])=>g.retrofitChoice?.[k]===v)
+// The comparison key above stays primitive. The scene gets a separate
+// copy of the exact site already surveyed for this quote, never a new order.
+function reviewSelection(o){
+ const choice=reviewed(o)
+ if(o.ok&&o.kind==='pack'&&o.dev==='sbmax'&&o.installedAt){
+  choice.pack=o.pack
+  choice.installedAt={...o.installedAt}
+ }
+ return choice
+}
 const equipmentQuote=(g,c)=>c.kind==='swap'?swapQuote(g,c.dev):retrofitOptions(g).find(o=>o.id===c.id)
 function changePacks(g,[pack,count]){
  const choice=g.retrofitChoice
  if(!choice||g.retrofitPlan||!/^\d+$/.test(count))return
  const q=equipmentQuote(g,choice)
  if(!q||!sameOffer(g,q))return
- const item=retrofitChoices(g,q).find(x=>x.id===pack),n=Number(count),single=q.kind==='pack'
+ const item=retrofitChoices(g,q).find(x=>x.id===pack),n=Number(count),single=packOnly(q)
  if(!item||n>item.max||n<(single?1:0)||!n&&q.extraPack!==pack)return
  const cart=single?{id:q.id,quantity:n}:{id:q.id,extraPack:pack,extraPacks:n}
  if(g.retrofitCart?.meterId)cart.meterId=g.retrofitCart.meterId
@@ -438,7 +475,7 @@ function changePacks(g,[pack,count]){
  if(next)g.retrofitCart=next
  else delete g.retrofitCart
  if(updated.kind==='swap')showSwap(g,updated)
- else g.retrofitChoice=reviewed(updated)
+ else g.retrofitChoice=reviewSelection(updated)
 }
 // Comparisons and checkout must refer to the same reviewed configuration.
 export function currentUpgradeQuote(g){
@@ -532,7 +569,7 @@ export function retrofitAction(g,act,fromAC=false){
    if(!canBuy(option))return true
   }
   if(verb==='offer'&&['shop','review'].includes(g.retrofitScreen)){
-   g.retrofitChoice=reviewed(option)
+   g.retrofitChoice=reviewSelection(option)
    g.retrofitScreen='review'
   }else if(verb==='buy'&&g.retrofitScreen==='review'&&sameOffer(g,option)){
    if(!retrofitOrder(g,id,option))return true

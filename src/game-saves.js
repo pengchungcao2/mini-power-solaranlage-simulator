@@ -1,4 +1,5 @@
 import {site,mod,device,num} from './rules.js'
+import {maxArray,maxPorts} from './solarbank-max-spec.js'
 import {houseDesignIssue,homeIssue} from './house-design.js'
 import {validFarm,farmBatches} from './solar-park.js'
 import {deflateSync,inflateSync,strFromU8,strToU8} from 'three/addons/libs/fflate.module.js'
@@ -45,6 +46,37 @@ export function autoSave(key,initial,storage=()=>localStorage){
  return {data,write,temporary:mode=>temporary.has(mode),get error(){return error}}
 }
 
+// checkout() resets the installation. Keep paid prices (including legacy
+// bundles) and validate the receipt against itself, never a new quote.
+function validShipment(g){
+ const {receipt:q,arrival,opening,openTarget,delay,pace,plan}=g
+ if(!device(q?.model)||q.checked!==true||!Array.isArray(q.items)||
+    ![q.start,q.cents,q.left].every(Number.isSafeInteger)||q.cents<=0||q.left<0||q.left!==q.start-q.cents)return false
+ let panels=0,total=0,equipment=false
+ for(const item of q.items){
+  if(!Number.isInteger(item?.group)||item.group<0||item.group>3||typeof item.label!=='string'||!item.label||
+     !Number.isFinite(item.qty)||item.qty<=0||!Number.isSafeInteger(item.cents)||item.cents<0)return false
+  if(item.group===0){
+   if(!Number.isInteger(item.qty))return false
+   panels+=item.qty
+  }
+  if(item.group===2&&!item.meter)equipment=true
+  total+=item.cents
+ }
+ if(panels!==plan.count||!equipment||total!==q.cents||plan.design&&plan.design.dev!==q.model)return false
+ if(q.cuts!=null&&(!Array.isArray(q.cuts)||q.cuts.some(n=>!Number.isFinite(n)||n<=0)))return false
+ if(g.dev!=null||g.loc!=null||g.ac||g.readyAC||g.checked||g.assemblyDevice||g.planning||
+    g.built.some(x=>x!==null)||g.cables.some(x=>x!==null))return false
+ // Only the current box can be in flight, including the instant its button
+ // was pressed. Pause is reachable only while the van is still moving.
+ if(!nonnegative(arrival)||arrival>1||!nonnegative(opening)||!Number.isInteger(openTarget)||
+    openTarget>4||opening>openTarget||opening<openTarget-1||arrival<1&&openTarget!==0)return false
+ if(delay!==undefined&&typeof delay!=='boolean'||delay&&arrival===1||pace!==undefined&&![1,2,4].includes(pace))return false
+ if(g.freightView!=null&&(!Number.isInteger(g.freightView)||g.freightView<0||g.freightView>4))return false
+ if(g.freightRow!=null&&(!Number.isInteger(g.freightRow)||g.freightRow< -1||g.freightRow>=q.items.length))return false
+ return g.phase!=='dispatch'||arrival===0&&!delay
+}
+
 // Keep the full installation journal and clock together. The game regenerates
 // transient render callbacks when restoring the scene.
 export function playable(g,tag){
@@ -60,10 +92,19 @@ export function playable(g,tag){
  if(g.phase==='park'&&(tag!=='park'||!g.result?.ok))return false
  if(!Number.isInteger(p.count)||p.count<1||p.count>40)return false
  if(p.houseDesign!=null&&houseDesignIssue(p))return false
- if(!g.assemblyVersion&&!g.result)return true // migrated by startGame
+ const shipping=g.phase==='dispatch'||g.phase==='delivery'
+ if(!g.assemblyVersion&&!g.result&&!shipping)return true // old plans migrated by startGame
  if(![g.built,g.cables,p.layout].every(a=>Array.isArray(a)&&a.length===p.count))return false
  if(!p.layout.every(a=>mod(a?.model))||!g.built.every(a=>a===null||mod(a?.model)))return false
+ if(shipping&&!validShipment(g))return false
  if(g.dev!=null&&!device(g.dev))return false
+ if(g.dev==='sbmax'||g.receipt?.model==='sbmax'){
+  if(p.acStorage||!maxArray(p.count))return false
+  // During assembly sockets remain empty until their complete string
+  // is seated. A commissioned array must retain all distinct strings.
+  if((g.readyAC||g.result||g.operation||g.phase==='order')&&!maxPorts(g.cables))return false
+  if(g.receipt&&!g.result&&p.design&&(p.design.dev!=='sbmax'||p.design.cables?.length!==p.count||!maxPorts(p.design.cables)))return false
+ }
  if(g.phase==='operation'&&!g.operation)return false
  if(g.phase==='summary'&&!g.result)return false
  if(g.result&&(!device(g.dev)||!g.built.every(Boolean)||!Array.isArray(g.result.grades)))return false
@@ -85,18 +126,18 @@ export function progressLabel(g){
   s?'Tag '+(s.days+1)+' · '+num(s.ac,2)+' kWh':g.result?'Bilanz':(g.built?.filter(Boolean).length||0)+' / '+g.plan.count+' Module'
  return site(g.plan.id).name+' · '+state
 }
+export const slotDetail=game=>progressLabel(game)+(device(game.dev)?.short?' · '+device(game.dev).short:'')
 
 // Separate local keys prevent an ordinary autosave from overwriting manual
 // snapshots. Read the selected slot again to detect changes in another tab.
 export function gameSlots(prefix,storage=()=>localStorage){
+ const summaries=new Map()
  function key(tag,index){
   if(!validMode(tag)||!slots.includes(index))throw Error('Unbekannter Speicherplatz.')
   return prefix+'.slot.'+tag+'.'+index
  }
- function read(tag,index){
-  let raw
+ function decode(tag,raw){
   try{
-   raw=storage().getItem(key(tag,index))
    if(raw===null)return {raw}
    const entry=JSON.parse(raw)
    if(entry?.version===2){
@@ -108,6 +149,23 @@ export function gameSlots(prefix,storage=()=>localStorage){
    if(!Number.isFinite(new Date(entry.saved).getTime())||!playable(entry.game,tag))return {raw,invalid:true}
    return {raw,saved:entry.saved,name:slotName(entry.name),game:entry.game}
   }catch{return {raw,invalid:true}}
+ }
+ function read(tag,index){
+  try{return decode(tag,storage().getItem(key(tag,index)))}
+  catch{return {raw:undefined,invalid:true}}
+ }
+ // Both save pickers are rendered repeatedly. Retain one small description
+ // per slot, never a mutable game. Confirmation always calls read() again.
+ function overview(tag,index){
+  try{
+   const id=key(tag,index),raw=storage().getItem(id)
+   const prior=summaries.get(id)
+   if(prior&&prior.raw===raw)return prior
+   const entry=decode(tag,raw)
+   const info=Object.freeze(entry.game?{raw,saved:entry.saved,name:entry.name,detail:slotDetail(entry.game)}:entry)
+   summaries.set(id,info)
+   return info
+  }catch{return {raw:undefined,invalid:true}}
  }
  function put(tag,index,raw,expected){
   const store=storage(),id=key(tag,index)
@@ -146,5 +204,5 @@ export function gameSlots(prefix,storage=()=>localStorage){
    return commit(tag,index,entry,expected)
   }catch{return false}
  }
- return {read,write,rename}
+ return {read,overview,write,rename}
 }

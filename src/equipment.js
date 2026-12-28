@@ -4,7 +4,9 @@ import {coverGlass} from './glazing.js'
 import {brushedMetal} from './brushed-metal.js'
 import {housing,tileSeat} from './surfaces.js'
 import {hmsIds,hmsLayout} from './hms-terminals.js'
+import {hiBatterySize} from './storage-terminals.js'
 import {hmsHarness} from './mc4.js'
+import {tigoHarness} from './tigo-model.js'
 import {workshop} from './lab-hardware-geometry.js'
 import {batteryModel,inverterModel} from './lab-hardware-models.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -12,6 +14,8 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {group,post,rod,box,soft,shade,V,PI,cos,sin,pack,mat,alu,iron,dark,rubber,amber,wood} from './art.js'
 import {mountingHoles,hardware} from './hardware.js'
 import {rackBays} from './device-shelter.js'
+import {maxMount} from './max-stand.js'
+import {maxRestraint} from './max-restraint.js'
 
 const models=new Map(),finishes=new Map(),sides=[-1,1]
 const finish=(color,options)=>hardwareFinish(mat(color,options))
@@ -108,9 +112,10 @@ function laminate(a,back=false){
  if(!back&&!flex)coverGlass(m)
  finishes.set(key,m);return m
 }
+const rearFlange=a=>a.id==='joly'?.033:.028
 function frame(g,a){
  const {l,h,th:t}=a,top=t/2+.003,z=-t/2
- const holes=mountingHoles(l,h,a),flange=a.id==='joly'?.033:.028
+ const holes=mountingHoles(l,h,a),flange=rearFlange(a)
  for(const s of sides){
   // Solid rear flange with two 14 × 9 mm slots, 2 mm material around the cutouts.
   const y=s*(h/2-flange/2),outline=new T.Shape()
@@ -142,7 +147,7 @@ function frame(g,a){
 }
 // RFMM10NH6: split face boxes and the two return loops in the top strip.
 // Each plug points back into the sheet, clear of the fastening slots.
-function flexLeads(g,a){
+function flexLeads(g,a,packed){
  const y=a.h/2-.037,z=a.th/2+.009
  for(const n of [-1,0,1])mould(g,n*.363,y,z,.060,.019,.018,.0025,casing)
  for(const n of sides){
@@ -152,10 +157,25 @@ function flexLeads(g,a){
   rod(g,at(.268,.057),at(.217,.057),.0072,casing)
   rod(g,at(.235,.057),at(.23,.057),.0076,n>0?0xab4231:0x8597ae)
   rod(g,at(.217,.057),at(.204,.057),n>0?.004:.006,seal)
+  if(packed)continue
+  // The split box is on the outside of the laminate. Turn the mating
+  // tail over its top edge, between the inner tie slots, then dress it
+  // against the back up to the two unchanged run origins in wiring.js.
+  rod(g,at(.208,.057),at(.156,.057),.0072,casing)
+  rod(g,at(.188,.057),at(.181,.057),.0078,seal)
+  const x=n*.105,b=a.h/2,end=.05+n*.0075
+  const lead=[at(.156,.057),at(.128,.057),at(.109,.041),V(x,b-.042,.017),
+   V(x,b,.021),V(x,b+.021,.015),V(x,b+.027,.004),V(x,b+.021,-.006),
+   V(x,b,-.009),V(x,b-.06,-.009),V(n*.09,.24,-.009),V(end,.02,-.009),
+   V(end,-.11,-.009),V(end,-.158,-.028),V(end,-.18,-.032)]
+  mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(lead),88,.0036,8,false),rubber)
+  rod(g,lead.at(-1),V(end,-.20,-.032),.0046,seal)
  }
 }
-function harness(g,a,portrait){
- const y0=.365,z=a.th/2-.005
+function harness(g,a,portrait,packed,optimizer){
+ // Half-cut glass modules place the outer split boxes two cell columns
+ // either side of centre. This stays in panel space, including on tile.
+ const y0=a.h/3,z=a.th/2-.005
  for(const k of [-1,0,1]){
   const y=k*y0
   mould(g,0,y,z-.006,.046,.075,.012,.0038,seal)
@@ -171,15 +191,30 @@ function harness(g,a,portrait){
   const at=(x,y,d)=>V(s*x,s*y,d)
   const start=at(0,y0+.034,z-.009)
   rod(g,start,at(0,y0+.054,z-.009),.007,casing)
+  if(packed){
+   // Fold and clip the factory tails inside the frame for transport.
+   // Deployed plug positions project beyond the underside of a loose panel.
+   const loop=[at(0,y0+.054,z-.009),at(0,.468,0),at(.012,.491,-.002),at(.035,.501,-.003),
+    at(.06,.491,-.004),at(.07,.468,-.004),at(.07,.417,-.004)]
+   mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(loop),18,.0032,7,false),rubber)
+   rod(g,loop.at(-1),at(.07,.353,-.004),.0068,casing)
+   rod(g,at(.07,.401,-.004),at(.07,.397,-.004),.0073,s>0?0xab4231:0x8597ae)
+   rod(g,at(.07,.353,-.004),at(.07,.34,-.004),s>0?.004:.006,seal)
+   box(g,s*.035,s*.448,-.007,.082,.008,.0018,seal)
+   continue
+  }
   const outlet=local(.05+s*.0075,-.20,-.032)
   const plug=local(.05+s*.0075,-.144,-.015)
-  const path=[at(0,y0+.053,z-.009),at(0,.455,-.004),at(.060,.484,-.007),at(.158,.435,-.008),
-   at(.173,.295,-.008),at(.096,.243,-.009),at(.060,.34,-.012),at(.107,.405,-.013),
-   at(.224,.39,-.012),at(.251,.255,-.011),at(.174,.132,-.010)]
-  if(!portrait&&s<0)path.push(V(-.105,-.061,-.008))
-  if(portrait&&s<0)path.push(V(-.059,-.142,-.006))
-  path.push(local(.05+s*.026,-.074,-.012),plug)
-  mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(path),64,.0036,7,false),rubber)
+  if(optimizer)optimizer.push({sign:s,start:at(0,y0+.054,z-.009),plug,outlet})
+  else{
+   const path=[at(0,y0+.053,z-.009),at(0,.455,-.004),at(.060,.484,-.007),at(.158,.435,-.008),
+    at(.173,.295,-.008),at(.096,.243,-.009),at(.060,.34,-.012),at(.107,.405,-.013),
+    at(.224,.39,-.012),at(.251,.255,-.011),at(.174,.132,-.010)]
+   if(!portrait&&s<0)path.push(V(-.105,-.061,-.008))
+   if(portrait&&s<0)path.push(V(-.059,-.142,-.006))
+   path.push(local(.05+s*.026,-.074,-.012),plug)
+   mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(path),64,.0036,7,false),rubber)
+  }
   const along=t=>plug.clone().lerp(outlet,t)
   rod(g,plug,outlet,.006,seal)
   rod(g,along(.12),along(.39),.0072,casing)
@@ -187,11 +222,12 @@ function harness(g,a,portrait){
   rod(g,along(.43),along(.49),.0064,s>0?0xab4231:0x8597ae)
  }
 }
-export function panel(parent,a,portrait=false,cutaway=false){
+export function panel(parent,a,portrait=false,cutaway=false,packed=false){
  const {l,h,th:t}=a,flex=a.id==='flex'
- return copy(parent,['panel',a.id,l,h,t,portrait,cutaway].join('/'),()=>{
+ const optimized=a.tigo===true&&!packed&&!flex
+ return copy(parent,['panel',a.id,l,h,t,portrait,cutaway,packed,optimized].join('/'),()=>{
   // The parent coordinate system stays unrotated for the clamp positions added by world.js.
-  const p=group(),g=group(p)
+  const p=group(),g=group(p),terminals=optimized?[]:null
   if(portrait)g.rotation.z=PI/2
   if(flex){
    // Cut the twelve slots through the laminate before attaching any bands.
@@ -211,14 +247,28 @@ export function panel(parent,a,portrait=false,cutaway=false){
    const pos=sheet.attributes.position,uv=sheet.attributes.uv
    for(let j=0;j<uv.count;j++)uv.setXY(j,pos.getX(j)/l+.5,pos.getY(j)/h+.5)
    mesh(g,sheet,laminate(a),0,0,-t/2)
-   flexLeads(g,a)
+   flexLeads(g,a,packed)
   }else{
    if(!cutaway)mesh(g,new T.PlaneGeometry(l-.004,h-.004),laminate(a),0,0,t/2)
    if(!cutaway)mesh(g,new T.PlaneGeometry(l-.004,h-.004),laminate(a,true),0,0,t/2-.005).rotation.y=PI
-   frame(g,a);harness(g,a,portrait)
+   frame(g,a);harness(g,a,portrait,packed,terminals)
   }
-  return bake(p)
+  bake(p)
+  if(optimized)p.add(tigoHarness(a,portrait,rearFlange(a),terminals,bake))
+  return p
  })
+}
+// The purchased optimizer belongs to one installed module. Never attach
+// its flag to the shared product definition used by loose and boxed panels.
+export function mountedPanel(parent,f,portrait,built,index){
+ const optimized=built?.[index]?.tigo===true
+ const m=panel(parent,optimized?{...f.a,tigo:true}:f.a,portrait)
+ m.quaternion.copy(f.Q);m.position.copy(f.center)
+ if(optimized){
+  Object.assign(m.userData,{panelIndex:index,portrait})
+  f.optimized=m
+ }
+ return m
 }
 // Unboxed units are free-standing. Use the complete case and attached leads
 // here, without inheriting the placement controls of an installed machine.
@@ -236,27 +286,32 @@ export function unpackedEquipment(p,d){
   return model
  })
 }
+// Round local elbows while preserving the insertion axes at both ends.
+function harnessCurve(points){
+ const path=new T.CurvePath()
+ let prev=points[0]
+ for(let i=1;i<points.length-1;i++){
+  const a=points[i-1],b=points[i],c=points[i+1]
+  const r=Math.min(.019,b.distanceTo(a)*.41,b.distanceTo(c)*.41)
+  const before=b.clone().lerp(a,r/a.distanceTo(b)),after=b.clone().lerp(c,r/c.distanceTo(b))
+  path.add(new T.LineCurve3(prev,before))
+  path.add(new T.QuadraticBezierCurve3(before,b,after))
+  prev=after
+ }
+ path.add(new T.LineCurve3(prev,points.at(-1)))
+ return path
+}
 // The saved routes end in front of the machine. Give the installation
 // its own clip-on junction rail, leaving the manufacturer's cover intact.
 // The loose unit in the inspection tray has neither the rail nor its tails.
-function junctionRail(g,d,body,{port,ac,width,front}){
+function junctionRail(g,d,body,{port,ac,width,front},bank){
  const rail=group(g),left=port(0),bar=left.z-.024,high=left.y
  rail.name='Installation · PV + AC'
  const origin=name=>V(...body.userData.ports[name]).add(body.position)
  const inlet=origin('pv'),grid=origin('ac')
  const leads=[]
  function lead(radius,points){
-  const path=new T.CurvePath()
-  let prev=points[0]
-  for(let i=1;i<points.length-1;i++){
-   const a=points[i-1],b=points[i],c=points[i+1]
-   const r=Math.min(.019,b.distanceTo(a)*.41,b.distanceTo(c)*.41)
-   const before=b.clone().lerp(a,r/a.distanceTo(b)),after=b.clone().lerp(c,r/c.distanceTo(b))
-   path.add(new T.LineCurve3(prev,before))
-   path.add(new T.QuadraticBezierCurve3(before,b,after))
-   prev=after
-  }
-  path.add(new T.LineCurve3(prev,points.at(-1)))
+  const path=harnessCurve(points)
   const geometry=new T.TubeGeometry(path,Math.max(28,Math.ceil(path.getLength()/.005)),radius,7,false)
   mesh(rail,geometry,rubber)
   leads.push(geometry)
@@ -298,6 +353,7 @@ function junctionRail(g,d,body,{port,ac,width,front}){
    lead(.004,[start,...(rear?[V(x,y,t)]:[]),V(x,y,bar),V(x,high,bar)])
   }
   post(rail,grid.x,y,grid.z,.020,.010,seal)
+  if(bank)hitBatteryLeads(rail,bank,origin,leads,d.watts)
   lead(.0045,[V(grid.x,y,grid.z),V(grid.x,y,back),V(grid.x,ac.y,back),V(0,ac.y,back),V(0,ac.y,joint)])
  }
  // The existing touch targets are the exposed ends of the couplers.
@@ -311,6 +367,130 @@ function junctionRail(g,d,body,{port,ac,width,front}){
  }
  bake(rail)
  for(const part of leads)part.dispose()
+}
+// HIT-(5–20)L-G3, battery connection diagram. Each conductor makes
+// one turn around the common magnetic ring below the two glands.
+function hitBatteryLeads(rail,bank,origin,geometries,watts){
+ const centre=origin('bat-').lerp(origin('bat+'),.5).add(V(0,-.056,.051))
+ const ring=new T.TorusGeometry(.034,.007,8,32)
+ mesh(rail,ring,anodised,...centre.toArray()).rotation.x=PI/2
+ geometries.push(ring)
+ for(const sign of sides){
+  const key=sign>0?'bat+':'bat-',start=origin(key),end=V(...bank.userData.ports[key]).add(bank.position)
+  const at=(x,y,z)=>centre.clone().add(V(sign*x,y,z))
+  const a=at(.011,.016,-.012),b=at(.011,-.016,-.012)
+  const c=at(.056,-.016,0),d=at(.056,.016,0)
+  const e=at(.011,.016,.012),f=at(.011,-.016,.012)
+  const path=new T.CurvePath()
+  function bend(u,v,dy,other=dy){
+   path.add(new T.CubicBezierCurve3(u,u.clone().add(V(0,dy,0)),v.clone().add(V(0,other,0)),v))
+  }
+  bend(start,a,-.016,.016)
+  path.add(new T.LineCurve3(a,b))
+  bend(b,c,-.029)
+  path.add(new T.LineCurve3(c,d))
+  bend(d,e,.029)
+  path.add(new T.LineCurve3(e,f))
+  bend(f,end,-.016,.016)
+  const tube=new T.TubeGeometry(path,72,watts>=15000?.009:.008,9,false)
+  mesh(rail,tube,sign>0?finish(0x9d3829,{roughness:.65}):rubber)
+  geometries.push(tube)
+  rod(rail,start,start.clone().add(V(0,-.008,0)),.011,seal)
+  rod(rail,end,end.clone().add(V(0,.008,0)),.011,seal)
+ }
+}
+// MAP0 and MB0 have two rows of DC pins but only one game target per
+// string. Bring both conductors to separate bores in that same coupler.
+function sunHarness(g,d,inv,store,{port,ac}){
+ const ports=inv.userData.ports,parts=group(g)
+ parts.name='SUN2000 · Steckverbinder'
+ const origin=key=>V(...ports[key]).add(inv.position)
+ const down=V(0,-1,0),left=V(-1,0,0)
+ const red=finish(0x9d3829,{roughness:.65})
+ function collar(p,dir,positive){
+  const at=t=>p.clone().addScaledVector(dir,t)
+  rod(parts,p,at(.013),.008,seal)
+  rod(parts,at(.009),at(.011),.0084,positive?red:alloy)
+  rod(parts,at(.013),at(.018),.0056,rubber)
+ }
+ function lead(key,points,positive){
+  const path=harnessCurve(points)
+  const tube=new T.TubeGeometry(path,Math.ceil(path.getLength()/.007),.0035,8,false)
+  mesh(g,tube,positive?red:rubber).name='SUN2000 · '+key
+  collar(points[0],down,positive)
+ }
+ for(let i=0;i<d.ports;i++){
+  const tip=port(i),seat=tip.clone().add(V(0,0,-.024))
+  for(const sign of sides){
+   const positive=sign>0,key='PV'+(i+1)+(positive?'+':'-')
+   const start=origin(key),end=seat.clone().add(V(-sign*.005,0,0))
+   // The freestanding unit has only 94 mm between case and floor.
+   const y=start.y-(positive?.033:store?.057:.050)
+   lead(key,[start,V(start.x,y,start.z),V(end.x,y,end.z-.033),V(end.x,end.y,end.z-.014),end],positive)
+  }
+  rod(parts,seat,tip,.011,seal)
+  rod(parts,tip.clone().add(V(0,0,-.009)),tip.clone().add(V(0,0,-.006)),.012,alloy)
+  ports['socket'+i]=ports['pv'+i]
+  ports['pv'+i]=V(tip.x,tip.y,.018).sub(inv.position).toArray()
+ }
+ const at=z=>V(ac.x,ac.y,z)
+ rod(parts,origin('ac'),at(ac.z-.024),.01,rubber)
+ rod(parts,at(ac.z-.024),ac,.015,seal)
+ rod(parts,at(ac.z-.009),at(ac.z-.006),.016,alloy)
+ // LUNA2000-S1 figs. 5-4, 5-9 to 5-11. Each installed kit has a
+ // single tower. BAT2 on the MB0 is unused, even with three modules.
+ if(store)for(const pole of ['+','-']){
+  const positive=pole==='+',key=(d.map0?'BAT':'BAT1')+pole
+  const start=origin(key),end=V(...store.userData.ports['bat'+pole]).add(store.position)
+  const y=start.y-(positive?.090:.116),x=end.x-(positive?.035:.051)
+  // Turn behind the PV fan-out, then keep the two drops in separate
+  // depth planes until they reach their respective socket heights.
+  const rear=start.z-.021,lane=end.z+(positive?.018:-.008)
+  lead(key,[start,V(start.x,start.y-.026,start.z),V(start.x,start.y-.051,rear),
+   V(start.x,y,rear),V(x,y,lane),V(x,end.y+.041,lane),V(x,end.y,end.z),end],positive)
+  collar(end,left,positive)
+ }
+ bake(parts)
+}
+// The post is external to the battery. Two stand-offs land on the
+// inverter's rear mounting plane. Keep the metered lead endpoints fixed.
+const hmsHalfPitch=.07323
+// The HIT and MAP0 stand-offs fit between heat sink fins.
+const rearPads={
+ HMS:{face:.0609,width:.018},HIT:{face:-.096,width:.0084,offset:.004},
+ MAP0:{face:-.053,width:.0075},MB0:{face:-.121,width:.018}
+}
+function mountingFrame(parent,height,depth,kind){
+ const frame=group(parent),hms=kind==='HMS',hit=kind==='HIT'
+ frame.name='Montagerahmen · '+kind
+ const pads=group(),front=-depth*.5-.005,postZ=front-.011
+ pads.name='Montagefüße · '+kind
+ const {face,width,offset=0}=rearPads[kind]
+ const top=hms?.367:height*.5
+ const y=top-(hms?.015:.095),half=hms?hmsHalfPitch:.157
+ for(const sign of sides){
+  const x=sign*half
+  // The carrier extends 28 mm behind the case, the wall lies at 31.
+  // Keep the 24 mm sole centred below the post and inside both rails.
+  box(frame,x,(y+.016-height*.5)/2,postZ,.022,height*.5+y+.008,.022,iron)
+  box(frame,x,-height*.5+.002,postZ,.028,.004,.024,iron)
+  box(pads,x,-height*.5-.003,postZ,.028,.006,.024,rubber)
+  // The HiBattery already carries its own four 6 mm isolators.
+  if(!hms)for(const side of sides)
+   box(pads,sign*(hit?.57*.345:.20),-height*.5-.003,side*depth*.30,.050,.006,.036,rubber)
+  for(const yy of hms?[y]:[y,y-.148]){
+   box(frame,x+sign*offset,yy,(front+face)/2,width,.018,face-front,iron)
+   if(hms){
+    // Through the two existing keyways of the HMS backplate.
+    rod(frame,V(x,yy,face),V(x,yy,face+.007),.0025,alloy)
+    rod(frame,V(x,yy,face+.007),V(x,yy,face+.010),.006,alloy)
+   }
+  }
+ }
+ const span=2*half-.022
+ box(frame,0,y-.006,postZ,span,.012,.014,iron)
+ bake(frame)
+ return bake(pads)
 }
 export function equipment(p,d){
  return copy(p,'device/'+d.id+'/'+(d.innerTail||0),()=>{
@@ -335,16 +515,22 @@ export function equipment(p,d){
    hmsHarness(g,hmsLayout(d,w,h))
    return g
   }
-  const key={hiX:'hb4020x',hiACbody:'hb4020ac',eco5:'stream5000',eco:'streamultra',solix:'sb3pro',solix4:'sb4pro',sxt500:'sxt500',
+  const key={hiX:'hb4020x',hiACbody:'hb4020ac',eco5:'stream5000',eco:'streamultra',solix:'sb3pro',solix4:'sb4pro',sbmax:'sbmax',sxt500:'sxt500',
    sxt500pro:'sxt500pro',sf2400pro:'sf2400pro',zen:'sf800pro2'}[d.id]
   if(key){
    const shell=workshop(d.short)
-   batteryModel(shell,{key,packs:[]})
+   batteryModel(shell,{key,packs:[],spec:key==='hb4020ac'?{pairedHMS:true}:undefined})
    if(key==='hb4020x'||key==='hb4020ac'){
     const body=shell.finish({id:d.id,model:key},true)
     body.position.y=-h*.5
     g.add(body)
-    // On the AC kit all interactive plugs are on the paired HMS unit.
+    // towerSpec and cradle reserve 6 mm below the bare unit. Fit four
+    // rubber pads under the boots, clear of the lower pack's fascia seam.
+    const pads=group(g)
+    for(const x of sides)for(const z of sides)
+     box(pads,x*w*.372,-h*.5-.003,z*.065,.034,.006,.016,rubber)
+    bake(pads)
+    // On the AC kit only the upper HMS carries interactive PV plugs.
     if(key==='hb4020x')junctionRail(g,d,body,shape)
     return g
    }
@@ -362,12 +548,14 @@ export function equipment(p,d){
    const inv=shell.finish({id:d.id,model},true)
    inv.position.y=h/2-inv.userData.size.y
    g.add(inv)
+   let bank,pads
    if(battery){
-    const bank=equipment(g,{...d,id:'hitPack',short:'Speicher',size:[.57,.55,.33]})
+    bank=equipment(g,{...d,id:'hitPack',short:'Speicher',size:[.57,.55,.33]})
     bank.position.y=-h/2+.281
-    for(const side of sides)box(g,side*.157,.27,-.128,.025,.708,.024,iron)
+    pads=mountingFrame(g,h,z,'HIT')
    }
-   junctionRail(g,d,inv,shape)
+   junctionRail(g,d,inv,shape,bank)
+   if(pads)g.add(pads)
    return g
   }
   if(d.brand==='Huawei'){
@@ -377,23 +565,17 @@ export function equipment(p,d){
    const inv=shell.finish({id:d.id,model})
    inv.position.copy(ac).setZ(.018).sub(V(...inv.userData.ports.ac))
    g.add(inv)
-   // Extend the underbody sockets into the touch plane, keeping their
-   // individual origins on the SUN2000 case and the case clear of the rack.
-   for(let i=0;i<=d.ports;i++){
-    const tip=i===d.ports?ac:port(i),at=z=>V(tip.x,tip.y,z)
-    rod(g,at(.018),at(tip.z-.024),i===d.ports?.01:.006,rubber)
-    rod(g,at(tip.z-.024),tip,i===d.ports?.015:.011,seal)
-    rod(g,at(tip.z-.009),at(tip.z-.006),i===d.ports?.016:.012,alloy)
-   }
+   let store
    if(battery){
     const storage=d.labBattery||'luna14s1'
     const unit=workshop(storage)
-    batteryModel(unit,{key:storage,packs:[]})
-    const store=unit.finish({id:storage})
+    batteryModel(unit,{key:storage,packs:[],spec:{installed:true}})
+    store=unit.finish({id:storage})
     store.position.y=-h/2
     g.add(store)
-    for(const s of sides)box(g,s*.157,0,-z/2-.012,.025,h-.022,.022,iron)
+    g.add(mountingFrame(g,h,z,d.map0?'MAP0':'MB0'))
    }
+   sunHarness(g,d,inv,store,shape)
    return g
   }
   if(d.acOnly){
@@ -401,25 +583,43 @@ export function equipment(p,d){
    // battery has no PV sockets. Only the inverter gets the modelled DC leads.
    const inv=equipment(g,{id:'hms4',short:'HMS-1600-4WB',ports:4,kwh:0})
    inv.position.set(0,h*.314,f-.0203)
-   const acUnit=equipment(g,{id:'hiACbody',short:d.short,ports:1,kwh:d.kwh,acBody:true,size:[.520,.384,.199]})
-   acUnit.position.y=-(h-.384)*.5
-   for(const s of [-1,1])rod(g,V(s*.146,-h*.5,-.075),V(s*.146,.3,-.075),.012,iron)
+   const acUnit=equipment(g,{id:'hiACbody',short:d.short,ports:1,kwh:d.kwh,acBody:true,size:hiBatterySize})
+   acUnit.position.y=-(h-hiBatterySize[1])*.5
+   g.add(mountingFrame(g,h,z,'HMS'))
    return g
   }
   if(battery){
+   // The game uses an unbranded 10 kWh cabinet with the HIT. Recess
+   // its service bay between two shoulders, retaining the full outside
+   // dimensions, foot plane and inverter elevation.
+   const bay=d.id==='hitPack'?.110:0,h=shape.height-bay
+   const body=bay?group(g,0,-bay/2,0):g
    const powder=finish(d.id==='zen'?0x42494e:0x747775,{metalness:.08,roughness:.51})
-   mould(g,0,0,0,w,h,z,.019,powder)
-   mould(g,0,h*.35,0,w+.001,h*.293,z+.003,.014,casing)
-   mould(g,0,h*.485,0,w-.005,.011,z-.001,.005,dark)
-   mould(g,0,h*.33,f+.001,w*.52,h*.168,.008,.003,seal)
-   mould(g,0,h*.33,f+.005,.124,.003,.001,.00045,led)
-   for(let j=0;j<4;j++)box(g,.078+j*.007,h*.33,f+.005,.004,.004,.001,j===3?dark:led)
+   mould(body,0,0,0,w,h,z,.019,powder)
+   mould(body,0,h*.35,0,w+.001,h*.293,z+.003,.014,casing)
+   mould(body,0,h*.485,0,w-.005,.011,z-.001,.005,dark)
+   mould(body,0,h*.33,f+.001,w*.52,h*.168,.008,.003,seal)
+   mould(body,0,h*.33,f+.005,.124,.003,.001,.00045,led)
+   for(let j=0;j<4;j++)box(body,.078+j*.007,h*.33,f+.005,.004,.004,.001,j===3?dark:led)
    for(const s of sides){
-    mould(g,s*(w/2-.002),h*.35,0,.009,.038,z*.5,.004,seal)
-    for(let i=0;i<14;i++)box(g,s*w/2,(-.30+i*.031)*h,0,.003,.0027,z*.55,dark)
-    mould(g,s*w*.345,-h*.5,0,.072,.012,z*.84,.005,seal)
+    mould(body,s*(w/2-.002),h*.35,0,.009,.038,z*.5,.004,seal)
+    for(let i=0;i<14;i++)box(body,s*w/2,(-.30+i*.031)*h,0,.003,.0027,z*.55,dark)
+    mould(body,s*w*.345,-h*.5,0,.072,.012,z*.84,.005,seal)
    }
-   if(d.id==='hitPack')return bake(g)
+   if(bay){
+    const top=shape.height/2-bay
+    for(const s of sides)mould(g,s*.250,top+bay/2-.004,0,.066,bay+.008,z-.010,.010,casing)
+    mould(g,0,top+bay/2-.004,-.139,.466,bay+.008,.043,.007,casing)
+    mould(g,-.067,top+.001,.129,.117,.006,.053,.003,anodised)
+    g.userData.ports={}
+    for(const sign of sides){
+     const x=-.067+sign*.031
+     post(g,x,top+.008,.129,.015,.008,seal)
+     post(g,x,top+.009,.129,.0155,.002,sign>0?0xab3729:alloy)
+     g.userData.ports[sign>0?'bat+':'bat-']=[x,top+.012,.129]
+    }
+    return bake(g)
+   }
   }else{
    mould(g,0,0,0,w,h,z,.012,casing)
    mould(g,0,0,f-.003,w-.002,h-.002,.006,.003,anodised)
@@ -457,9 +657,71 @@ export function equipment(p,d){
  })
 }
 
+function maxPlinth(g,m,{top,floor,angle,plinth,feet}){
+ const {width:w,depth:d}=m.size
+ // Spread the load over the soil. Other positions already have a floor.
+ if(plinth)box(g,0,floor+plinth/2,0,w+.03,plinth,d+.022,0x939390)
+ // The runners span the feet of both AE111 and the shallower BP7000.
+ // A 30 mm channel remains underneath on indoor and flat installations.
+ for(const s of sides){
+  box(g,s*.272,top-.0045,0,.10,.009,d,iron)
+  box(g,0,top-.0045,s*.148,.444,.009,.041,anodised)
+ }
+ for(const {x,y,z} of feet){
+  // Rotate about the shoe's bottom plane, not its centre. Project each
+  // leg individually onto the same pitch on either side of the ridge.
+  const pad=.007/cos(angle),end=top-.009
+  box(g,x,y+pad/2,z,.06,.007,.054,rubber).rotation.x=angle
+  const neck=Math.min(end-.003,y+.032)
+  post(g,x,(neck+y+pad)/2,z,.008,neck-y-pad,alloy)
+  box(g,x,(end+neck)/2,z,.036,end-neck,.034,anodised)
+  if(end-neck>.049){
+   box(g,x,neck+.005,z,.041,.010,.039,iron)
+   box(g,x,end-.008,z,.046,.016,.045,iron)
+   post(g,x,neck-.004,z,.012,.008,iron)
+  }
+ }
+ if(m.vertical){
+  const lip=Math.min(.018,top-floor-.009),y=top-.009-lip/2
+  box(g,0,y,d/2-.011,w,lip,.022,anodised)
+  for(const s of sides){
+   const x=s*.272,back=-d/2-.031
+   box(g,x,top+.048,back+.004,.036,.114,.008,iron)
+   box(g,x,top-.0045,back+.0195,.036,.009,.023,iron)
+   rod(g,V(x,top+.084,back+.008),V(x,top+.084,back+.012),.007,alloy)
+   rod(g,V(x,y,d/2),V(x,y,d/2+.002),.005,alloy)
+  }
+ }
+}
+
+// Dedicated wall base (AE111 §5.4). The shelf supports both rows of
+// case feet. Its two cheeks and fasteners stay behind the cabinet.
+function maxWallBase(g,{size:{width:w,height:h,depth:d}}){
+ const top=-h/2,back=-d/2-.031,front=d/2
+ box(g,0,top-.009,front-.012,w,.018,.024,anodised)
+ box(g,0,top+.036,back+.004,.510,.038,.008,iron)
+ for(const sign of sides){
+  const x=sign*.272
+  box(g,x,top+.105,back+.005,.066,.260,.010,iron)
+  box(g,x,top-.0045,(front+back-.014)/2,.1,.009,front-back-.034,iron)
+  box(g,x,top-.017,(front+back-.014)/2,.044,.016,front-back-.034,anodised)
+  for(const height of [.035,.196])
+   rod(g,V(x,top+height,back+.010),V(x,top+height,back+.018),.009,alloy)
+  rod(g,V(x,top-.009,front),V(x,top-.009,front+.002),.005,alloy)
+ }
+}
+
+// Parent origin is the centre of the entire tower in both the game and lab.
+export function maxCarrier(g,m,mount=maxMount(m)){
+ if(mount.stand)maxPlinth(g,m,mount.stand)
+ else maxWallBase(g,m)
+ if(mount.anchors.length)maxRestraint(group(g,0,-m.size.height/2,0),mount)
+}
+
 // Side and rear connectors need a continuous cable chase. Carry the feet on
 // pairs of runners instead of closing all bays with a common metal plate.
 function storageRack(g,m){
+ if(m.size.maxStand)return maxCarrier(g,m)
  const {size:{width,height,depth,rearPorts},slope,f,bracket}=m
  const top=-height/2,wall=-depth/2-(rearPorts?.10:.031)
  const front=depth/2+.013
@@ -481,6 +743,38 @@ function storageRack(g,m){
  }
 }
 
+// Both the BDM and the bare SUN2000 route leads below the enclosure.
+// On a floor, tie the uprights to two outer skids with a rear beam.
+// On a wall or pitch the same bearing pads fit the rear carrier.
+function openStand(g,{size:{width:w,height:h,depth:d,openStand:kind},base,back,slope}){
+ const nep=kind==='NEP'
+ const floor=-h/2-base,beam=-h/2-(nep?.006:.074)
+ const gap=back?(slope?.094-tileSeat:.046):.026,rear=-d/2-gap+.008
+ const low=back?-h*.40:beam+.006,top=nep?.066:h/2-.083
+ if(!back)box(g,0,beam,rear,w+.045,.012,.020,iron)
+ for(const sign of sides){
+  const x=sign*(nep?.04075:.157)
+  if(!back){
+   const foot=sign*(w/2+.011)
+   box(g,foot,floor+.004,0,.018,.008,d+.056,rubber)
+   box(g,foot,(floor+beam+.002)/2,rear,.016,beam-floor-.014,.018,iron)
+  }
+  box(g,x,(low+top)/2,rear,.022,top-low,.016,anodised)
+  const pad=(y,face,width=.018)=>box(g,x,y,(rear+.008+face)/2,width,.018,face-rear-.008,iron)
+  if(nep){
+   // Fit the two open slots of the NEP hanging plate, with a second
+   // bearing surface on the back of the casting below the plate.
+   pad(-.040,-.025)
+   pad(.057,-.024)
+   rod(g,V(x,.059,-.024),V(x,.059,-.018),.0025,alloy)
+   rod(g,V(x,.059,-.018),V(x,.059,-.015),.006,alloy)
+  }else{
+   const {face,width}=rearPads[kind]
+   for(const y of [h/2-.095,h/2-.243])pad(y,face,width)
+  }
+ }
+}
+
 // A display cradle, never a statement about certified fixing hardware.
 // Children are in equipment space. A wall backplate, a deck plinth and the
 // two foot heights of a levelling cradle meet the actual support plane.
@@ -495,9 +789,15 @@ export function cradle(parent,pose){
  }
  if(shelf&&(pose.size.sidePorts||pose.size.rearPorts)){
   storageRack(g,pose)
+ }else if(pose.size.openStand){
+  openStand(g,pose)
  }else if(shelf){
-  const level=-h/2-(pose.size.bottomPorts&&!battery?.074:battery&&!pose.size.rearPorts&&!pose.size.sidePorts?.012:.006)
+  const level=-h/2-(battery?.012:.006)
   box(g,0,level,0,w+.045,.012,d+.056,iron)
+  // The head and its frame rise together as HB-4020-S packs are added.
+  const lift=pose.size.hiAC?.lift
+  if(lift)for(const s of sides)
+   box(g,s*hmsHalfPitch,level+.006+lift/2,-d/2-.016,.028,lift,.024,iron)
   for(const s of sides){
    const x=s*w*.33
    if(bracket){

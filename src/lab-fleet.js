@@ -1,57 +1,55 @@
 import {asBuilt} from './lab-installed.js'
+import {maxBatteryPower} from './solarbank-max-spec.js'
+import {maxMount,maxMountIssue,maxStudyPose} from './max-stand.js'
 import {towerPlan,towerSource} from './lab-expansion.js'
 import {lookup,resolveRig} from './lab-efficiency.js'
 import {acStorage} from './ac-retrofit.js'
-import shelf from './lab-shop.json' with {type:'json'}
-const map=new Map(),packs=new Map()
-for(const [,,,,vs] of shelf)for(const [id,,,,m] of vs){
- if(m.multi&&m.units)map.set(id,m)
- else if(m.bat&&m.units&&!m.withoutHub)packs.set(id,m)
-}
-export function groupOffer(id,bat){
- const m=map.get(id)
- return m&&m.bat===bat?m:null
-}
-// A single battery stack and two independent inverters can have identical
-// kWh. Restore the parts list only from a matching local shop variant.
-export function materialOffer(r,c){
- const m=packs.get(r.offerVariant)
- if(!m||r.group||r.host||r.bat!==m.bat||(r.kit||'')!==(m.kit||''))return null
- // For an AC battery inverter the rig selects the separate PV inverter.
- if(m.inv&&m.inv!==r.inv&&c.inverters.find(x=>x.id===m.inv)?.kind!=='battery')return null
- const b=c.batteries.find(x=>x.id===m.bat)
- if(!b||!(m.kwh>0))return null
- let kwh=0
- for(const [key,n] of Object.entries(m.units)){
-  const module=c.batteries.find(x=>x.id===key)
-  if(!(module?.nominal>0)||!Number.isInteger(n)||n<1)return null
-  kwh+=module.nominal*n
- }
- if(Math.abs(kwh-m.kwh)>.00001)return null
- const expected=m.bat==='hione8bg3'?m.units.hione8bg3*b.usable:
-  !m.kit&&Math.abs(m.kwh-b.nominal)>.00001?m.kwh:0
- return Number.isFinite(r.capacity)&&Math.abs(expected-r.capacity)<.00001?m:null
-}
+import {groupOffer} from './lab-offers.js'
+export {groupOffer,materialOffer} from './lab-offers.js'
 export function resolveScenario(p,r,c){
- const ac=r.installed&&p.acStorage===r.bat&&r.route==='ac'&&acStorage(r.bat)
+ const v=resolveHardware(p,r,c)
+ if(v.b?.id!=='sbmax'||!(p.spatial?.battery||p.spatial?.device))return v
+ // Retain a commissioned legacy stack with a visible warning. New
+ // combinations must fit the actual carrier, irrespective of retail SKU.
+ const packs=v.units?.bp7000??0,pose=maxStudyPose(p.spatial,packs)
+ if(pose.vertical){
+  const issue=maxMountIssue(maxMount(pose,packs))
+  if(issue){
+   if(v.installed&&p.spatial.rig?.count===packs)v.notices.unshift(issue)
+   else v.errors.push(issue)
+  }
+ }
+ return v
+}
+function resolveHardware(p,r,c){
+ const ac=r.installed&&p.acStorage===r.bat&&r.route==='ac'&&acStorage(r.bat,p.acPacks)
  const pair=(p.dev==='hmsduo'||p.dev==='hmsmix')&&r.installed&&r.inv==='hms20004wb'&&(!r.bat||ac)
  if(ac||pair){
   const v=resolveRig(p,r,c)
   v.installed=true
+  // p.acPacks belongs to the receipt. Each lane can trial a different
+  // validated stack without changing the source installation.
+  const storage=ac?.id==='sbmaxac'?acStorage(ac.id,v.expansion?.count??0):ac
   if(ac){
    v.acStorage=ac.id
+   if(ac.id==='sbmaxac'){
+    v.acPvLimit=Math.min(ac.watts,v.i.acOut)
+    v.ac=Math.min(v.ac,v.acPvLimit)
+    v.chargeLimit=ac.charge
+    v.dischargeLimit=v.ac
+   }
    v.units??=ac.id==='sf2400ac'?{ab3000x:1}:{[ac.id]:1}
    v.notices.unshift('AC-Nachrüstung. Der Mikro-Wechselrichter bleibt in Betrieb. Nur sein Überschuss lädt den Speicher.')
   }
   if(!pair){
-   v.label=v.i.name+' + '+ac.name
+   v.label=v.i.name+' + '+storage.name
    return v
   }
   const mixed=p.dev==='hmsmix'
   const rig=p.spatial?.rig,small=c.inverters.find(x=>x.id==='hms8002wb')
   const second=mixed?small:v.i
   v.microPair=rig?.microPair&&rig.primary==='hms'?[second,v.i]:[v.i,second]
-  v.label=(mixed?'Hoymiles HMS-800 + HMS-2000':'2 × Hoymiles HMS-2000')+(ac?' + '+ac.name:'')
+  v.label=(mixed?'Hoymiles HMS-800 + HMS-2000':'2 × Hoymiles HMS-2000')+(storage?' + '+storage.name:'')
   v.ac=Math.min(p.limit,800)
   v.notices=v.notices.filter(s=>!s.startsWith('Mehr Stränge als MPPT'))
   v.notices.unshift('Zwei Mikro-Wechselrichter mit gemeinsamem 800-W-Limit im Spiel. Die Direktumwandlung ist eine Näherung für den Verbund.')
@@ -80,24 +78,19 @@ export function resolveScenario(p,r,c){
    // after a pack is installed. A pack adds energy but no new inverter.
    if(value.route==='dc'&&!r.charge&&!value.b.dcCharge)value.chargeLimit=value.b.nominal*500
    value.notices=value.notices.filter(x=>!x.startsWith('Erweiterte Kapazität'))
-   value.notices.unshift(label+'. Nachrüstung aus dem Spiel. Die Grundgeräte-Leistung bleibt unverändert.')
+   if(plant.primary==='sbmax'){
+    const power=maxBatteryPower(plant.n)
+    if(!r.charge)value.chargeLimit=power.dcCharge
+    if(!r.discharge)value.dischargeLimit=Math.min(value.ac,power.dcDischarge)
+    value.notices.unshift(label+'. Nachrüstung aus dem Spiel. Die AC-Grenze bleibt unverändert.')
+   }else value.notices.unshift(label+'. Nachrüstung aus dem Spiel. Die Grundgeräte-Leistung bleibt unverändert.')
   }
   else if(plant.hub==='EcoFlow STREAM Gateway')value.fleetSource='https://de.ecoflow.com/products/stream-gateway'
   else if(plant.hub==='STREAM Parallelkabel')value.fleetSource='https://de.ecoflow.com/products/stream-parallel-cable'
   return value
  }
  const m=edited||group
- if(!m){
-  const v=resolveRig(p,r,c),offer=materialOffer(r,c)
-  if(offer){v.units={...offer.units};v.offerVariant=r.offerVariant}
-  // The detailed editor can select an exact retail SKU without opening the
-  // shop. Only its verified bill of materials identifies the supplied pack.
-  else if(r.kit&&!r.offerVariant){
-   const kit=materialOffer({...r,offerVariant:r.kit},c)
-   if(kit)v.units={...kit.units}
-  }
-  return v
- }
+ if(!m)return resolveRig(p,r,c)
  const v=fleet(p,m,resolveRig(p,{...r,capacity:m.kwh,kit:'',route:'auto',charge:0,discharge:0,manual:0,margin:0},c),c)
  const source=towerSource(m)
  if(source){v.plant=source;v.nominal=source.kwh}

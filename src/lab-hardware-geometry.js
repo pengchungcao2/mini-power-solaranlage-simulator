@@ -67,9 +67,9 @@ export function workshop(role){
  function pin(x,y,z,r,h,c,axis='z',f,n=12){
   add(new T.CylinderGeometry(r,r,h,n),x,y,z,c,f,axis)
  }
- function lead(points,r=.003){
+ function lead(points,r=.003,colour=boot){
   const path=new T.CatmullRomCurve3(points.map(x=>new T.Vector3(...x)))
-  add(new T.TubeGeometry(path,16,r,6,false),0,0,0,boot)
+  add(new T.TubeGeometry(path,16,r,6,false),0,0,0,colour)
  }
  // A real sloped quadrilateral. Corners run counterclockwise from the bottom left.
  function facet(a,b,c,d,colour,f='body',faceBias=0){

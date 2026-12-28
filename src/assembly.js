@@ -1,18 +1,49 @@
 import {mod} from './rules.js'
 import {plane,ensure,rails} from './layout.js'
 import {hardware,wallAnchors,wallBraces,balconyBases} from './hardware.js'
+
+// Each extension was installed against the hooks that were already there.
+// Recreate the batches from the append-only orders, without adding save fields.
+export function installationPlan(g,order){
+ const p=g.plan,history=g.retrofit?.history??[]
+ if(!order&&!history.some(o=>o.kind==='panel'))return p
+ const layout=p.layout.slice()
+ function mark(first,end){
+  for(let i=first;i<end;i++)if((layout[i].site??p.id)==='pitch')
+   layout[i]={...layout[i],roofBatch:first}
+ }
+ let end=p.count
+ for(let j=history.length-1;j>=0;j--){
+  const o=history[j]
+  if(o.kind!=='panel')continue
+  const first=end-(o.slots?.length??o.qty??1)
+  mark(first,end)
+  end=first
+ }
+ if(order){
+  for(const {model,u,v,yaw,site} of order.slots??[order])
+   layout.push({model,u,v,yaw,site:site??order.site??p.id})
+  mark(p.count,layout.length)
+ }
+ return {...p,count:layout.length,layout}
+}
 export function mounting(p,i,model){
  const panel=ensure(p)[i]
  const a=mod(model||panel.model),{w,h}=plane(p,a.id),n=rails(p,i)
  const site=p.id==='park'?'garden':p.id
- // Adjacent modules share rail segments. Count neighbours to both sides, independent of build order.
+ // Rail ends and clamps follow all neighbours. Hook positions only depend
+ // on the row surveyed together, so extending either end never moves a foot.
  let rowIndex=0,rowCount=1
+ const batchAt=j=>p.layout[j].roofBatch??0
  if(site==='pitch'){
-  for(let j=n.left;j!=null;j=rails(p,j).left)rowIndex++
+  for(let j=n.left;j!=null&&batchAt(j)===batchAt(i);j=rails(p,j).left)rowIndex++
   rowCount+=rowIndex
-  for(let j=n.right;j!=null;j=rails(p,j).right)rowCount++
+  for(let j=n.right;j!=null&&batchAt(j)===batchAt(i);j=rails(p,j).right)rowCount++
  }
  const options={model:a.id,left:n.left!=null,right:n.right!=null,rowIndex,rowCount,includeShared:true,fasteners:false}
+ // One pair of fishplates per new seam, carried by the newer segment.
+ if(n.left!=null&&batchAt(n.left)<batchAt(i))options.spliceLeft=true
+ if(n.right!=null&&batchAt(n.right)!==batchAt(i))options.spliceRight=batchAt(n.right)<batchAt(i)
  return {w,h,t:a.th,model:a.id,site,options,neighbours:n,args:[site,w,h,p.tilt,a.th,options]}
 }
 // Each shared clamp belongs to a physical seam. Only the later panel in the

@@ -2,14 +2,35 @@
 import {drawPlan} from './plan.js'
 import {configureDisplay,requestedQuality} from '../src/display-settings.js'
 
+const yieldFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
 // Three r170's compileAsync keeps polling a disposed material cache if the
 // context disappears during startup. Check the same linked programs, but
 // stop immediately when this scene has moved to its software canvas.
-export async function warmTrial(r,scene,camera){
+export async function warmTrial(r,scene,camera,next,build){
  if(r.diagram||!r.extensions?.has('KHR_parallel_shader_compile'))return
+ await yieldFrame()
+ if(r.diagram||r.getContext().isContextLost())return
  r.compile(scene,camera)
- while(!r.diagram&&r.info.programs.some(program=>!program.isReady())){
-  await new Promise(resolve=>setTimeout(resolve,10))
+ r.getContext().flush()
+ if(next)await r.prefetchDelivery(scene,camera,next,build)
+ await finishPrograms(r)
+}
+async function finishPrograms(r,current=()=>true){
+ const active=()=>current()&&!r.diagram&&!r.getContext().isContextLost()
+ while(active()&&r.info.programs.some(program=>!program.isReady())){
+  await new Promise(resolve=>setTimeout(resolve,8))
+ }
+ if(!active())return
+ // ANGLE still needs to reflect active uniforms and attributes after
+ // linking. Keep Three's diagnostics, but avoid doing all of this in draw().
+ let deadline=performance.now()+7
+ for(const p of r.info.programs.slice()){
+  if(performance.now()>deadline){
+   await yieldFrame()
+   if(!active())return
+   deadline=performance.now()+7
+  }
+  if(p.program)p.getUniforms()
  }
 }
 
@@ -61,7 +82,8 @@ function primeDelivery(r,T,scene,camera){
  function resolve(){
   if(!pending.length||r.getContext().isContextLost()||!r.domElement.isConnected)return
   const p=pending[0]
-  if(p.isReady()){
+  if(!p.program)pending.shift()
+  else if(p.isReady()){
    p.getUniforms()
    p.getAttributes()
    pending.shift()
@@ -133,21 +155,100 @@ export function trialRenderer(canvas,T,getState){
  }
  mark()
  const prepared=new WeakMap()
+ // The loader restores a copy of the archive and can migrate it. Only
+ // reuse models if the actual design, device and paid items still match.
+ const shipmentKey=g=>JSON.stringify([g.receipt,g.plan,g.dev])
  let staged
- function discard(){staged?.builder.dispose();staged=null}
+ const lost=r=>!r.diagram&&r.getContext().isContextLost()
+ function discard(){staged?.resolve?.(false);staged?.builder.dispose();staged=null}
  const controls={
   discardDelivery:discard,
+  hasShipment:(game,job=staged)=>!!job?.ready&&job===staged&&
+   (job.match?job.match===shipmentKey(game):job.game===game&&job.receipt===game.receipt),
+  async finishShipment(){
+   const r=active,job=staged
+   if(job?.ready&&!r.diagram&&r.extensions.has('KHR_parallel_shader_compile'))
+    await finishPrograms(r,()=>active===r&&staged===job)
+  },
+  async prefetchDelivery(scene,camera,game,build){
+   const r=active
+   if(lost(r))return null
+   // A click can beat the first frame of the receipt. Join that build
+   // instead of draining the remaining steps in takeDelivery().
+   if(game.phase==='dispatch'){
+    if(staged?.game!==game||staged.receipt!==game.receipt)
+     controls.prepareDelivery(scene,camera,game,build)
+    return staged.pending
+   }
+   const load=new T.Group()
+   discard()
+   const job={game,load,match:shipmentKey(game)}
+   // Inspection focus changes on the restored game after the hand-off.
+   const view={...game,get freightView(){return job.game.freightView},get freightRow(){return job.game.freightRow}}
+   try{
+    job.builder=build(load,view)
+    staged=job
+    const parallel=!r.diagram&&r.extensions.has('KHR_parallel_shader_compile')
+    if(parallel&&!prepared.get(r)?.has(r.shadowMap.enabled)){
+     await yieldFrame()
+     if(staged!==job||active!==r||lost(r))return false
+     primeDelivery(r,T,scene,camera)
+     prepared.set(r,new Set([r.shadowMap.enabled]))
+    }
+    for(;;){
+     await yieldFrame()
+     if(staged!==job||active!==r||lost(r))return false
+     if(job.builder.advance())break
+    }
+    if(parallel){
+     r.compile(load,camera,scene)
+     r.getContext().flush()
+    }
+    job.ready=true
+    return job
+   }catch(error){
+    if(staged===job)discard()
+    console.warn('Anlieferung',error)
+    return null
+   }
+  },
   prepareDelivery(scene,camera,game,build){
    const r=active
+   if(staged?.match&&game.phase==='delivery'&&shipmentKey(game)===staged.match){
+    staged.game=game;staged.receipt=game.receipt
+   }
    if(staged&&!(staged.game===game&&staged.receipt===game.receipt&&game.phase==='delivery')){
     discard()
    }
-   if(game.phase==='dispatch'&&!r.diagram){
+   if(game.phase==='dispatch'){
     const load=new T.Group()
     const job=staged={game,receipt:game.receipt,load,builder:build(load,game)}
+    job.pending=new Promise(resolve=>job.resolve=resolve)
     function advance(){
+     if(active!==r||staged!==job)return
+     if(lost(r))return discard()
+     try{
+      if(!job.builder.advance())return requestAnimationFrame(advance)
+      if(!r.diagram&&r.extensions.has('KHR_parallel_shader_compile')){
+       r.compile(load,camera,scene)
+       r.getContext().flush()
+      }
+     }catch(error){
+      job.resolve(null)
+      discard()
+      console.warn('Anlieferung',error)
+      return
+     }
+     job.ready=true
+     job.resolve(job)
+     if(!r.diagram)requestAnimationFrame(upload)
+    }
+    function upload(){
      if(active!==r||staged!==job||r.getContext().isContextLost())return
-     if(!job.builder.advance())return requestAnimationFrame(advance)
+     // Never let the rehearsal consume the first shadow update of the
+     // house. The receipt camera also needs its first draw before reuse.
+     if(r.shadowMap.enabled&&r.shadowMap.needsUpdate||
+        r.info.programs.some(p=>!p.isReady()))return requestAnimationFrame(upload)
      uploadDelivery(r,T,scene,camera,job)
     }
     requestAnimationFrame(()=>setTimeout(advance,0))

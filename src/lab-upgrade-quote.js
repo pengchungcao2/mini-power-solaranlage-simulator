@@ -21,7 +21,7 @@ function preparedQuote(game,offer){
  const next=previewRetrofit(game,offer)
  if(!next)return null
  const source=fromGame(game,config(game),catalog)
- const upgrade={kind:offer.kind,cents:offer.cents,initial:investmentCents(game),
+ const upgrade={kind:offer.kind==='ac'&&offer.pack?'pack':offer.kind,cents:offer.cents,initial:investmentCents(game),
   proposed:fromGame(next,config(next),catalog)}
  if(offer.branchVersion)upgrade.branches=branchSummary(game.dev,offer)
  const live=createLiveCompare(source,catalog,game,false,upgrade)

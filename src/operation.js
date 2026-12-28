@@ -15,26 +15,33 @@ const minute=1/60000
 export const backupTarget=c=>Number.isFinite(c.backupReserve)?Math.max(.1,Math.min(.9,c.backupReserve)):.8
 export const operatingReserve=c=>c.mode==='backup'?Math.max(backupTarget(c),c.reserve):c.reserve
 const batteryLimit=c=>c.mode==='direct'?0:Math.min(c.watts,c.batteryLimitW||c.kwh*500)
+const backupLimit=c=>c.mode!=='direct'&&c.kwh>0&&c.backupLimitW>0?c.backupLimitW:batteryLimit(c)
 // One grid/battery balance for the minute ledger and the shop forecast.
 // Both power inputs are already adjusted by the PV factor. The portion
 // above the inverter limit can only go into a DC-connected battery.
 export function minuteBalance(c,cycle=null){
  // Workshop comparisons can supply measured round-trip curves. Ordinary
  // game ledgers keep their fixed charge/discharge efficiency.
- const limit=batteryLimit(c),reserve=operatingReserve(c)
+ const limit=batteryLimit(c),reserve=operatingReserve(c),socketLimit=backupLimit(c)
  const etaIn=cycle?Math.max(cycle.peak,Math.sqrt(cycle.at(Math.min(limit,800)))):storageEfficiency(c)
  const dc=limit>0&&c.dcInputW>c.watts&&c.dcChargeW>0
- const chargeLimit=dc?c.dcChargeW:limit
+ const acCharge=limit>0&&c.batteryChargeLimitW>0?c.batteryChargeLimitW:limit
+ const chargeLimit=dc?c.dcChargeW:acCharge
  return (ac,surplus,demand,stored,down=false)=>{
+  // The MAX simulation assigns the active loads to its separate socket.
+  // As in the no-PV estimate, only stored energy is available. Overload
+  // trips the whole outlet until the load drops, even with a full pack.
+  const socket=down&&c.backupLimitW>0
   // The added AC store cannot keep the grid-tied PV inverter running.
   // Only previously stored energy serves the game's emergency loads.
-  if(down&&(!limit||c.acStorage))ac=0
-  const extra=dc?surplus:0
+  if(down&&(!limit||c.acStorage||socket))ac=0
+  const extra=dc&&!socket?surplus:0
   const charge=Math.max(0,Math.min(Math.max(0,ac-demand)+extra,chargeLimit,(c.kwh-stored)/etaIn/minute))
   const usable=stored-c.kwh*(down?c.reserve:reserve)
   // A full DC battery must not empty and refill on alternating minutes
   // while the PV inputs are already above the inverter ceiling.
-  const request=charge>0||extra>0?0:Math.max(0,Math.min(demand-ac,limit,c.watts-ac))
+  const request=socket?(demand<=socketLimit?demand:0):
+   charge>0||extra>0?0:Math.max(0,Math.min(demand-ac,limit,c.watts-ac))
   const eta=cycle&&request>0?cycle.at(request)/etaIn:etaIn
   const discharge=Math.max(0,Math.min(request,usable*eta/minute))
   // Meter only captured surplus. Once the store is full the remainder
@@ -61,7 +68,7 @@ export function minuteProfile(day,dc){
 // Constant household demand, no PV. For a hypothetical outage only the
 // minimum discharge floor applies, even while the grid is still available.
 export function backupEstimate(c,stored,demand,minimum=c.reserve){
- const limit=batteryLimit(c),overload=demand>limit
+ const limit=backupLimit(c),overload=demand>limit
  const usable=Math.max(0,Math.min(stored,c.kwh)-c.kwh*minimum)
  const backupReason=!c.kwh?'absent':c.mode==='direct'?'paused':
   ![stored,demand,limit,minimum].every(Number.isFinite)||demand<0?'unknown':
@@ -140,7 +147,7 @@ export function liveMeter(c,s,investment=null){
   const initial=s.stored+s.used+s.feed+s.loss-s.ac
   if(Number.isFinite(initial))s.initialStored=Math.max(0,initial)
  }
- const curves=new Map(),floor=()=>s.fault==='outage'?c.reserve:operatingReserve(c)
+ const curves=new Map(),floor=()=>s.fault==='outage'||c.backupLimitW>0?c.reserve:operatingReserve(c)
  const balance=minuteBalance(c)
  const sky=()=>weatherTrial(s)?.weather??s.weather
  const curve=(weather=sky())=>{

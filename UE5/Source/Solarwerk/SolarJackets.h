@@ -51,12 +51,48 @@ class JacketClearance {
                    clip(a.z,d.z,stone?6.5:12.);
         }
     };
+    // Coordinates of the public-side face of the unrolled facade.
+    // Deflect only the display jacket. Its anchors, bends and paid length
+    // are kept in the same unfolded coordinates as older orders.
+    double facadeX=0.;
+    template<class Emit> void facadeSpan(V a,V b,Emit emit) const {
+        const auto d=b-a;
+        double cuts[18]={1.};
+        int k=1;
+        auto cut=[&](double value,double origin,double delta){
+            if(std::abs(delta)<1.e-7)return;
+            const double t=(value-origin)/delta;
+            if(t>0. && t<1.)cuts[k++]=t;
+        };
+        // At the two flower boxes, drop below the lower L brackets
+        // (z=328.5) before crossing their legs at y=centre +/- 53.
+        for(double y:{-277.,279.})
+            for(double offset:{-76.,-61.,61.,76.})cut(y+offset,a.y,d.y);
+        for(double z:{269.,279.,298.,300.,308.,337.,354.,379.})cut(z,a.z,d.z);
+        std::sort(cuts,cuts+k);
+        auto fit=[](V point){
+            const auto ease=[](double t){return std::clamp(t,0.,1.);};
+            const double side=std::min(std::abs(point.y+277.),std::abs(point.y-279.));
+            const double apron=std::min(ease((point.z-300.)/37.),ease((379.-point.z)/25.));
+            point.z-=29.*std::min(apron,ease((76.-side)/15.));
+            // Belt course on both the rendered and half-timbered facade.
+            const double belt=std::min(ease((point.z-269.)/10.),ease((308.-point.z)/10.));
+            point.x-=8.*belt;
+            return point;
+        };
+        auto prev=fit(a);
+        for(int j=0;j<k;++j){
+            const auto next=fit(a+d*cuts[j]);
+            if((next-prev).size()>.00001)emit(prev,next);
+            prev=next;
+        }
+    }
     Support parts[6*capacity];
     int count=0;
 public:
     JacketClearance()=default;
     bool same(const JacketClearance& other) const {
-        if(count!=other.count)return false;
+        if(count!=other.count || facadeX!=other.facadeX)return false;
         auto eq=[](V a,V b){ return a.x==b.x && a.y==b.y && a.z==b.z; };
         for(int i=0;i<count;++i){
             const auto& a=parts[i]; const auto& b=other.parts[i];
@@ -66,6 +102,7 @@ public:
         return true;
     }
     explicit JacketClearance(const Build& b) {
+        if(b.upperFloor())facadeX=b.house().front-3.;
         for(int i=0;i<b.count && i<capacity;++i){
             if(b.panelBallast(i)){
                 for(int j=0;j<4;++j)
@@ -100,28 +137,33 @@ public:
         span(a,b,[&](V from,V to){pairSpan(from,to,offset,pole,emit);});
     }
     template<class Emit> void span(V a,V b,Emit emit) const {
+        if(facadeX && std::abs(a.x-facadeX)<.01 && std::abs(b.x-facadeX)<.01 &&
+           std::max(a.z,b.z)>269. && std::min(a.z,b.z)<379.){
+            facadeSpan(a,b,emit);
+            return;
+        }
         double cuts[2+24*capacity];
         int indices[6*capacity],n=0,k=0;
         const V delta=b-a;
         for(int i=0;i<count;++i){
             const auto& r=parts[i];
-            const V p=r.local(a),d=r.local(b)-p;
+            const V samplePoint=r.local(a),localDelta=r.local(b)-samplePoint;
             double lo=0.,hi=1.;
-            if(!r.interval(p,d,9.,lo,hi))continue;
+            if(!r.interval(samplePoint,localDelta,9.,lo,hi))continue;
             indices[n++]=i;
             cuts[k++]=lo; cuts[k++]=hi;
-            if(r.interval(p,d,1.3,lo,hi)){
+            if(r.interval(samplePoint,localDelta,1.3,lo,hi)){
                 cuts[k++]=lo; cuts[k++]=hi;
             }
         }
         if(!n){emit(a,b);return;}
-        auto adjust=[&](V p){
+        auto adjust=[&](V samplePoint){
             double best=0.;
-            V result=p;
+            V result=samplePoint;
             for(int j=0;j<n;++j){
                 const auto& r=parts[indices[j]];
                 if(r.hook)continue;
-                const V q=r.local(p);
+                const V q=r.local(samplePoint);
                 const double margin=std::max(std::abs(q.x)-r.x,std::abs(q.y)-r.y);
                 const double fade=std::clamp((9.-margin)/7.7,0.,1.);
                 // Go above a stone and below a tiled-roof rail. Preserve a
@@ -131,7 +173,7 @@ public:
                 // against the same face. Blend out near the tiles (z -11.15).
                 const double drop=3.3*std::clamp((q.z+9.)/2.3,0.,1.);
                 const double lift=fade*(r.stone?std::max(0.,6.0-.82*q.z):std::min(-drop,-2.53-q.z));
-                if(std::abs(lift)>best){best=std::abs(lift);result=p+r.normal*lift;}
+                if(std::abs(lift)>best){best=std::abs(lift);result=samplePoint+r.normal*lift;}
             }
             // Pass through the gap between the lowered rail and the
             // horizontal flange. A shifted panel can put it under a bend.

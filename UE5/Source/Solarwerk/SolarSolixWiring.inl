@@ -41,7 +41,8 @@ static void ClearRackFeet(const solar::Build& B,solar::Wire& Line)
     for(int S=0;S<B.stationCount();++S){
         const double Offset=B.stationOffset(S);
         // The 4020 AC carries its battery on a 56 cm tray at floor level.
-        if(B.unit==6) Feet.blocks[Feet.count++]={-24.65,24.65,-30.,30.};
+        if(B.solarbankMax()) Feet.blocks[Feet.count++]={-20.5,22.5,-37.,37.};
+        else if(B.unit==6) Feet.blocks[Feet.count++]={-24.65,24.65,-30.,30.};
         else for(double Side:{-16.,16.})
             Feet.blocks[Feet.count++]={-24.65,24.65,Offset+Side-5.8,Offset+Side+5.8};
     }
@@ -103,9 +104,10 @@ void SolixPlugs(const solar::Build& B,const FSolixPort& Port,double Gap,int Stat
     using namespace solarpaint;
     const double Lift=UpgradeStack(B,Port.station);
     const auto Side=Port.onRight()?-FVector::RightVector:FVector::RightVector;
-    const auto Q=Tilt(B.inclination(B.unitAnchor().face));
+    const auto Q=Tilt(B.unitInclination());
     const auto Along=Q.RotateVector(FVector::ForwardVector),Up=Q.RotateVector(FVector::UpVector);
-    const auto Spread=Port.horizontal()?Up:Along,Key=Port.horizontal()?-Along:Up,Axis=Side;
+    const auto Spread=Port.sun()?(Up*solar::Sun500::poleZ+Along*solar::Sun500::poleX).GetSafeNormal():Along;
+    const auto Key=Port.sun()?(Up*solar::Sun500::poleX-Along*solar::Sun500::poleZ).GetSafeNormal():Up,Axis=Side;
     const auto Join=P(Port.sleeve(B,Lift));
     for(int Pole:{-1,1}){
         const auto Face=P(Port.seat(B,Pole,Gap,Lift));
@@ -130,7 +132,7 @@ void SolixPlugs(const solar::Build& B,const FSolixPort& Port,double Gap,int Stat
 void SolixTail(const solar::Build& B,const FSolixPort& Port,double Gap,int Status,bool Loose)
 {
     using namespace solarpaint;
-    const auto Q=Tilt(B.inclination(B.unitAnchor().face));
+    const auto Q=Tilt(B.unitInclination());
     const auto Up=Q.RotateVector(FVector::UpVector),Side=Port.onRight()?-FVector::RightVector:FVector::RightVector;
     const double Lift=UpgradeStack(B,Port.station);
     const auto Join=P(Port.sleeve(B,Lift));
@@ -140,10 +142,15 @@ void SolixTail(const solar::Build& B,const FSolixPort& Port,double Gap,int Statu
     const auto Bend=Drop+Up*4.4-Side*5.6;
     SolixCurve(Join,Join-Side*3.25,Bend-Side*3.9+Up*1.9,Bend,1.18,Jacket,6);
     SolixCurve(Bend,Bend+Side*3.1-Up*1.7,Drop+Up*2.7,Drop,1.18,Jacket,4);
-    const double Shelf=Port.station?13.:Port.horizontal()?solar::Sun500::shelf:Port.model==4?14.:18.;
+    const double Shelf=B.solarbankMax()?5.:Port.station?13.:Port.sun()?solar::Sun500::shelf:Port.model==4?14.:18.;
     const auto Clip=Foot+Up*(Shelf-4.35-.57);
     Beam(Clip-Up*.58,Clip+Up*.58,1.49,Iron,true);
-    Part(Clip+Side*1.11,{1.14,1.68,.78},Iron,Q);
+    if(B.solarbankMax()){
+        // The MAX drop sits 24 mm outside the folded tray. Return the
+        // clip over its lip and down to the actual 30 mm support plane.
+        Part(Clip+Side*1.875,{1.14,2.55,.78},Iron,Q);
+        Part(Clip+Side*2.85-Up*.91,{1.14,.6,1.04},Iron,Q);
+    }else Part(Clip+Side*1.11,{1.14,1.68,.78},Iron,Q);
     Beam(Drop,Foot,1.18,Jacket,true);
     Beam(Join+Side*.31,Join-Side*.81,1.41,Graphite,true);
     Beam(Foot-Up*.75,Foot+Up*.75,1.43,Iron,true);
@@ -156,7 +163,7 @@ void SolixCutaway(const solar::Build& B,int Count,int Active=-1,double Gap=0.)
 {
     using namespace solarpaint;
     for(int I=0;I<Count;++I){
-        if(B.groupedPV() && !solar::routing::tail(B,B.lines[I].port))continue;
+        if(!solar::routing::tail(B,B.lines[I].port))continue;
         const auto Port=solar::routing::solixPort(B,I);
         SolixTail(B,Port,I==Active?Gap:0.,I==Active && Gap>.008?Gold:0,false);
         const auto Foot=P(Port.foot(B));

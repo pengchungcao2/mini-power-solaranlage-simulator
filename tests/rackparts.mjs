@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { Box3, Matrix4, Raycaster, Triangle, Vector3 } from 'three'
 import { MOUNTS, createMount, mountPoints } from '../src/mounts.js'
 import { hardware, PITCH_GAP } from '../src/hardware.js'
+import { solid, contact } from './geometry/mesh-audit.mjs'
 
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, a + ' differs from ' + b)
 const point = p => new Vector3(p.x, p.y, p.z)
@@ -151,5 +152,28 @@ test('R059 leads reach the plug pair and cable exit, clearing the clay and the l
       }
     }
     assert.ok(crosses)
+  }
+})
+
+test('R059 lead pair and clip miss the lower hook return and adapter on long shared rails', () => {
+  for (const h of [1.762, 1.96]) for (let n = 2; n <= 13; n++) for (let i = 0; i < n; i++) {
+    const args = ['pitch', 1.134, h, 30, .03]
+    const opts = tiled(i, n), points = mountPoints(...args, opts)
+    const arm = points.find(q => q.kind === 'hooks' && q.row === -1)
+    const saddle = points.find(q => q.kind === 'leads')
+    assert.ok(Math.abs(arm.x - saddle.x) >= .058)
+    if (Math.abs(arm.x - .05) > .12) continue
+    const single = only => createMount(...args, { ...opts, only })
+    const leads = single(saddle), run = solid(leads), surface = frame(leads)
+    const tag = 'panel ' + (i + 1) + '/' + n + ' at h=' + h
+    assert.ok(distanceToPart(leads, point(saddle)) < .0005, tag)
+    for (const q of points.filter(q => q.row === -1 && (q.kind === 'hooks' || q.kind === 'joints'))) {
+      assert.ok(!contact(run, solid(single(q))), tag + ' vs ' + q.label)
+    }
+    for (const side of [-1, 1]) {
+      const plug = new Vector3(.05 + side * .0075, -.2, -.032).applyMatrix4(surface)
+      assert.ok(distanceToPart(leads, plug) < .001, tag)
+    }
+    assert.ok(distanceToPart(leads, new Vector3(.05, -h / 2, -.06).applyMatrix4(surface)) < .0001, tag)
   }
 })

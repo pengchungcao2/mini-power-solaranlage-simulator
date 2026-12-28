@@ -145,13 +145,18 @@ static bool ReplacementCamera(const ASolarPawn& Pawn,FVector& Eye,FRotator& Look
 }
 
 // Only the player's sleeves and gloves enter this first-person shot.
-void ReplacementGlove(FVector Contact,FVector Forward,FVector Up,int Hand)
+void ReplacementGlove(FVector Contact,FVector Forward,FVector Up,int Hand,FVector UpperArm=FVector::ZeroVector,double ElbowDrop=12.)
 {
     using namespace solarpaint;
     const auto Frame=FRotationMatrix::MakeFromXZ(Forward,Up);
     const auto Side=Frame.GetUnitAxis(EAxis::Y);
     const auto Wrist=Contact-Forward*8.6+Up*1.2;
-    const auto Elbow=Wrist-Forward*23.+Side*(Hand*10.)-Up*12.;
+    const auto Elbow=Wrist-Forward*23.+Side*(Hand*10.)-Up*ElbowDrop;
+    // The cabinet and AC close-ups see past the elbow. Carry the sleeve
+    // out through the bottom of the view instead of ending at mid-screen.
+    if(!UpperArm.IsNearlyZero() &&
+       !Model(78,Elbow,FRotationMatrix::MakeFromZX(UpperArm,Side).ToQuat(),{1.,1.,UpperArm.Size()/31.8}))
+        Beam(Elbow,Elbow+UpperArm,10.5,Graphite,true);
     if(Model(79,Wrist,FRotationMatrix::MakeFromZX(Elbow-Wrist,Side).ToQuat(),{1.,1.,(Elbow-Wrist).Size()/27.7})){
         Model(80,Wrist,FRotationMatrix::MakeFromXZ(Elbow-Wrist,Up).ToQuat());
         Model(Hand<0?81:83,Contact,Frame.ToQuat());
@@ -276,21 +281,17 @@ bool Replacement(const ASolarPawn& Pawn)
     if(S==Stage::Isolate || (S==Stage::Test && Task))Grip(Lever,-1);
     const bool Sensor=B.solixMeter() || B.dtsuMeter();
     if((Sensor || NamedMeter(B)) && S>=Stage::Place){
-        // The backplate meets the post. A 35 mm rail sits inside the
-        // recess of the same housing that was shown during inspection.
+        // Use the same DIN slot and P1 seats as the service panel.
         Part(At(3.65,-36.,54.),{5.,12.5,11.1},0xe3e6e9,Q);
-        if(!ExternalReader(B.meterId)){
-            Part(At(.85,-36.,54.),{.6,11.6,3.46},Zinc,Q);
-            for(double K:{-1.,1.}) Part(At(.72,-36.,54.+1.56*K),{.36,11.6,.24},Alloy,Q);
-        }
+        MeterSupport(At(1.15,-36.,54.),Q,ServiceMeterId(B));
     }
     if(S>Stage::Place || (S==Stage::Place && Task)){
         const double Slide=S==Stage::Place && Task==1?1.-Move:0.;
-        const auto Meter=At(-.4-26.*Slide,-36.,54.+9.*Slide);
+        const auto Meter=At(-.4,-36.,54.)+MeterOffset(Q,ServiceMeterId(B),Slide,26.);
         if(Sensor)
             MeterAssembly(Meter+F*1.55,Q*FQuat(FVector::RightVector,-.5*UE_PI),B.solixMeter(),true,Live);
         else if(NamedMeter(B))
-            MeterFace(Meter+F*1.55,Q*FQuat(FVector::RightVector,-.5*UE_PI),B.meterId,Live);
+            MeterFace(Meter+F*1.55,Q*FQuat(FVector::RightVector,-.5*UE_PI),B.meterId,Live,1.,true);
         else{
             Part(Meter,{9.3,12.5,11.1},White,Q);
             Part(Meter-F*4.85+Up,{.51,9.,4.6},Graphite,Q);

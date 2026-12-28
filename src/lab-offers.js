@@ -1,5 +1,37 @@
 import bundles from './lab-sets.json' with {type:'json'}
 import {expansionOf} from './lab-expansion.js'
+import {maxBatteryPower} from './solarbank-max-spec.js'
+import shelf from './lab-shop.json' with {type:'json'}
+const map=new Map(),packs=new Map()
+for(const [,,,,vs] of shelf)for(const [id,,,,m] of vs){
+ if(m.multi&&m.units)map.set(id,m)
+ else if(m.bat&&m.units&&!m.withoutHub)packs.set(id,m)
+}
+export function groupOffer(id,bat){
+ const m=map.get(id)
+ return m&&m.bat===bat?m:null
+}
+// A single battery stack and two independent inverters can have identical
+// kWh. Restore the parts list only from a matching local shop variant.
+export function materialOffer(r,c){
+ const m=packs.get(r.offerVariant)
+ if(!m||r.group||r.host||r.bat!==m.bat||(r.kit||'')!==(m.kit||''))return null
+ // For an AC battery inverter the rig selects the separate PV inverter.
+ if(m.inv&&m.inv!==r.inv&&c.inverters.find(x=>x.id===m.inv)?.kind!=='battery')return null
+ const b=c.batteries.find(x=>x.id===m.bat)
+ if(!b||!(m.kwh>0))return null
+ let kwh=0
+ for(const [key,n] of Object.entries(m.units)){
+  const module=c.batteries.find(x=>x.id===key)
+  if(!(module?.nominal>0)||!Number.isInteger(n)||n<1)return null
+  kwh+=module.nominal*n
+ }
+ if(Math.abs(kwh-m.kwh)>.00001)return null
+ const expected=m.bat==='hione8bg3'?m.units.hione8bg3*b.usable:
+  !m.kit&&Math.abs(m.kwh-b.nominal)>.00001?m.kwh:0
+ return Number.isFinite(r.capacity)&&Math.abs(expected-r.capacity)<.00001?m:null
+}
+
 // Selected, documented pairs only. Numbers added are complete base packs,
 // including any cell already included with a controller.
 const bases={
@@ -33,10 +65,18 @@ export function detailsOf(r,catalog){
   return {selected,extra,choices,host,b,kit:null,options,nominal,capacity:useful||nominal,combo,useful,expansion}
  }
  const kit=options.find(q=>q.variant===r.kit)||options[0]
- const combo=selected?.hostSpecs?.[host?.id]||{}
- const basesKwh=kit?.kwh||b?.nominal
+ // Resolve the actual parts BEFORE applying power limits. The detailed
+ // editor supplies the kit alone, the shop can also supply a PV bundle.
+ const offer=r.pack?null:r.offerVariant?materialOffer(r,catalog):
+  r.kit?materialOffer({...r,offerVariant:r.kit},catalog):null
+ const u=offer?.units
+ const max=b?.id==='sbmax'||b?.id==='sbmaxac'
+ const stack=max&&u?.[b.id]===1&&Object.keys(u).length===2&&u.bp7000>=1&&u.bp7000<=5
+ const count=stack?u.bp7000:host&&selected?.id==='bp7000'?1:0
+ const combo=b?.id==='sbmax'&&count?maxBatteryPower(count):selected?.hostSpecs?.[host?.id]||{}
+ const basesKwh=stack?offer.kwh:kit?.kwh||b?.nominal
  const nominal=host?.virtual?host.nominal:host?combo.nominal||Math.round((b.nominal+selected.nominal)*1e5)/1e5:basesKwh
  const useful=host?.virtual?host.usable:host?combo.usable||(b.usable&&selected.usable?b.usable+selected.usable:null):kit?.usable||(basesKwh===b?.nominal?b?.usable:null)
  const capacity=useful||nominal
- return {selected,extra,choices,host,b,kit,options,nominal,capacity,combo,useful}
+ return {selected,extra,choices,host,b,kit,options,nominal,capacity,combo,useful,offer}
 }

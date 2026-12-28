@@ -23,7 +23,8 @@ inline constexpr StoragePack storagePacks[]={
     {"Hoymiles HB-4020-S", 4020,69900,40000},
     {"EcoFlow STREAM Erweiterungsbatterie 5000",5024,119900,44000},
     {"SunEnergyXT B500",5024,99900,43500},
-    {"Zendure AB3000L",2880,46900,26300}
+    {"Zendure AB3000L",2880,46900,26300},
+    {"Anker SOLIX BP7000",7000,126634,63000} // lab-catalog.json, SKU 10014
 };
 inline constexpr int storagePackCount=int(sizeof(storagePacks)/sizeof(storagePacks[0]));
 // Only stacks of a single documented pack family. STREAM Ultra is a full
@@ -37,6 +38,7 @@ constexpr int stackLimit(int unit,int pack)
     // https://sunenergyxt.com/details-500-series — one head and up to five B500 units.
     if((unit==22 || unit==24) && pack==6) return 5;
     if(unit==23 && pack==7) return 5;
+    if(unit==solarbankMaxUnit && pack==bp7000Pack) return maxbank::floorPacks;
     return 0;
 }
 struct Interconnect { const char* name; int cents, grams; };
@@ -86,7 +88,11 @@ constexpr int yPairCents(int ways) { return ways==2?990:ways==3?1490:0; }
 // Trade-in is available for a single bare microinverter only. AC coupling
 // keeps every existing inverter, including both heads of a dual-HMS set.
 constexpr bool replaceableHMS(int unit) { return unit==0 || unit==1 || unit==17; }
-constexpr bool acceptsACStore(int unit) { return replaceableHMS(unit) || unit==18 || unit==19; }
+inline constexpr int bdm600x=25,solarbankMaxAC=3;
+constexpr bool acceptsACStore(int unit,int model=solarbankMaxAC)
+{
+    return replaceableHMS(unit) || unit==18 || unit==19 || (unit==bdm600x && model==solarbankMaxAC);
+}
 // IDs belong to the separate AC branch, never to the PV controller list.
 // Prices and nameplate values follow src/lab-catalog.json. Packaged weights
 // and round-trip factors are simulation estimates. AB3000X is part of set 1.
@@ -99,9 +105,18 @@ struct ACStore
 inline constexpr ACStore acStores[]={
     {"EcoFlow STREAM AC 5000",5024,2500,2500,129900,50000,.80},
     {"Zendure SolarFlow 2400 AC + 1 × AB3000X",2880,2400,2400,54790,38000,.84},
-    {"Zendure SolarFlow 2400 AC+",2400,2400,2400,53500,29000,.845}
+    {"Zendure SolarFlow 2400 AC+",2400,2400,2400,53500,29000,.845},
+    // SKU 10005. Factory settings, not the dedicated-circuit rating.
+    // https://www.ankersolix.com/de/balkonkraftwerk-mit-speicher/solarbank-max-a17e2
+    // 800 W AC test: https://energienerds.nl/index.php/2026/05/16/anker-solix-solarbank-max-ac-review
+    {"Anker SOLIX Solarbank Max AC",7000,3000,800,148900,77000,.835}
 };
 inline constexpr int acStoreCount=int(sizeof(acStores)/sizeof(acStores[0]));
+constexpr int acStackLimit(int model,int pack)
+{
+    return model==solarbankMaxAC && pack==bp7000Pack?maxbank::floorPacks:0;
+}
+inline constexpr int maxACDedicatedW=3500;
 struct PanelSlot
 {
     double up=0., across=0.;
@@ -141,7 +156,8 @@ struct UpgradeOffer
     int panelPort(int i) const { return panelIndex(i)?panelSlots[i].port:-1; }
     int panelLinePort(int i) const { return panelIndex(i)?panelSlots[i].linePort:-1; }
     bool addPanel() const { return panel>=0; }
-    bool addAC() const { return acStore>=0 && acStore<acStoreCount; }
+    bool addAC() const { return acStore>=0 && acStore<acStoreCount && !expansion(); }
+    bool extendAC() const { return acStore==solarbankMaxAC && expansion(); }
     bool expansion() const { return pack>=0; }
     bool pair() const { return dock>=0; }
     // The existing replacement tour uses includesMeter() as its trade-in
@@ -156,7 +172,8 @@ struct UpgradeOffer
     bool newDock() const { return pair() && dockCents>0; }
     int newPack() const { return expansion()?pack:extraPack; }
     int newPacks() const { return expansion()?quantity:extraPacks; }
-    int packCents() const { return expansion()?priceCents:extraCents; }
+    bool maxExpansion() const { return unit==solarbankMaxUnit && pack==bp7000Pack && acStore==-1; }
+    int packCents() const { return expansion()?priceCents-cableCents:extraCents; }
     int connections() const { return addPanel()?quantity:newDock()?2:pair() || expansion() || addAC()?1:panels; }
     bool pallet() const { return grams>=40000 || dockGrams>=40000; }
     bool valid() const
@@ -164,13 +181,28 @@ struct UpgradeOffer
         if(meterId!=meterchoice::Id::Legacy &&
            (!commissionsMeter() || !meterchoice::allowed(meterProfile(),-1,meterId))) return false;
         if(acStore!=-1)
-            return addAC() && acceptsACStore(from) && unit==from && panels>0 && !station &&
-                   !beforeWh && afterWh==acStores[acStore].wh && !creditCents && !relocated &&
-                   priceCents>0 && priceCents==dueCents && grams>0 && quantity==1 &&
-                   pack==-1 && extraPack==-1 && !extraPacks && !extraCents && !maxPacks &&
-                   panel==-1 && dock==-1 && !dockCents && !dockGrams && !cableCents &&
-                   !panelCents && !mountingCents && !freightCents;
+        {
+            if((!addAC() && !extendAC()) || !acceptsACStore(from,acStore) || unit!=from || panels<1 ||
+               station || creditCents || relocated || priceCents<=0 || priceCents!=dueCents || grams<=0 ||
+               panel!=-1 || dock!=-1 || dockCents || dockGrams || cableCents || panelCents || mountingCents || freightCents)
+                return false;
+            const int limit=acStackLimit(acStore,newPack());
+            if(extendAC())
+                return limit && maxPacks==limit && quantity>=1 && quantity<=limit && extraPack==-1 &&
+                       !extraPacks && !extraCents && beforeWh>=acStores[acStore].wh &&
+                       afterWh>beforeWh && afterWh<=acStores[acStore].wh+limit*storagePacks[pack].wh &&
+                       afterWh-quantity*storagePacks[pack].wh==beforeWh;
+            return !beforeWh && quantity==1 && pack==-1 && !maxPacks &&
+                   (extraPacks?limit>0:extraPack==-1) && extraPacks>=0 && extraPacks<=limit &&
+                   extraCents>=0 && extraCents<priceCents && bool(extraPacks)==bool(extraCents) &&
+                   afterWh==acStores[acStore].wh+(extraPacks?extraPacks*storagePacks[extraPack].wh:0);
+        }
         if(acStoreOffset) return false;
+        if(maxExpansion() && (cableCents<0 || cableCents>=priceCents ||
+           acHalfMetres<0 || acHalfMetres>100000 || acCents<0 || acCents>cableCents ||
+           (acCents && (acHalfMetres<2 || acCents!=50*acHalfMetres)) ||
+           newRuns<0 || newRuns>maxbank::mppts || bool(newRuns)!=(cableCents>acCents) ||
+           (newRuns?!(cableCm>0. && cableCm<=1.e6):cableCm!=0.))) return false;
         if(extraPacks<0 || extraPack< -1 || extraPack>=storagePackCount || extraCents<0 ||
            extraCents>priceCents || bool(extraPacks)!=bool(extraCents) ||
            ((addPanel() || expansion()) && (extraPack!=-1 || extraPacks)) ||
@@ -202,6 +234,7 @@ struct Upgrade
     int selectedQuantity=1;
     unsigned int panelSites=0;
     int acStoreOffset=0; // recommended position, recomputed when the layout changes
+    int maxACOffset=0; // the wider Max AC has a separate meter post
     UpgradeOffer confirmedPanel{};
     int meterProfile=-1;
     meterchoice::Id selectedMeter=meterchoice::Id::Legacy;

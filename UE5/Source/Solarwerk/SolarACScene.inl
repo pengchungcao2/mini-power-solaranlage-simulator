@@ -263,17 +263,20 @@ void ACEquipmentLead(const solar::Build& B)
         return;
     }
     const double Lift=UpgradeStack(B,0);
-    const bool Rear=Id==7 || Id==16 || Id==5 || Id==6;
-    const double Side=Id==3 || Id==5 || Id==6 || Id==solar::Flow2400::id?-1.:1.;
+    const bool Rear=Id==7 || Id==16;
+    const double Side=Id==3 || Id==7 || Id==solar::Flow2400::id?-1.:1.;
     double X=0.,Y=0.,Z=0.;
     switch(Id)
     {
         case 2: X=6.75; Y=23.9; Z=19.65+26.25*.692; break;
         case 4: X=9.55; Y=23.9; Z=15.65+33.85*.847; break;
-        case 3: Y=-21.1; Z=19.65+17.31+4.3; break;
-        case 5: case 6: X=7.8; Y=-10.; Z=(Id==5?15.65:5.15)+17.; break;
-        case 7: X=12.48; Y=10.; Z=9.65+38.; break;
-        case 16: X=13.78; Y=10.; Z=8.+45.13; break;
+        case 3: X=3.9; Y=-19.55; Z=19.65+17.31+4.25; break;
+        case 5: case 6: X=-2.83; Y=26.91; Z=(Id==5?15.65:5.15)+18.36+11.; break;
+        case 7: case 16: {
+            const auto Socket=StreamSocket(Id);
+            X=Socket.X; Y=Socket.Y; Z=(Id==7?9.65:8.)+Socket.Z;
+            break;
+        }
         case solar::Sun500::id: case solar::Sun500::pro:
             X=solar::Sun500::gridX; Y=solar::Sun500::gridY; Z=solar::Sun500::base+solar::Sun500::gridZ; break;
         case solar::Flow2400::id:
@@ -286,7 +289,7 @@ void ACEquipmentLead(const solar::Build& B)
     const auto Exit=Start+Axis*(Rear?2.36:3.82);
     Beam(Start-Axis*.28,Exit,2.78,Graphite,true);
     Beam(Exit-Axis*.66,Exit,2.86,0xe89139,true);
-    const bool SideRack=Id==3 || solar::Sun500::supports(Id) || Id==solar::Flow2400::id;
+    const bool SideRack=Id==3 || Id==5 || Id==6 || solar::Sun500::supports(Id) || Id==solar::Flow2400::id;
     // Keep the entire turn outside the fixed posts, including the rear
     // nut and the foot. The previous loop crossed from y=32 to y=12.
     const double Back=21.44,Track=Side*(SideRack?22.8:12.35);

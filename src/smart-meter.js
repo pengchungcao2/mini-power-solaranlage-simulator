@@ -24,7 +24,8 @@ const systems={
  sf2400ac:solarflow,sf2400acplus:sf24,streamac5000:stream5,
  // Laboratory catalogue IDs. Include only exact matches, e.g. HIT G3S
  // remains separate from the documented game HIT G3.
- sb3pro:bank,sb4pro:bank,sbmaxac:anker,sb2pro:anker,sb2plus:anker,sb2ac:anker,
+ // Anker Germany's AE111 FAQ confirms the same meter list for Max and Max AC.
+ sb3pro:bank,sb4pro:bank,sbmax:anker,sbmaxac:anker,sb2pro:anker,sb2plus:anker,sb2ac:anker,
  sf800pro2:solarflow,sf800pro:solarflow,sf800plus:zendure,sf1600acplus:sf24,sf800:['pro','shelly'],
  hb4020x:hi,hb4020ac:hi,hb1920ac:['hmeter','pro','tracker'],
  streamultra:stream,stream5000:stream5,sun15mb0:mb,hyper2000:hyper,hyper2000inv:hyper,msa2:['pro','tracker']

@@ -39,6 +39,10 @@ constexpr Product p_sxtb500{TEXT("SunEnergyXT B500 ↗"),
     TEXT("https://miniminipower.com/products/sunenergyxt-b500-erweiterungsbatterie-5-kwh")};
 constexpr Product p_ab2000l{TEXT("Zendure AB2000L ↗"),
     TEXT("https://miniminipower.com/products/zendure-solarflow-ab2000l-erweiterungsbatterie-1920wh-lifepo4-add-on")};
+constexpr Product p_sbmax{TEXT("Anker SOLIX Solarbank MAX (AE111) ↗"),
+    TEXT("https://miniminipower.com/products/anker-solix-solarbank-max-ae111-solo-ohne-smart-meter")};
+constexpr Product p_bp7000{TEXT("Anker SOLIX BP7000 ↗"),
+    TEXT("https://miniminipower.com/products/anker-solix-bp7000-erweiterungsakku-fur-max-ac")};
 constexpr Product p_ab3000l{TEXT("Zendure AB3000L ↗"),
     TEXT("https://miniminipower.com/products/zendure-solarflow-ab3000l-erweiterungsbatterie-2880wh-lifepo4-add-on")};
 constexpr Product p_stream5000{TEXT("EcoFlow STREAM Erweiterungsbatterie 5000 ↗"),
@@ -73,6 +77,8 @@ constexpr Product p_sf2400ac{TEXT("Zendure SolarFlow 2400 AC + 1 × AB3000X ↗"
     TEXT("https://miniminipower.com/products/zendure-solarflow-2400-ac-mit-1x-ab3000x")};
 constexpr Product p_sf2400acplus{TEXT("Zendure SolarFlow 2400 AC+ ↗"),
     TEXT("https://miniminipower.com/products/zendure-solarflow-2400-ac-bidirektionaler-ac-batterie")};
+constexpr Product p_sbmaxac{TEXT("Anker SOLIX Solarbank Max AC ↗"),
+    TEXT("https://miniminipower.com/products/anker-solix-solarbank-max-ac-solo-ohne-smart-meter")};
 constexpr Product p_pro{TEXT("Shelly Pro 3EM ↗"),
     TEXT("https://miniminipower.com/products/shelly-pro-3em-120a-v2")};
 constexpr Product p_gen2{TEXT("Anker SOLIX Smart Meter Gen 2 ↗"),
@@ -123,6 +129,7 @@ struct Selection
         if(unit==27) add(&p_luna7s1);
         if(unit==21 || unit==28) add(&p_luna14s1);
         if(unit==29) add(&p_luna21s1);
+        if(unit==solar::solarbankMaxUnit) add(&p_sbmax);
     }
     void order(const solar::Order& invoice)
     {
@@ -138,7 +145,7 @@ struct Selection
             else if(row.kind==Kind::SmartMeter)
             {
                 const auto id=invoice.meterModel();
-                if(id==solar::meterchoice::Id::Legacy && !invoice.meterLan && (invoice.unit==2 || invoice.unit==4))
+                if(id==solar::meterchoice::Id::Legacy && !invoice.meterLan && (invoice.unit==2 || invoice.unit==4 || invoice.unit==solar::solarbankMaxUnit))
                     add(&p_gen2); // same legacy delivery note as meterchoice::name
                 else meter(id);
             }
@@ -150,15 +157,16 @@ struct Selection
         if(offer.addPanel()) return;
         if(offer.addAC())
         {
-            constexpr const Product* ac[]={&p_streamac5000,&p_sf2400ac,&p_sf2400acplus};
+            constexpr const Product* ac[]={&p_streamac5000,&p_sf2400ac,&p_sf2400acplus,&p_sbmaxac};
             static_assert(std::size(ac)==solar::acStoreCount);
             add(ac[offer.acStore]);
+            if(offer.newPacks()>0 && offer.newPack()==solar::bp7000Pack) add(&p_bp7000);
         }
         else
         {
             if(!offer.expansion()) device(offer.unit);
             constexpr const Product* packs[]={nullptr,&p_bp2700,&p_bp5000,&p_ab2000l,&p_hb4020s,
-                &p_stream5000,&p_sxtb500,&p_ab3000l};
+                &p_stream5000,&p_sxtb500,&p_ab3000l,&p_bp7000};
             static_assert(std::size(packs)==solar::storagePackCount);
             const int pack=offer.newPack();
             if(offer.newPacks()>0 && pack>=0 && pack<solar::storagePackCount) add(packs[pack]);

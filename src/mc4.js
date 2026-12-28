@@ -68,6 +68,19 @@ function coupler(add,sign,pin,matrix,separation=pitch){
 }
 const orientation=(axis,up)=>new T.Matrix4().makeBasis(V().crossVectors(up,axis),up,axis)
 
+// A closed inline connection with a gland 35 mm either side of the
+// mating plane. The module enters along +Z and the optimizer along −Z.
+export function matedMC4(sign){
+ const key='inline/'+sign
+ if(!pairs.has(key)){
+  const {add,finish}=batch()
+  coupler(add,sign,sign>0,new T.Matrix4(),0)
+  coupler(add,sign,sign<0,new T.Matrix4().makeRotationY(Math.PI),0)
+  pairs.set(key,finish('MC4 · '+(sign>0?'+':'−')))
+ }
+ return pairs.get(key).clone()
+}
+
 export function hmsHarness(root,layout){
  const {add,finish}=batch()
  const span=(a,b,r,c)=>add(new T.CylinderGeometry(r,r,a.distanceTo(b),12)

@@ -2,7 +2,7 @@ import {outletWorld} from './ac-outlet.js'
 import {grade,gradeCanvas,saveFrame} from './scene-grade.js'
 import * as T from 'three'
 import {makeRetrofitScene} from './retrofit-scene.js'
-import {acCabinet,acLocation,acStation,independentAC} from './retrofit-ac-scene.js'
+import {acCabinet,acLocation,acStation,independentAC,acPaving,indoorMeterCabinet} from './retrofit-ac-scene.js'
 import {pvFrame,pvPreview,addGarden} from './retrofit-pv-placement.js'
 import {makeDelivery} from './delivery.js'
 import {deliveryLane} from './delivery-lane.js'
@@ -35,23 +35,26 @@ import {fixedAnchor,presetLabels,fenceAnchor,indoors,deckWidth,deckDepth} from '
 import {setSurroundings,balconyDetail} from './art.js'
 import {makeSunClock} from './sunscene.js'
 import {group,box,soft,ball,mat,post,rod,pack,clean,landscape,house,atmosphere,V,Y,PI,rad,cos,sin,abs,min,max,alu,iron,dark,amber,rubber,wood,gravel} from './art.js'
-import {panel,equipment,scaffold,tool,hand} from './equipment.js'
+import {panel,mountedPanel,equipment,scaffold,tool,hand} from './equipment.js'
+import {optimizerDetail,optimizerCamera} from './tigo-model.js'
 import {installedDisplay} from './lab-hardware-geometry.js'
 import {accessScene} from './access.js'
 import {MOUNTS,createMount} from './mounts.js'
 import {mod,device,byID,defaultPlan,retrofitCapacity} from './rules.js'
 import {ensure,position,problems,pinned,rotatable,plane,footprint,bounds} from './layout.js'
 import {ballast,preparation} from './construction.js'
-import {mounting,clips,batch,isFix,partName,byBack} from './assembly.js'
+import {hookMotion,animateHooks,roofWorkshop,roofHookPoints,hookView,roofDescent} from './roof-hooks.js'
+import {mounting,clips,batch,isFix,partName,byBack,installationPlan} from './assembly.js'
 import {makeFastener} from './hardware.js'
 import {driverContact,landingGuide} from './installation-visual.js'
 const clamp=T.MathUtils.clamp
 let M=new Map()
-function rack(site,w,h,ang,t,opts={}){
+function rackTemplate(site,w,h,ang,t,opts={}){
  const key=JSON.stringify([site,w,h,ang,t,opts])
  if(!M.has(key))M.set(key,createMount(site,w,h,ang,t,opts))
- return M.get(key).clone()
+ return M.get(key)
 }
+function rack(...args){return rackTemplate(...args).clone()}
 const clipsMap=new Map()
 function part(q){
  let k=JSON.stringify(q)
@@ -120,7 +123,7 @@ export function makeWorld(canvas){
  let optics=null
  let sun,clock,stageCode='home',pose=V(),target=V(),look=V(),camPos=V(),tr=0,rotX=0,rotY=0,zoom=1,keys={},tap=null,built=[],mask=null,config=null,rail=null
  let panX=0,panY=0,width=1,height=1,game=null,home=true,viewH=0,viewV=0,shiftX=0,shiftY=0,fp=false,override=false,selectDot=()=>{},demand=true,spotDefs=[],renderTick=0,fx=null
- let focusRing,frameH,frameW,anglePos=0,holdProgress=0,activeTool=null,soundStep=0
+ let focusRing,frameH,frameW,anglePos=0,holdProgress=0,activeTool=null,soundStep=0,roofWork
  const tapLayer=byID('hotspots'),laser=mat(0x4fe6db,{metalness:.1,emissive:0x129299}),dotMat=mat(0xffc539,{emissive:0xff9f03,emissiveIntensity:.3})
  const ghostMat=new T.MeshBasicMaterial({color:0x5de5eb,opacity:.23,transparent:true,side:T.DoubleSide,depthWrite:false})
  const v=V(),q=new T.Quaternion(),project=V()
@@ -201,7 +204,7 @@ export function makeWorld(canvas){
   for(let i=-1;i<2;i++)box(staging,.6*i,.071,0,.134,.131,1.23,wood)
   for(let i=-3;i<4;i++)box(staging,0,.155,.174*i,2,.041,.14,wood)
   setup.stock=[]
-  for(let j=0;j<n;j++){let obj=panel(staging,mod(p.layout?.[j]?.model||p.model),pitch);setup.stock.push(obj);obj.position.y=.2+j*.051;obj.rotation.z=pitch?-PI/2:0;obj.rotation.x=-PI/2}
+  for(let j=0;j<n;j++){let obj=panel(staging,mod(p.layout?.[j]?.model||p.model),pitch,false,true);setup.stock.push(obj);obj.position.y=.2+j*.051;obj.rotation.z=pitch?-PI/2:0;obj.rotation.x=-PI/2}
   let carry=group(staging,ladder?2.8:1.82,.12,ladder?-.65:.17);soft(carry,0,.02,0,.7,.28,.46,dark);box(carry,0,.1,0,.709,.054,.469,amber);soft(carry,0,.182,0,.23,.097,.022,iron)
   setup.toolCase=staging.position.clone().add(carry.position).add(V(0,.05,0))
   setup.staging=staging
@@ -226,18 +229,23 @@ export function makeWorld(canvas){
  let alignView=false
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
  let travelView=null,walkBlend=null
- function slot(i,k,extra={},c=game.plan){
+ // Bounds, cable ends and the diagram only need a transform. Never attach
+ // or rotate the shared template, even while previewing a partially built rack.
+ function slot(i,k,extra={},c=game.plan,frameOnly=false){
   const a=mod(k),pos=ensure(c)[i]
-  if(c.layout.some(s=>s.site&&s.site!==c.id))return pvFrame(c,i,k,rack,extra)
+  if(c.layout.some(s=>s.site&&s.site!==c.id))return pvFrame(c,i,k,frameOnly?null:rack,extra)
   const {w,h,options}=mounting(c,i,k)
   const place=rail.base.clone().addScaledVector(rail.up,pos.v);place.x+=pos.u
   const yaw=rad(pos.yaw||0)
-  const b=rack(rail.site,w,h,c.tilt,a.th,{...options,...extra}),center=place.clone().add(V(0,b.userData.centerY,0))
+  const template=rackTemplate(rail.site,w,h,c.tilt,a.th,{...options,...extra})
+  const center=place.clone().add(V(0,template.userData.centerY,0))
   const tilt=rad(c.tilt-90),Q=rot(Y,yaw).multiply(rot(axisX,tilt))
   const normal=axisZ.clone().applyQuaternion(Q),at=(x=0,y=0,z=0)=>V(x,y,z).applyQuaternion(Q).add(center)
-  b.rotation.y=yaw
+  const b=frameOnly?null:template.clone()
+  if(b)b.rotation.y=yaw
   return {a,place,w,h,b,center,rot:tilt,normal,at,Q,yaw}
  }
+ const slotFrame=(i,k)=>slot(i,k,undefined,game.plan,true)
  function fit(dist=1){return width<690?dist*min(2.42,max(1.3,height/width*.96)):dist}
  function dayCamera(p){
   // Allocate the camera frustum to the free part of the window, including
@@ -252,7 +260,7 @@ export function makeWorld(canvas){
   const vertical=max(88,floor-top),horizontal=max(170,right-left)
   const centre=V(),corners=[]
   for(let i=0;i<p.count;i++){
-   const f=slot(i,p.layout[i].model);centre.add(f.center)
+   const f=slotFrame(i,p.layout[i].model);centre.add(f.center)
    for(const a of [-1,1])for(const b of [-1,1])corners.push(f.at(a*f.w*.5,b*f.h*.5))
   }
   centre.divideScalar(p.count)
@@ -284,22 +292,38 @@ export function makeWorld(canvas){
  function surface(parent,f){
   const carrier=group(parent,...f.center.toArray());carrier.quaternion.copy(f.Q);return carrier
  }
- function mountPanel(parent,f){
-  const m=panel(parent,f.a,f.face?f.face.id==='pitch':rail.pitch);m.quaternion.copy(f.Q);m.position.copy(f.center)
-  return m
+ function mountPanel(parent,f,index){
+  const portrait=f.face?f.face.id==='pitch':rail.pitch
+  return mountedPanel(parent,f,portrait,game.built,index)
  }
- function build(shot,i,model,pan=true){
-  let f=slot(i,model);f.b.position.copy(f.place);shot.add(f.b)
+ function build(shot,i,model,pan=true,view=game.plan){
+  const done=game.pendingHooks?.[i]
+  const f=slot(i,model,done!=null?{hookStage:'frame'}:{},view)
+  if(done!=null){
+   if(done){
+    const fixed=slot(i,model,{progress:{hooks:done}}).b
+    fixed.position.copy(f.place);shot.add(fixed)
+   }
+   const next=slot(i,model,{hookStage:'hooks',skipHooks:done}).b
+   next.position.copy(f.place);shot.add(next)
+   const motion=hookMotion(next,f.normal)
+   const pin=V(...roofHookPoints(next)[0]).applyQuaternion(next.quaternion).add(f.place)
+   shot=group(shot)
+   f.pending={motion,pin,shot}
+  }
+  f.b.position.copy(f.place);shot.add(f.b)
   if(pan){
-   mountPanel(shot,f)
+   mountPanel(shot,f,i)
    const frame=surface(shot,f)
-   const face=f.face||game.plan,local=f.local??i
+   const face=f.face||view,local=f.local??i
    for(let q of clips(face,local,null,model)){
     if(q.kind==='mid'&&!home){
      const next=mounting(face,local,model).neighbours.right
      if(!game.built[f.members?.[next]??next])continue
     }
-    frame.add(part(q))
+    const mesh=part(q)
+    frame.add(mesh)
+    if(q.kind==='end'&&face.id==='pitch')(f.endClamps??=[]).push({side:q.side,mesh})
    }
   }
   return f
@@ -313,7 +337,7 @@ export function makeWorld(canvas){
   const cut=game.plan.id==='balcony'&&(stageCode==='check'||stageCode==='wire'&&game.activeCable!=null)&&
     ['balcony','wall'].includes(atelier.pose?.f.id)
   const solo=stageCode==='wirePlan'&&game.lineFocus!=null
-  drawCable(parent,path,index,{plan:game.plan,wx:rail?.wx,style,cut,solo,ground,overview})
+  return drawCable(parent,path,index,{plan:game.plan,wx:rail?.wx,style,cut,solo,ground,overview})
  }
  function deviceLead(m,lead){
   const {port,first,last,loose,branch,prepared}=lead
@@ -668,10 +692,11 @@ export function makeWorld(canvas){
    f.b.position.copy(f.place);stage.add(f.b);fields.set(i,f)
   }
   const f=fields.get(k.i),piece=group(stage,...f.place.toArray())
-  const seats=[]
-  for(const item of k.mate?[k,k.mate]:[k]){
+  const seats=[],motions=[]
+  for(const item of a.remainingHooks??(k.mate?[k,k.mate]:[k])){
    const at=fields.get(item.i),mesh=slot(item.i,at.a.id,{only:{kind:item.kind,index:item.index},looseHead:driver}).b
    mesh.position.subVectors(at.place,f.place);piece.add(mesh)
+   if(a.remainingHooks)motions.push(hookMotion(mesh,at.normal))
    for(const seat of item.seats||[])seats.push(V(...seat).applyAxisAngle(Y,at.yaw).add(at.place))
   }
   const pin=V(k.x,k.y,k.z).applyAxisAngle(Y,f.yaw).add(f.place)
@@ -692,14 +717,17 @@ export function makeWorld(canvas){
   if(!near)tag.classList.add('offsetTarget')
   if(near&&stone)spotDefs.at(-1).location.copy(pin).addScaledVector(axis,liftHeight).add(side)
   const gaze=near?pin.clone().addScaledVector(axis,liftHeight*.5):fields.get(a.slots[0]).center.clone().lerp(fields.get(a.slots.at(-1)).center,.5)
+  if(near&&motions.length)gaze.addScaledVector(rail.up,.134).addScaledVector(axis,-.047)
   let dir=rail.pitch?V(.16,.76,.76):V(.72,.86,.92).applyAxisAngle(Y,f.yaw)
-  if(near)dir=rail.pitch?V(.62,.44,.74):V(.45,.68,.77).applyAxisAngle(Y,f.yaw)
+  if(near&&!motions.length)dir=rail.pitch?V(.62,.44,.74):V(.45,.68,.77).applyAxisAngle(Y,f.yaw)
   const span=a.slots.reduce((r,i)=>r+fields.get(i).w,0)
   const asp=width/height,aperture=2*Math.tan(rad(camera.fov*.5))
   const dist=max((span+.53)/(asp*aperture*(width<690?.91:width<1030?.49:.56)),(f.h+.38)/(aperture*(width<690?.45:.76)))+.36
   if(near&&stone)dir=V(.07,.87,.82).applyAxisAngle(Y,f.yaw)
-  const reach=near?fit(k.mate?3.53:big?2.29:k.kind==='leads'?1.45:stone?.93:.83):dist
-  setCam(gaze.clone().addScaledVector(dir.normalize(),reach),gaze,width<690?0:width<1030?.205:.157)
+  const reach=near?fit(k.mate?3.53:big?2.29:k.kind==='leads'?1.45:motions.length?1.33:stone?.93:.83):dist
+  const distance=near&&motions.length&&width<690?min(reach,2.1):reach
+  if(near&&motions.length)dir=hookView(axis,gaze,atelier.props,distance)
+  setCam(gaze.clone().addScaledVector(dir.normalize(),distance),gaze,width<690?0:width<1030?.205:.157)
   const grips=[],guides=seats.map(seat=>landingGuide(stage,seat,axis))
   let drive
   if(driver){
@@ -733,7 +761,7 @@ export function makeWorld(canvas){
    payout={clip,mats,f}
    side.set(0,0,0)
   }
-  fx={kind:'part',piece,origin:f.place,axis,side:side.multiplyScalar(k.kind==='joints'?.2:1),height:liftHeight,ring,tag,stone,pin,drive,grips,payout,guides,shift:V()}
+  fx={kind:'part',piece,origin:f.place,axis,side:side.multiplyScalar(k.kind==='joints'?.2:1),height:liftHeight,ring,tag,stone,pin,drive,grips,payout,guides,shift:V(),motions}
  }
  function shipment(t,opened){
   if(!fx?.truck)return
@@ -758,6 +786,14 @@ export function makeWorld(canvas){
   fx.inspection=t===1
   sun.target.position.copy(a);sun.position.copy(fx.light).sub(fx.focus).add(a)
   invalidate()
+ }
+ function optimizerFrame(){
+  const card=document.querySelector('#ui .dock.run.tigo')
+  if(fx.card===card)return
+  fx.card=card
+  setCam(...optimizerCamera(fx.detail,width,height,camera.fov,card?.getBoundingClientRect(),
+   document.querySelector('#ui header')?.getBoundingClientRect().bottom))
+  camPos.copy(pose);look.copy(target);shiftX=viewH;shiftY=viewV;tr=0;demand=true
  }
  function retrofitFrame(){
   if(!fx?.retrofit)return
@@ -785,8 +821,8 @@ export function makeWorld(canvas){
   invalidate()
  }
  let planning=null,deviceDisplay=null,operatingPlant=null,indoorWork=null,yardLoom=null
- function devicePreview(m,swap){
-  const proposal=swap?swapPreview(game,swap):null
+ function devicePreview(m,change){
+  const proposal=change?swapPreview(game,change):null
   const installed=game.retrofitScreen==='done'
   const deviceModel=proposal&&installedDevice(proposal)
   if(proposal)m=installedPose(proposal,atelier.faces,deviceModel).pose
@@ -797,7 +833,8 @@ export function makeWorld(canvas){
   let room,preview
   if(proposal){
    hide(operatingPlant)
-   preview=equipmentInstance(stage,m,deviceModel,proposal.loc===0)
+   if(renderer.diagram&&change.kind==='pack')stage.userData.maxPreview=m
+   else preview=equipmentInstance(stage,m,deviceModel,proposal.loc===0)
   }
   if(inside||face==='railIn')hide(rail.residence)
   if(inside){
@@ -814,8 +851,11 @@ export function makeWorld(canvas){
    hide(stage.getObjectByName('Anlage · Module'))
   }
   const target=m.center.clone()
-  const back=m.facing.clone().addScaledVector(m.right,.43).addScaledVector(m.up,.39).normalize()
-  if(inside)back.set(.13,1,.48).normalize()
+  // Keep the display in sight when the player turns a cabinet indoors.
+  // For an outdoor MAX quote show the service side and rear supports.
+  const side=inside?.13:change?.kind==='pack'?1.42:.43
+  const back=m.facing.clone().multiplyScalar(inside?.48:1)
+   .addScaledVector(m.right,side).addScaledVector(m.up,inside?1:.39).normalize()
   const {width:w,height:h,depth:d}=m.size
   return {update(_,selected,[x0,y0,x1,y1],camera){
    const half=Math.tan(rad(camera.fov*.5))
@@ -825,25 +865,27 @@ export function makeWorld(canvas){
    return {eye,target,shiftX:(x0+x1-1)/2,shiftY:(1-y0-y1)/2}
   },dispose(){
    for(const node of hidden)node.visible=true
+   if(stage?.userData.maxPreview===m)delete stage.userData.maxPreview
    if(preview){preview.removeFromParent();clean(preview)}
    if(room){indoorWork=null;room.removeFromParent();clean(room)}
   }}
  }
  let storageBay=null,balconyDC=null
- function storagePreview(id){
-  const temp=!storageBay,unit=acCabinet(id)
-  const location=acLocation(game,id,atelier.pose,atelier.faces,loom)
+ function storagePreview(id,packs){
+  const temp=!storageBay||game.plan.acPacks!==packs,unit=acCabinet(id,packs)
+  const location=acLocation(game,id,atelier.pose,atelier.faces,loom,packs)
   if(!location)return devicePreview(atelier.pose)
-  const station=storageBay||acStation(stage,unit,location)
+  const station=temp?acStation(stage,unit,location):storageBay
   if(temp)station.show(1,0)
   const hidden=[]
+  if(temp&&storageBay?.work.visible){hidden.push(storageBay.work);storageBay.work.visible=false}
   if(location.face==='balcony')for(const node of [rail.bars,stage.getObjectByName('Anlage · Module'),balconyDC]){
    if(node?.visible){hidden.push(node);node.visible=false}
   }
   const focus=station.bounds.getCenter(V()),extent=station.bounds.getSize(V())
   return {update(_,selected,[x0,y0,x1,y1],camera){
    const span=max((extent.x+.39*extent.z)/max(.08,(x1-x0)*camera.aspect),(extent.y+.30*extent.z)/max(.08,y1-y0))
-   const eye=focus.clone().addScaledVector(V(-.47,.36,1).normalize(),span*.57/Math.tan(rad(camera.fov*.5))+.42*extent.z)
+   const eye=focus.clone().addScaledVector(V(id==='sbmaxac'?.47:-.47,.36,1).normalize(),span*.57/Math.tan(rad(camera.fov*.5))+.42*extent.z)
    return {eye,target:focus,shiftX:(x0+x1-1)/2,shiftY:(1-y0-y1)/2}
   },dispose(){
    for(const node of hidden)node.visible=true
@@ -853,12 +895,15 @@ export function makeWorld(canvas){
  function retrofitEquipment(viewport){
   const q=game?.retrofitChoice
   const swap=game?.retrofitScreen==='review'&&q?.kind==='swap'&&q.ok&&q.anchor?q:null
+  const maxPack=game?.retrofitScreen==='review'&&q?.kind==='pack'&&q.dev==='sbmax'&&q.ok&&q.installedAt?q:null
   const storage=game?.retrofitScreen==='review'&&q?.kind==='ac'?q.acStorage:game?.retrofitScreen==='done'&&game.retrofit?.history?.at(-1)?.kind==='ac'?game.plan.acStorage:null
-  if(viewport&&atelier.pose)retrofitPreview({equipment:true,swap,storage},0,viewport)
+  const acPacks=game?.retrofitScreen==='review'?q?.acPacks:game?.plan.acPacks
+  if(viewport&&atelier.pose)retrofitPreview({equipment:true,swap,maxPack,storage,acPacks},0,viewport)
   else if(planning?.equipment)retrofitPreview(null)
  }
  function retrofitPreview(draft,selected=draft?.selected??0,viewport=[.03,.12,.97,.78]){
-  const key=draft?.completed?'installed/'+draft.site:draft?.storage?'ac/'+draft.storage:
+  const key=draft?.completed?'installed/'+draft.site:draft?.storage?'ac/'+draft.storage+'/'+(draft.acPacks??0):
+   draft?.maxPack?['max',draft.maxPack.quantity,draft.maxPack.location].join('/'):
    draft?.swap?['swap',draft.swap.id,draft.swap.location,draft.swap.extraPack,draft.swap.extraPacks].join('/'):draft?.equipment?'equipment':draft?.slots?.length?[draft.site,draft.model,draft.slots.length].join('/'):null
   if(planning&&key!==planning.key){
    const saved=planning
@@ -874,7 +919,7 @@ export function makeWorld(canvas){
   if(!key||!game||stageCode!=='operation'||refreshRoom||fx?.retrofit)return
   if(!planning){
    const fence=scene.getObjectByName('streetFence')
-   const rig=draft.storage?storagePreview(draft.storage):draft.equipment?devicePreview(atelier.pose,draft.swap):pvPreview(stage,game.plan,draft)
+   const rig=draft.storage?storagePreview(draft.storage,draft.acPacks):draft.equipment?devicePreview(atelier.pose,draft.swap||draft.maxPack):pvPreview(stage,game.plan,draft,acPaving(game))
    planning={key,rig,equipment:!!draft.equipment,eye:pose.clone(),focus:target.clone(),
      x:viewH,y:viewV,orbit:[rotX,rotY,panX,panY,zoom],fence,visible:fence?.visible}
    if(fence&&draft.site==='fence')fence.visible=true
@@ -964,6 +1009,11 @@ export function makeWorld(canvas){
   camPos.copy(pose);look.copy(target);shiftX=viewH;shiftY=viewV;tr=0
   demand=true
  }
+ function updateSurroundings(p,ph,r,customLot){
+  const neighbourhood=p.scenery?.some(item=>item.kind==='house'&&(ph==='scenery'||Math.hypot(item.x,item.z)+6*item.scale>42))
+  scene.getObjectByName('rollingFields')?.userData.expand(neighbourhood)
+  setSurroundings(scene,{free:p.street===false&&ph!=='delivery',park:p.id==='park',fence:p.id==='fence'||p.layout.some(s=>s.site==='fence'),houseDepth:r.wx?.extent||0,custom:customLot})
+ }
  function setPhase(g,mode='play',snap=false){
   if(game!==g||stageCode!=='align'||g.phase!=='align'||mode!=='play')alignView=false
   walkBlend=null
@@ -1036,20 +1086,23 @@ export function makeWorld(canvas){
   // Unloading only changes visibility below. Keep the house and staged parts alive.
   const shape=[free,p.houseType,p.houseHeight,p.houseWidth,p.houseDepth,p.houseRoof,p.housePitch,p.facade,p.unitBalcony,!!p.houseDesign,
    p.street,p.id,JSON.stringify(p.houseDesign?.outlet??null),p.width,p.depth,p.tilt,p.count,p.model,...p.layout.map(x=>(x.site||p.id)+'/'+x.model)].join('|')
-  if(config!==shape||g.recreate){create(p,free);config=shape;g.recreate=false}
+  if(config!==shape||g.recreate){
+   roofWork?.dispose();roofWork=null
+   create(p,free);config=shape;g.recreate=false
+  }
   if(fx?.payout){
    for(const material of fx.payout.mats)material.dispose()
    renderer.localClippingEnabled=false
   }
   clean(stage);clean(kit);fx=null;activeTool=null;holdProgress=0;spotDefs=[];tapLayer.replaceChildren();if(!override){rotX=rotY=panX=panY=0;zoom=1}override=false
   fp=false;let r=rail
+  if(roofWork)roofWork.invalidate()
+  else if(r.pitch||addedSite==='pitch'||p.layout.some(e=>e.site==='pitch'))roofWork=roofWorkshop(r.residence,stage,wood)
   const customLot=livePlot||ph==='operation'&&!living&&p.scenery?.some(item=>item.face==='ground')
-  const neighbourhood=p.scenery?.some(item=>item.kind==='house'&&(ph==='scenery'||Math.hypot(item.x,item.z)+6*item.scale>42))
-  scene.getObjectByName('rollingFields')?.userData.expand(neighbourhood)
-  setSurroundings(scene,{free:p.street===false&&ph!=='delivery',park:p.id==='park',fence:p.id==='fence'||p.layout.some(s=>s.site==='fence'),houseDepth:r.wx?.extent||0,custom:customLot})
+  updateSurroundings(p,ph,r,customLot)
   if(r.wx)r.wx.cladding(p.facade,p.houseDesign?.finish)
   if(r.patio)r.patio.visible=!unloading||addingPV||addingAC
-  if(!living&&p.id!=='garden'&&(addedSite==='garden'||p.layout.some(x=>x.site==='garden')))addGarden(stage,p)
+  if(!living&&p.id!=='garden'&&(addedSite==='garden'||p.layout.some(x=>x.site==='garden')))addGarden(stage,p,acPaving(g))
   if(addedSite==='fence'){
    const fence=scene.getObjectByName('streetFence')
    if(fence)fence.visible=true
@@ -1067,7 +1120,7 @@ export function makeWorld(canvas){
    return
   }
   if(ph==='deviceXY'){
-   const starts=p.layout.map((e,i)=>slot(i,g.built[i]?.model||e.model).at(.05,-.2,-.032))
+   const starts=p.layout.map((e,i)=>slotFrame(i,g.built[i]?.model||e.model).at(.05,-.2,-.032))
    study=placementStudy(g.swapLocation?liveLayout(g):p,atelier.faces,atelier.installed,r.wx,starts,r.ac.clone(),swapSurvey(g,atelier.faces))
   }
   const idx=g.index||0,slotId=g.pick??0,off=width<690?0:width<1030?.197:.123
@@ -1079,11 +1132,11 @@ export function makeWorld(canvas){
   if(r.guard)r.guard.visible=showAccess
   r.staging.visible=!home&&['climb','safety','access','ladder','slot','model','rack','install','lift'].includes(ph)
   r.stock.forEach((v,i)=>{v.visible=i<p.count-g.built.filter(Boolean).length-(['align','fix','lift'].includes(ph)?1:0)})
-  const modules=group(stage),glazing=[],floorPanels=[]
+  const modules=group(stage),glazing=[],floorPanels=[],installedPlan=installationPlan(g)
   modules.name='Anlage · Module'
   if(ph!=='layout'&&!living&&!(ph==='scenery'&&g.plotReturn==='plan'&&!g.adjusting))for(let i=0;i<p.count;i++)if(home&&!(ph==='plan'&&!g.specs)||ph==='scenery'||ph==='photo'||g.built[i]){
    if(upgrade&&['garden','park'].includes(p.layout[i].site??p.id))floorPanels[i]={node:group(modules),also:[]}
-   glazing.push(build(floorPanels[i]?.node||modules,i,g.built[i]?.model||p.layout[i].model))
+   glazing.push(build(floorPanels[i]?.node||modules,i,g.built[i]?.model||p.layout[i].model,true,installedPlan))
   }
   const blockers=floorPanels.filter(Boolean)
   optics=!home&&(ph==='photo'||ph==='summary')&&!(p.id==='park'&&g.rows>1)?sheetPlane(glazing):null
@@ -1111,7 +1164,7 @@ export function makeWorld(canvas){
    if(addingPV)retrofitUnit=appliance
    if(ground)blockers.push({node:plant,body,also:oldStrings?[oldStrings]:[]})
    if(ph==='operation'&&g.operation)deviceDisplay=installedDisplay(appliance,retrofitCapacity(g))
-   const start=p.layout.map((e,i)=>(glazing.length===p.count?glazing[i]:slot(i,g.built[i]?.model||e.model)).at(.05,-.2,-.032))
+   const start=p.layout.map((e,i)=>(glazing.length===p.count?glazing[i]:slotFrame(i,g.built[i]?.model||e.model)).at(.05,-.2,-.032))
    loom=wiring(g,r.wx,start,r.ac.clone(),m,{face:m.f.id},d)
    if(ph!=='wirePlan'){
     const yard=ph==='operation'&&!upgrade&&p.id==='garden'?[]:null
@@ -1143,7 +1196,7 @@ export function makeWorld(canvas){
    }
   }
   if(m&&!home&&ph==='operation'&&!living&&!addingAC&&independentAC(p.acStorage)){
-   const unit=acCabinet(p.acStorage)
+   const unit=acCabinet(p.acStorage,p.acPacks)
    const location=acLocation(g,p.acStorage,m,atelier.faces,loom)
    if(location){
     storageBay=acStation(stage,unit,location)
@@ -1152,10 +1205,14 @@ export function makeWorld(canvas){
     if(upgrade)blockers.push({node:storageBay.work})
    }
   }
-  if(upgrade){
-   const site=addingPV||swapping||addingAC?{slot,frames:glazing,outlet:r.ac.clone(),wx:r.wx,oldStrings,retrofitUnit}:null
+  const optimizer=!home&&!upgrade&&optimizerDetail(g,glazing)
+  if(optimizer){
+   fx={kind:'optimizer',detail:optimizer,optimizer:optimizer.scene,inspection:true}
+   optimizerFrame()
+  }else if(upgrade){
+   const site=addingPV||swapping||addingAC?{slot,frames:glazing,outlet:r.ac.clone(),wx:r.wx,oldStrings,retrofitUnit,roofWork,props:atelier.props}:null
    if(addingAC){
-    site.acPosition=acLocation(g,g.retrofit.order.acStorage,m,atelier.faces,loom)
+    site.acPosition=acLocation(g,g.retrofit.order.acStorage,m,atelier.faces,loom,g.retrofit.order.acPacks)
     site.cutAC=()=>{
      if(site.acPosition.face==='balcony'){
       if(r.bars)r.bars.visible=false
@@ -1207,11 +1264,11 @@ export function makeWorld(canvas){
      if(link.trunk&&link.branch.slot)continue
      if((link.trunk??link).available)paths.push((link.trunk??link).pts)
      for(const run of storeyRuns(link.trunk??link,floor,r.wx.floorRise)){
-      routeInk(interior,run,i)
+      const cable=routeInk(interior,run,i)
       // On a whole-floor view the physical sleeve can be subpixel.
       // Preserve a continuous trace behind furniture and walls via depth testing.
-      if(!renderer.diagram){
-       const geometry=new T.BufferGeometry().setFromPoints(run.pts)
+      if(!renderer.diagram)for(const points of cable?.hiACPaths||[run.pts]){
+       const geometry=new T.BufferGeometry().setFromPoints(points)
        geometry.userData.transient=true
        interior.add(new T.Line(geometry,roomWire))
       }
@@ -1249,11 +1306,11 @@ export function makeWorld(canvas){
    // Fit the completed surfaces as one group, including rotated slots.
    const shot=runShot('panels',glazing,r.wx,{width,height,fov:camera.fov,left:0,right:width,top:0,bottom:height})
    if(shot)setCam(...shot)
-   fx={kind:'arrayShot',age:0}
+   fx={kind:'arrayShot',age:0,arrivals:glazing.filter(f=>f.pending)}
   }else if((ph==='unitFix'||ph==='cableBench')&&m){
    atelier.closeUnit(m,2.1)
   }else if(ph==='photo'){
-   setCam(...viewfinder(g,r,slot,camera,width,height));expose()
+   setCam(...viewfinder(g,r,slotFrame,camera,width,height));expose()
   }else if(ph==='layout'){
    editorScene(p,off)
   }else if(ph==='deviceXY'){
@@ -1275,7 +1332,7 @@ export function makeWorld(canvas){
   }else if(ph==='day'&&!home){
    dayCamera(p)
    for(let j=0;j<p.count;j++){
-    const f=slot(j,g.built[j].model)
+    const f=slotFrame(j,g.built[j].model)
     const el=document.createElement('span')
     el.className='powerPin'+(p.count>12?' compact':'');el.innerHTML='<i>'+(j+1)+'</i><strong id="wpin'+j+'"></strong>'
     tapLayer.append(el);spotDefs.push({el,location:f.at(0,0,.072)})
@@ -1299,7 +1356,7 @@ export function makeWorld(canvas){
    setCam(V(x,y+.14,3.86-n*.53),V(x,y+.75,2.31-n*.55),0,.05)
   }else if(['slot','model'].includes(ph)){
    for(let i=0;i<p.count;i++)if(!g.built[i]){
-    const f=slot(i,p.layout[i].model);box(stage,...f.center.toArray(),f.w,f.h,.038,ghostMat).quaternion.copy(f.Q)
+    const f=slotFrame(i,p.layout[i].model);box(stage,...f.center.toArray(),f.w,f.h,.038,ghostMat).quaternion.copy(f.Q)
     if(ph==='slot')dot(i+1,f.at(0,0,.11),'Platz '+(i+1),i===0?false:true)
    }
    overview()
@@ -1318,7 +1375,7 @@ export function makeWorld(canvas){
     const base=slot(slotId,f.a.id,{balconyStage:'rails'})
     base.b.position.copy(base.place);stage.add(base.b)
    }
-   if((ph==='lift'||ph==='align')&&preassembled){}else if(ph!=='rack'||g.tool){
+   if((ph==='lift'||ph==='align')&&preassembled){}else if(ph!=='rack'||g.tool&&!r.pitch){
     f.b.position.copy(f.place);stage.add(f.b)
    }else{box(stage,...f.center.toArray(),f.w,f.h,.027,ghostMat).quaternion.copy(f.Q)}
    if(ph==='lift'){
@@ -1370,7 +1427,7 @@ export function makeWorld(canvas){
      deviceLead(m,lead)
     }else if(ph==='wire'&&!g.readyAC&&wide){
      overview()
-     if(!g.assemblyDevice&&!device(g.dev).strings&&!groupedInputs(g))g.built.forEach((v,i)=>{if(!g.cables[i])dot(i+1,slot(i,v.model).at(0,-.12,.075),'Modul '+(i+1))})
+     if(!g.assemblyDevice&&!device(g.dev).strings&&!groupedInputs(g))g.built.forEach((v,i)=>{if(!g.cables[i])dot(i+1,slotFrame(i,v.model).at(0,-.12,.075),'Modul '+(i+1))})
     }else{
      if(ph==='check'||g.readyAC){
       if(ph==='check')atelier.closeUnit(m,1.7)
@@ -1428,6 +1485,7 @@ export function makeWorld(canvas){
   // in space when cutting away an upper floor or the entire facade.
   const storeyView=inside&&(ph==='deviceXY'||ph==='route'&&g.floorView)
   r.acSocket.visible=!living&&(!inside||!storeyView&&outletWorld(p,r.wx).face===inside)
+  if(living&&!home)indoorMeterCabinet(stage,g,roomOrigin(p,r,g.operation),r.wx)
   const includeModules=inside&&['route','wirePlan','wire'].includes(ph)&&!atelier.closeFocus
   if(inside){
    // The editable floor uses the same cutaway, walls and furniture as
@@ -1465,15 +1523,31 @@ export function makeWorld(canvas){
    const duration=clamp(.36+.032*camPos.distanceTo(pose),.36,.62)
    travelView={from,to,aim:look.clone(),h:shiftX,y:shiftY,duration};tr=duration
   }else if(snap||camPos.length()<.1){camPos.copy(pose);look.copy(target);shiftX=viewH;shiftY=viewV;tr=0}else tr=1
+  roofWork?.scan()
   update(0);invalidate()
  }
- function update(progress){
+ function update(progress,allHooks=false){
   holdProgress=progress;if(!fx)return
   let t=clamp(progress,0,1)
   if(fx.kind==='plug')return fx.update(t)
   // A fast tap on a slower device must not finish the fastening off camera.
   // Aim along the same turn; never reset the user's pan, zoom or orbit here.
   if(t>0&&travelView&&tr>.12)tr=.12
+  if(fx.kind==='arrayShot'&&fx.arrivals.length){
+   for(const {normal,pending:{motion,shot}} of fx.arrivals){
+    motion.pose(min(t/.81,1))
+    shot.visible=t>.81
+    roofDescent(shot.position,normal,.25*(1-T.MathUtils.smoothstep(t,.81,1)))
+   }
+   if(!reducedMotion.matches){
+    const {pending:{pin},normal}=fx.arrivals[0],pull=T.MathUtils.smoothstep(t,.75,1)
+    look.copy(pin).addScaledVector(normal,.15).addScaledVector(rail.up,.13)
+    fx.hookDirection??=hookView(normal,look,atelier.props,fit(1.48))
+    camPos.copy(look).addScaledVector(fx.hookDirection,fit(1.48)).lerp(pose,pull)
+    look.lerp(target,pull)
+   }
+   invalidate()
+  }
   if(fx.kind==='access'){
    const [eye,aim]=fx.update(t)
    // A blur or pause cancels a carry. Return the view to the same step
@@ -1487,6 +1561,13 @@ export function makeWorld(canvas){
   }
   if(fx.kind==='part'){
    const {piece,origin,axis,side,height,ring,tag,stone,drive,grips,guides,shift}=fx
+   if(fx.motions.length){
+    animateHooks(fx.motions,t,allHooks)
+    ring.visible=t===0;tag.style.opacity=t>0?'0':'1'
+    // A shadow from the lifted pan must not linger over the closed joint.
+    invalidate()
+    return
+   }
    // First swing into line, then lower the plate vertically into its seat.
    const settle=clamp(drive?t*2.65:stone?t*1.24:t,0,1)
    const slide=1-T.MathUtils.smoothstep(settle,0,.49),h=1-T.MathUtils.smoothstep(settle,.12,.96)
@@ -1604,7 +1685,9 @@ export function makeWorld(canvas){
  const lensRay=new T.Ray(),hit=V()
  function renderView(final){
   const shoot=()=>{
-   renderer.render(scene,camera)
+   // The inspection scene shares a camera parented to the main site.
+   if(fx?.optimizer)camera.updateMatrixWorld()
+   renderer.render(fx?.optimizer||scene,camera)
    if(final&&stageCode==='photo')contacts.run()
   }
   if(!['photo','summary'].includes(stageCode)||!atelier.props.length)return shoot()
@@ -1649,6 +1732,7 @@ export function makeWorld(canvas){
   }
  }
  function draw(delta,final=false){
+  if(fx?.optimizer&&!fp)optimizerFrame()
   if(clock?.tick(delta))demand=true
   if(fp){
    let z=(keys.KeyS?1:0)-(keys.KeyW?1:0),x=(keys.KeyD?1:0)-(keys.KeyA?1:0)
@@ -1735,7 +1819,7 @@ export function makeWorld(canvas){
   const atelierView=!!planning||!!fx?.retrofit||['delivery','photo','place','scenery','deviceXY','route','wirePlan','cableBench','check','fault'].includes(stageCode)||stageCode==='wire'&&(game.assemblyDevice||game.activeCable!=null||game.readyAC)||stageCode==='operation'&&game.operation.view==='inside'
   if(stageCode==='scenery')camera.near=clamp(distance*.002,.085,2)
   if(!fp&&atelier.closeFocus)camera.near=max(.038,distance-.54)
-  const portrait=stageCode!=='arrayShot'&&!park&&!houseEdit&&width<690&&stageCode!=='day'&&!atelierView&&(!outdoor||outdoor.view==='overview')
+  const portrait=stageCode!=='arrayShot'&&!park&&!houseEdit&&!fx?.optimizer&&width<690&&stageCode!=='day'&&!atelierView&&(!outdoor||outdoor.view==='overview')
   let vx=-width*(portrait?0:shiftX)-panX,vy=height*(portrait?(stageCode==='layout'?.168:home?.189:.145):shiftY)-panY
   if(blend){vx+=(blend.x-vx)*remaining;vy+=(blend.y-vy)*remaining}
   camera.setViewOffset(width,height,vx,vy,width,height)
@@ -2045,6 +2129,13 @@ export function makeWorld(canvas){
   // Create them on demand without restarting the current game or workflow.
   if(!scene.getObjectByName('rollingFields'))landscape(scene)
   if(!game||document.body.dataset.screen==='home')return
+  // Both views use the same truck, packages and inspection pose. resize()
+  // already refit them. Only the newly added background needs updating.
+  if(fx?.truck&&game.phase==='delivery'&&!home){
+   updateSurroundings(game.plan,'delivery',rail,false)
+   invalidate()
+   return
+  }
   if(houseEdit){
    const {p,floor,index,viewport}=stage.userData.housePreview
    previewHouse(p,floor,index,viewport)
@@ -2082,7 +2173,7 @@ export function makeWorld(canvas){
   pin.location=anchor;pin.el.textContent=caption;demand=true
  }
  function cladding(style){
-  if(rail?.wx){rail.wx.cladding(style);invalidate()}
+  if(rail?.wx){rail.wx.cladding(style);roofWork?.rebuild();invalidate()}
  }
  return {ready,shipment,replaceCanvas,previewHouse,parkFrame,runCamera,get runView(){return outdoor?.view},get runPan(){return outdoor?.pan},
   get alignView(){return alignView},toggleAlignView(){if(stageCode==='align'&&!fp)alignView=!alignView},

@@ -67,7 +67,7 @@ function forecast(c,s,origin){
  const sky={city:c.city,azimuth:c.azimuth,tilt:c.tilt,panels:c.panels,scenery:c.scenery,physics:c.physics,
   series:c.series,watts:c.watts,weather:s.weather??c.weather,inputLimitW:c.inputLimitW,dcInputW:c.dcInputW}
  const skyKey=JSON.stringify(sky)
- const key=JSON.stringify([skyKey,c.demand,c.rate,c.mode,c.kwh,operatingReserve(c),c.batteryLimitW,c.batteryEta,c.dcChargeW,schedule(s),origin.calendar,year,month,date,start,stored])
+ const key=JSON.stringify([skyKey,c.demand,c.rate,c.mode,c.kwh,operatingReserve(c),c.batteryLimitW,c.batteryChargeLimitW,c.batteryEta,c.dcChargeW,schedule(s),origin.calendar,year,month,date,start,stored])
  return forecasts(key,()=>{
   const pv=skies(skyKey,()=>powerCalendar(sky))
   const draw=demandProfile(c,s)
@@ -199,9 +199,13 @@ export function comparisonEconomics(g,option,{fromStart=false}={}){
   if(!nonnegative(o.wh)||!device(o.dev))return null
   if(o.kind==='swap')view.dev=o.dev
   if(o.kind==='ac'){
-   const ac=acStorage(o.acStorage)
-   if(!ac||ac.wh!==o.wh||o.dev!==view.dev||beforeConfig.kwh)return null
+   const ac=acStorage(o.acStorage,o.acPacks)
+   if(!ac||ac.wh!==o.wh||o.dev!==view.dev)return null
+   if(o.pack){
+    if(o.pack!=='bp7000'||beforeConfig.acStorage!==ac.id||o.acPacks!==(beforeConfig.acPacks??0)+o.quantity)return null
+   }else if(beforeConfig.kwh)return null
    view.plan.acStorage=ac.id
+   if(ac.packs)view.plan.acPacks=ac.packs
   }
   if(o.kind==='panel'){
    if(!(o.slots??[o]).every(a=>mod(a.model)))return null

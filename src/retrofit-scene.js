@@ -14,6 +14,8 @@ import {towerRow} from './retrofit-layout.js'
 import {moduleDelivery,moduleInstallation} from './retrofit-pv-scene.js'
 import {swapSite} from './retrofit-swap.js'
 import {acCabinet,acInstallation} from './retrofit-ac-scene.js'
+import {maxMount} from './max-stand.js'
+import {maxRestraint} from './max-restraint.js'
 
 const sides=[-1,1],street=17.5,landing=8.824
 const mix=(a,b,t)=>a+(b-a)*t,clamp=x=>max(0,min(1,x))
@@ -214,15 +216,15 @@ function van(parent,print){
 // One physical battery per purchased module. Delivery, the lift and the
 // permanent installation all use the same feet, pitch and case models.
 function shipment(order){
- if(order.kind==='ac')return acCabinet(order.acStorage)
- if(order.kind!=='pack')return retrofitTower(order.dev,order.extraPacks||0,order.extraPack)
- const one=retrofitPack(order.from,order.pack),count=order.quantity||1
+ if(order.kind==='ac'&&!order.pack)return acCabinet(order.acStorage,order.acPacks)
+ if(order.kind!=='pack'&&order.kind!=='ac')return retrofitTower(order.dev,order.extraPacks||0,order.extraPack)
+ const count=order.quantity||1,one=retrofitPack(order.from,order.pack,count===1)
  if(count===1)return one
  const stack=new T.Group(),size=one.userData.size
  stack.name='Zusatzakkus · '+count
  stack.userData={packCount:count,size:{...size,height:size.height*count}}
  for(let i=0;i<count;i++){
-  const module=i?one.clone():one
+  const module=i===count-1?retrofitPack(order.from,order.pack,true):i?one.clone():one
   module.position.y=i*size.height
   stack.add(module)
  }
@@ -232,8 +234,8 @@ function carton(parent,order,unit,pallet,print){
  const root=group(parent),base=group(root),walls=[],lids=[],grips=[],straps=group(root)
  const {width,height,depth}=unit.userData.size
  const w=max(.54,width+.128),d=max(.393,depth+.147),h=height+.12,y=pallet?.148:0
- const packs=unit.userData.packCount||0,tiers=packs+(order.kind==='pack'?0:1)
- const multi=tiers>1,pitch=multi?unit.children[0].userData.size.height:0
+ const packs=unit.userData.packCount||0,tiers=packs+(order.kind==='pack'||order.kind==='ac'&&order.pack?0:1)
+ const multi=tiers>1,pitch=multi?unit.userData.packPitch??unit.children[0].userData.size.height:0
  // Each sleeve is stripped from the top. Only the lowest sleeve opens out
  // on the floor, leaving enough room on a balcony or beside another tower.
  const foldHeight=multi?pitch+.04:h
@@ -380,7 +382,7 @@ function accessoryCarton(root,hub,extra,{w,h,d},handles,print){
     }
     line(tray,[V(.04,.032,-.056),V(-.03,.023,-.056),V(-.074,.022,-.024),
      V(-.054,.022,.031),V(-.013,.022,.034),V(.005,.022,-.003),V(-.03,.038,-.032),
-     V(-.081,.038,.010),V(-.062,.023,.056),V(.04,.032,.056)],.0058,rubber)
+     V(-.081,.038,.010),V(-.062,.023,.056),V(.04,.032,.056)],.0058,rubber,60)
    }else{
     const device=retrofitHub(hub)
     device.position.y=.014
@@ -778,7 +780,19 @@ function worksite(parent,order,unit,g,print,resources,loaned,incoming){
  // house anchor, the output calculation, the cable graph or any saved pose.
  soft(rack,0,high*.5,-.363,width,high,.061,0x939fa1)
  for(let i=0;i<6;i++)box(rack,(i-2.5)*width/6,high/2,-.326,.009,high,.013,0x707f82)
- box(rack,0,mainY-.051,0,width,.099,.654,0xb6b9b5)
+ const maxBench=adding&&g.dev==='sbmax'
+ box(rack,0,mainY-(maxBench?.0495:.051),0,width,.099,.654,0xb6b9b5)
+ // Temporary shop fixture bolted to the worktop. Detach it while
+ // lifting, then fasten the final stack at the new battery levels.
+ const brace=count=>{
+  if(!maxBench||!count)return null
+  const support=group(work,oldX,mainY,0)
+  maxRestraint(support,maxMount({size:w1,f:{id:'ground'},base:0},count))
+  pack(support)
+  return support
+ }
+ const formerBrace=brace(tower.userData.packCount)
+ const finalBrace=brace(tower.userData.packCount+(order.quantity??1))
  box(rack,0,mainY-.118,0,width-.05,.126,.623,0x49555d)
  box(rack,0,mainY-.028,.33,width,.036,.012,0x40504b)
  shade(work,0,.003,0,width*1.17,1.187,false,true)
@@ -815,7 +829,9 @@ function worksite(parent,order,unit,g,print,resources,loaned,incoming){
  const links=[],previous=[]
  const inlet=grid.clone().add(V(0,-.108,.011))
  const grouped=bankGroups(g),bundled=initialTowerCount(g)>1
- const ids=Array.from({length:max(1,g.plan.count)},(_,i)=>g.cables?.[i]||i+1)
+ // The service bench disconnects a single lead per wired tracker.
+ const ids=g.dev==='sbmax'?[...new Set(g.cables)]:
+  Array.from({length:max(1,g.plan.count)},(_,i)=>g.cables?.[i]||i+1)
  const former=retrofitInputs(ids,installed.length,bundled,grouped)
  const inputs=parallel?retrofitInputs(ids,towers.length,bundled,grouped):former
  function pvWire(i,input,prior,kind,slot){
@@ -828,7 +844,7 @@ function worksite(parent,order,unit,g,print,resources,loaned,incoming){
    const branch=branchEnd(route,{kind,slot,side,axis,spread,xt:node.userData.id.startsWith('sxt')})
    return lead(work,input,branch.tip,i%2,prior,branch.line,{...branch,first:slot===0})
   }
-  if(route&&['solix','solix4','eco5','sxt500','sxt500pro','sf2400pro','zen'].includes(node.userData.id)){
+  if(route&&['sbmax','solix','solix4','eco5','sxt500','sxt500pro','sf2400pro','zen'].includes(node.userData.id)){
    const side=node.userData.sidePorts,axis=side?V(Math.sign(port.x-base.x),0,0):V(0,0,-1)
    const frame=side?sidePair(node.userData.id,V(0,1,0),V(0,0,1)):{up:V(1,0,0),pitch:.012}
    const pair=mc4End(route,{axis,...frame})
@@ -884,6 +900,8 @@ function worksite(parent,order,unit,g,print,resources,loaned,incoming){
   const ph=o.phase,off=ph==='isolate',remove=ph==='remove',place=ph==='place',connect=ph==='connect',test=ph==='test'
   if(unit.parent!==work)work.add(unit)
   const install=test||connect?1:place?t:0
+  if(formerBrace)formerBrace.visible=off&&t<.94
+  if(finalBrace)finalBrace.visible=install>=.96
   const power=off?1-step(t,.13,.61):test?step(t,.375,.667):0
   lever.rotation.x=.67-power*1.33
   status.color.setHex(power>.5?0x74f4cd:0x494747)
@@ -964,7 +982,10 @@ export function makeRetrofitScene(parent,g,site){
  root.name='Mini Power · Nachrüstung'
  const pv=order.kind==='panel',swap=order.kind==='swap',ac=order.kind==='ac'
  const unit=pv?null:shipment(order)
- const loaned=unit?[unit]:[]
+ // An AC expansion delivers only the purchased packs. At the installation
+ // cut the existing A17E2 head is re-seated on the completed stack.
+ const installed=ac&&order.pack?acCabinet(order.acStorage,order.acPacks):unit
+ const loaned=unit?(installed===unit?[unit]:[unit,installed]):[]
  const incoming=unit&&indicatorLights(loaned,resources)
  incoming?.set(0)
  // The game can mount just a single step when it resumes a saved order.
@@ -974,7 +995,7 @@ export function makeRetrofitScene(parent,g,site){
   const o=state.retrofit?.order||order,t=clamp(o.progress||0)
   const arriving=['unread','delivery','collect'].includes(o.phase)||!swap&&o.phase==='unpack'||ac&&!site?.acPosition
   if(arriving)delivery??=pv?moduleDelivery(root,order,print,fitRig,g.plan.id):freight(root,order,unit,print,order.ship?order.ship==='pallet':order.kg>=40)
-  else if(ac)station??=acInstallation(root,unit,site,incoming,fitRig)
+  else if(ac)station??=acInstallation(root,installed,site,incoming,fitRig)
   else if(!station&&swap){
    const parcel=carton(root,order,unit,false,print)
    parcel.root.add(unit)
@@ -984,15 +1005,15 @@ export function makeRetrofitScene(parent,g,site){
   }else station??=pv?moduleInstallation(root,order,g,site,fitRig,resources):worksite(root,order,unit,g,print,resources,loaned,incoming)
   if(delivery)delivery.root.visible=arriving
   if(station)station.work.visible=!arriving
-  const view=arriving?delivery.pose(o.phase==='delivery'?t:1,o.phase==='unpack'?t:null):station.pose(o,t)
   if(swap&&!arriving)unit.visible=!['place','connect','grid','test'].includes(o.phase)
   const [x0,y0,x1,y1]=viewport||(aspect<.85?[.03,.095,.97,.743]:[.017,.083,.983,.819])
   const tx=max(.12,x1-x0)*aspect,ty=max(.14,y1-y0)
   const zoom=max(1,.82/ty,1.199/tx)*Math.tan(41*PI/360)/Math.tan(fov*PI/360)
+  const half=Math.tan(fov*PI/360)
+  const view=arriving?delivery.pose(o.phase==='delivery'?t:1,o.phase==='unpack'?t:null):station.pose(o,t,tx*half,ty*half)
   const dir=view.eye.clone().sub(view.target)
   if(arriving&&o.phase==='delivery'&&t<.22)dir.z=min(dir.z,5.86/zoom)
   if(view.distance){
-   const half=Math.tan(fov*PI/360)
    view.eye.copy(view.target).addScaledVector(dir,view.distance(tx*half,ty*half))
   }else view.eye.copy(view.target).addScaledVector(dir,zoom)
   view.shiftX=(x0+x1-1)/2;view.shiftY=(1-y0-y1)/2
@@ -1005,5 +1026,7 @@ export function makeRetrofitScene(parent,g,site){
   root.removeFromParent();clean(root);delivery?.dispose?.()
   for(const r of resources)r.dispose()
  }
- return {root,update,dispose}
+ // In the diagram, draw the same post-upgrade wiring and panel frames
+ // without a second survey. A station is absent while the truck arrives.
+ return {root,update,dispose,get panels(){return pv&&station?.panels}}
 }

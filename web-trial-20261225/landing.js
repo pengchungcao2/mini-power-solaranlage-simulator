@@ -1,4 +1,4 @@
-let explicitPlan=false,launching=false
+let explicitPlan=!!window.trialPlanRecovery,launching=false
 function graphicsMode(){
  if(w?.renderer.diagram)return 'plan'
  return requestedQuality()

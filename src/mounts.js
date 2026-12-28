@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { brushedMetal } from './brushed-metal.js';
+import { hookBase } from './roof-hooks.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { PITCH_GAP, mountingHoles, hardware, wallLayout, wallAnchors, wallBraces, fastenerSet } from './hardware.js';
@@ -185,6 +186,11 @@ function rackAssembly(site, w, h, angle, t, options, parts) {
     if (only) {
       if (only.kind !== kind || only.index !== index) return;
     } else if (progress && index >= (progress[kind] ?? 0)) return;
+    if (pitch && options.hookStage) {
+      if ((kind === 'hooks') !== (options.hookStage === 'hooks')) return;
+      if (kind === 'hooks' && index < options.skipHooks) return;
+    }
+    if (pitch && kind === 'hooks') points.push(new THREE.Vector3(x, 0, z).applyAxisAngle(X, angle).toArray());
     if (pitch) parts.local(0, 0, 0, angle, () => draw(parts));
     else draw(parts);
   }
@@ -286,22 +292,23 @@ function ballastFrame(add, w, h, angle, t, options) {
 
 const railTop = .133;
 
-// RH-0067. The flange sits partly underneath the tiles. The return and seat rise
-// over the tile profile so the hook remains visible before the track is placed.
+// RH-0067. The flange sits on the exposed timber. Only the upright passes
+// through the shaped edge of the reinstated tile. The rail seat stays at 93 mm.
 function tileHook({ box, bolt, part }, x, z) {
-  box('steel', x, .003, z - .077, .142, .006, .065);
+  const top = hookBase + .006;
+  box('steel', x, hookBase + .003, z - .077, .142, .006, .065);
   for (const d of sides) {
-    bolt(x + d * .048, .006, z - .079, Y, .9);
-    box('dark', x + d * .026, .0061, z - .091, .011, .0004, .019);
+    bolt(x + d * .048, top, z - .079, Y, .9);
+    box('dark', x + d * .026, top + .0002, z - .091, .011, .0004, .019);
   }
   const bend = new THREE.Shape();
-  bend.moveTo(-.058, .006).lineTo(-.058, .064).quadraticCurveTo(-.058, .070, -.052, .070)
+  bend.moveTo(-.058, top).lineTo(-.058, .064).quadraticCurveTo(-.058, .070, -.052, .070)
     .lineTo(.047, .070).quadraticCurveTo(.050, .070, .050, .073)
     .lineTo(.050, .078).quadraticCurveTo(.050, .081, .047, .081)
     .lineTo(-.025, .081).lineTo(-.025, .087).lineTo(.050, .087)
     .quadraticCurveTo(.056, .087, .056, .081).lineTo(.056, .070)
     .quadraticCurveTo(.056, .064, .050, .064).lineTo(-.049, .064)
-    .quadraticCurveTo(-.052, .064, -.052, .061).lineTo(-.052, .006).closePath();
+    .quadraticCurveTo(-.052, .064, -.052, .061).lineTo(-.052, top).closePath();
   const strap = new THREE.ExtrudeGeometry(bend, { depth: .034, bevelEnabled: false, curveSegments: 4 });
   part('bright', strap.rotateY(-Math.PI / 2), x + .017, 0, z);
   bolt(x, .075, z + .056, Z, .78);
@@ -334,16 +341,16 @@ function splicePlate({ box, bolt }, x, z) {
 
 // Game cable path, separate from the KSENG hardware. The pair starts at the
 // two model plugs and exits together at the lower edge for the outside conduit.
-function leadPair({ box, part }, h, t, origin) {
+function leadPair({ box, part }, h, t, origin, saddle) {
   const lower = origin + h / 4, below = railTop - .052;
   const start = railTop + t / 2 - .032, exit = railTop + t / 2 - .060;
   const clip = lower + .034;
   for (const side of sides) {
-    const x = .05 + side * .0075;
+    const x = .05 + side * .0075, run = saddle + side * .0075;
     const points = [
       [x, start, origin + .20], [x, start - .007, origin + .23],
-      [x + .013, below + .009, lower - .115], [x, below, lower - .046],
-      [x, below, clip], [x + .018, below, lower + .14],
+      [run + .013, below + .009, lower - .115], [run, below, lower - .046],
+      [run, below, clip], [run + .018, below, lower + .14],
       [x + .023, below - .005, origin + h / 2 - .13], [x, exit, origin + h / 2],
     ].map(v => new THREE.Vector3(...v));
     const path = new THREE.CatmullRomCurve3(points);
@@ -353,11 +360,11 @@ function leadPair({ box, part }, h, t, origin) {
   }
   part('dark', new THREE.CylinderGeometry(.012, .012, .026, 12), .05, exit, origin + h / 2 - .013, Math.PI / 2);
   // U-shaped saddle under the lower rail, suspended from its bottom groove.
-  box('steel', .05, .095, lower, .026, .008, .012);
-  box('steel', .05, .0965, lower, .026, .003, .017);
-  box('bright', .05, .090, lower + .017, .024, .003, .046);
-  for (const side of sides) box('steel', .05 + side * .013, .082, clip, .003, .019, .012);
-  box('bright', .05, .074, clip, .029, .003, .012);
+  box('steel', saddle, .095, lower, .026, .008, .012);
+  box('steel', saddle, .0965, lower, .026, .003, .017);
+  box('bright', saddle, .090, lower + .017, .024, .003, .046);
+  for (const side of sides) box('steel', saddle + side * .013, .082, clip, .003, .019, .012);
+  box('bright', saddle, .074, clip, .029, .003, .012);
 }
 
 function tileFrame(add, w, h, angle, t, options) {
@@ -367,7 +374,7 @@ function tileFrame(add, w, h, angle, t, options) {
     && index >= 0 && index < count;
   // Drawing 001 uses two rail lengths and four hooks per rail for four modules.
   // Build each half under its own panel so either neighbour can be placed first.
-  const splice = options.right && (!continuous || index % 2 === 1);
+  const splice = options.right && (options.spliceRight ?? (!continuous || index % 2 === 1));
   const step = continuous ? Math.min(1.400 - w - PITCH_GAP, .732 / (count - 1)) : 0;
   const hooks = continuous ? [(index - (count - 1) / 2) * step] : sides.map(side => side * w * .31);
   const left = options.left ? PITCH_GAP / 2 : .040;
@@ -392,13 +399,20 @@ function tileFrame(add, w, h, angle, t, options) {
     add('joints', 'Schienenadapter ' + positionName(row, x), x, .120, z + .037,
       parts => adapter(parts, x, z, options.only && options.looseHead), { row, splice: false });
   }
-  if (splice) for (const row of rows) {
-    const joint = w / 2 + right, z = railZ(row);
+  const joints = [];
+  if (options.spliceLeft) joints.push(-w / 2 - left);
+  if (splice) joints.push(w / 2 + right);
+  for (const joint of joints) for (const row of rows) {
+    const z = railZ(row);
     add('joints', 'Schienenverbinder ' + rowName(row), joint, railTop - .020, z + .024,
       parts => splicePlate(parts, joint, z), { row, splice: true });
   }
-  add('leads', 'Leitungspaar mit Clip', .05, .0915, railZ(-1) + .034,
-    parts => leadPair(parts, h, t, origin));
+  // Keep the jacket and saddle clear of the lower hook's return and jaw.
+  // Only the run beneath the rail moves. Both connectors remain fixed.
+  const guard = hooks.find(x => Math.abs(x - .05) < .058);
+  const saddle = guard == null ? .05 : guard > .05 ? -.016 : .116;
+  add('leads', 'Leitungspaar mit Clip', saddle, .0915, railZ(-1) + .034,
+    parts => leadPair(parts, h, t, origin, saddle));
   return cy;
 }
 
@@ -599,14 +613,26 @@ export function createMount(site, w, h, angle = MOUNTS[site]?.angle, thickness =
   group.userData = { site, sku: MOUNTS[kit].sku, angle };
   const parts = fabrication();
   const radians = THREE.MathUtils.degToRad(angle);
-  const partial = staged(site) && (options.only || options.progress);
+  const partial = staged(site) && (options.only || options.progress || options.hookStage);
+  let anchors;
   if (staged(site)) {
-    group.userData.centerY = rackAssembly(site, w, h, radians, thickness, options, parts).centerY;
+    const rack = rackAssembly(site, w, h, radians, thickness, options, parts);
+    group.userData.centerY = rack.centerY;
+    if (site === 'pitch' && rack.points.length) anchors = rack.points;
   } else {
     const draw = { fence: fenceBands, balcony: balconyFrame, wall: wallFrame }[site];
     draw(parts, group, w, h, radians, thickness, options);
   }
   parts.finish(group);
+  // Keep the placement metadata on the actual fabrication. The enclosing
+  // rack's dimensions and public userData are identical at every step.
+  if (anchors) {
+    const data = group.children[0].userData;
+    data.roofHooks = anchors;
+    // The survey reserves the module footprint on the roof. Measure from
+    // each actual hook to its uphill boundary along the slope.
+    data.roofMargins = anchors.map(([, , z]) => h / 2 + z / Math.cos(radians));
+  }
   const points = options.fasteners === false || partial ? [] : hardware(site, w, h, angle, thickness, options);
   if (site === 'wall') {
     const braced = options.braced !== false;

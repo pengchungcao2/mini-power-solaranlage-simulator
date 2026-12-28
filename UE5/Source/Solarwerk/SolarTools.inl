@@ -9,6 +9,16 @@
         const auto& Piece=Landing?G.rig.pieces[G.rig.cursor-1]:G.rig.active();
         if(Piece.type>Kind::Arm) return;
         const auto B=G.working(Piece.panel);
+        if(Piece.type==Kind::RoofHook)
+        {
+            if(Landing)
+                for(int K=std::max(0,G.rig.cursor-G.movingHooks);K<G.rig.cursor;++K)
+                {
+                    const auto& Hook=G.rig.pieces[K];
+                    Mount(B,Hook.panel,true,nullptr,&Hook,true,FVector::ZeroVector,false,1.-G.placement);
+                }
+            return;
+        }
         Mount(B,Piece.panel,true,nullptr,&Piece,true);
         if(Piece.partner>=0) Mount(B,Piece.partner,true,nullptr,&Piece,true);
         const auto Normal=B.tile()?P(B.normal(Piece.panel)):FVector::UpVector;

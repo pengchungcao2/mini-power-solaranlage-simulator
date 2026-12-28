@@ -101,7 +101,7 @@ else
 }
 // Draw the same X, Y, Z legs used for purchasing. The plan projects the
 // hidden vertical leg into the socket. Keep an exterior source on the edge.
-const auto ACLead=B.unitAt(-3.,0.,48.);
+const auto ACLead=B.acOrigin();
 const float ACStartX=std::clamp(ACMap.px(ACLead.y),ACL,ACR);
 const float ACStartY=std::clamp(ACMap.py(ACLead.x-B.house().front),ACT,ACD);
 const float ACX=ACMap.px(ACSpot.v),ACY=ACMap.py(ACSpot.u);

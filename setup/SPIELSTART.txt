@@ -1,5 +1,5 @@
 MINI POWER  /  SOLARANLAGE SIMULATOR 2027
-Kraftwerk   ·   Win64   ·   1.004
+Kraftwerk   ·   Win64   ·   1.005
 
 SPRACHE  /  LANGUAGE  /  语言
 Windows: F10 oder „Sprache“ im Hauptmenü. Web: Sprachauswahl im Menü
@@ -155,6 +155,11 @@ Module ohne zusätzlichen Geräteverbund zur Wahl. Ab 12 Modulen gibt es
 die dreiphasige Reihe Huawei SUN2000-MAP0 mit 5, 6, 8, 10 oder 12 kW.
 Wähle sie ohne Speicher oder mit einer passenden LUNA2000-S1.
 Bei zwei flexiblen RENEPV-Modulen steht der NEP BDM-600X zur Wahl.
+
+Für 8 bis 20 geeignete Module gibt es die Anker SOLIX Solarbank Max (AE111).
+Im Spiel ergeben 8 Module zwei Reihen mit je 4 Modulen. Bei 9 bis 20 Modulen
+verteilt das Spiel die Leistung auf drei Strings. Bei diesem Gerät gibt es
+keine Y-Abzweige. Eine Freigabe im Spiel gilt nur für die Simulation.
 Der Zähler muss zum Gerät und zur gewählten Konfiguration passen.
 Das Spiel vergleicht Varianten. Es bestätigt keine elektrische Auslegung.
 Bei hohen Strömen kann eine Kombination im Spiel in der Praxis unzulässig sein.
@@ -171,6 +176,10 @@ WASD zum Ziel, F zum Ausrichten. An der markierten Verbindung schaltet die
 Leertaste in die Nahansicht. Nimm das Werkzeug mit Q, wenn die Aufforderung
 erscheint. Halte E zum Befestigen. Nach dem ersten montierten Modul
 übernimmt X alle übrigen Module. Kabelarbeit und Anschluss folgen getrennt.
+Am Ziegeldach hebt das Spiel zuerst den Ziegel an. Erst dann setzt es den
+Dachhaken ein und legt den Ziegel zurück. Die Schiene folgt danach.
+Das gilt auch beim automatischen Aufbau und bei einer Erweiterung.
+
 Auf dem Balkon zuerst die Haken an der Modulrückseite montieren. Beim
 Anschluss die angezeigten Eingänge am Gerät einzeln bestätigen.
 Zum Schluss den AC-Stecker am Kabel in die Haussteckdose ziehen.
@@ -285,6 +294,15 @@ Vergleiche Gerätepreis, Verbindungstechnik und Restguthaben. Beim Tausch eines
 einzelnen Mikrowechselrichters rechnet das Spiel 50 % seines Kaufpreises an.
 Für ein Doppelgerät gibt es keinen Einzeltausch. Bei einem AC-Speicher bleibt der
 vorhandene Wechselrichter in der Anlage.
+
+Wenn du den Mikrowechselrichter behalten möchtest, wähle bei einer passenden
+Anlage die Solarbank Max AC (A17E2). Sie speichert den Überschuss auf der
+AC-Seite. Die Module bleiben mit dem Mikrowechselrichter verbunden.
+Beide Max-Modelle starten mit 7 kWh. Bis zu fünf BP7000 erweitern die
+Kapazität auf 42 kWh. Für die Standversion ist ein tragfähiger Platz nötig.
+Der Wandsockel der AE111 ist auf drei Zusatzakkus begrenzt. Die A17E2 darf
+nicht direkt an der Wand hängen. Die Stützen im Spiel sind schematisch.
+
 Bestelle passende Zusatzakkus mit dem neuen Gerät oder für ein vorhandenes.
 Beim Tausch kannst du den Standort behalten oder einen neuen wählen. Drücke
 unter Windows P und wechsle die Fläche mit Tab. Die Pfeiltasten bewegen das

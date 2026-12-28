@@ -3,7 +3,13 @@
 <script>
 (function(){
  const get=id=>document.getElementById(id),plan=get('tryPlan')
- function retry(fast){location.hash=fast?'plan':'';location.reload()}
+ // Only the explicit recovery button carries this one-shot flag. Old
+ // bookmarks containing #plan should still be able to resume in 3D.
+ if(location.hash==='#recover-plan'){
+  window.trialPlanRecovery=true
+  try{history.replaceState(history.state,'','#plan')}catch{location.hash='plan'}
+ }
+ function retry(fast){location.hash=fast?'recover-plan':'';location.reload()}
  plan.onclick=()=>retry(true)
  get('again').onclick=()=>retry(false)
  window.trialFailure=message=>{

@@ -1,6 +1,7 @@
 // Maximum ADDITIONAL modules on one base. A preassembled base already
 // contains its first module(s). Do not count controllers, complete batteries
 // on a parallel bus or similarly-sized shop bundles as expansion modules.
+import {maxBatteryPower} from './solarbank-max-spec.js'
 const series=new Map()
 function allow(hosts,id,name,max,source,included=0){
  for(const host of hosts.split(' ')){
@@ -54,6 +55,7 @@ function stack(b,s,count,c){
  // At some capacities the complete stack has a separate manufacturer rating.
  // In particular, rounded individual SolaX labels cannot be added together.
  const combo=count===1?{...pack.hostSpecs?.[b.id]}:{}
+ if(b.id==='sbmax'&&s.id==='bp7000')Object.assign(combo,maxBatteryPower(count))
  if(s.id==='hv11550v2'){
   // https://www.solaxpower.com/uploads/file/t-bat-sys-hv-5.8-datasheet-en.pdf#page=2
   combo.nominal=[0,11.5,17.3,23][count]
@@ -70,7 +72,9 @@ function stack(b,s,count,c){
 
 // Persist an exact model and integer count, never user-supplied kWh or limits.
 export function expansionOf(r,c){
- if(typeof r.pack!=='string'||r.installed||r.group||r.offerVariant||r.kit||r.host||r.capacity)return null
+ // A separate AC stack has no PV tower record. Its paid BP7000 count
+ // travels with the battery, independently of the original inverter.
+ if(typeof r.pack!=='string'||r.installed&&!(r.bat==='sbmaxac'&&r.route==='ac')||r.group||r.offerVariant||r.kit||r.host||r.capacity)return null
  const b=c.batteries.find(x=>x.id===r.bat)
  if(!b)return null
  for(const s of series.get(b.id)||[]){
@@ -197,7 +201,10 @@ export function withPack(r,v,c,id){
  if(menu.disabled||!menu.items.some(a=>a.id===id))return null
  if(menu.value===id)return r
  const next={...r,bat:v.b.id,capacity:0,kit:'',host:'',price:null}
- for(const key of ['installed','group','offerVariant','pack','towerPacks'])delete next[key]
+ // An A17E2 pack edit changes the simulated AC stack only. Keep the
+ // installed PV inverter(s), including the assignment of both HMS units.
+ if(v.acStorage!=='sbmaxac')delete next.installed
+ for(const key of ['group','offerVariant','pack','towerPacks'])delete next[key]
  if(id)next.pack=id
  return next
 }

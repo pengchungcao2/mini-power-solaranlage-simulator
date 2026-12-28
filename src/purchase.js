@@ -5,6 +5,7 @@ import {tally} from './assembly.js'
 import {preparation,ballast} from './construction.js'
 import {MOUNTS} from './mounts.js'
 import {stringMap} from './wiring.js'
+import {maxPorts} from './solarbank-max-spec.js'
 import {collectorCuts} from './pv-collector.js'
 import {meterFor,meterOptions,meterKey,resetMeter} from './smart-meter.js'
 const unit={flex:95,ulica:89,joly:99,aiko:119,hms:139,hms4:229,solix:949,eco:769,hiX:1199,hiAC:999}
@@ -124,7 +125,8 @@ export function quote(p,id,lengths){
  if(!supports(p,d)||!lengths?.complete||!Array.isArray(lengths.dc)||lengths.dc.length!==p.count
    ||![...lengths.dc].every(x=>Number.isFinite(x)&&x>0)||!Number.isFinite(lengths.net)||lengths.net<0)return null
  const grouped=groupedPV(p,id)
- const mppt=grouped?(lengths.mppt??stringMap(p.count,id).map(i=>i+1)):null
+ const mppt=grouped?(lengths.mppt??stringMap(p.count,id).map(i=>i+1)):id==='sbmax'?lengths.mppt:null
+ if(id==='sbmax'&&mppt!=null&&(mppt.length!==p.count||!maxPorts(mppt)))return null
  if(grouped&&(!Array.isArray(mppt)||mppt.length!==p.count||!validBankGroups(mppt,id)))return null
  const items=[],add=(group,label,qty,price,measure='',meta={})=>{
   if(qty>0)items.push({group,label,qty,price,measure,cents:Math.round(qty*price*100),...meta})
@@ -174,6 +176,8 @@ export function quote(p,id,lengths){
   const inv=device(d.inverterId)
   add(2,inv.name,1,inv.euro,'',{dev:inv.id,sku:inv.sku})
   if(d.s1Modules)add(2,d.batteryName,1,d.batteryEuro,'',{dev:d.labBattery,sku:d.batterySku,battery:true})
+ }else if(d.id==='sbmax'){
+  add(2,d.name,1,d.euro,'',{dev:d.id,sku:d.sku})
  }else if(d.strings&&d.brand!=='Huawei'){
   add(2,'Hoymiles '+d.short,1,d.euro-(d.kwh?1799:0))
   if(d.kwh)add(2,'Speicher · 10 kWh (Simulation)',1,1799)
@@ -199,7 +203,7 @@ export function quote(p,id,lengths){
  const cents=items.reduce((s,x)=>s+x.cents,0),start=Number(p.budget??50000)*100
  if(!Number.isSafeInteger(cents)||cents<=0||!Number.isSafeInteger(start)||start<0)return null
  return {meterLan:false,...(meter?{meterId}:{}),items,cents,start,left:start-cents,model:id,
-  ...(bankLimit(id)?{branchVersion:1}:{}),lengths:{...lengths,dc:[...lengths.dc],...(grouped?{mppt:[...mppt]}:{})},pricing,cuts,checked:false}
+  ...(bankLimit(id)?{branchVersion:1}:{}),lengths:{...lengths,dc:[...lengths.dc],...(mppt?{mppt:[...mppt]}:{})},pricing,cuts,checked:false}
 }
 // Only unpaid offers are repriced when restoring a save. A changed offer
 // requires a fresh check and a paid receipt always keeps its original total.
@@ -224,6 +228,12 @@ export function chooseMeter(g,key){
 }
 function currentBranches(g){
  const q=g.offer
+ if(g.dev==='sbmax'){
+  const {design,count}=g.plan,ports=q?.lengths?.mppt
+  return maxPorts(g.cables)&&g.cables.length===count&&
+   (!design||design.dev===g.dev&&design.cables?.length===count&&g.cables.every((v,i)=>v===design.cables[i]))&&
+   (!ports||maxPorts(ports)&&ports.length===count&&ports.every((v,i)=>v===g.cables[i]))
+ }
  if(!groupedPV(g.plan,g.dev))return true
  const ports=q?.lengths?.mppt
  if(q?.branchVersion!==1||!Array.isArray(ports)||ports.length!==g.plan.count||!validBankGroups(ports,g.dev))return false
@@ -234,8 +244,9 @@ function currentBranches(g){
 export function restoreOffer(g){
  // A pending per-module quote cannot be turned into shared cuts from
  // lengths alone. Keep the design and remeasure its actual 3D routes.
- if(g.phase==='order'&&g.planning&&!g.receipt&&g.plan.design?.cables&&
-    groupedPV(g.plan,g.dev)&&g.offer?.lengths?.entryVersion!==2){
+ if(g.phase==='order'&&g.planning&&!g.receipt&&(
+    g.dev==='sbmax'&&!currentBranches(g)||
+    g.plan.design?.cables&&groupedPV(g.plan,g.dev)&&g.offer?.lengths?.entryVersion!==2)){
   g.offer=null;g.phase='wire'
   return 'remeasure'
  }
@@ -261,7 +272,7 @@ export function partsList(q,group){
   const qty=num(x.qty,x.qty%1?1:0)+(x.measure?' '+x.measure:' ×')
   const unit=x.branch?' (+ und −) · Paar à '+euros(x.price)+' · geschätzt':
    x.sku&&x.qty>1?' à '+euros(x.price):x.estimated?' · geschätzt':''
-  const amount=x.meter?'inklusive':x.group===1&&x.cents===0?'im Set':euros(x.cents/100)
+  const amount=x.meter?(q.model==='sbmax'?'0 € im Spiel':'inklusive'):x.group===1&&x.cents===0?'im Set':euros(x.cents/100)
   return '<div><span>'+qty+' '+x.label+unit+'</span><b>'+amount+'</b></div>'
  })
  if(group===3&&q.lengths?.junctions?.length){

@@ -29,7 +29,7 @@ void project(int count,int unit)
     g.links=0;
     for(int i=0;i<count;++i){
         assert(g.chooseLead(i));
-        assert(solarbranch::routingModule(g)==(count>4?i+1:count));
+        assert(solarbranch::routingModule(g)==i+1);
         assert(g.branchView()==(b.branchCount(g.leadPort(i))>1));
     }
     g.links=b.count;

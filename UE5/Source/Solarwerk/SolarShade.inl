@@ -5,7 +5,7 @@ namespace solar
 // terminates on its own MPPT (see SolarWire.inl).
 inline unsigned long long tigoMaskFor(const Build& b,int i)
 {
-    if(!b.stringInverter() || b.huawei() || b.flex() || b.count<5 || b.count>40 ||
+    if(!b.stringInverter() || b.huawei() || b.solarbankMax() || b.flex() || b.count<5 || b.count>40 ||
        i<0 || i>=b.count || b.optimized(i)) return 0;
     const int n=b.strings(), branch=i*n/b.count;
     unsigned long long mask=0;
@@ -23,7 +23,7 @@ inline unsigned long long tigoMaskFor(const Build& b,int i)
 inline bool tigoLayoutOK(const Build& b)
 {
     if(!b.tigoMask) return true;
-    if(b.count<5 || b.count>40 || b.flex() || !b.stringInverter() || b.huawei() || b.tigoMask>>b.count) return false;
+    if(b.count<5 || b.count>40 || b.flex() || !b.stringInverter() || b.huawei() || b.solarbankMax() || b.tigoMask>>b.count) return false;
     for(int i=0;i<b.count;++i) if(b.optimized(i))
         for(int j=0;j<b.count;++j)
             if(!b.optimized(j) && i*b.strings()/b.count==j*b.strings()/b.count &&

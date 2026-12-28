@@ -224,8 +224,9 @@ void mixedSites()
 }
 void acRetrofit()
 {
-    const char* names[]={"EcoFlow STREAM AC 5000","AB3000X","SolarFlow 2400 AC+"};
-    const char* costs[]={"1.299,00","547,90","535,00"};
+    const char* names[]={"EcoFlow STREAM AC 5000","AB3000X","SolarFlow 2400 AC+","Solarbank Max AC"};
+    const char* costs[]={"1.299,00","547,90","535,00","1.489,00"};
+    static_assert(std::size(names)==acStoreCount && std::size(costs)==acStoreCount);
     for(int id=0;id<acStoreCount;++id)
     {
         Game g;
@@ -233,6 +234,14 @@ void acRetrofit()
         start(g,l,1,2);
         const int index=g.upgradeCount()-acStoreCount+id;
         if(id) assert(g.switchUpgradeMeter(index));
+        if(id==solarbankMaxAC)
+        {
+            assert(g.setUpgradePacks(index,bp7000Pack,2));
+            const auto draft=report::materials(g,l,index);
+            for(const auto* line:{"Solarbank Max AC","AC / Anker SOLIX BP7000","1.489,00","1.266,34","2.532,68","4.021,68"})
+                assert(draft.find(line)!=std::string::npos);
+            assert(g.setUpgradePacks(index,bp7000Pack,0));
+        }
         assert(g.upgradeOffer(index).acStore==id && g.orderUpgrade(index,&l));
         for(int i=0;i<20 && g.upgrade.phase!=UpgradePhase::Done;++i) assert(g.nextUpgrade(l));
         const auto data=report::pdf(g,l);
@@ -241,12 +250,26 @@ void acRetrofit()
         assert(data.find("Gutschrift f")==std::string::npos);
         if(id)
         {
-            const auto first=data.find("Shelly Pro 3EM");
-            assert(first!=std::string::npos && data.find("Shelly Pro 3EM",first+1)!=std::string::npos);
+            const auto* meter=id==solarbankMaxAC?g.cfg.meterName():"Shelly Pro 3EM";
+            const auto first=data.find(meter);
+            assert(first!=std::string::npos && data.find(meter,first+1)!=std::string::npos);
         }
         if(id==1) save(data,"AC-Speicher.pdf");
+        if(id==solarbankMaxAC)
+        {
+            assert(g.nextUpgrade(l) && g.upgradeOffer(0).extendAC());
+            const auto extra=report::materials(g,l,0);
+            assert(extra.find("AC / Anker SOLIX BP7000")!=std::string::npos && extra.find("1.266,34")!=std::string::npos);
+            assert(g.orderUpgrade(0,&l));
+            for(int i=0;i<20 && g.upgrade.phase!=UpgradePhase::Done;++i) assert(g.nextUpgrade(l));
+            const auto expanded=report::pdf(g,l);
+            assert(expanded.find("14,000 kWh")!=std::string::npos && expanded.find("BP7000")!=std::string::npos);
+            assert(expanded.find("1.489,00")!=std::string::npos && expanded.find("1.266,34")!=std::string::npos);
+            assert(expanded.find("Gutschrift f")==std::string::npos && g.upgrade.spentCents==275534);
+            save(expanded,"MaxAC-BP7000.pdf");
+        }
     }
-    std::puts("AC retrofit reports: original inverter, 3 separate AC sets and prices OK");
+    std::puts("AC retrofit reports: original inverter, 4 separate AC sets and prices OK");
 }
 void trialWeather()
 {

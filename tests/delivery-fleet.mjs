@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
-import {defaultPlan} from '../src/rules.js'
+import {defaultPlan,mod} from '../src/rules.js'
 import {Box3,Group,Vector3,Matrix4,PerspectiveCamera,Raycaster} from 'three'
 // Render the normal mesh transforms without a GPU. Drawing a label does
 // not affect the load envelope or the movement of wheels and doors.
@@ -9,7 +9,12 @@ const hooks=registerHooks({load(url,ctx,next){
  if(/\.(css|jpg|webp|png|hdr)$/.test(url))return {shortCircuit:true,format:'module',source:"export default ''"}
  return next(url,ctx)
 }})
+const {panel}=await import('../src/equipment.js')
 const {makeRetrofitScene}=await import('../src/retrofit-scene.js')
+const {acCabinet,acStand,acStation}=await import('../src/retrofit-ac-scene.js')
+const {acMaxMount,acStudyBay,floor:bayFloor}=await import('../src/retrofit-ac-layout.js')
+const {makeLabHardware}=await import('../src/lab-hardware.js')
+const {cordCurve}=await import('../src/retrofit-hardware.js')
 const {deliveryLane}=await import('../src/delivery-lane.js')
 const {lorry,bed,deck,braking}=await import('../src/delivery-truck.js')
 const {laneHeight}=await import('../src/retrofit-shadow.js')
@@ -72,6 +77,116 @@ function labels(t){
  globalThis.document={createElement:()=>({getContext:()=>ctx})}
  t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document})
 }
+test('A17E2 never inherits a wall-mounted PV pose in the lab. Keep surveyed floor positions and avoid cables',()=>{
+ const high={x:2,y:4,z:.06,w:.33,h:.18,d:.04,face:'wall'}
+ const floor={x:-3.23,y:bayFloor,z:3.54,w:.72,h:.356,d:.335,face:'ground',yaw:0,tilt:0}
+ const plan={site:'pitch',device:high,panels:[],house:{width:10,depth:8,deckY:3.2,deckWidth:4.6,deckDepth:1.86},
+  wires:[{points:[{x:2,y:.5,z:0},{x:2,y:.5,z:3}]}]}
+ const before=structuredClone(plan)
+ for(const n of [0,1,3,4,5]){
+  for(const face of ['wall','left','rail','roof','ground']){
+   const fake={...high,face}
+   const simulated=acStudyBay({...plan,battery:fake},n,true)
+   assert.equal(simulated.face,'ground')
+   near(simulated.y,bayFloor)
+   near(simulated.h,.356+n*.275)
+   assert.ok(Math.abs(simulated.x-2)>.60||simulated.z>3.36)
+  }
+  const saved=acStudyBay({...plan,battery:floor},n,true)
+  near(saved.x,floor.x);near(saved.y,floor.y);near(saved.z,floor.z)
+  const deck=acStudyBay({...plan,site:'balcony'},n,false)
+  assert.equal(deck.face,'balcony')
+  near(deck.y,plan.house.deckY+bayFloor)
+ }
+ assert.deepEqual(plan,before)
+})
+
+test('A17E2 anti-tip pairs fasten the correct decks to the plinth in the game and after a lab pack edit',t=>{
+ labels(t)
+ const id='sbmaxac',w=.72,d=.335
+ for(const count of [-1,.5,6])assert.equal(acMaxMount(count).supported,false)
+ for(let n=0;n<=5;n++){
+  const tiers=n===0?[]:n<=3?[n]:[n,3]
+  const mount=acMaxMount(n)
+  assert.ok(mount.supported)
+  assert.deepEqual(mount.anchors,tiers.map(k=>k*.275))
+  const hardware=makeLabHardware({b:{id},integrated:true,units:{sbmaxac:1,bp7000:n}})
+  for(const unit of [acCabinet(id,n),hardware.battery]){
+   const stand=new Group()
+   const {lead}=acStand(stand,unit,{w,d})
+   const support=stand.getObjectByName('Solarbank Max · Kippsicherung')
+   assert.equal(!!support,n>0)
+   if(!support)continue
+   stand.updateMatrixWorld(true)
+   const bounds=new Box3().setFromObject(support)
+   near(bounds.min.y,bayFloor)
+   assert.ok(bounds.max.y>bayFloor+n*.275)
+   assert.ok(bounds.min.z>=-(d+.20)/2)
+   assert.ok(cordCurve(lead).getSpacedPoints(90).every(p=>bounds.distanceToPoint(p)>.025))
+   // Probe the upper mounting screw, not the continuous post behind it.
+   for(let k=1;k<=n;k++)for(const side of [-1,1]){
+    const ray=new Raycaster(new Vector3(side*.238,bayFloor+k*.275+.054,-.165),new Vector3(0,0,-1),0,.021)
+    assert.equal(ray.intersectObject(support).length>0,tiers.includes(k))
+   }
+   support.traverse(o=>{
+    if(!o.isMesh)return
+    const box=new Box3().setFromObject(o)
+    // Inside the BP7000 silhouette only the narrow battery deck gap is free.
+    if(box.max.z>-.1225&&box.max.y<bayFloor+n*.275+.005)
+     assert.ok(tiers.some(k=>box.min.y>=bayFloor+k*.275-.00041&&box.max.y<bayFloor+k*.275+.005))
+    if(box.max.y>bayFloor+n*.275+.005)assert.ok(box.max.z<-.1625)
+   })
+  }
+  // The merged (draw-call batched) station must include the same posts.
+  const station=acStation(new Group(),acCabinet(id,n),{x:2,y:bayFloor,z:1.71,w,h:n*.275+.356,d})
+  station.show()
+  const bay=new Box3().setFromObject(station.work.children[0])
+  if(n)assert.ok(bay.max.y>=bayFloor+n*.275)
+  station.dispose()
+  hardware.dispose()
+ }
+})
+
+test('A17E2 uses its right AC socket at every tier. BP7000-only deliveries do not ship the head again',t=>{
+ labels(t)
+ const id='sbmaxac',w=.72,d=.335
+ for(let n=0;n<=5;n++){
+  const unit=acCabinet(id,n),ports=unit.userData.ports
+  assert.ok(!Object.keys(ports).some(p=>p.startsWith('pv')))
+  near(unit.userData.size.height,.356+n*.275)
+  near(ports.ac[0],.356)
+  near(ports.ac[1],.298+n*.275)
+  const {lead}=acStand(new Group(),unit,{w,d})
+  const path=cordCurve(lead)
+  assert.ok(path.getLength()<=3)
+  assert.ok(path.getSpacedPoints(90).every(p=>p.x>.335))
+ }
+ for(const added of [0,1,3]){
+  const order={phase:'delivery',from:'hms',dev:'hms',kind:'ac',acStorage:id,acPacks:5,
+   kg:added?63*added:392,...(added?{pack:'bp7000',quantity:added}:{extraPack:'bp7000',extraPacks:5})}
+  const g={plan:{count:2},retrofit:{order,history:[]}}
+  const site={acPosition:{x:0,y:.072,z:0,w,h:1.731,d},cutAC(){}}
+  const stage=new Group(),scene=makeRetrofitScene(stage,g,site)
+  for(const phase of ['delivery','unpack','isolate','place','connect','test']){
+   order.phase=phase
+   for(const progress of [0,.5,1]){
+    order.progress=progress
+    const view=scene.update(g)
+    assert.ok([...view.eye.toArray(),...view.target.toArray()].every(Number.isFinite))
+    if(phase==='unpack'){
+     const carton=stage.getObjectByName('Sendung')
+     assert.equal(!!carton.getObjectByName('AC-Speicher · '+id),!added)
+     if(added)assert.ok(carton.getObjectByName('Expansion · bp7000'))
+    }
+   }
+  }
+  const station=stage.getObjectByName('AC · Speicherplatz')
+  assert.equal(station.getObjectByName('AC-Speicher · '+id).userData.packs.length,5)
+  assert.ok(station.getObjectByName('AC · Speicherleitung').visible)
+  scene.dispose()
+  assert.equal(stage.children.length,0)
+ }
+})
 test('Parcels clear closed rear doors, pallets use the lift, wheel rotation follows travel in both directions',t=>{
  labels(t)
  for(const [dev,kg,n,hub] of [['solix',33,0],['eco',27,0],['zen',26,0],['solix',87,2],['eco5',51,0],
@@ -493,5 +608,43 @@ test('Unpacking on the garden path keeps the cardboard and padding clear of the 
    }
   }
   scene.dispose()
+ }
+})
+
+test('Folded factory leads stay inside each shipment frame and deployed tails reach the routing origin',t=>{
+ const gradient=()=>({addColorStop(){}})
+ const ctx=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},
+  {get:(target,k)=>target[k]??(()=>{})})
+ const previous=globalThis.document
+ globalThis.document={createElement:()=>({getContext:()=>ctx})}
+ t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document})
+ const flex=mod('flex')
+ const flat=new Box3().setFromObject(panel(new Group(),flex,false,false,true),true)
+ assert.ok(flat.min.z>=-flex.th/2-.0001&&flat.max.y<=flex.h/2+.0001,'packed tails inside the carton')
+ const outward=panel(new Group(),flex)
+ outward.updateMatrixWorld(true)
+ for(const s of [-1,1]){
+  const over=new Raycaster(new Vector3(s*.105,flex.h/2+.024,-1),new Vector3(0,0,1))
+  assert.ok(over.intersectObject(outward).length>0,'both extensions turn around the top rim')
+  const seat=new Raycaster(new Vector3(.05+s*.0075,-.198,-1),new Vector3(0,0,1))
+  assert.ok(seat.intersectObject(outward)[0]?.point.z<-.029,'both tails arrive at the rear loom')
+ }
+ for(const id of ['joly','ulica','aiko'])for(const portrait of [false,true]){
+  const m=mod(id),stage=new Group()
+  const folded=panel(stage,m,portrait,false,true)
+  const bounds=new Box3().setFromObject(folded,true)
+  assert.ok(bounds.min.z>=-m.th/2-.0001,id+' intersects the next laminate')
+  const fitted=panel(stage,m,portrait)
+  fitted.updateMatrixWorld(true)
+  for(const s of [-1,0,1]){
+   const at=portrait?[-s*m.h/3,0,-1]:[0,s*m.h/3,-1]
+   const hit=new Raycaster(new Vector3(...at),new Vector3(0,0,1)).intersectObject(fitted)[0]
+   assert.ok(hit?.point.z<-.005,id+' split box '+s)
+  }
+  for(const s of [-1,1]){
+   const start=new Vector3(.05+s*.0075,-.194,-1)
+   const hit=new Raycaster(start,new Vector3(0,0,1)).intersectObject(fitted)[0]
+   assert.ok(hit?.point.z<-.029,id+' harness '+s)
+  }
  }
 })

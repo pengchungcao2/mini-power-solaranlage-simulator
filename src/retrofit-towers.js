@@ -1,5 +1,6 @@
 import {device,groupedPV,bankLimit} from './rules.js'
 export const packs={
+ bp7000:['Anker SOLIX BP7000',7000,126634,63,5],
  bp2700:['Anker SOLIX BP2700',2688,60800,27,5],
  bp5000:['Anker SOLIX BP5000',5024,97900,46,5],
  hb4020s:['Hoymiles HB-4020-S',4020,69900,40,3],
@@ -32,6 +33,8 @@ export function validBankGroups(cables,id){
  return loads.every(n=>n>0)
 }
 export function applyTo(towers,o){
+ // A separate AC battery never changes the original PV head or its inputs.
+ if(o.kind==='ac')return
  if(o.kind==='swap')towers[0]=head(o.dev,0)
  if(o.kind==='parallel')towers.push(head(o.dev,towers.length))
  const pack=o.kind==='pack'?o.pack:o.extraPack

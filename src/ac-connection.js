@@ -3,11 +3,13 @@ import {outletName} from './ac-outlet.js'
 import {device,initialRig} from './rules.js'
 import {meterFor} from './smart-meter.js'
 import {bothMicros} from './wiring.js'
+import {maxPorts} from './solarbank-max-spec.js'
 
 // A handover authorises the model interaction. It does not energise the AC side.
 export function wiredForAC(g){
  const n=g.plan.count,d=device(g.dev)
  if(!d||g.planning||g.checked||g.result||!g.readyAC||g.loc==null||g.loosePort!=null)return false
+ if(d.id==='sbmax'&&!maxPorts(g.cables))return false
  if(g.assemblyDevice&&g.bench&&g.bench.phase!==6)return false
  const limit=initialRig(g.plan,g.dev,g.receipt)?.ports??d.ports
  return g.cables?.length===n&&g.built?.length===n&&n>0&&g.built.every(Boolean)&&bothMicros(g)&&

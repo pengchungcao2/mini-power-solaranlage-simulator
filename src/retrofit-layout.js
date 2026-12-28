@@ -6,6 +6,7 @@ import {footprint} from './layout.js'
 import {device} from './rules.js'
 import {retrofitTowers,retrofitParallel,retrofitInputs,initialTowerCount,bankGroups} from './retrofit-towers.js'
 import {retrofitHub,packSpec} from './retrofit-parts.js'
+import {maxMount,maxMountIssue} from './max-stand.js'
 
 const vec=(...a)=>new Vector3(...a)
 // Operation owns a separate, editable furniture list. The original plan
@@ -75,6 +76,13 @@ export function installedDevice(g,d=device(g.dev)){
  towers.forEach((unit,i)=>{unit.at=pos(unit.size,x[i]);unit.offset=4*i})
  if(hub)hub.position.copy(pos(box,hubX))
  const ac=hub?vec(...hub.userData.ac).add(hub.position):first.ac.clone().add(first.at)
+ // One lead per series string, even when the customer picked sockets
+ // out of order. A battery only lifts the head, it cannot add PV inputs.
+ if(d.strings){
+  const ports=first.pv.map(jack=>jack.clone().add(first.at))
+  const localPorts=(g.cables||[]).slice()
+  return {...d,size:[width,height,depth],rig:{first,towers,hub,ac,ports,hosts:localPorts.map(()=>0),localPorts,bundled}}
+ }
  const inputs=retrofitInputs(g.cables||[],towers.length,bundled,bankGroups(g))
  const hosts=inputs.map(r=>r.tower),localPorts=inputs.map(r=>r.port)
  const ports=Array.from({length:4*towers.length},(_,i)=>{
@@ -136,4 +144,19 @@ export function installedPose(g,frames,d=installedDevice(g)){
  const anchor=freeAnchor(g,frames,d)
  const pose=terminalPose(machinePose(frames[anchor.face],anchor,d,g[oldRoofSurvey]),d)
  return {anchor,pose}
+}
+
+// Inspect the paid site, including the original if this is a legacy
+// installation. A proposed pack order already has a surveyed installedAt.
+export function maxSiteMount(g,order){
+ if(g.dev!=='sbmax')return null
+ const view=order?{...g,retrofit:{history:[...g.retrofit?.history??[],order]}}:g
+ return maxMount(installedPose(view,surfaces(g.plan)).pose)
+}
+export function maxSiteWarning(g){
+ if(g.dev!=='sbmax'||!g.plan)return ''
+ const pending=g.retrofit?.order?.kind==='pack'?g.retrofit.order:null
+ const latest=pending??g.retrofit?.history?.findLast(o=>o.kind==='pack')
+ if(latest?.siteVersion>=2||!latest&&g.loc!==3)return ''
+ return maxMountIssue(maxSiteMount(g,pending))
 }
