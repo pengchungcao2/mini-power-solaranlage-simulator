@@ -1,0 +1,121 @@
+id,dataset,brand,model,group,nominal_wh,grid_idle_w,battery_idle_w,grid_at_reserve_w,meter_unsplit_w,eps_grid_w,eps_battery_w,manual_self_use_w,pair_grid_w,pair_battery_w,pair_total_w,pair_basis,pair_n,pair_ids,sources,conditions
+sb1,catalog,Anker SOLIX,Anker SOLIX Solarbank E1600 (A17C03A2),dc,1600,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+sb2pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Pro (A17C1),plug_in,1600,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+sb2plus,catalog,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Plus (A17C3),plug_in,1600,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+sb2ac,catalog,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 AC (A17C2),plug_in,1600,8.8,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T20,无光照、唤醒时 Schuko 侧，夜间可休眠。
+sb3pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 3 E2700 Pro (A17C5),plug_in,2688,9.5,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T0|T2,并网待机 9.5 W，睡眠 0 W。另一版实测 7.7 W，关外接插座后 2–3 W，未混合模式。
+sb4pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 4 E5000 Pro (AE103),plug_in,5024,3.5,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T14|T35|T40,单机插头 3.5 W，另由电池供电。CHIP 待机 7.4 W、开离网口 35.6 W。带 BP5000 共 10.048 kWh 时并网 1 W、内部约 16 W（SOC 1% / 6 h 14 min），低 SOC 休眠并网 9 W。套装未纳入单机均值。
+sbmax,catalog,Anker SOLIX,Anker SOLIX Solarbank Max (AE111),plug_in,7000,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+sbmaxac,catalog,Anker SOLIX,Anker SOLIX Solarbank Max AC (A17E2),plug_in,7000,,,,,2.64,29,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T8,开离网口时插头 2.64 W、内部 29 W，不能当普通待机。
+stream5000,catalog,EcoFlow,EcoFlow STREAM 5000,plug_in,5024,,,6.95,7.4,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T38|T25,CHIP 普通待机 7.4 W，开离网口 9.6 W。另一测试低电量并网 6.5–7.4 W，中点 6.95 W。
+streamac5000,catalog,EcoFlow,EcoFlow STREAM AC 5000,plug_in,5024,6,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T6,离网口关闭。开离网口、UPS 和 X-Boost 后约 9 W。
+sf800plus,catalog,Zendure,Zendure SolarFlow 800 Plus (ZDSF800PLS),plug_in,1920,0,1.6,,,,,,0,1.6,1.6,measured,1,sf800plus,T12|T18,并网待机，取比较表 Plus 行。另测插头 0.1–0.3 W，日掉电 4–5%，未混入不同工况。
+sf1600acplus,catalog,Zendure,Zendure SolarFlow 1600 AC+,plug_in,1920,1,2,,,,,,1,2,3,measured,1,sf1600acplus,T48,唤醒待机。
+sf2400ac,catalog,Zendure,Zendure SolarFlow 2400 AC + 1 × AB3000X,plug_in,2880,0,3.6,,,,,,0,3.6,3.6,measured,1,sf2400ac,T12,并网待机，取比较表 AC 行，非 AC+。
+sf2400acplus,catalog,Zendure,Zendure SolarFlow 2400 AC+ (ZDSF2400AC+),plug_in,2400,0.7,2.7,,,,,,0.7,2.7,3.4,measured,1,sf2400acplus,T7|T12,并网待机，跨评测复用同组读数，只计一次。
+sf2400pro,catalog,Zendure,Zendure SolarFlow 2400 Pro (ZDSF2400P),plug_in,2400,0.74,2.9,,,,,,0.74,2.9,3.64,measured,1,sf2400pro,T12|T13|T36,唤醒待机。另一测试电网 0.1–0.3 W，离网 72 Wh/日。CHIP 5.8 W，开离网口 10.5 W。
+sf3000mixacplus,catalog,Zendure,Zendure SolarFlow 3000 Mix AC+ (ZDA2601),plug_in,8038.4,,,0,,,,,0.56,3.45,4.01,brand_mean,7,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hallhyper2000,T50,10% SOC，低电量时电网侧。
+sf4000mixacplus,catalog,Zendure,Zendure SolarFlow 4000 Mix AC+ (ZDA2502),plug_in,8038.4,,,7,,,,,0.56,3.45,4.01,brand_mean,7,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hallhyper2000,T51,10% SOC。未采用 4000 Mix Pro 的内部功耗。
+sf4000mixpro,catalog,Zendure,Zendure SolarFlow 4000 Mix Pro (ZDA2501),plug_in,8038.4,0,6.76,,,,,,0,6.76,6.76,measured,1,sf4000mixpro,T4|T3,同测点组的并网和内部功耗。另测插头 0.1 W，40 h 后回充 359 Wh（含充电损耗），未作纯内部损耗。
+hb4020x,catalog,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),plug_in,4020,7.5,0,,,,,,7.5,0,7.5,measured,1,hb4020x,T16,作者明确正常待机不取电池能量。
+hb4020ac,catalog,Hoymiles,Hoymiles HiBattery 4020 AC (HB-4020-AC),plug_in,4020,,,,,,,,5.75,0.2,5.95,brand_mean,2,hb4020x|hb1920ac,,待确认
+hb1920ac,catalog,Hoymiles,Hoymiles HiBattery 1920 AC (HB-1920-AC-SV),plug_in,1920,4,0.39,,,,,,4,0.39,4.39,measured,1,hb1920ac,T22|T21,唤醒待机，电池侧由 SOC 换算。深睡分别为 2.6 / 0.24 W。另一测试仅电网 3.5 W。
+streamacpro,catalog,EcoFlow,EcoFlow STREAM AC Pro,plug_in,1920,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+streamultra,catalog,EcoFlow,EcoFlow STREAM Ultra,plug_in,1920,,,,5.8,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T37,CHIP 普通待机 5.8 W，开离网口 8.3 W，未拆分两路。
+streamultrax,catalog,EcoFlow,EcoFlow STREAM Ultra X,plug_in,3840,5,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T24|T23,HomeWizard 智能插头，固件更新后夜间 5 W。开逆变器的功耗不纳入。
+sf800,catalog,Zendure,Zendure SolarFlow 800 + 1 × AB2000X,plug_in,1920,,,,,,,,0.56,3.45,4.01,brand_mean,7,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hallhyper2000,,待确认
+sf800pro,catalog,Zendure,Zendure SolarFlow 800 Pro (ZDSF800P),plug_in,1920,0.2,,,,,,,0.56,3.45,4.01,brand_mean,7,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hallhyper2000,T42,并网插头。离网每天另耗 100–120 Wh，不与插头值相加。
+sf800pro2,catalog,Zendure,Zendure SolarFlow 800 Pro 2 (ZDA2503),plug_in,1920,,,,,,,,0.56,3.45,4.01,brand_mean,7,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hallhyper2000,,待确认
+hyper2000,catalog,Zendure,Zendure Hyper 2000 + 1 × AB2000X,plug_in,1920,,,,,,,,0.56,3.45,4.01,brand_mean,7,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hallhyper2000,,待确认
+aio2400,catalog,Zendure,Zendure AIO 2400,dc,2400,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+sxt500,catalog,SunEnergyXT,SunEnergyXT 500,plug_in,5024,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+sxt500pro,catalog,SunEnergyXT,SunEnergyXT 500 PRO,plug_in,5024,,,,8,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,PVE|VF,固件 9.1.3 复测静息总计 8 W，电网或电池切换取电，非两路各 8 W。旧固件夜间 23 W、白天 PV 运行 35 W 不混用。
+aura5000,catalog,Growatt,Growatt AURA 5000 AC,plug_in,5024,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+msa2,catalog,Hoymiles,Hoymiles MicroStorage MS-A2,plug_in,2240,,,,,,,,5.75,0.2,5.95,brand_mean,2,hb4020x|hb1920ac,T26,离网约 0.6 W，原文提示不确定，未纳入并网均值。
+b2500d,catalog,Marstek,Marstek SATURN B2500-D,dc,2240,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+jupiterc,catalog,Marstek,Marstek JUPITER C,plug_in,2560,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+jupitere,catalog,Marstek,Marstek JUPITER E,plug_in,5120,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+jupitercplus,catalog,Marstek,Marstek JUPITER C Plus (MST-HIE2.5-0800),plug_in,2560,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T45,带扩展包时插头 0.3 W，24 h SOC 降 2%，不当作单机。
+venusa,catalog,Marstek,Marstek VENUS A,plug_in,2120,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+venusc,catalog,Marstek,Marstek VENUS C,plug_in,2560,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+venuse2,catalog,Marstek,Marstek VENUS E 2.0,plug_in,5120,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+venuse3,catalog,Marstek,Marstek VENUS E 3.0,plug_in,5120,7,,8,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T43|T19,智能插头。另一测试 10% SOC 时为 8 W。
+bp1600,catalog,Anker SOLIX,Anker SOLIX BP1600 (A17C13Z1-85),expansion,1600,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+bp2700,catalog,Anker SOLIX,Anker SOLIX BP2700 (A17C53Z1-85),expansion,2688,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+bp5000,catalog,Anker SOLIX,Anker SOLIX BP5000 (AE1033Z1-85),expansion,5024,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+bp7000,catalog,Anker SOLIX,Anker SOLIX BP7000 (A17E23Z1-80),expansion,7000,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+stream5000ext,catalog,EcoFlow,EcoFlow STREAM Erweiterungsbatterie 5000,expansion,5024,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+ab2000x,catalog,Zendure,Zendure AB2000X (ZDAB2000X),expansion,1920,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+ab2000l,catalog,Zendure,Zendure AB2000L,expansion,1920,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+ab3000x,catalog,Zendure,Zendure AB3000X,expansion,2880,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+ab3000l,catalog,Zendure,Zendure AB3000L (ZDB2503),expansion,2880,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+hb4020s,catalog,Hoymiles,Hoymiles HiBattery 4020 S (HB-4020-S),expansion,4020,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+sxtb500,catalog,SunEnergyXT,SunEnergyXT B500,expansion,5024,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+jupitercplusext,catalog,Marstek,Marstek JUPITER C Plus Zusatzakku (MST-E2.5ST),expansion,2560,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+lb16dg3,catalog,Hoymiles,Hoymiles LB-16D-G3,rack,16000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+lb15dg3,catalog,Hoymiles,Hoymiles LB-15D-G3,rack,14900,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+lb6dg3,catalog,Hoymiles,Hoymiles LB-6D-G3,rack,6000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+hione8bg3,catalog,Hoymiles,Hoymiles HiOne-8B-G3,rack,8000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luna1071s11,catalog,Huawei,Huawei LUNA2000-107-1S11,c_i,107500,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luna1612s11,catalog,Huawei,Huawei LUNA2000-161-2S11,c_i,161300,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luna2152s10,catalog,Huawei,Huawei LUNA2000-215-2S10,c_i,215000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luna5s0,catalog,Huawei,Huawei LUNA2000-5-S0,rack,5000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luna7s1,catalog,Huawei,Huawei LUNA2000-7-S1,rack,6900,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luna10s0,catalog,Huawei,Huawei LUNA2000-10-S0,rack,10000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luna14s1,catalog,Huawei,Huawei LUNA2000-14-S1,rack,13800,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luna15s0,catalog,Huawei,Huawei LUNA2000-15-S0,rack,15000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luna21s1,catalog,Huawei,Huawei LUNA2000-21-S1,rack,20700,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luna5e0,catalog,Huawei,Huawei LUNA2000-5-E0,expansion,5000,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+luna7e1,catalog,Huawei,Huawei LUNA2000-7-E1,expansion,6900,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+luna5e1,catalog,Huawei,Huawei LUNA2000-5-E1,expansion,5000,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+fla48206wg1eu,catalog,Felicity,Felicity FLA48206WG1-EU,rack,10500,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+flb48230wg1h,catalog,Felicity,Felicity FLB48230WG1-H,rack,11700,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+flb48100wg1h,catalog,Felicity,Felicity FLB48100WG1-H,rack,5120,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+fla48230eu,catalog,Felicity,Felicity FLA48230-EU,rack,11800,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+fla48280tg2eu,catalog,Felicity,Felicity FLA48280TG2-EU,rack,14300,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+fla48460tg2eu,catalog,Felicity,Felicity FLA48460TG2-EU,rack,23500,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+flb48314tg1h,catalog,Felicity,Felicity FLB48314TG1-H,rack,16000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+fla48280eu,catalog,Felicity,Felicity FLA48280-EU,rack,14300,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+flb48314tg1,catalog,Felicity,Felicity FLB48314TG1,rack,16000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luxe48100lg04,catalog,Felicity,Felicity LUX-E-48100LG04,rack,5120,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+us3000c,catalog,Pylontech,Pylontech US3000C,rack,3550,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+us2000c,catalog,Pylontech,Pylontech US2000C,rack,2400,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+us5000c,catalog,Pylontech,Pylontech US5000C,rack,4800,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+sef5proc,catalog,Deye,Deye SE-F5 Pro-C,rack,5120,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+seg51prob,catalog,Deye,Deye SE-G5.1 Pro-B,rack,5120,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+bosg51pro,catalog,Deye,Deye BOS-G Pack 5.1 Pro,expansion,5120,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+sbr096,catalog,Sungrow,Sungrow SBR096,rack,9600,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+tbat58v2,catalog,SolaX,SolaX T-BAT H 5.8 V2 Master,rack,5800,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+hv11550v2,catalog,SolaX,SolaX HV11550 V2 Slave,expansion,5800,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+tbhs51,catalog,SolaX,SolaX TB-HS51,expansion,5100,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+axe50l,catalog,Growatt,Growatt AXE 5.0L,rack,5000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+apx5p,catalog,Growatt,Growatt APX 5.0P mit 98034-P2,rack,5000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+apx10p,catalog,Growatt,Growatt APX 10.0P mit 98034-P2,rack,10000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+apx15p,catalog,Growatt,Growatt APX 15.0P mit 98034-P2,rack,15000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+apx50pb1,catalog,Growatt,Growatt APX 5.0P-B1 · Einzelmodul,expansion,5000,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+hbp80,catalog,Haier,Haier Smart Cube HBP-8.0,rack,8060,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+hbp50,catalog,Haier,Haier Smart Cube HBP-5.0,rack,5380,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+venusd,catalog,Marstek,Marstek VENUS D (MST-HI-2200),plug_in,2560,7,,7,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T70|T69,Venus D 整机并网 7 W。另一测试 10% SOC 同值。
+venusdext,catalog,Marstek,Marstek VENUS D MST-E2.5ST-D,expansion,2560,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+ab1000,catalog,Zendure,Zendure SolarFlow AB1000 (ZDAB1000),expansion,960,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+ab2000,catalog,Zendure,Zendure SolarFlow AB2000 (ZDAB2000),expansion,1920,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+ab2000s,catalog,Zendure,Zendure SolarFlow AB2000S (ZDAB2000S),expansion,1920,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+pvhub1200,catalog,Zendure,Zendure SolarFlow PVHub 1200 + AB1000,dc,960,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+pvhub1200ab2000,catalog,Zendure,Zendure SolarFlow PVHub 1200 + AB2000,dc,1920,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+pvhub2000ab1000,catalog,Zendure,Zendure SolarFlow PVHub 2000 + AB1000,dc,960,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+pvhub2000,catalog,Zendure,Zendure SolarFlow PVHub 2000 + AB2000,dc,1920,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+pvhub2000s,catalog,Zendure,Zendure SolarFlow PVHub 2000 + 2 × AB2000S,dc,3840,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+venusaext,catalog,Marstek,Marstek VENUS A MST-E2.0ST,expansion,2120,,,,,,,,,,,not_transferable,0,,,扩展包不重复计主机。
+hp2000ultra,advanced,Jackery,Jackery HomePower 2000 Ultra,plug_in,2048,1,8.6,,,,,,1,8.6,9.6,measured,1,hp2000ultra,T12,比较表 Hybrid 行，未采用近名机。
+avocadoorbitm,advanced,priwatt,priwatt Avocado Orbit M · Fox ESS,plug_in,2110,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+conowcbe2000pro,advanced,CONOW,CONOW CBE2000 Pro,plug_in,2048,,,,,,,11.5,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,CBE,厂家手册 01，第 15–16 页，关旁路自耗 11.5 W。不是两路实测。
+conowlyra2500pro,advanced,CONOW,CONOW Lyra 2500 Pro,plug_in,2560,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+indevolt3000pro,advanced,Indevolt,Indevolt SolidFlex 3000 Hybrid Pro,plug_in,2010,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+solakonone,advanced,Solakon,Solakon ONE,plug_in,2110,,,0,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T75,10% SOC 时从保留电量供电，插头读零不等于无待机。
+maxxicharge5v2,advanced,Maxxisun,Maxxisun Maxxicharge 5.0 V2 + CCU V2 2300 W,plug_in,5222.4,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T78,CCU V2，满电接直流电源约 7 W，开 UPS 约 25 W，未换算并网。
+solmate3,advanced,EET,EET SolMate 3,plug_in,2560,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
+hallhyper2000,advanced,Zendure,Zendure Hyper 2000 + AB2000,plug_in,1920,1.5,4.58,,,,,,1.5,4.58,6.08,measured,1,hallhyper2000,T27,Hyper 2000 + AB2000，插头和电池两路。24 h 电池损失 100–120 Wh 取中点 / 24。未转给 AB2000X。
+bosg25pro,system,Deye,Deye BOS-G25-Pro · Referenzsystem,rack,25600,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+ths102,system,SolaX,SolaX T-HS10.2 · Referenzsystem,rack,10200,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+luna2000-2mwh-2h1,windows,Huawei,LUNA2000-2.0MWH-2H1,c_i,2032000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
+hit-unassigned,windows,Hoymiles,HIT-10/12/15/20L-G3 + 10 kWh (电池型号待确认),unassigned,10000,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
