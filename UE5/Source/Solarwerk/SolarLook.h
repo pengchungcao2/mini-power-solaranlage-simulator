@@ -41,6 +41,14 @@ struct FProfile
         if(WhiteK!=6500.f) { Post.bOverride_WhiteTemp=true; Post.WhiteTemp=WhiteK; }
         if(SatGain!=1.f) { Post.bOverride_ColorSaturation=true; Post.ColorSaturation.W*=SatGain; }
         if(ContrastGain!=1.f) { Post.bOverride_ColorContrast=true; Post.ColorContrast.W*=ContrastGain; }
+        // Open the shadows without fog: a gamma lift on the dark range and
+        // less local shadow contrast, so dark facades and equipment stay readable.
+        if(ShadowGamma!=1.f) { Post.bOverride_ColorGammaShadows=true; Post.ColorGammaShadows.W*=ShadowGamma; }
+        if(ShadowLocal!=1.f)
+        {
+            Post.bOverride_LocalExposureShadowContrastScale=true;
+            Post.LocalExposureShadowContrastScale*=ShadowLocal;
+        }
         if(BloomGain!=1.f) { Post.bOverride_BloomIntensity=true; Post.BloomIntensity*=BloomGain; }
         if(VignetteGain!=1.f) { Post.bOverride_VignetteIntensity=true; Post.VignetteIntensity*=VignetteGain; }
         if(AoGain!=1.f)
