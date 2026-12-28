@@ -20,7 +20,31 @@ void contains(const Text& pdf,const Text& label)
         assert(false);
     }
 }
-void check(const Text& pdf,const char* path,int due,int prior=0)
+void checkLeads(const Text& pdf,const Game& g,const UpgradeOffer* pending=nullptr)
+{
+    // Historical stock and the proposed purchase share the PDF. Count real
+    // material lines only, never a free-form route warning in the footer.
+    int home=0,rack=0;
+    for(int i=0;i<g.receipt.size;++i)
+    {
+        home+=int(g.receipt.rows[i].kind==Supply::AC);
+        rack+=int(g.receipt.rows[i].kind==Supply::BatteryAC);
+    }
+    auto add=[&](const UpgradeOffer& q)
+    {
+        if(q.bought15()) ++(q.acStore>=0?rack:home);
+    };
+    for(const auto& item:g.upgrade.history) add(item);
+    if(pending) add(*pending);
+    auto rows=[&](const char* title)
+    {
+        int n=0;
+        for(auto at=pdf.find(title);at!=Text::npos;at=pdf.find(title,at+1)) ++n;
+        return n;
+    };
+    assert(rows("AC-Leitung zum Haus")==home && rows("AC-Leitung am Speicher")==rack);
+}
+void check(const Text& pdf,const char* path,int due,const Game& g,int prior=0,const UpgradeOffer* pending=nullptr)
 {
     assert(pdf.starts_with("%PDF-1.4") && pdf.ends_with("%%EOF\n"));
     const auto tag=pdf.find("\n%MPQUOTE1:");
@@ -31,7 +55,7 @@ void check(const Text& pdf,const char* path,int due,int prior=0)
         assert(pdf.find(marker)==Text::npos);
     contains(pdf,"Alle Preise sind simuliert");
     contains(pdf,"Jolywood");
-    contains(pdf,"AC-Leitung");
+    checkLeads(pdf,g,pending);
     contains(pdf,prior?"Nur die geplante Erweiterung":"Summe der geplanten Anlage");
     contains(pdf,report::paper::num(due*.01)+" €");
     if(prior)
@@ -58,7 +82,7 @@ struct Fixture
         assert(g.cfg.count==count && g.reviewOrder());
         const auto before=g.balanceCents;
         const auto sheet=report::materials(g,h);
-        check(sheet,unit?"materials-roof.pdf":"materials-plan.pdf",g.receipt.total);
+        check(sheet,unit?"materials-roof.pdf":"materials-plan.pdf",g.receipt.total,g);
         if(!unit) contains(sheet,"Hoymiles HMS-800-2WB");
         assert(report::materials(g,h,0).empty() && report::materials(g,h,-1,0).empty());
         assert(before==g.balanceCents && !g.paid && g.stage==Stage::Order && g.approveOrder());
@@ -89,7 +113,7 @@ struct Fixture
         const auto history=g.upgrade.history.size();
         const auto energy=h.stored;
         const auto data=report::materials(g,h,i);
-        check(data,path,order.dueCents,g.receipt.total+g.upgrade.spentCents);
+        check(data,path,order.dueCents,g,g.receipt.total+g.upgrade.spentCents,&order);
         contains(data,label);
         if(history) contains(data,"Nachrüstung 01");
         if(order.creditCents)
@@ -116,6 +140,39 @@ struct Fixture
         assert(g.balanceCents==funds-order.dueCents && g.upgrade.history.size()==history+1);
     }
 };
+void unavailableLead()
+{
+    Game g;
+    Life h;
+    auto& b=g.cfg;
+    b={Site::Garden,0,3,2};
+    g.budgetCents=g.balanceCents=baseBudget;
+    g.plan(true);
+    assert(b.acLead(b.outletAnchor()).state==aclead::State::Supplied && g.reviewOrder());
+    const auto included=g.receipt;
+    const auto original=report::materials(g,h);
+    checkLeads(original,g);
+    contains(original,"AC-Leitung zum Haus / 3 m");
+    assert(g.reviseOrder());
+    // Keep the entire PV layout unchanged. Only the outlet moves.
+    Anchor outlet{Face::EG,300.,0.};
+    const auto from=b.acOrigin(),to=b.homeOutlet(outlet);
+    outlet.v=from.y+800.-std::abs(from.x-to.x)-std::abs(from.z-to.z);
+    assert(b.setOutlet(outlet));
+    const auto route=b.acLead(outlet);
+    assert(std::abs(route.cm-800.)<1.e-7 && route.state==aclead::State::Unavailable);
+    assert(route.allowed() && !route.number() && !route.cents && g.reviewOrder());
+    assert(g.receipt.size+1==included.size && g.receipt.total==included.total);
+    for(int k=0;k<4;++k) assert(g.receipt.groups[k]==included.groups[k]);
+    for(int i=0;i<g.receipt.size;++i)
+        assert(g.receipt.rows[i].kind!=Supply::AC && g.receipt.rows[i].kind!=Supply::BatteryAC);
+    const auto pdf=report::materials(g,h);
+    assert(pdf.starts_with("%PDF-1.4") && pdf.ends_with("%%EOF\n"));
+    checkLeads(pdf,g);
+    contains(pdf,report::paper::num(included.total*.01)+" €");
+    assert(g.approveOrder() && g.balanceCents==baseBudget-included.total);
+    std::puts("PASS materials: Zendure at 8 m, no finished lead on the bill or PDF, unchanged total");
+}
 void hardware()
 {
     Fixture f(0,2);
@@ -204,7 +261,7 @@ void optimizer()
     {
         const auto q=g.tigoQuote(h,i);
         const auto data=report::materials(g,h,-1,i);
-        check(data,i?"materials-second-tigo.pdf":"materials-tigo.pdf",q.priceCents,g.receipt.total+g.upgrade.spentCents);
+        check(data,i?"materials-second-tigo.pdf":"materials-tigo.pdf",q.priceCents,g,g.receipt.total+g.upgrade.spentCents);
         contains(data,"Tigo TS4-A-O");
         if(i) assert(data.find("(Optimierer) Tj")!=Text::npos);
         assert(g.installTigo(h,i) && report::materials(g,h,-1,i).empty());
@@ -232,7 +289,7 @@ void huawei()
         if(packs) contains(pdf,"LUNA2000-"+std::to_string(7*packs)+"-S1");
         else assert(pdf.find("LUNA2000")==Text::npos);
         contains(pdf,report::paper::num(b.map0Price()*.01)+" €");
-        if(count==20 && packs==3) check(pdf,"materials-map.pdf",g.receipt.total);
+        if(count==20 && packs==3) check(pdf,"materials-map.pdf",g.receipt.total,g);
         ++sets;
     }
     assert(sets==20);
@@ -244,6 +301,7 @@ int main()
     assert(report::paper::quoteComment("A")=="%MPQUOTE1:QQ==\n");
     assert(report::paper::quoteComment("AB")=="%MPQUOTE1:QUI=\n");
     assert(report::paper::quoteComment("€")=="%MPQUOTE1:4oKs\n");
+    unavailableLead();
     hardware();
     branchPrices(4);
     branchPrices(6);

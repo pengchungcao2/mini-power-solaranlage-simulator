@@ -105,7 +105,8 @@ void movedStorage()
     assert(g.setUpgradePacks(choice,2,3) && g.beginReplacement(choice,&t.home));
     assert(g.replacementFloor(Face::OG,&t.home) && g.confirmReplacement(&t.home));
     const auto q=g.upgradeOffer(choice);
-    assert(q.relocated && q.acHalfMetres>0 && q.extraPacks==3);
+    assert(q.relocated && q.acHalfMetres==(q.acCents?30:0) && q.extraPacks==3);
+    assert(q.acCents==g.replacement.draft.acLead(g.replacement.draft.outletAnchor()).cents);
     assert(t.home.trigger(Fault::Heat));
     t.compare(choice);
     auto& b=t.bench;

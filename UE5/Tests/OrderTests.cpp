@@ -72,7 +72,13 @@ void checkBill(const Build& b,const Order& q)
             assert(row.cents==row.amount*yPairCents(row.number));
             yPairs[row.number]+=row.amount;
         }
-        if(row.byLength()) { assert(row.kind==Supply::AC && row.cents==50*row.amount); ac+=row.cents; }
+        if(row.kind==Supply::AC)
+        {
+            const auto lead=b.acLead(b.outletAnchor());
+            if(row.byLength()) assert(lead.state==aclead::State::Fixed && row.cents==50*row.amount);
+            else assert(lead.allowed() && row.number==lead.number() && row.amount==1 && row.cents==lead.cents);
+            ac+=row.cents;
+        }
     }
     assert(mounts==(b.fence()?0:b.count) && stones==(b.ballast()?4*b.count:0));
     int extra=0;
@@ -81,7 +87,9 @@ void checkBill(const Build& b,const Order& q)
     assert(metres*100.+1.e-6>=q.measured && connectors==(runs+extra)*2);
     assert(std::abs(q.measured-b.purchasedWireLength())<1.e-6);
     assert(yPairs[2]==b.branchPairs(2) && yPairs[3]==b.branchPairs(3));
-    assert(dc>0 && ac>0 && q.groups[3]==dc+ac+connectors*279+yPairs[2]*990+yPairs[3]*1490);
+    const auto price=b.acLead(b.outletAnchor());
+    assert(ac==(price.state==aclead::State::Fixed?50*b.legacyACHalfMetres(b.outletAnchor()):price.cents));
+    assert(dc>0 && q.groups[3]==dc+ac+connectors*279+yPairs[2]*990+yPairs[3]*1490);
 }
 
 void commission(Game& g)
@@ -200,9 +208,11 @@ void project(Site site,int panel,int unit,bool isFree)
             ++meters;
         }
         paired+=int(row.kind==Supply::Inverter);
-        acLines+=int(row.byLength());
+        acLines+=int(row.kind==Supply::AC);
     }
-    assert(meters==int(meter) && paired==int(unit==6) && acLines==1);
+    const auto quoted=g.cfg.acLead(g.cfg.outletAnchor());
+    assert(quoted.allowed() && meters==int(meter) && paired==int(unit==6));
+    assert(acLines==int(quoted.state==aclead::State::Fixed || quoted.number()>0));
     assert(g.approveOrder() && !g.approveOrder() && !g.reviseOrder());
     const int balance=initial-total;
     assert(g.stage==Stage::Delivery && g.paid && g.balanceCents==balance);
@@ -278,6 +288,7 @@ void arrays()
                     b.count=n;
                     b.unit=b.large()?b.hybrid(pack):pack?2:n>2?1:0;
                     b.resetPose();
+                    assert(b.seedACLead());
                     const auto order=quote(b,baseBudget);
                     assert(order.valid() && order.size<=int(std::size(order.rows)));
                     checkBill(b,order);

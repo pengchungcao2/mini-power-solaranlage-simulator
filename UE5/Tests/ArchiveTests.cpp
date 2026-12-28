@@ -55,7 +55,7 @@ struct HomeState
     bool store(const fs::path& p) const { return archive::save(p.wstring().c_str(),g,l,award); }
     bool open(const fs::path& p) { return archive::load(p.wstring().c_str(),g,l,award); }
     void start(Site site,int unit,int panels,bool freePlay=true,int panel=1,bool legacyDirect=false,
-               bool planned=false,bool custom=false,bool outlet=false)
+               bool planned=false,bool custom=false,bool outlet=false,double acRouteCm=0.,bool shortMount=false)
     {
         g.cfg.assignJob(int(site));
         g.cfg.count=panels;
@@ -103,6 +103,19 @@ struct HomeState
             g.cfg.peer=unit;
             g.cfg.third=panels>8?unit:-1;
             g.cfg.dock=connectionFor(unit,unit);
+        }
+        if(shortMount)
+        {
+            g.cfg.mount={Face::Ground,g.cfg.house().front-90.,-440.};
+            assert(g.cfg.layoutOK() && g.cfg.acLead(g.cfg.outletAnchor()).state==aclead::State::Supplied);
+        }
+        if(acRouteCm>0.)
+        {
+            // Hold the device and DC routes fixed, varying only the floor socket.
+            Anchor at{Face::EG,300.,0.};
+            const auto from=g.cfg.acOrigin(),to=g.cfg.homeOutlet(at);
+            at.v=from.y+acRouteCm-std::abs(from.x-to.x)-std::abs(from.z-to.z);
+            assert(g.cfg.setOutlet(at) && std::abs(g.cfg.acDistance(at)-acRouteCm)<1.e-7);
         }
         assert(g.reviewOrder() && g.approveOrder());
         g.tick(freightSeconds);
@@ -346,6 +359,138 @@ void independentRoofObjects(const fs::path& dir)
     assert(b.g.farm.generated==farm.generated && b.g.farm.stored==farm.stored);
     assert(b.l.recent.count==a.l.recent.count && b.l.total.pv==a.l.total.pv);
     std::puts("PASS archive: default roof compatibility, V9 roof sizes, shading, invalid records, park ledgers and readings");
+}
+
+void historicLead(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"BeforeLeads.swa",copy=dir/"BeforeLeadsCopy.swa";
+    a.start(Site::Tile,2,4,true,0);
+    auto& g=a.g;
+    auto& d=g.cfg.design;
+    // A prior installer paid for a cut longer than the current 15 m maximum.
+    // Construct the old invoice directly without going through modern Apply.
+    d.acFloor=Face::EG;
+    d.acX=d.rear();
+    d.acY=d.half()-15.;
+    assert(d.outletOK(g.cfg,d.acFloor,d.acX,d.acY));
+    const auto point=g.cfg.outletAnchor();
+    assert(!g.cfg.acLead(point).allowed());
+    const int half=g.cfg.legacyACHalfMetres(point);
+    auto& bill=g.receipt;
+    int index=-1;
+    for(int i=0;i<bill.size;++i) if(bill.rows[i].kind==Supply::AC) index=i;
+    assert(index>=0 && half>30);
+    auto& row=bill.rows[index];
+    const int difference=half*50-row.cents;
+    row={Supply::AC,0,half,half*50};
+    bill.total+=difference;
+    bill.groups[3]+=difference;
+    g.balanceCents-=difference;
+    a.l.setInvestment(bill.total,g.upgrade.spentCents);
+    assert(a.store(slot) && b.open(slot));
+    assert(b.g.receipt.rows[index].byLength() && b.g.receipt.rows[index].amount==half);
+    assert(b.g.receipt.total==bill.total && b.g.balanceCents==g.balanceCents);
+    assert(b.store(copy) && read(slot)==read(copy));
+    ++row.amount;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    std::puts("PASS archive: historic overlength AC lead, exact old billing, no repricing");
+}
+
+void paidMove(const fs::path& dir)
+{
+    const auto slot=dir/"PaidMove.swa";
+    for(int id:{2,3})
+    {
+        HomeState a,b;
+        a.start(Site::Garden,id,2,true,0,false,false,false,false,0.,true);
+        auto& g=a.g;
+        const int before=g.receipt.total;
+        const auto initial=g.cfg.mount;
+        for(double delta:{700.,0.,700.})
+        {
+            g.beginLayout();
+            assert(g.editing);
+            g.cfg.mount=initial;
+            g.cfg.mount.v+=delta;
+            assert(g.commit(true));
+            // Skip the repeated installation animation for the same wiring.
+            g.step=Step::Finish;
+            a.l.applyEnvironment(g.cfg);
+            a.l.setInvestment(g.receipt.total,g.upgrade.spentCents);
+            const int due=id==2?3790:0;
+            assert(g.receipt.total==before+due && g.balanceCents==g.budgetCents-before-due);
+            assert(a.store(slot) && b.open(slot));
+            assert(b.g.receipt.total==before+due && retrofit::owns15(b.g)==(id==2));
+        }
+    }
+    std::puts("PASS archive: paid Anker and Zendure position changes, zero duplicate charges");
+}
+
+void unavailableLead(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"NoShopLead.swa",copy=dir/"NoShopLeadCopy.swa",expanded=dir/"NoShopLeadExpanded.swa";
+    a.start(Site::Garden,3,2,true,0,false,false,false,false,800.);
+    const auto paid=a.g.receipt.total;
+    auto verify=[&](const Game& g)
+    {
+        const auto lead=g.cfg.acLead(g.cfg.outletAnchor());
+        assert(std::abs(lead.cm-800.)<1.e-7 && lead.state==aclead::State::Unavailable);
+        assert(lead.allowed() && !lead.cents && !lead.number() && !retrofit::owns15(g));
+        assert(g.paid && g.receipt.total==paid && g.balanceCents==g.budgetCents-paid-g.upgrade.spentCents);
+        for(int i=0;i<g.receipt.size;++i)
+            assert(g.receipt.rows[i].kind!=Supply::AC && g.receipt.rows[i].kind!=Supply::BatteryAC);
+    };
+    verify(a.g);
+    assert(a.store(slot) && b.open(slot));
+    verify(b.g);
+    assert(b.store(copy) && read(slot)==read(copy));
+    // A forged, free 3 m line cannot make an 8 m route valid as a stock kit.
+    a.g.receipt.add(3,Supply::AC,1,0,3);
+    assert(!a.store(slot) && read(slot)==read(copy));
+    b.buy(-1);
+    assert(b.g.cfg.count==3 && b.g.upgrade.history.size()==1 && b.g.upgrade.history.front().addPanel());
+    verify(b.g);
+    assert(b.store(expanded) && a.open(expanded) && a.g.upgrade.history==b.g.upgrade.history);
+    verify(a.g);
+    std::puts("PASS archive: Zendure 8 m without a finished lead, forged line refused, identical save and panel addition");
+}
+
+void pendingRelocation(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"BeforePendingLimit.swa",copy=dir/"BeforePendingLimitCopy.swa";
+    a.start(Site::Garden,0,2,true,0);
+    auto& g=a.g;
+    auto issued=g.cfg;
+    int index=-1;
+    for(int i=0;i<g.upgradeCount();++i)
+        if(g.upgradeOffer(i).unit==16 && g.upgradeOffer(i).includesMeter()) index=i;
+    assert(index>=0 && g.beginReplacement(index,&a.l));
+    const Anchor target{Face::Ground,-480.,-240.};
+    assert(g.moveReplacement(target,&a.l) && g.confirmReplacement(&a.l));
+    const auto offer=g.upgradeOffer(index);
+    assert(offer.relocated && !offer.acCents && !offer.acHalfMetres && !offer.historicAC());
+    a.buy(16);
+    assert(g.upgrade.history.front()==offer && g.cfg.acLead(g.cfg.outletAnchor()).state==aclead::State::Pending);
+    // Reconstruct a pre-limit case. The wall socket is still within the old
+    // inverter's 5 m reach. Only the replacement's unpriced AC route is 16 m.
+    Anchor at{Face::EG,45.,0.};
+    const auto from=g.cfg.acOrigin(),to=g.cfg.homeOutlet(at);
+    at.v=from.y-(1600.-std::abs(from.x-to.x)-std::abs(from.z-to.z));
+    assert(issued.setOutlet(at) && issued.acLead(at).state==aclead::State::Supplied);
+    assert(std::abs(g.cfg.acDistance(at)-1600.)<1.e-7);
+    assert(!g.cfg.setOutlet(at) && g.cfg.acLead(at).state==aclead::State::TooLong);
+    auto& d=g.cfg.design;
+    d.acFloor=at.face; d.acX=at.u; d.acY=at.v;
+    assert(g.cfg.layoutOK() && !quote(g.cfg,g.budgetCents).valid());
+    assert(a.store(slot) && b.open(slot) && b.store(copy) && read(copy)==read(slot));
+    assert(b.g.upgrade.history==g.upgrade.history && b.g.balanceCents==g.balanceCents);
+    assert(b.g.cfg.design==d && b.g.cfg.acLead(at).state==aclead::State::TooLong);
+    ++g.upgrade.history.front().acCents;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    std::puts("PASS archive: historical 16 m Pending relocation retained, new order and altered AC charge refused");
 }
 
 void relocatedOutlet(const fs::path& dir)
@@ -1153,7 +1298,16 @@ void combinedStacks(const fs::path& dir)
     equip(2,1,5,2,true);
     assert(g.cfg.packs==5 && g.cfg.peerPacks==5 && g.cfg.thirdPacks==5);
     assert(g.upgrade.history.size()==5 && g.upgrade.history[2].newDock() && !g.upgrade.history[4].newDock());
-    const int net=2*devicePrices[2]+devicePrices[4]+interconnects[0].cents+
+    // Raising the first tower eventually exhausts its 3 m lead. The same
+    // complete 15 m accessory must survive reload without a second debit.
+    int paidLeads=0;
+    for(const auto& item:g.upgrade.history) if(item.bought15())
+    {
+        assert(item.station==0 && item.cableCents==3790);
+        ++paidLeads;
+    }
+    assert(paidLeads==1 && retrofit::owns15(g));
+    const int net=2*devicePrices[2]+devicePrices[4]+interconnects[0].cents+3790+
                   10*storagePacks[1].cents+5*storagePacks[2].cents-retrofit::deviceCents(g.receipt)/2;
     assert(net==g.upgrade.spentCents && g.balanceCents==g.receipt.remaining()-net);
     assert(archive::save(named.wstring().c_str(),g,l,a.award,L"Drei Speicher"));
@@ -1551,9 +1705,8 @@ void solarbankMax(const fs::path& dir)
             auto raised=current.cfg;
             assert(retrofit::prepare(raised,o) && raised.packs==qty);
             const auto required=quote(raised,baseBudget);
-            const auto ac=raised.acHalfMetres(raised.outletAnchor());
-            const int replacement=ac>current.cfg.acHalfMetres(current.cfg.outletAnchor())?ac:0;
-            assert(o.valid() && o.acHalfMetres==replacement && o.acCents==50*replacement);
+            const auto ac=raised.acLead(raised.outletAnchor(),retrofit::owns15(current));
+            assert(ac.allowed() && o.valid() && o.acHalfMetres==(ac.cents?30:0) && o.acCents==ac.cents);
             assert(o.packCents()==qty*storagePacks[bp7000Pack].cents && o.newRuns==2);
             assert(std::abs(required.measured-initial.measured-2*qty*maxbank::pitch)<1.e-6);
             assert(std::abs(required.measured-raised.wireLength())<1.e-6);
@@ -1582,8 +1735,7 @@ void solarbankMax(const fs::path& dir)
         auto spare=std::make_unique<Game>(g);
         for(int i=0;i<spare->receipt.schedule.runs;++i)
             spare->receipt.schedule.cutCm[i]+=5.*maxbank::pitch;
-        for(int i=0;i<spare->receipt.size;++i)
-            if(spare->receipt.rows[i].kind==Supply::AC) spare->receipt.rows[i].amount+=10;
+        assert(retrofit::owns15(*spare)); // A finished cable has amount one regardless of route length.
         const auto item=retrofit::describe(*spare,solarbankMaxUnit,bp7000Pack);
         const auto reused=retrofit::bundle(spare->cfg,item,bp7000Pack,5,spare.get());
         assert(reused.valid() && !reused.cableCents && !reused.newRuns && !reused.acCents);
@@ -1861,6 +2013,10 @@ int main(int argc,char** argv)
     planning(dir);
     independentRoofObjects(dir);
     relocatedOutlet(dir);
+    historicLead(dir);
+    paidMove(dir);
+    unavailableLead(dir);
+    pendingRelocation(dir);
     retainedConnection(dir);
     consumptionHistory(dir);
     legacyRooms(dir);

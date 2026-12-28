@@ -56,7 +56,13 @@ struct Names
 }
 namespace solarui
 {
-constexpr int Sub=1,Ink=2,Mint=3,Gold=4,Snow=5,Soft=6,Edge=7,Panel=8,Teal=9,Warn=10;
+constexpr int Sub=1,Ink=2,Mint=3,Gold=4,Soft=6,Edge=7,Panel=8,Teal=9,Warn=10,OnAccent=11,Chalk=12;
+struct MockTextColor
+{
+    float R=.08f,G=.14f,B=.18f;
+    constexpr operator int() const { return 5; }
+};
+constexpr MockTextColor Snow{};
 int rgb(int color,float=1.f) {return color;}
 FString Num(double n,int digits){return FString::Printf(L"%.*f",digits,n);}
 constexpr const TCHAR* Sites[]={L"Zaun",L"Balkon",L"Fassade",L"Garten",L"Flachdach",L"Ziegeldach"};
@@ -99,6 +105,12 @@ struct Hud
     float HotX=0.f,HotY=0.f;
     int activeView=-1;
     std::vector<Rect> labels,controls;
+    std::vector<std::wstring> captions;
+    bool shows(const TCHAR* phrase) const
+    {
+        return std::any_of(captions.begin(),captions.end(),[&](const auto& text)
+            { return text.find(phrase)!=std::wstring::npos; });
+    }
     static void bounds(Rect r)
     {
         assert(r.x>=0 && r.y>=0 && r.w>0 && r.h>0 && r.x+r.w<=1440 && r.y+r.h<=810);
@@ -120,9 +132,10 @@ struct Hud
     void Label(float x,float y,const FString& text,float h,int,float w,bool center=false)
     {
         assert(!text.s.empty());
+        captions.push_back(text.s);
         add(labels,{x-(center?w*.5f:0.f),y,w,h});
     }
-    void Typeface(float x,float y,const FString& s,float h,int tint,float w,bool center,int)
+    void Typeface(float x,float y,const FString& s,float h,int tint,float w,bool center,int=0)
         {Label(x,y,s,h,tint,w,center);}
     void Input(Rect r,int,const TCHAR* title,const FString& value)
     {
@@ -151,11 +164,11 @@ struct Hud
         using namespace solarfront;
         using namespace solarui;
         const auto& B=P.Session.cfg;
-        labels.clear(); controls.clear(); activeView=-1;
+        labels.clear(); controls.clear(); captions.clear(); activeView=-1;
 #include "../Source/Solarwerk/SolarHousePlanUI.inl"
     }
 };
-namespace
+namespace housefixture
 {
 namespace hp=solar::houseui;
 Pawn p;
@@ -202,6 +215,8 @@ void connection()
 {
     using solar::Face;
     begin(0);
+    editorBuild.unit=2; // The cross-storey test needs an available 15 m lead.
+    editorBuild.fitMeter();
     const auto legacy=editorBuild.homeOutlet();
     hit(hp::tab(2)); hit(hp::outletHouse);
     auto& picker=e.tools.outlet;
@@ -228,28 +243,47 @@ void connection()
     hit(hp::redo); assert(d.acFloor==Face::OG && e.floor==1);
     input(map.px(-315.),map.py(460.),EKeys::LeftMouseButton);
     assert(picker.active);
-    move(d.rear()-2.,100.); hit(hp::outletApply);
+    move(d.rear()-2.,-215.); hit(hp::outletApply);
+    assert(picker.active && !picker.valid(editorBuild) && editorBuild.acLead(picker.draft).shortenCm()>0);
+    hit(hp::outletCancel);
+    // Keep the rear wall within the 15 m route even after the second
+    // resize. The original, deeper floor above must remain unreachable.
+    assert(d.resize(editorBuild,1200,600));
+    hit(hp::outletHouse);
+    const solar::FloorDrawing compact(d);
+    drag(compact.px(-315.),compact.py(460.),compact.px(-220.),compact.py(d.rear()-2.));
+    assert(picker.valid(editorBuild) && editorBuild.acLead(picker.draft).state==solar::aclead::State::Purchase);
+    hit(hp::outletApply);
     assert(d.acX==d.rear() && d.wallOutlet(d.acX,d.acY));
     assert(editorBuild.homeOutlet().z==floor.z+80.);
     assert(!editorBuild.setOutlet({Face::Ground,100.,0.}) && !editorBuild.setOutlet({Face::EG,d.rear()+1.,0.}));
     assert(!editorBuild.setOutlet({Face::OG,90.,d.half()-70.}));
-    assert(d.resize(editorBuild,1200,1200) && d.acX==d.rear());
-    const auto source=editorBuild.unitAt(-3.,0.,48.),delta=source-editorBuild.homeOutlet();
+    assert(d.resize(editorBuild,1200,650) && d.acX==d.rear());
+    // Keep the head at the same legal spot for both quotes so that the
+    // DC cuts, rolls and connector charges cannot mask an AC price error.
+    const solar::Anchor head{Face::Ground,editorBuild.house().front-90.,-239.};
+    editorBuild.mount=head;
+    const auto source=editorBuild.acOrigin(),delta=source-editorBuild.homeOutlet();
     const int half=std::max(2,int(std::ceil((std::abs(delta.x)+std::abs(delta.y)+std::abs(delta.z))/50.)));
     assert(half==editorBuild.acHalfMetres(editorBuild.outletAnchor()));
     hit(solarfront::go);
     assert(!e.active && d.acFloor==Face::OG);
+    editorBuild.mount=head; // the equipment screen resets the layout
     const auto quote=solar::quote(editorBuild,10000000);
     assert(quote.valid());
     int rows=0;
-    for(int i=0;i<quote.size;++i) if(quote.rows[i].byLength())
+    const auto lead=editorBuild.acLead(editorBuild.outletAnchor());
+    assert(lead.cm>300. && lead.cm<=1500. && lead.number()==15 && lead.cents==solar::aclead::item10108);
+    for(int i=0;i<quote.size;++i) if(quote.rows[i].kind==solar::Supply::AC)
     {
         ++rows;
-        assert(quote.rows[i].kind==solar::Supply::AC && quote.rows[i].amount==half && quote.rows[i].cents==half*50);
+        assert(!quote.rows[i].byLength() && quote.rows[i].amount==1 && quote.rows[i].number==lead.number());
+        assert(lead.allowed() && quote.rows[i].cents==lead.cents);
     }
     assert(rows==1);
     g.budgetCents=1000000;
     g.plan(true);
+    editorBuild.mount=head;
     assert(d.acFloor==Face::OG && g.reviewOrder() && g.receipt.total==quote.total);
     // Re-picking at the same price still requires a new order review.
     const auto reviewed=editorBuild.outletAnchor();
@@ -260,11 +294,13 @@ void connection()
     assert(!g.approveOrder() && !g.paid);
     assert(g.reviseOrder());
     g.snapshot();
+    // The front wall is now within the included 3 m lead.
     assert(editorBuild.setOutlet({Face::EG,45.,-215.}));
+    assert(editorBuild.layoutOK() && editorBuild.acLead(editorBuild.outletAnchor()).state==solar::aclead::State::Supplied);
     g.undo(); assert(d.acFloor==Face::OG && d.acY==shift.v);
     g.undo(); assert(d.acFloor==Face::EG && d.acY==-215.);
     assert(g.reviewOrder() && g.approveOrder());
-    assert(g.receipt.total==quote.total+(editorBuild.acHalfMetres(editorBuild.outletAnchor())-half)*50);
+    assert(g.receipt.measured==quote.measured && g.receipt.total==quote.total-solar::aclead::item10108);
     assert(g.balanceCents==g.budgetCents-g.receipt.total && !g.approveOrder());
     // Same picker can run with the classic plan in the cable editor.
     begin(4);
@@ -279,7 +315,39 @@ void connection()
     picker.begin(editorBuild); key(0,0,false,true,false);
     assert(key(0,0,false,false,true)==solar::OutletPicker::Result::Apply);
     assert(editorBuild.setOutlet(picker.draft) && !d.changed());
-    std::puts("AC: placement, storeys, undo, validity, order review and one cable at EUR 1 per metre OK");
+    std::puts("AC: placement, storeys, undo, validity, order review and one complete AC lead OK");
+}
+void zendureConnection()
+{
+    using solar::Face;
+    begin(0);
+    editorBuild.unit=3;
+    editorBuild.fitMeter();
+    editorBuild.mount={Face::Ground,editorBuild.house().front-90.,-239.};
+    auto& picker=e.tools.outlet;
+    picker.begin(editorBuild);
+    const auto source=editorBuild.acOrigin();
+    solar::Anchor point{Face::EG,600.,source.y};
+    const double drop=std::abs(source.z-editorBuild.homeOutlet(point).z);
+    point.u=source.x-editorBuild.house().front+800.-drop;
+    picker.draft=point;
+    ui.menu(p);
+    const auto available=editorBuild.acLead(point);
+    assert(std::abs(available.cm-800.)<1.e-7 && picker.valid(editorBuild));
+    assert(available.state==solar::aclead::State::Unavailable && !available.cents && !available.number());
+    assert(ui.shows(L"Keine fertige Leitung") && ui.shows(L"kein Aufpreis"));
+    hit(hp::outletApply);
+    assert(!picker.active && d.acFloor==Face::EG && d.acX==point.u && d.acY==point.v);
+    picker.begin(editorBuild);
+    picker.draft.v+=800.;
+    assert(d.outletOK(editorBuild,Face::EG,picker.draft.u,picker.draft.v));
+    ui.menu(p);
+    const auto over=editorBuild.acLead(picker.draft);
+    assert(std::abs(over.cm-1600.)<1.e-7 && !picker.valid(editorBuild));
+    assert(over.state==solar::aclead::State::TooLong && ui.shows(L"zu lang") && !ui.shows(L"kein Aufpreis"));
+    hit(hp::outletApply);
+    assert(picker.active && d.acX==point.u && d.acY==point.v);
+    hit(hp::outletCancel);
 }
 void roofAndColour()
 {
@@ -923,7 +991,9 @@ void floorSize()
 }
 int main()
 {
+    using namespace housefixture;
     connection();
+    zendureConnection();
     roofDimensions();
     roofAndColour(); rooms(); furnishings();
     furnitureTurns();
