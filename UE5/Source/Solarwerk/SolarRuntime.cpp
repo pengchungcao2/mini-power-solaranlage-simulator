@@ -11,6 +11,8 @@
 
 #include "Camera/CameraTypes.h"
 #include "SolarLook.h"
+#include "SolarDayGrade.h"
+#include "SolarRenderWork.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SceneComponent.h"
 #include "Engine/AssetManager.h"
@@ -2910,7 +2912,8 @@ void ASolarPawn::Animate()
         }
     }
     else LastInterior=-1;
-    Surroundings->Interior(Yard->DuskLevel());
+    const auto LightSun=Life.active?Life.sun():G.review.sun();
+    Surroundings->Interior(Yard->DuskLevel(),solarlook::FDayGrade::At(float(LightSun.up),float(LightSun.west)).Blue);
     if(G.acView() && CaptureIndex<0)
     {
         if(FreightActor) ClearFreight();
@@ -3474,10 +3477,32 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
         Post.bOverride_AutoExposureBias=true;
         // The dark overcast horizon otherwise pushes the bright plaster and wet glass into clipping.
         const float DiffuseBias=FMath::Max(.35f*CloudLevel,FMath::Max(.87f*RainLevel,.32f*FlakeLevel));
-        const float SunHeight=Life.active?float(Life.sun().up):float(Session.review.sun().up);
+        const auto SunVector=Life.active?Life.sun():Session.review.sun();
+        const float SunHeight=float(SunVector.up);
         const float Night=Shade*(1.f-FMath::SmoothStep(-.195f,-.058f,SunHeight));
         Post.AutoExposureBias=.44f-2.35f*Shade*Shade-1.29f*Night-DiffuseBias*(1.f-Shade);
-        if(StudioRoom || (Life.active && AppView==1))
+        const bool Room=StudioRoom || (Life.active && AppView==1);
+        if(!Room && !Session.detail && !Session.acView() && !Session.cablePending() &&
+           !Session.mountView() && !Session.linkView())
+        {
+            const auto LightMix=solarlook::FDayGrade::At(SunHeight,float(SunVector.west));
+            const float Dry=1.f-solar::render::Sky(RainLevel,FlakeLevel,CloudLevel).cloud;
+            const float Dawn=LightMix.Dawn*Dry, Gold=LightMix.Gold*Dry, Blue=LightMix.Blue, Dark=LightMix.Dark;
+            if(Dawn+Gold+Blue+Dark>0.f)
+            {
+                // Keep the material colours. Lift the shaded side of the roof
+                // locally and let direct light and atmospheric scattering tint it.
+                Post.AutoExposureBias+=.23f*Dawn+.24f*Gold-.88f*Blue-.20f*Dark;
+                Post.ColorSaturation.W*=1.f-.12f*Dawn-.04f*Gold-.11f*Blue-.13f*Dark;
+                Post.bOverride_ColorGammaShadows=true;
+                Post.ColorGammaShadows.W*=1.f+.32f*Dawn+.46f*Gold;
+                Post.bOverride_ColorGainShadows=true;
+                Post.ColorGainShadows=FVector4(1.-.025*Gold,1.+.022*Gold,1.+.08*Gold,1.);
+                Post.bOverride_LocalExposureHighlightContrastScale=true;
+                Post.LocalExposureHighlightContrastScale*=1.f-.15f*Dawn-.25f*Gold;
+            }
+        }
+        if(Room)
         {
             // Fixed EV100 in the room. A black backdrop or a dark television
             // filling the frame must not change the brightness of the walls.

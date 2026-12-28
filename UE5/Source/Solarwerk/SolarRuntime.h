@@ -129,7 +129,7 @@ public:
     void FallingWater(const solar::Build& B,double Time,FVector Camera,float Rain,float Snow,bool Ice);
     void SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast);
     void Apartment(const solar::Game& G,const solar::Life& Life,solar::Face Floor,bool Service=false);
-    void Interior(float Twilight);
+    void Interior(float Twilight,float Blue=0.f);
     void Driveway(const solar::Build& B,bool Home,bool Charging);
     void UpgradeScene(const ASolarPawn& Pawn);
     static void UpgradeCamera(const ASolarPawn& Pawn,FVector& Eye,FRotator& Look);

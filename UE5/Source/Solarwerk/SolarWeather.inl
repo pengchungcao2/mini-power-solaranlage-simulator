@@ -22,7 +22,8 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
     if(Dome)
         if(auto* Sky=Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0)))
             Sky->SetScalarParameterValue(TEXT("WeatherCover"),Cloud);
-    if(auto* Mist=Sun?FindComponentByClass<UExponentialHeightFogComponent>():nullptr)
+    // TimeOfDay already composed weather and the sunrise layer during review.
+    if(auto* Mist=Sun && !WasReview?FindComponentByClass<UExponentialHeightFogComponent>():nullptr)
     {
         Mist->SetFogDensity((.019f+Cloud*.106f)*solarlook::Scene.FogGain);
         Mist->SetFogHeightFalloff(.28f-.17f*Cloud);
