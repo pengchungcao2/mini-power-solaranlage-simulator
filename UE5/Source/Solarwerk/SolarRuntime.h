@@ -127,7 +127,7 @@ public:
     void SeeThrough(bool Open);
     void SnowLayer(const solar::Build& B,double Cover);
     void FallingWater(const solar::Build& B,double Time,FVector Camera,float Rain,float Snow,bool Ice);
-    void SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast);
+    void SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast,float Sunset=0.f);
     void Apartment(const solar::Game& G,const solar::Life& Life,solar::Face Floor,bool Service=false);
     void Interior(float Twilight,float Blue=0.f);
     void Driveway(const solar::Build& B,bool Home,bool Charging);

@@ -1,5 +1,5 @@
 // Presentation only. No path from this layer to the PV model, clock or dispatch.
-void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast)
+void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast,float Sunset)
 {
     if(!Sun && DrySurface.IsEmpty()) return;
     const float Cloud=solar::render::Sky(Rain,Flakes,Overcast).cloud;
@@ -16,7 +16,8 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
             Atmosphere->SetAerialPespectiveViewDistanceScale(1.65f+1.5f*Veil);
         }
     }
-    const int32 Target=FMath::RoundToInt(Rain*24.f)+32*FMath::RoundToInt(Snow*24.f)+1024*FMath::RoundToInt(Cloud*24.f);
+    const int32 Target=FMath::RoundToInt(Rain*24.f)+32*FMath::RoundToInt(Snow*24.f)+1024*FMath::RoundToInt(Cloud*24.f) +
+        32768*FMath::RoundToInt(4095.f*Sunset);
     if(Target==SurfaceKey) return;
     SurfaceKey=Target;
     if(Dome)
@@ -61,6 +62,10 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
         const bool Clay=FCString::Strcmp(Kind,TEXT("M_Clay"))==0;
         const bool Wood=FCString::Strcmp(Kind,TEXT("M_Timber"))==0;
         FLinearColor Color=Ref.Value;
+        // The clay scan is red. Its daylight compensation for slate
+        // overcorrects the blue channel in indirect sunset light only.
+        if(Clay && (Ref.Key&0xffffff)==solarpaint::Slate && Sunset>0.f && Ref.Value.A>.8f)
+            Color*=FMath::Lerp(FLinearColor::White,FLinearColor(1.32f,.92f,.27f),Sunset);
         Color.A=1.f;
         Color=Color*(1.f-(Field?.21f:.49f)*Rain);
         const FLinearColor IceTint=Field?FLinearColor(1.61f,1.93f,3.8f):

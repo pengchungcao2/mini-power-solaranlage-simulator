@@ -2862,7 +2862,10 @@ void ASolarPawn::Animate()
         LastCover=Cover;
     }
     Yard->TimeOfDay(G,&Life,SeeRooms,ShowingUpgrade(),RainLevel,FlakeLevel,CloudLevel);
-    Yard->SurfaceWeather(RainLevel,DriftLevel,FlakeLevel,CloudLevel);
+    const auto LightSun=Life.active?Life.sun():G.review.sun();
+    const auto LightPhase=solarlook::FDayGrade::At(float(LightSun.up),float(LightSun.west));
+    const float Sunset=LightPhase.Gold*(1.f-solar::render::Sky(RainLevel,FlakeLevel,CloudLevel).cloud);
+    Yard->SurfaceWeather(RainLevel,DriftLevel,FlakeLevel,CloudLevel,Sunset);
     const bool Falling=RainLevel>.01f || FlakeLevel>.01f;
     // Emit only after the active camera has been positioned. A switch of
     // homes, floors or camera presets can move it many metres in one tick.
@@ -2878,7 +2881,7 @@ void ASolarPawn::Animate()
         StudioFacadeDirty=false;
     }
     Yard->AnimateRoof(G,UpgradeT);
-    if(!SeeRooms) Surroundings->SurfaceWeather(RainLevel,DriftLevel,FlakeLevel,CloudLevel);
+    if(!SeeRooms) Surroundings->SurfaceWeather(RainLevel,DriftLevel,FlakeLevel,CloudLevel,Sunset);
     if(SeeRooms!=(LastInterior>=0))
     {
         Yard->SeeThrough(SeeRooms);
@@ -2912,8 +2915,7 @@ void ASolarPawn::Animate()
         }
     }
     else LastInterior=-1;
-    const auto LightSun=Life.active?Life.sun():G.review.sun();
-    Surroundings->Interior(Yard->DuskLevel(),solarlook::FDayGrade::At(float(LightSun.up),float(LightSun.west)).Blue);
+    Surroundings->Interior(Yard->DuskLevel(),LightPhase.Blue);
     if(G.acView() && CaptureIndex<0)
     {
         if(FreightActor) ClearFreight();
@@ -3497,7 +3499,13 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
                 Post.bOverride_ColorGammaShadows=true;
                 Post.ColorGammaShadows.W*=1.f+.32f*Dawn+.46f*Gold;
                 Post.bOverride_ColorGainShadows=true;
-                Post.ColorGainShadows=FVector4(1.-.025*Gold,1.+.022*Gold,1.+.08*Gold,1.);
+                Post.ColorGainShadows=FVector4(1.,1.+.035*Gold,1.-.055*Gold,1.);
+                if(Gold>0.f)
+                {
+                    // Neutralize the indirect cast without filtering the warm key or sky.
+                    Post.bOverride_ColorSaturationShadows=true;
+                    Post.ColorSaturationShadows.W*=1.f-.54f*Gold;
+                }
                 Post.bOverride_LocalExposureHighlightContrastScale=true;
                 Post.LocalExposureHighlightContrastScale*=1.f-.15f*Dawn-.25f*Gold;
             }

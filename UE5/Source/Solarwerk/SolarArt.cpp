@@ -460,7 +460,7 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     const auto Diffuse=FMath::Lerp(FLinearColor(.695f,.848f,1.f),FLinearColor(.925f,.962f,1.f),Weather.cloud);
     auto SkyTint=FMath::Lerp(Diffuse,FLinearColor(.385f,.515f,1.f),Twilight);
     SkyTint=FMath::Lerp(SkyTint,FLinearColor(.86f,.91f,1.f),MistWeight);
-    SkyTint=FMath::Lerp(SkyTint,FLinearColor(.92f,.9f,1.f),Sunset);
+    SkyTint=FMath::Lerp(SkyTint,FLinearColor(1.f,1.f,.96f),Sunset);
     SkyTint=FMath::Lerp(SkyTint,FLinearColor(.08f,.36f,1.f),Phase.Blue);
     Ambient->SetLightColor(SkyTint);
     Moon->SetLightColor(FMath::Lerp(FLinearColor(.51f,.69f,1.f),FLinearColor(.105f,.42f,1.f),Phase.Blue));
