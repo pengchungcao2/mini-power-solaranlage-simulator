@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SolarDesign.h"
+#include "SolarACLead.h"
 #include "SolarMeterChoice.h"
 #include <vector>
 
@@ -173,6 +174,15 @@ struct UpgradeOffer
     int newPack() const { return expansion()?pack:extraPack; }
     int newPacks() const { return expansion()?quantity:extraPacks; }
     bool maxExpansion() const { return unit==solarbankMaxUnit && pack==bp7000Pack && acStore==-1; }
+    // The existing archive only serializes acCents on a relocation or a
+    // MAX DC extension. All other storage orders have no DC reel charge,
+    // so the single cableCents slot already holds the whole accessory.
+    bool bought15() const
+    {
+        if(addPanel() || pair()) return false;
+        return relocated || maxExpansion()?acCents==aclead::item10108:cableCents==aclead::item10108;
+    }
+    bool historicAC() const { return (relocated || maxExpansion()) && acHalfMetres>0 && !bought15(); }
     int packCents() const { return expansion()?priceCents-cableCents:extraCents; }
     int connections() const { return addPanel()?quantity:newDock()?2:pair() || expansion() || addAC()?1:panels; }
     bool pallet() const { return grams>=40000 || dockGrams>=40000; }
@@ -180,11 +190,16 @@ struct UpgradeOffer
     {
         if(meterId!=meterchoice::Id::Legacy &&
            (!commissionsMeter() || !meterchoice::allowed(meterProfile(),-1,meterId))) return false;
+        if(bought15() && (acStore!=-1?!aclead::storeRule(acStore).longLead:!aclead::unitRule(unit).longLead)) return false;
+        if(!relocated && !maxExpansion() && !addPanel() &&
+           (acHalfMetres || acCents || (cableCents && !bought15()))) return false;
+        if((relocated || maxExpansion()) && (acHalfMetres<0 || acHalfMetres>100000 || acCents<0 ||
+            acCents>cableCents || (bought15()?acHalfMetres!=30:acCents && acCents!=50*acHalfMetres))) return false;
         if(acStore!=-1)
         {
             if((!addAC() && !extendAC()) || !acceptsACStore(from,acStore) || unit!=from || panels<1 ||
                station || creditCents || relocated || priceCents<=0 || priceCents!=dueCents || grams<=0 ||
-               panel!=-1 || dock!=-1 || dockCents || dockGrams || cableCents || panelCents || mountingCents || freightCents)
+               panel!=-1 || dock!=-1 || dockCents || dockGrams || panelCents || mountingCents || freightCents || cableCents>=priceCents)
                 return false;
             const int limit=acStackLimit(acStore,newPack());
             if(extendAC())
@@ -199,8 +214,7 @@ struct UpgradeOffer
         }
         if(acStoreOffset) return false;
         if(maxExpansion() && (cableCents<0 || cableCents>=priceCents ||
-           acHalfMetres<0 || acHalfMetres>100000 || acCents<0 || acCents>cableCents ||
-           (acCents && (acHalfMetres<2 || acCents!=50*acHalfMetres)) ||
+           (acCents && acHalfMetres<2) ||
            newRuns<0 || newRuns>maxbank::mppts || bool(newRuns)!=(cableCents>acCents) ||
            (newRuns?!(cableCm>0. && cableCm<=1.e6):cableCm!=0.))) return false;
         if(extraPacks<0 || extraPack< -1 || extraPack>=storagePackCount || extraCents<0 ||
@@ -235,6 +249,7 @@ struct Upgrade
     unsigned int panelSites=0;
     int acStoreOffset=0; // recommended position, recomputed when the layout changes
     int maxACOffset=0; // the wider Max AC has a separate meter post
+    int zendureOffset[2]{}; // different AC sockets, cache slots outside the archive
     UpgradeOffer confirmedPanel{};
     int meterProfile=-1;
     meterchoice::Id selectedMeter=meterchoice::Id::Legacy;

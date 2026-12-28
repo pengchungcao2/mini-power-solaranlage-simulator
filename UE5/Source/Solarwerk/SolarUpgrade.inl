@@ -390,37 +390,63 @@ inline bool revisePanel(Game& g,int j,double u,double v,int turn)
     return true;
 }
 
+// An owned 15 m cable follows one physical socket. Legacy cuts, the
+// inverter and the independent AC rack cannot lend each other a lead.
+inline bool owns15(const Game& game,bool rack=false)
+{
+    for(int i=0;i<game.receipt.size;++i)
+    {
+        const auto& row=game.receipt.rows[i];
+        if(row.kind==(rack?Supply::BatteryAC:Supply::AC) && row.number==15 && row.amount==1 &&
+           row.cents==aclead::item10108) return true;
+    }
+    for(const auto& item:game.upgrade.history)
+        if(item.bought15() && (item.acStore>=0)==rack) return true;
+    return false;
+}
+inline void priceLead(UpgradeOffer& q,const aclead::Result& lead)
+{
+    // The total may already contain the single-pack or old location price.
+    const int difference=lead.cents-q.cableCents;
+    q.priceCents+=difference;
+    q.dueCents+=difference;
+    q.cableCents=lead.cents;
+    if(q.relocated || q.maxExpansion())
+    {
+        q.acHalfMetres=lead.cents?30:0;
+        q.acCents=lead.cents;
+    }
+}
+inline UpgradeOffer rackLead(const Build& b,UpgradeOffer q,const Game* game)
+{
+    Build next=b;
+    next.acStore=q.acStore;
+    next.acStoreOffset=q.acStoreOffset;
+    next.packs+=q.newPacks();
+    const auto lead=next.acStoreLead(next.outletAnchor(),game && owns15(*game,true));
+    // Keep an unavailable slot visible in the selector. acSpace rejects it.
+    priceLead(q,lead);
+    return q;
+}
+
 // On AE111, moving the head changes both the length to the outlet and
 // the last vertical leg of each string. Re-quote from the installed cuts
 // for every quantity. A short cut is replaced whole, never spliced.
 inline UpgradeOffer maxLeads(const Build& b,UpgradeOffer q,const Game* game)
 {
-    if(!q.maxExpansion()) return q;
-    if(!b.solarbankMax() || q.quantity<1 || b.packs+q.quantity>b.stationPackLimit(0,q.pack)) return {};
+    if(q.addAC() || q.extendAC()) return rackLead(b,q,game);
+    if(!q.expansion() || q.station!=0 || b.paired()) return q;
+    if(q.quantity<1 || b.packs+q.quantity>b.stationPackLimit(0,q.pack)) return {};
     auto next=b;
     next.pack=q.pack;
     next.packs+=q.quantity;
-    int paidAC=0;
-    bool changedStrings=false;
-    if(game)
-    {
-        for(int i=0;i<game->receipt.size;++i)
-            if(game->receipt.rows[i].kind==Supply::AC) paidAC=game->receipt.rows[i].amount;
-        for(const auto& order:game->upgrade.history)
-        {
-            if(order.addPanel()) changedStrings=true;
-            if(order.acCents) paidAC=std::max(paidAC,order.acHalfMetres);
-        }
-    }
-    if(!paidAC) paidAC=b.acHalfMetres(b.outletAnchor());
-    const int ac=next.acHalfMetres(next.outletAnchor());
-    if(!ac) return {};
-    // Remove a previous single-pack quotation before changing quantity.
-    q.priceCents-=q.cableCents;
-    q.dueCents-=q.cableCents;
-    q.acHalfMetres=ac>paidAC?ac:0;
-    q.acCents=q.acHalfMetres*50;
-    q.cableCents=q.acCents;
+    const auto plugLead=next.acLead(next.outletAnchor(),game && owns15(*game));
+    if(!plugLead.allowed()) return {};
+    priceLead(q,plugLead);
+    if(!q.maxExpansion()) return q.valid()?q:UpgradeOffer{};
+    if(!b.solarbankMax()) return {};
+    const bool changedStrings=game && std::any_of(game->upgrade.history.begin(),game->upgrade.history.end(),
+        [](const UpgradeOffer& order){ return order.addPanel(); });
     q.newRuns=0;
     q.cableCm=0.;
     double needed[maxbank::mppts]{},cuts[maxbank::mppts]{};
@@ -452,8 +478,8 @@ inline UpgradeOffer maxLeads(const Build& b,UpgradeOffer q,const Game* game)
         if(plan.cents<0) return {};
         q.cableCents+=plan.cents+2*mc4Pair*q.newRuns;
     }
-    q.priceCents+=q.cableCents;
-    q.dueCents+=q.cableCents;
+    q.priceCents+=q.cableCents-q.acCents;
+    q.dueCents+=q.cableCents-q.acCents;
     return q.valid()?q:UpgradeOffer{};
 }
 
@@ -536,12 +562,15 @@ inline int acLocation(const Build& b,int model=0)
     const int inward=b.unitAnchor().v<0.?1:-1;
     auto preview=b;
     preview.acStore=b.nep()?solarbankMaxAC:model;
+    int fallback=0;
     for(int distance=1;distance<=acrack::slots;++distance) for(int direction:{inward,-inward})
     {
         preview.acStoreOffset=direction*distance*acrack::pitch;
-        if(preview.acStorePositionOK() && preview.sceneOK()) return preview.acStoreOffset;
+        if(!preview.acStorePositionOK() || !preview.sceneOK()) continue;
+        if(preview.acStoreLead(preview.outletAnchor()).allowed()) return preview.acStoreOffset;
+        if(!fallback) fallback=preview.acStoreOffset;
     }
-    return 0;
+    return fallback; // Preserve a physical draft to explain an overlong lead.
 }
 inline UpgradeOffer acQuote(const Game& g,int id)
 {
@@ -553,11 +582,12 @@ inline UpgradeOffer acQuote(const Game& g,int id)
     q.acStore=id;
     if(g.upgrade.meterProfile==q.meterProfile()) q.meterId=g.upgrade.selectedMeter;
     else if(id==solarbankMaxAC) q.meterId=meterchoice::Id::Solix2;
-    q.acStoreOffset=id==solarbankMaxAC?g.upgrade.maxACOffset:g.upgrade.acStoreOffset;
+    q.acStoreOffset=id==solarbankMaxAC?g.upgrade.maxACOffset:id==1 || id==2?
+        g.upgrade.zendureOffset[id-1]:g.upgrade.acStoreOffset;
     q.priceCents=q.dueCents=product.cents;
     q.afterWh=product.wh;
     q.grams=product.grams;
-    return q;
+    return rackLead(g.cfg,q,&g);
 }
 inline bool acSpace(const Build& b,const UpgradeOffer& q,const Life* household)
 {
@@ -568,7 +598,7 @@ inline bool acSpace(const Build& b,const UpgradeOffer& q,const Life* household)
     preview.acStore=q.acStore;
     preview.acStoreOffset=q.acStoreOffset;
     if(q.newPacks()) { preview.pack=q.newPack(); preview.packs+=q.newPacks(); }
-    if(!preview.acStorePositionOK() || !preview.sceneOK()) return false;
+    if(!preview.acStorePositionOK() || !preview.sceneOK() || !preview.acStoreLead(preview.outletAnchor()).allowed()) return false;
     const auto at=b.unitAnchor();
     return !household || !household->active || !Build::indoor(at.face) ||
         apartment::deviceFits(household->apps,household->items(),-1,
@@ -613,7 +643,7 @@ inline UpgradeOffer bundle(const Build& b,UpgradeOffer base,int pack,int count,c
 
 inline UpgradeOffer rebuild(const Game& g,const UpgradeOffer& q)
 {
-    if(q.addAC()) return bundle(g.cfg,acQuote(g,q.acStore),q.newPack(),q.newPacks());
+    if(q.addAC()) return bundle(g.cfg,acQuote(g,q.acStore),q.newPack(),q.newPacks(),&g);
     return bundle(g.cfg,describe(g,q.unit,q.pack,q.dock,q.station),q.newPack(),q.newPacks(),&g);
 }
 
@@ -684,7 +714,7 @@ inline bool swapPreview(Build& next,const UpgradeOffer& q)
     return true;
 }
 
-// No new lead is needed for an exchange at the existing connection.
+// Recheck the new socket even when the installed base does not move.
 // At a new location reuse each sufficiently long factory-cut pair. Buy
 // unbroken replacements only for short runs, with two pairs of connectors.
 inline UpgradeOffer exchange(const Game& g,const UpgradeOffer& base,Anchor at,Build& next,const Life* household)
@@ -705,17 +735,13 @@ inline UpgradeOffer exchange(const Game& g,const UpgradeOffer& base,Anchor at,Bu
         moveMount(next,at);
     }
     if(!portsIntact(next) || !next.layoutOK() || occupied(next,household)) return {};
+    const auto lead=next.acLead(next.outletAnchor(),owns15(g));
+    if(!lead.allowed()) return {};
+    priceLead(q,lead);
     if(!q.relocated) return next.wireLength()>0.?q:UpgradeOffer{};
     q.targetFace=at.face;
     q.targetU=at.u;
     q.targetV=at.v;
-    q.acHalfMetres=next.acHalfMetres(next.outletAnchor());
-    if(!q.acHalfMetres) return {};
-    int oldAC=0;
-    for(int i=0;i<g.receipt.size;++i)
-        if(g.receipt.rows[i].kind==Supply::AC) oldAC=g.receipt.rows[i].amount;
-    if(!oldAC) oldAC=b.acHalfMetres(b.outletAnchor());
-    q.acCents=q.acHalfMetres>oldAC?50*q.acHalfMetres:0;
     const auto& schedule=g.receipt.schedule;
     double cuts[maxDCRuns]{};
     if(next.count>maxDCRuns) return {};
@@ -735,8 +761,8 @@ inline UpgradeOffer exchange(const Game& g,const UpgradeOffer& base,Anchor at,Bu
         if(plan.cents<0) return {};
         q.cableCents+=plan.cents+2*mc4Pair*q.newRuns;
     }
-    q.priceCents+=q.cableCents;
-    q.dueCents+=q.cableCents;
+    q.priceCents+=q.cableCents-q.acCents;
+    q.dueCents+=q.cableCents-q.acCents;
     return q;
 }
 
@@ -790,6 +816,8 @@ inline bool prepare(Build& next,const UpgradeOffer& q,const Life* household=null
     // The original floor plan can differ from the live furnishings. Check
     // the same station both before payment and at the commissioning test.
     if((q.pair() || (q.expansion() && !q.extendAC())) && occupied(next,household,q.station)) return false;
+    if((q.includesMeter() || (q.expansion() && !q.extendAC() && q.station==0)) &&
+       !next.acLead(next.outletAnchor()).allowed()) return false;
     return next.validMeter() && portsIntact(next) && next.storage()==q.afterWh &&
            next.layoutOK() && next.wireLength()>=0.;
 }
@@ -831,10 +859,45 @@ inline int list(const Game& g,int wanted,UpgradeOffer& result)
 }
 }
 
+// The free-placement editor also has a confirmation path after installation.
+// Quote both plugs before touching the ledger. A cancelled edit never gets here.
+inline bool Game::confirmEditedAC()
+{
+    const auto outlet=cfg.outletAnchor();
+    if(!cfg.acLeadsFit(outlet)) return false;
+    if(!paid || !receipt.valid()) return true;
+    auto bill=receipt;
+    for(int i=0;i<1+int(cfg.hasACStore());++i)
+    {
+        const auto kind=i?Supply::BatteryAC:Supply::AC;
+        const bool owned=retrofit::owns15(*this,i!=0);
+        const auto result=i?cfg.acStoreLead(outlet,owned):cfg.acLead(outlet,owned);
+        if(owned || (result.state!=aclead::State::Unavailable && !result.cents)) continue;
+        // A zero-price kit can be removed or replaced. Keep every paid cut.
+        for(int r=0;r<bill.size;++r) if(bill.rows[r].kind==kind && !bill.rows[r].cents)
+        {
+            for(int j=r+1;j<bill.size;++j) bill.rows[j-1]=bill.rows[j];
+            bill.rows[--bill.size]={};
+            break;
+        }
+        if(result.cents)
+        {
+            if(bill.size>=int(std::size(bill.rows))) return false;
+            bill.add(3,kind,1,result.cents,result.number());
+        }
+    }
+    const int cost=bill.total-receipt.total;
+    if(cost>balanceCents) return false;
+    balanceCents-=cost;
+    receipt=bill;
+    return true;
+}
+
 inline void Game::refreshPanelOffer()
 {
     upgrade.acStoreOffset=retrofit::acceptsAC(*this)?retrofit::acLocation(cfg):0;
     upgrade.maxACOffset=upgrade.acStoreOffset?retrofit::acLocation(cfg,solarbankMaxAC):0;
+    for(int id:{1,2}) upgrade.zendureOffset[id-1]=upgrade.acStoreOffset?retrofit::acLocation(cfg,id):0;
     upgrade.panelOptions=retrofit::panelOptions(cfg);
     upgrade.selectedQuantity=1;
     upgrade.confirmedPanel={};
@@ -955,6 +1018,16 @@ inline UpgradeOffer Game::upgradeOffer(int indexOfOffer) const
     if(replacement.confirmed && replacement.offer==indexOfOffer && result.includesMeter() &&
        result.unit==replacement.quote.unit && result.from==replacement.quote.from)
         return replacement.quote;
+    // List the price at the current position. Keep a too-long offer as a
+    // draft so beginReplacement can still search for a legal new position.
+    if(result.includesMeter())
+    {
+        auto trial=cfg;
+        trial.unit=result.unit;
+        trial.pack=result.extraPack;
+        trial.packs=result.extraPacks;
+        retrofit::priceLead(result,trial.acLead(trial.outletAnchor(),retrofit::owns15(*this)));
+    }
     return result;
 }
 

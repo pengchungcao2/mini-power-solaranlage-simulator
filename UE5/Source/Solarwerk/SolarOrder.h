@@ -5,7 +5,7 @@
 namespace solar
 {
 // Prices in cents. DC pairs and mounting sets use the Mini Power retail
-// snapshot (research/spielhaus-20261225/preise.json). AC remains an estimate.
+// snapshot (research/spielhaus-20261225/preise.json). Schuko leads are pieces.
 enum class Stage { BuildPlan, Order, Delivery, Unpack, Work };
 constexpr double freightSeconds=26., boxSeconds=.8;
 constexpr int minBudget=0, baseBudget=5000000, largeBudget=baseBudget;
@@ -33,7 +33,7 @@ struct PurchaseLine
     Supply kind=Supply::Panel;
     int number=0, amount=0, cents=0;
     bool cable() const { return (kind>=Supply::DC && kind<=Supply::BatteryAC) || kind==Supply::YBranch; }
-    bool byLength() const { return kind==Supply::AC || kind==Supply::BatteryAC; }
+    bool byLength() const { return !number && (kind==Supply::AC || kind==Supply::BatteryAC); }
 };
 struct Order
 {
@@ -251,11 +251,25 @@ inline Order quote(const Build& b,int budget)
     result.add(3,Supply::Connector,(runs+extensions)*2,mc4Pair);
     for(int ways:{2,3})
         result.add(3,Supply::YBranch,b.branchPairs(ways),yPairCents(ways),ways);
-    // One AC lead, EUR 1 per metre. The planner uses the same three
-    // orthogonal segments and the same half-metre purchasing increments.
-    const int ac=b.acHalfMetres(b.outletAnchor());
-    if(!ac) return {};
-    result.add(3,Supply::AC,ac,50);
+    // A replacement is one complete lead, not an extension of the short one.
+    // An unconfirmed kit gets neither an invented length nor a price.
+    const auto point=b.outletAnchor();
+    const auto ac=b.acLead(point);
+    if(!ac.allowed()) return {};
+    if(ac.state==aclead::State::Fixed)
+    {
+        // Fixed wiring is outside the Schuko rule. Keep its existing tariff.
+        const int half=b.legacyACHalfMetres(point);
+        if(!half) return {};
+        result.add(3,Supply::AC,half,50);
+    }
+    else if(ac.number()) result.add(3,Supply::AC,1,ac.cents,ac.number());
+    if(b.hasACStore())
+    {
+        const auto extra=b.acStoreLead(point);
+        if(!extra.allowed() || result.size>=int(std::size(result.rows))) return {};
+        if(extra.number()) result.add(3,Supply::BatteryAC,1,extra.cents,extra.number());
+    }
     return result;
 }
 }

@@ -102,6 +102,17 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
     Label(932,74,Euros(G.balanceCents),26,Mint,226,true);
     Box(30,173,324,527,Ink);
     Box(1022,173,388,527,Ink);
+    const bool ShowRack=(ACOnly || O.extendAC()) && O.acStoreOffset!=0;
+    const auto RackLead=[&]() -> solar::aclead::Result
+    {
+        if(!ShowRack) return {};
+        auto Preview=B;
+        Preview.acStore=O.acStore;
+        Preview.acStoreOffset=O.acStoreOffset;
+        if(Added) { Preview.pack=O.newPack(); Preview.packs+=Added; }
+        return Preview.acStoreLead(Preview.outletAnchor(),solar::retrofit::owns15(G,true));
+    }();
+#include "SolarACLeadLabel.inl"
     if(Changing)
     {
 #include "SolarReplacementMap.inl"
@@ -292,7 +303,8 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             key(action,TEXT("Zurück zur Anlage"));
             return;
         }
-        Label(46,302,NoDock?DockHint:ACOnly?TEXT("AC-Speicher"):Cable?TEXT("2 Geräte am Parallelkabel"):
+        const auto RackCaption=FString(TEXT("AC "))+ACRoute(RackLead)+TEXT(" · ")+ACSummary(RackLead);
+        Label(46,302,ShowRack?RackCaption:NoDock?DockHint:ACOnly?TEXT("AC-Speicher"):Cable?TEXT("2 Geräte am Parallelkabel"):
               NeedsPV?TEXT("Gerät 3 ab 3 PV-Modulen"):NeedsSpace?TEXT("Kein Platz für Gerät 3"):
               N==1 && Fits && B.packs>0?TEXT("Alle Batterieplätze sind belegt."):
               Stations==3?TEXT("3 von 3 Hauptgeräten"):
@@ -376,6 +388,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         }
         Label(1040,296,Before+TEXT("   auf   ")+After,24,Snow,352);
         Box(1040,335,352,1,Edge);
+        const auto CableTitle=O.bought15()?(O.newRuns?TEXT("DC + AC 15 m"):TEXT("AC 15 m zusätzlich")):TEXT("Kabel zusätzlich");
         if(PV)
         {
             right(340,modules(O.quantity),Euros(O.panelCents),Snow);
@@ -391,7 +404,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
                 FString::Printf(TEXT("%d / %d W"),int(Store.acIn),int(Store.acOut)),Snow);
             if(Added)
             {
-                right(371,TEXT("Max AC"),Euros(Store.cents),Snow);
+                right(371,O.bought15()?TEXT("Max AC + 15 m"):TEXT("Max AC"),Euros(Store.cents+O.cableCents),Snow);
                 right(398,Batteries,Euros(O.packCents()),Mint);
             }
             else
@@ -412,14 +425,14 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             else if(Pack)
             {
                 right(382,TEXT("Mehr Kapazität"),amount(O.afterWh-O.beforeWh),Mint);
-                if(O.cableCents) right(406,TEXT("Kabel zusätzlich"),Euros(O.cableCents),Snow);
+                if(O.cableCents) right(406,CableTitle,Euros(O.cableCents),Snow);
             }
             else right(362,TEXT("Altgerät   ·   50 %"),Euros(-O.creditCents),Mint);
             if(O.includesMeter())
             {
                 if(Added) right(384,Batteries,Euros(O.packCents()),Mint);
                 else right(384,TEXT("Smart Meter"),TEXT("inklusive"),Mint);
-                right(406,TEXT("Kabel zusätzlich"),Euros(O.cableCents),Snow);
+                right(406,CableTitle,Euros(O.cableCents),Snow);
             }
         }
         right(432,TEXT("Zu zahlen"),Euros(O.dueCents),Mint,true);
@@ -430,7 +443,14 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         if(O.includesMeter())
         {
             const auto Place=O.relocated?O.targetFace:B.unitAnchor().face;
-            Label(1040,533,!Usable?FString(TEXT("Neuen Standort wählen")):
+            auto Trial=B;
+            Trial.unit=O.unit;
+            Trial.pack=O.extraPack;
+            Trial.packs=O.extraPacks;
+            if(O.relocated) solar::retrofit::moveMount(Trial,{O.targetFace,O.targetU,O.targetV});
+            const auto TrialLead=Trial.acLead(Trial.outletAnchor(),solar::retrofit::owns15(G));
+            Label(1040,533,TrialLead.shortenCm() || TrialLead.state==solar::aclead::State::Unavailable?ACSummary(TrialLead):
+                  !Usable?FString(TEXT("Neuen Standort wählen")):
                   Pawn.UpgradeError?FString(TEXT("Keine Abbuchung. Standort prüfen.")):
                   FString(O.relocated?TEXT("Neuer Standort   ·   "):TEXT("Wie bisher   ·   "))+placement::title(Place),
                   17,Usable && !Pawn.UpgradeError?Mint:Coral,352);
@@ -444,12 +464,13 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         {
             if(O.includesMeter()) key(placement::open,O.relocated?TEXT("Standort ändern   ·   P"):TEXT("Standort wählen   ·   P"),!Usable);
             else if(Pawn.UpgradeError) Label(1040,552,TEXT("Anlage prüfen. Keine Abbuchung."),17,Coral,352);
-            else if(ACOnly || O.extendAC()) Label(1040,552,Usable?TEXT("Die PV-Kabel bleiben angeschlossen."):
+            else if(ACOnly || O.extendAC()) Label(1040,552,RackLead.shortenCm()?ACSummary(RackLead):
+                Usable?FString(TEXT("Die PV-Kabel bleiben angeschlossen.")):
                 TEXT("Kein Platz neben dem Wechselrichter."),17,Usable?Mint:Coral,352);
             else if(PV) Label(1040,552,TEXT("Plan ändern  ·  Esc"),17,Soft,352);
             else Label(1040,552,Pair?TEXT("Gemeinsames Limit im Spiel   ·   800 W"):
                        TEXT("Das Hauptgerät bleibt montiert."),17,Soft,352);
-            if(!Usable) Label(action.center(),action.mid()-10,ACOnly || O.extendAC()?TEXT("Aufstellfläche fehlt"):TEXT("Alter Standort nicht geeignet"),18,Coral,340,true);
+            if(!Usable) Label(action.center(),action.mid()-10,RackLead.shortenCm()?TEXT("AC-Leitung zu kurz"):ACOnly || O.extendAC()?TEXT("Aufstellfläche fehlt"):TEXT("Alter Standort nicht geeignet"),18,Coral,340,true);
             else if(Buy) key(action,TEXT("Bestellung prüfen    ·    Enter"));
             else
             {

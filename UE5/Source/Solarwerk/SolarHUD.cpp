@@ -127,8 +127,13 @@ FString LineName(const solar::PurchaseLine& Part,const solar::Build& B)
         case Supply::DC: return FString::Printf(TEXT("NEUT 6 mm² · Rot/Schwarz 2 × %d m"),Part.number);
         case Supply::Connector: return FString::Printf(TEXT("Stäubli MC4-EVO 2 · Paar à %s"),*Euros(Part.cents/Part.amount));
         case Supply::YBranch: return FString::Printf(TEXT("Y-Stecker %d auf 1   ·   Paar (+ und −)"),Part.number);
-        case Supply::AC: return TEXT("AC-Leitung zum Haus · 1 €/m");
-        case Supply::BatteryAC: return TEXT("AC-Leitung am Speicher");
+        case Supply::AC:
+        case Supply::BatteryAC:
+        {
+            const auto Title=Part.kind==Supply::AC?TEXT("AC-Leitung zum Haus"):TEXT("AC-Leitung am Speicher");
+            if(Part.byLength()) return FString(Title)+TEXT(" · 1 €/m");
+            return FString(Title)+TEXT(" · ")+Num(solar::aclead::metres(Part.number),Part.number==150?1:0)+TEXT(" m");
+        }
         default: return TEXT("");
     }
 }
@@ -1010,7 +1015,8 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     const bool Device=I==B.count && !G.landscaping;
     const auto Total=B.wireLength();
     const bool Ready=B.layoutOK();
-    const bool Valid=Ready && Total>=0.;
+    const bool ACReachable=B.park() || (G.stage!=solar::Stage::BuildPlan && !G.editedAC()) || B.acLeadsFit(B.outletAnchor());
+    const bool Valid=Ready && Total>=0. && ACReachable;
     auto* PC=GetOwningPlayerController();
     if(!PC) return;
     auto Screen=[&](solar::V V)
@@ -1143,8 +1149,17 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     {
         const auto AC=solar::houseui::outletPlan;
         const auto Place=B.design.acFloor==solar::Face::Auto?TEXT("außen"):B.outletFloor()==solar::Face::EG?TEXT("EG"):TEXT("OG");
-        Button({AC.x,AC.y,AC.w,AC.h},FString::Printf(TEXT("AC-Anschluss   ·   %s   ·   %s m"),Place,
-            *Num(B.acHalfMetres(B.outletAnchor())*.5,1)),B.design.acFloor!=solar::Face::Auto);
+#include "SolarACLeadLabel.inl"
+        const auto Socket=B.outletAnchor();
+        const auto HomeLead=B.acLead(Socket);
+        const auto StoreLead=B.acStoreLead(Socket);
+        const bool ShowStore=B.hasACStore() && HomeLead.allowed() &&
+            (!StoreLead.allowed() || StoreLead.cents>HomeLead.cents ||
+             (!HomeLead.cents && StoreLead.state==solar::aclead::State::Unavailable));
+        const auto& ActiveLead=ShowStore?StoreLead:HomeLead;
+        const auto Prefix=ShowStore?FString(TEXT("Speicher")):FString(TEXT("AC "))+Place;
+        Button({AC.x,AC.y,AC.w,AC.h},Prefix+TEXT(" · ")+ACRoute(ActiveLead)+TEXT(" · ")+ACSummary(ActiveLead),
+               B.design.acFloor!=solar::Face::Auto);
     }
     if(!G.landscaping && (!G.wiring || B.endsIndoors(WireOwner)) && (B.has(solar::Face::EG) || B.has(solar::Face::OG)))
     {
@@ -1248,8 +1263,26 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         if(Switchable) Arrow(376,511,7,Mint);
     }
     FString Status;
-    if(!Ready) Status=TEXT("Abstand und Fläche prüfen");
+    if(!ACReachable)
+    {
+        const auto Point=B.outletAnchor();
+        const int Shorten=FMath::Max(B.acLead(Point).shortenCm(),
+            B.hasACStore()?B.acStoreLead(Point).shortenCm():0);
+        Status=Shorten?FString::Printf(TEXT("AC · %d cm zu lang"),Shorten):FString(TEXT("AC-Leitung prüfen"));
+    }
+    else if(!Ready) Status=TEXT("Abstand und Fläche prüfen");
     else if(Total<0.) Status=TEXT("Leitung blockiert");
+    else if(!Draft && G.editedAC())
+    {
+#include "SolarACLeadLabel.inl"
+        const auto Point=B.outletAnchor();
+        const auto Line=B.acLead(Point,solar::retrofit::owns15(G));
+        const auto Rack=B.hasACStore()?B.acStoreLead(Point,solar::retrofit::owns15(G,true)):solar::aclead::Result{};
+        const bool ShowRack=B.hasACStore() && (Rack.cents>Line.cents ||
+            (!Line.cents && Rack.state==solar::aclead::State::Unavailable));
+        const auto& Active=ShowRack?Rack:Line;
+        Status=FString(ShowRack?TEXT("AC-Speicher "):TEXT("AC "))+ACRoute(Active)+TEXT(" · ")+ACSummary(Active);
+    }
     else
     {
         Status=Num(Total*.01,2)+TEXT(" m Kabel");
@@ -1300,10 +1333,29 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
     Typeface(73,91,TEXT("Material prüfen"),36,Snow,253,false,1);
     if(!B.park() && !B.labModel()) Chip(orderPDF.x,orderPDF.y,orderPDF.w,orderPDF.h,TEXT("Liste als PDF"),false,false);
     const int Y2=B.branchPairs(2),Y3=B.branchPairs(3);
+    FString ACLine=TEXT("Stecker und AC");
+    bool HomeLine=false,RackLine=false;
+    int PaidLeads=0,LeadCents=0;
+    for(int K=0;K<Q.size;++K)
+    {
+        const auto& Item=Q.rows[K];
+        if(Item.kind!=solar::Supply::AC && Item.kind!=solar::Supply::BatteryAC) continue;
+        if(Item.kind==solar::Supply::AC) HomeLine=true;
+        else RackLine=true;
+        if(!Item.byLength() && Item.cents) { PaidLeads+=Item.amount; LeadCents+=Item.cents; }
+    }
+    const bool CheckAC=!HomeLine || (B.hasACStore() && !RackLine);
+    const auto Outlet=B.outletAnchor();
+    const bool NoStock=B.acLead(Outlet).state==solar::aclead::State::Unavailable ||
+        (B.hasACStore() && B.acStoreLead(Outlet).state==solar::aclead::State::Unavailable);
+    if(NoStock) ACLine=TEXT("Kein fertiges AC-Kabel in dieser Länge");
+    else if(CheckAC) ACLine=TEXT("AC-Länge zu prüfen");
+    else if(PaidLeads) ACLine=FString(PaidLeads==1?TEXT("AC 15 m +"):TEXT("AC 2 × 15 m +"))+Euros(LeadCents);
     const FString Summary[]={
         FString::Printf(TEXT("%d × %s"),B.count,Modules[B.panel]),B.wall()?TEXT("LV-B094 · im Spiel geschätzt"):Mounts[int(B.site)],DeviceName(B),
+        NoStock?ACLine:
         Y2+Y3?Num(Q.measured*.01,2)+TEXT(" m Zukauf   ·   Y   ")+solarbranch::pairs(Y2,Y3):
-            Num(Q.measured*.01,2)+TEXT(" m DC-Weg   ·   Stecker und AC")};
+            Num(Q.measured*.01,2)+TEXT(" m DC-Weg   ·   ")+ACLine};
     const int Detail=P.OrderDetail;
     for(int K=0;K<4;++K)
     {
@@ -1393,7 +1445,9 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
     Box(573,Y+7,616,1,Edge);
     Label(573,Y+25,TEXT("Zwischensumme"),20,Snow,366);
     Label(1073,Y+25,Euros(Q.groups[Detail]),21,Mint,119);
-    if(Detail==3) Label(573,Y+69,Y2+Y3?TEXT("H1Z2Z2-K · 2 Steckerpaare je Hauptleitung und Verlängerung"):
+    if(Detail==3) Label(573,Y+69,CheckAC?TEXT("AC-Leitung · Lieferumfang und Länge noch zu prüfen"):
+                            Y2+Y3?TEXT("H1Z2Z2-K · 2 Steckerpaare je Hauptleitung und Verlängerung"):
+                            B.hasACStore()?TEXT("H1Z2Z2-K · 2 Steckerpaare je DC-Weg · 2 AC-Leitungen"):
         TEXT("H1Z2Z2-K · 2 Steckerpaare je DC-Weg · 1 Hausleitung"),17,Soft,615);
     if(Detail==3) Label(573,Y+93,Y2+Y3?TEXT("Spielannahme · 1 m je Modul zum Y-Paar inklusive"):
         TEXT("Werkbank im Spiel · Schere, Abisolier- und Crimpzange, Prüfstift"),17,Mint,615);

@@ -550,6 +550,16 @@ struct Game
         }
         return false;
     }
+    // Never force an untouched historic connection through a new purchase.
+    bool editedAC() const
+    {
+        if(!editing || cfg.park()) return false;
+        return (cfg.homeOutlet()-original.homeOutlet()).size()>.001 ||
+               (cfg.acOrigin()-original.acOrigin()).size()>.001 ||
+               (cfg.hasACStore() && (!original.hasACStore() ||
+                (cfg.acStoreOrigin()-original.acStoreOrigin()).size()>.001));
+    }
+    bool confirmEditedAC();
     bool commit(bool keep)
     {
         if(stage!=Stage::Work || !editing) return false;
@@ -558,7 +568,7 @@ struct Game
         {
             const bool previous=cfg.legacyEquipment;
             cfg.legacyEquipment=false;
-            if(!cfg.layoutOK() || cfg.wireLength()<0.)
+            if(!cfg.layoutOK() || cfg.wireLength()<0. || (editedAC() && !confirmEditedAC()))
             {
                 cfg.legacyEquipment=previous;
                 return false;
@@ -661,6 +671,7 @@ struct Game
         if(!siteAvailable()) cfg.count=std::min({cfg.inputs(),cfg.maxCount(),4});
         if(cfg.wall() && cfg.wallAngle==90) cfg.wallAngle=70;
         if(cfg.housePlanned) cfg.placeHousePanels();
+        cfg.seedACLead();
         startWork();
         stage=Stage::BuildPlan;
         editing=true;

@@ -1012,7 +1012,15 @@ struct Build
         at.x-=7.28;
         return at;
     }
-    V acOrigin() const
+    V acOrigin() const;
+    V acStoreOrigin() const;
+    aclead::Rule acRule() const;
+    aclead::Result acLead(Anchor point,bool owns15=false) const;
+    aclead::Result acStoreLead(Anchor point,bool owns15=false) const;
+    bool acLeadsFit(Anchor point) const;
+    bool seedACLead();
+    // Pre-formed lead rules must never change historic half-metre invoices.
+    V legacyACOrigin() const
     {
         if(!solarbankMax()) return unitAt(-3.,0.,48.);
         const auto socket=maxbank::ac(false,packs);
@@ -1023,6 +1031,13 @@ struct Build
         const auto d=acOrigin()-homeOutlet(point);
         return std::abs(d.x)+std::abs(d.y)+std::abs(d.z);
     }
+    int legacyACHalfMetres(Anchor point) const
+    {
+        const auto d=legacyACOrigin()-homeOutlet(point);
+        const double cm=std::abs(d.x)+std::abs(d.y)+std::abs(d.z);
+        if(!std::isfinite(cm) || cm>1.e7) return 0;
+        return std::max(2,int(std::ceil(cm/50.)));
+    }
     int acHalfMetres(Anchor point) const
     {
         const double cm=acDistance(point);
@@ -1031,7 +1046,7 @@ struct Build
     }
     bool setOutlet(Anchor point)
     {
-        if(!design.outletOK(*this,point.face,point.u,point.v)) return false;
+        if(!design.outletOK(*this,point.face,point.u,point.v) || !acLeadsFit(point)) return false;
         design.acFloor=point.face;
         design.acX=point.u;
         design.acY=point.v;
@@ -1476,4 +1491,5 @@ struct PanelMotion
 #include "SolarJackets.h"
 #include "SolarWire.inl"
 #include "SolarACClearance.inl"
+#include "SolarACRoutes.inl"
 #include "SolarShade.inl"

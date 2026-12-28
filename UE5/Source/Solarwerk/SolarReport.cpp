@@ -81,8 +81,13 @@ Text initialPart(const PurchaseLine& line,const Order& o,Site site)
     case Supply::Connector: return "Stäubli MC4-Evo 2  /  Paar";
     case Supply::YBranch: return "Y-Stecker "+to_string(line.number)+" auf 1  /  Paar (+ und -)";
     case Supply::DC: return "NEUT 6 mm²  /  Rot und Schwarz je "+to_string(line.number)+" m";
-    case Supply::AC: return "AC-Leitung zum Haus";
-    case Supply::BatteryAC: return "AC-Leitung am Speicher";
+    case Supply::AC:
+    case Supply::BatteryAC:
+    {
+        const Text label=line.kind==Supply::AC?"AC-Leitung zum Haus":"AC-Leitung am Speicher";
+        if(line.byLength()) return label;
+        return label+" / "+num(aclead::metres(line.number),line.number==150?1:0)+" m";
+    }
     case Supply::Fixing: if(site==Site::Garden || site==Site::Flat) return "Fußbefestigung"; break;
     default: break;
     }
@@ -537,7 +542,7 @@ struct Book
             }
             else if(order.addAC())
             {
-                add(acStores[order.acStore].name,1,order.priceCents-order.extraCents);
+                add(acStores[order.acStore].name,1,order.priceCents-order.extraCents-order.cableCents);
                 if(order.newPacks()) add(Text("AC / ")+order.packName(),order.newPacks(),order.packCents());
                 add(order.meterId==meterchoice::Id::Legacy && !planned?"Smart Meter für den AC-Speicher":
                     meterchoice::name(order.meterProfile(),order.proposedMeter()),1,0,order.acStore==solarbankMaxAC);
@@ -553,9 +558,11 @@ struct Book
                     meterchoice::name(order.meterProfile(),order.proposedMeter()):b.meterName(),1,0);
                 if(order.newRuns) add("DC-Leitungen und Stecker / "+to_string(order.newRuns)+" Wege",1,
                     order.cableCents-order.acCents);
-                if(order.acCents) add("AC-Leitung / "+num(.5*order.acHalfMetres)+" m",1,order.acCents);
+                if(order.historicAC() && order.acCents) add("AC-Leitung / "+num(.5*order.acHalfMetres)+" m",1,order.acCents);
                 if(order.creditCents) add(Text("Gutschrift für ")+units[order.from],1,-order.creditCents);
             }
+            if(order.bought15())
+                add(order.acStore>=0?"AC-Leitung am Speicher / 15 m":"AC-Leitung zum Haus / 15 m",1,aclead::item10108);
             if(y+11+pitch*(1+int(lines.size()))>689) newPage(false);
             y+=11;
             row({(planned?Text("Geplante Erweiterung"):"Nachrüstung "+pad(++index))+"    /    "+(order.addPanel()?Text("Module"):order.expansion()?
@@ -597,6 +604,11 @@ struct Book
             }
             // Put requested items before the existing system. In long saves
             // only historical rows may be omitted from the import, never from the PDF.
+            const auto& planned=target?*target:b;
+            const auto socket=planned.outletAnchor();
+            if(planned.acLead(socket).state==aclead::State::Unavailable ||
+               (planned.hasACStore() && planned.acStoreLead(socket).state==aclead::State::Unavailable))
+                materialText+="AC: Für diese Länge haben wir kein fertiges Kabel. Kein Aufpreis.\n";
             materialText+="Position | Menge | Einzelpreis | Betrag\n"+selected+stock;
             constexpr std::size_t limit=12000;
             constexpr std::string_view omitted="Weitere Positionen siehe PDF.\n";

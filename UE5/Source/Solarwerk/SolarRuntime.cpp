@@ -1304,6 +1304,30 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
     const bool Primary=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
     const bool Cursor=(ACPicker.active || Primary) && solarrun::Pointer(PC,MX,MY);
     const bool Click=Primary && Cursor;
+    // The outlet card and placement use the same live result as checkout.
+    // Keep the existing notice channel, including when a draft is rejected.
+    auto LeadNotice=[&](solar::Anchor Point)
+    {
+        using Status=solar::aclead::State;
+        const auto Line=B.acLead(Point,G.paid && solar::retrofit::owns15(G));
+        const auto Battery=B.hasACStore()?B.acStoreLead(Point,G.paid && solar::retrofit::owns15(G,true)):solar::aclead::Result{};
+        const bool Rack=B.hasACStore() && (!Battery.allowed() ||
+            (Line.allowed() && (Battery.cents>Line.cents ||
+             (!Line.cents && Battery.state==Status::Unavailable))));
+        const auto& Lead=Rack?Battery:Line;
+        if(Lead.state==Status::Fixed) return;
+        const FString Name=Rack?TEXT("AC-Speicher"):TEXT("AC");
+        FString Text=Name+FString::Printf(TEXT(" %.2f m"),Lead.cm*.01);
+        if(Lead.state==Status::TooLong)
+            Text+=FString::Printf(TEXT(" · zu lang, mindestens %d cm kürzer verlegen"),Lead.shortenCm());
+        else if(Lead.state==Status::Unavailable) Text+=TEXT(" · Für diese Länge haben wir kein fertiges Kabel.");
+        else if(Lead.state==Status::Pending) Text+=TEXT(" · Kabellänge noch zu bestätigen");
+        else if(Lead.state==Status::Invalid) Text=TEXT("AC-Anschluss prüfen.");
+        else if(Lead.state==Status::Owned) Text+=TEXT(" · 15 m vorhanden");
+        else if(Lead.cents) Text+=FString::Printf(TEXT(" · 15 m Schuko · +%.2f €"),Lead.cents*.01);
+        else Text+=FString::Printf(TEXT(" · %g m inklusive"),Lead.metres);
+        Message(*Text);
+    };
     if(ACPicker.active)
     {
         auto Key=[&](FKey K){ return PC->WasInputKeyJustPressed(K); };
@@ -1413,6 +1437,19 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
         const bool Planning=G.stage==solar::Stage::BuildPlan;
         PlanHelp=false;
         if(Planning && Press(EKeys::BackSpace)) { ResetMenu(); Front=Page::Equipment; Row=5; return; }
+        if((Planning || (Press(EKeys::Enter) && G.editedAC())) && !B.acLeadsFit(B.outletAnchor()))
+        {
+            LeadNotice(B.outletAnchor());
+            return;
+        }
+        if(!Planning && Press(EKeys::Enter) && G.paid && G.editedAC())
+        {
+            const auto Outlet=B.outletAnchor();
+            const int Price=B.acLead(Outlet,solar::retrofit::owns15(G)).cents+
+                (B.hasACStore()?B.acStoreLead(Outlet,solar::retrofit::owns15(G,true)).cents:0);
+            if(Price>G.balanceCents) { Message(TEXT("Guthaben reicht nicht für die AC-Leitung.")); return; }
+        }
+        const int PriorBill=G.receipt.total;
         if(Planning?!G.reviewOrder():!G.commit(Press(EKeys::Enter)))
         {
             Message(!B.layoutOK()?TEXT("Abstand, Fenster und Flächenrand prüfen."):
@@ -1422,6 +1459,7 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
         Dragging=Nudging=false;
         NoticeTime=0.f;
         if(Planning) { OrderDetail=-1; return; }
+        if(G.receipt.total!=PriorBill) Life.setInvestment(G.receipt.total,G.upgrade.spentCents);
         Inspect=G.finished() && !G.phone;
         Focus();
         Rebuild();
@@ -1888,6 +1926,7 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
     }
     if(Dirty)
     {
+        if(!G.landscaping && G.selected>=B.count) LeadNotice(B.outletAnchor());
         Installed->Installation(G);
         if(Direct>=0 || G.landscaping || Press(EKeys::N) || Press(EKeys::U) || Press(EKeys::C) || Press(EKeys::Z) || Press(EKeys::Home) || Press(EKeys::H))
             Surroundings->Additions(G);

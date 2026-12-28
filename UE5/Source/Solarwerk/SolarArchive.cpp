@@ -465,6 +465,8 @@ bool validPurchases(const Game& g)
     issued.panel=q.panel;
     issued.site=b.site;
     int groups[4]{},count=0,devices=0,meters=0,docks=0,yPairs[4]{},issuedKW=0;
+    int legacyAC=0;
+    bool acLine=false,rackLine=false,paid15=false,rack15=false;
     for(int i=0;i<q.size;++i)
     {
         const auto& row=q.rows[i];
@@ -473,6 +475,25 @@ bool validPurchases(const Game& g)
         const int group=row.kind==Supply::Panel?0:row.kind<Supply::Device?1:row.cable()?3:2;
         groups[group]+=row.cents;
         if(row.kind==Supply::Panel) count+=row.amount;
+        if(row.kind==Supply::AC || row.kind==Supply::BatteryAC)
+        {
+            const bool rack=row.kind==Supply::BatteryAC;
+            bool& seen=rack?rackLine:acLine;
+            const auto rule=rack?aclead::storeRule(b.acStore):aclead::unitRule(row.number==15?b.unit:q.unit);
+            // An old by-length row stays on the bill when a later move adds
+            // the first 15 m lead. Never allow two purchases for one plug.
+            const bool afterCut=!rack && legacyAC && row.number==15 && !paid15;
+            if((seen && !afterCut) || !aclead::invoice(rule,row.number,row.amount,row.cents)) return false;
+            seen=true;
+            if(!rack && !row.number) legacyAC=row.amount;
+            if(row.number==15) (rack?rack15:paid15)=true;
+            if(row.number && u.history.empty() && !b.legacyEquipment)
+            {
+                const auto lead=rack?b.acStoreLead(b.outletAnchor()):b.acLead(b.outletAnchor());
+                const bool keptLong=row.number==15 && lead.state==aclead::State::Supplied;
+                if(!lead.allowed() || (!keptLong && (lead.number()!=row.number || lead.cents!=row.cents))) return false;
+            }
+        }
         if(row.kind==Supply::Device)
         {
             if(issued.map0()) issuedKW=row.number;
@@ -544,18 +565,45 @@ bool validPurchases(const Game& g)
            !price(o.freightCents) || !price(o.dockCents) || !o.valid() ||
            !within(o.y2,0,4) || !within(o.y3,0,4) || !within(o.yCents,0,o.cableCents) ||
            bool(o.y2 || o.y3)!=bool(o.yCents)) return false;
+        if(o.bought15())
+        {
+            bool& owned=o.acStore>=0?rack15:paid15;
+            if(owned) return false;
+            owned=true;
+        }
         if(o.relocated)
         {
             const auto at=b.unitAnchor();
             if(!o.includesMeter() || o.targetFace!=at.face || o.targetU!=at.u || o.targetV!=at.v ||
                !retrofit::legalSwapPoint(b,at) || !within(o.newRuns,0,count) ||
-               !within(o.acHalfMetres,2,100000) || o.acHalfMetres!=b.acHalfMetres(b.outletAnchor()) ||
                !(o.cableCm>0. && o.cableCm<=1.e6) || !within(o.acCents,0,o.cableCents) ||
                o.cableCents>=o.priceCents || bool(o.newRuns)!=(o.cableCents>o.acCents)) return false;
-            int prior=0;
-            for(int i=0;i<q.size;++i) if(q.rows[i].kind==Supply::AC) prior=q.rows[i].amount;
-            if((prior && o.acCents!=(o.acHalfMetres>prior?50*o.acHalfMetres:0)) ||
-               (o.acCents && o.acCents!=50*o.acHalfMetres)) return false;
+            if(o.historicAC())
+            {
+                // Recreate the connector and tariff used by the original save.
+                // A later expansion must not alter this paid relocation.
+                auto placed=b;
+                placed.packs=o.extraPacks;
+                if(!within(o.acHalfMetres,2,100000) ||
+                   o.acHalfMetres!=placed.legacyACHalfMetres(placed.outletAnchor()) ||
+                   (legacyAC && o.acCents!=(o.acHalfMetres>legacyAC?50*o.acHalfMetres:0)) ||
+                   (o.acCents && o.acCents!=50*o.acHalfMetres)) return false;
+            }
+            else
+            {
+                auto placed=b;
+                placed.unit=o.unit;
+                placed.pack=o.extraPack;
+                placed.packs=o.extraPacks;
+                placed.peer=placed.third=placed.dock=-1;
+                const auto lead=placed.acLead(placed.outletAnchor());
+                // Earlier pending bundles had no stock length, fee or cap.
+                // Keep their paid relocations readable. New swaps use exchange().
+                const auto rule=placed.acRule();
+                const bool pendingHistory=lead.state==aclead::State::TooLong && !rule.suppliedCm &&
+                    !rule.fixed && !o.acCents && !o.acHalfMetres;
+                if((!lead.allowed() && !pendingHistory) || lead.cents!=o.acCents) return false;
+            }
         }
         if(o.yCents)
         {
@@ -650,6 +698,30 @@ bool validHistory(const Life& l,const Game& g)
 {
     if(!within(l.startMinute,-1,1439) || l.historyComplete!=(l.startMinute>=0) ||
        (l.days==0 && l.startMinute>Life::minuteOfDay(l.hour))) return false;
+    auto hasPaybackBasis=[&]()
+    {
+        const int value=l.paybackInvestmentCents;
+        if(!g.receipt.total) return false;
+        if(within(value,g.receipt.total,g.receipt.total+g.upgrade.spentCents)) return true;
+        // A 15 m lead bought during free placement may postdate payback.
+        // Match an actual earlier subtotal, never an arbitrary discount.
+        int total=g.receipt.total;
+        for(int i=g.receipt.size-1;i>=0;--i)
+        {
+            const auto& row=g.receipt.rows[i];
+            if((row.kind!=Supply::AC && row.kind!=Supply::BatteryAC) ||
+               row.number!=15 || row.cents!=aclead::item10108) break;
+            total-=row.cents;
+            if(value==total) return true;
+            int prior=total;
+            for(const auto& item:g.upgrade.history)
+            {
+                prior+=item.dueCents;
+                if(value==prior) return true;
+            }
+        }
+        return false;
+    };
     if(l.paybackDay<0)
     {
         if(l.paybackDay!=-1 || l.paybackMinute!=-1 || l.paybackInvestmentCents) return false;
@@ -657,7 +729,7 @@ bool validHistory(const Life& l,const Game& g)
     else if(l.paybackDay>l.days || !within(l.paybackMinute,0,1439) ||
             (!l.paybackDay && l.paybackMinute<l.startMinute) ||
             (l.paybackDay==l.days && l.paybackMinute>Life::minuteOfDay(l.hour)) ||
-            !g.receipt.total || !within(l.paybackInvestmentCents,g.receipt.total,g.receipt.total+g.upgrade.spentCents) ||
+            !hasPaybackBasis() ||
             l.total.euro()+1.e-7<l.paybackInvestmentCents*.01) return false;
     double kWh=0.,today=0.;
     for(int i=0;i<roomKinds;++i)
@@ -1258,15 +1330,15 @@ static void recoverEquipment(Game& g,const Life& home)
     }
     if(original.groupedPV())
         for(int i=0;i<4;++i) if(original.branchCount(i)>1) trunks[i]=original.trunk(i).cm;
-    int ac=original.acHalfMetres(original.outletAnchor());
+    int ac=original.legacyACHalfMetres(original.outletAnchor());
     for(int i=0;i<g.receipt.size;++i)
-        if(g.receipt.rows[i].kind==Supply::AC) ac=std::max(ac,g.receipt.rows[i].amount);
+        if(g.receipt.rows[i].kind==Supply::AC && !g.receipt.rows[i].number) ac=std::max(ac,g.receipt.rows[i].amount);
     auto candidate=original;
     candidate.legacyEquipment=false;
     auto fits=[&](int du,int dv)
     {
         candidate.mount={anchor.face,anchor.u+du,anchor.v+dv};
-        if(!candidate.unitOK() || candidate.acHalfMetres(candidate.outletAnchor())>ac) return false;
+        if(!candidate.unitOK() || candidate.legacyACHalfMetres(candidate.outletAnchor())>ac) return false;
         for(int s=1;s<stations;++s) if(candidate.stationOffset(s)!=offsets[s]) return false;
         for(int i=0;i<original.count;++i)
         {
@@ -1400,14 +1472,14 @@ static bool clearMount(Build& trial,const Life& home,const MountChoice& choice,i
     trial.mount=at;
     trial.legacyEquipment=false;
     trial.acStoreOffset=choice.acOffset;
-    if(paidAC && trial.acHalfMetres(trial.outletAnchor())!=paidAC) return false;
+    if(paidAC && trial.legacyACHalfMetres(trial.outletAnchor())!=paidAC) return false;
     return validMovedMount(trial,home);
 }
 static int relocationLength(const Game& g)
 {
     // Keep an itemised relocation and its AC cable charge internally
     // consistent. A confirmed proposal may not rewrite paid line items.
-    for(const auto& order:g.upgrade.history) if(order.relocated) return order.acHalfMetres;
+    for(const auto& order:g.upgrade.history) if(order.relocated && order.historicAC()) return order.acHalfMetres;
     return 0;
 }
 

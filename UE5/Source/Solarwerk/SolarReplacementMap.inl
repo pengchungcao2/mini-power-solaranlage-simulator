@@ -8,6 +8,7 @@ const PlaceUI::Map Map(Draft);
 const auto Floor=Map.face;
 const auto Bounds=Map.bounds;
 const auto Price=G.replacementQuote();
+const auto SwapLead=Draft.acLead(Draft.outletAnchor(),solar::retrofit::owns15(G));
 const bool Ready=G.replacement.valid && Price.valid();
 const bool Changed=Proposed.face!=Original.face || std::abs(Proposed.u-Original.u)>.001 ||
                    std::abs(Proposed.v-Original.v)>.001;
@@ -132,15 +133,21 @@ Box(1040,252,352,1,Edge);
 if(Ready)
 {
     const double DC=Price.relocated?Price.cableCm:Draft.wireLength();
-    const double AC=(Price.relocated?Price.acHalfMetres:Draft.acHalfMetres(Draft.outletAnchor()))*.5;
+    const int ACCharge=Price.bought15()?solar::aclead::item10108:Price.acCents;
     right(265,TEXT("DC je Pol"),Num(DC*.01,2)+TEXT(" m"),Snow);
-    right(294,TEXT("AC zum Anschluss"),Num(AC,1)+TEXT(" m"),Snow);
+    right(294,TEXT("AC zum Anschluss"),ACRoute(SwapLead),Snow);
     right(323,TEXT("Gerät mit Zähler"),Euros(Price.priceCents-Price.cableCents),Snow);
     right(352,TEXT("Altgerät   ·   50 %"),Euros(-Price.creditCents),Mint);
-    right(381,FString::Printf(TEXT("Neue DC-Paare   ·   %d"),Price.newRuns),Euros(Price.cableCents-Price.acCents),Snow);
-    right(410,TEXT("AC zusätzlich"),Euros(Price.acCents),Snow);
+    right(381,FString::Printf(TEXT("Neue DC-Paare   ·   %d"),Price.newRuns),Euros(Price.cableCents-ACCharge),Snow);
+    right(410,ACCharge?TEXT("AC 15 m zusätzlich"):TEXT("AC-Leitung"),ACCharge?Euros(ACCharge):ACSummary(SwapLead),Snow);
     Box(1040,438,352,1,Edge);
     right(448,TEXT("Zu zahlen"),Euros(Price.dueCents),Mint,true);
+}
+else if(SwapLead.shortenCm())
+{
+    Label(1040,294,FString(TEXT("AC zum Anschluss · "))+ACRoute(SwapLead),19,Snow,352);
+    Label(1040,329,ACSummary(SwapLead),17,Soft,352);
+    Label(1040,354,TEXT("Näher am Anschluss aufstellen."),17,Soft,352);
 }
 else
 {

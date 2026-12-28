@@ -175,7 +175,7 @@ struct OutletPicker
     }
     bool valid(const Build& b) const
     {
-        return b.design.outletOK(b,draft.face,draft.u,draft.v);
+        return b.design.outletOK(b,draft.face,draft.u,draft.v) && b.acLeadsFit(draft);
     }
     bool changed(const Build& b) const
     {
