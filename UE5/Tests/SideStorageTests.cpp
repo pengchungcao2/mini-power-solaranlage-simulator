@@ -1,4 +1,5 @@
 #include "../Source/Solarwerk/SolarModel.h"
+#include "PVLegacyCases.h"
 #include <cassert>
 #include <cstdio>
 #include <string_view>
@@ -72,7 +73,12 @@ void exercise(int id,int count,Site site)
     assert(b.unit==id && b.count==count && b.layoutOK() && b.bestChannels());
     assert(routing::solix(b) && b.stationCount()==1);
     if(count>1)b.switchPort(0,1);
-    assert(g.reviewOrder());
+    if(Sun500::supports(id) && count>4)
+    {
+        pvlegacy::checkShort(b);
+        assert(!g.reviewOrder() && !g.paid && g.stage==Stage::BuildPlan);
+    }
+    else assert(g.reviewOrder());
     for(const Face side:{Face::Auto,Face::Ground,Face::Facade,Face::Roof,Face::Rear,Face::Terrace,Face::EG,Face::OG})
     {
         const auto initial=b.mount;

@@ -133,8 +133,16 @@ static void products(int panels)
         const int initialAC=std::min(TestBench::acStandard,maximum);
         assert(b.acLimitW()==initialAC && b.storage()==model.wh && result.wh==model.wh);
         assert(!t->canBattery(1) && !t->setBattery(1,1,1));
-        const bool hasTest=model.roundTrip>0.;
-        assert((result.cycle.source==TestBench::StorageCycle::LabReference)==hasTest && result.ac==initialAC);
+        const auto calibration=b.spec().storage;
+        const bool hasTest=model.roundTrip>0. && !calibration.count;
+        assert(result.cycle.calibrated==bool(calibration.count));
+        if(calibration.count)
+        {
+            assert(result.cycle.source==TestBench::StorageCycle::LabReference);
+            assert(std::abs(result.cycle.roundTrip-storagecycle::roundTrip(calibration,500.))<1.e-10);
+            assert(std::string_view(result.cycle.reference)==(model.coupling==1?"AC":"PV"));
+        }
+        assert((result.cycle.source==TestBench::StorageCycle::LabReference)==bool(hasTest || calibration.count) && result.ac==initialAC);
         if(hasTest) assert(std::abs(result.cycle.roundTrip-model.roundTrip*.01)<1.e-10 &&
                             *result.cycle.reference && result.cycle.reference==model.reference);
         assert(result.pv>0. && std::isfinite(result.saved) && t->columns[0].pv==originalPV);
@@ -158,11 +166,18 @@ static void products(int panels)
                 assert(!spec.dcChargeW && b.unit==t->originalSetup().unit && spec.batteryLimitW==model.ac &&
                        std::abs(result.pv-originalPV)<1.e-8);
             else assert(spec.dcChargeW>0. && (model.coupling!=2 || spec.batteryLimitW==model.ac));
-            const double leg=result.cycle.oneWay();
-            assert(std::abs(t->live(1).stored-result.startWh-1000.*(result.charge*leg-result.discharge/leg))<1.e-5);
+            const auto& trial=t->live(1);
+            assert(std::abs(trial.stored-result.startWh-trial.acceptedWh+trial.withdrawnWh)<1.e-5);
+            if(!calibration.count && !calibration.thermal)
+            {
+                const double leg=result.cycle.oneWay();
+                assert(std::abs(trial.stored-result.startWh-1000.*(result.charge*leg-result.discharge/leg))<1.e-5);
+            }
             const auto used=result.used;
             t->togglePractice();
-            assert(result.cycle.source==TestBench::StorageCycle::Standard && t->columns[0].pv==originalPV);
+            assert(result.cycle.calibrated==bool(calibration.count));
+            assert(result.cycle.source==(calibration.count?TestBench::StorageCycle::LabReference:
+                TestBench::StorageCycle::Standard) && t->columns[0].pv==originalPV);
             t->togglePractice();
             assert(std::abs(result.used-used)<1.e-8);
         }

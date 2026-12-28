@@ -33,7 +33,8 @@ CityReading runCity(int city){
     const auto& t=live.total;
     check(t.load,3200.);check(t.used+t.gridIn,3200.);check(t.unmet,0.);
     check(t.pv+t.discharge,t.used+t.charge+t.gridOut);
-    check(t.charge*.95-t.discharge/.95,live.stored*.001);
+    check((live.acceptedWh-live.withdrawnWh)*.001,live.stored*.001);
+    assert(live.acceptedWh<=t.charge*1000. && live.withdrawnWh>=t.discharge*1000.);
     check(t.euro(),t.used*.3797);check(t.gridCost(),t.gridIn*.3797);
     double before=0.,after=0.,extra=0.,err=0.;
     for(int m=0;m<12;++m){

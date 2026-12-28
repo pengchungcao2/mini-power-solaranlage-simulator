@@ -1,4 +1,5 @@
 #include "../Source/Solarwerk/SolarModel.h"
+#include "PVLegacyCases.h"
 #include <cassert>
 #include <cstdio>
 
@@ -362,7 +363,9 @@ void multiOrders()
         assert(b.dock==-1 && b.storage()==batteryWh[id] && b.acLimitW()==800.);
         assert(b.strings()==4 && b.layoutOK() && b.bestChannels());
         b.switchPort(0,1);
-        assert(g.reviewOrder());
+        const bool oldOrder=id!=2 && n>8;
+        if(oldOrder) pvlegacy::reviewOld(g);
+        else assert(g.reviewOrder());
         const auto& bill=g.receipt;
         checkBill(b,bill);
         assert(bill.groups[2]==devicePrices[id]);
@@ -422,7 +425,8 @@ void multiOrders()
             }else assert((g.socketAt(i)-socket).size()<1.e-6);
         }
         assert(sockets==15);
-        assert(g.approveOrder());
+        if(oldOrder) pvlegacy::deliverOld(g);
+        else assert(g.approveOrder());
         g.tick(freightSeconds);
         for(int i=0;i<4;++i) { assert(g.openBox()); g.tick(boxSeconds); }
         assert(g.beginInstallation());
