@@ -35,6 +35,30 @@
 
 安克在光伏路径上明显好于它自己的交流路径（Solarbank 4 Pro 84.3% 对 77.0%），实放容量也接近标称（5.024 kWh 标称，一次放出 4.74 kWh）。但同口径的测试里 SolarFlow 2400 Pro 仍高出约 4 个点，所以表里不给安克额外加分。有同款的用户实测记录可以作为第三级数据补进来。
 
+## 实际放得出的电量
+
+`delivered_ac_share_pct` 是一次完整放电在插座侧量到的电量除以标称容量，来自 12 款设备的测试，原始电量和工况在 `delivered_notes` 列。
+
+| 设备 | 标称 | 插座侧放出 | 占标称 |
+|---|---:|---:|---:|
+| EcoFlow STREAM Ultra X | 3.84 kWh | 3.62 kWh | 94.3% |
+| Zendure SolarFlow 2400 Pro | 2.40 kWh | 2.26 kWh | 94.0% |
+| Anker Solarbank 4 Pro | 5.02 kWh | 4.61–4.74 kWh | 93.0% |
+| Hoymiles MS-A2 | 2.24 kWh | 2.04 kWh | 91.3% |
+| Marstek VENUS D | 2.56 kWh | 2.28 kWh | 89.1% |
+| Hoymiles HiBattery 4020 X | 4.02 kWh | 3.50–3.55 kWh | 87.7% |
+| Marstek VENUS E 3.0 | 5.12 kWh | 4.48 kWh | 87.6% |
+| Zendure SolarFlow 3000 Mix AC+ | 8.04 kWh | 6.93–7.09 kWh | 87.2% |
+| Anker Solarbank 3 Pro | 2.69 kWh | 2.22–2.39 kWh | 85.7% |
+| Anker Solarbank 2 AC | 1.60 kWh | 1.34 kWh | 83.9% |
+| Zendure SolarFlow 800 Plus | 1.92 kWh | 1.60 kWh | 83.3% |
+| Hoymiles HiBattery 1920 AC | 1.92 kWh | 1.58 kWh | 82.4% |
+
+- Solarbank 4 Pro 确实在最好的一档，5 度电能放出 4.6–4.7 度。但这是这一款的成绩，不是安克全线：Solarbank 3 Pro 和 2 AC 在中下。品牌均值几乎一样（Anker 87.5%、Zendure 88.2%、Hoymiles 87.1%、Marstek 88.3%），差别在型号之间。
+- 各测试留的底电不同（1%、5%、10% 或未写明），所以两三个点以内的差距不能当真。
+- SolarFlow 800 Pro 的一条记录放出量高于标称，没有采用。SunEnergyXT 500 只有 95→10% 这一段的 4.1 kWh，折算不出整机数，按同类均值填。
+- 这个数已经含放电损耗。接进模型时用它校准"可用容量 × 单程放电效率"，不能再和往返效率相乘一次。
+
 ## 这一轮没有查到实测的 Windows 设备
 
 SunEnergyXT 500 / 500 PRO、Zendure SolarFlow 800 Pro 2、Hoymiles HiBattery 4020 AC、华为 LUNA2000 S1、HIT 配的 10 kWh 电池。2026-12-28 各搜了一轮测评站，只找到没有往返电量的评测。前三款按上面的规则 2、3 填了数，后两款保留模型现值。视频和论坛还没有逐个翻。
