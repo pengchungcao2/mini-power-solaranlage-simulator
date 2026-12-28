@@ -69,11 +69,24 @@ int main()
         assert(!G.complete() && G.worst()==Level::Unknown);
         assert(G.vocCold>0. && G.pArray>0.);
     }
-    // An unsafe rule outranks an unknown one.
+    // An unsafe rule outranks an unknown one, and an unknown one is not
+    // hidden behind a limited one.
     {
         Input Partial;
         Partial.iscMax=25.;
         assert(check(Sample,Partial,{1,2}).worst()==Level::Unsafe);
+        Input Loose;
+        Loose.pMax=625.;
+        const auto F=check(Sample,Loose,{1,2});
+        assert(F.power==Level::Limited && F.worst()==Level::Unknown && !F.complete());
+    }
+    // A missing Isc coefficient leaves the short-circuit rule open.
+    {
+        Module NoAlpha=Sample;
+        NoAlpha.iscPerK=0.;
+        const auto F=check(NoAlpha,Port,{1,2});
+        assert(F.shortCircuit==Level::Unknown && F.worst()==Level::Unknown);
+        assert(F.current==Level::Limited);
     }
     // Invalid layouts give no result instead of a division by zero.
     assert(!check(Sample,Port,{0,1}).complete());

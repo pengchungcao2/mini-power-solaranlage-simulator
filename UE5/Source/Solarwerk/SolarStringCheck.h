@@ -52,8 +52,13 @@ struct Finding
     double vocCold=0.,vmpHot=0.,vmpCold=0.;
     double iOperating=0.,iShort=0.;
     double pArray=0.,pUsable=0.;
-    double clipShare=0.;       // share of the array's rated power above the input
+    // Share of the array's rated power above the input at standard test
+    // conditions. It is not the yearly loss: that needs the hourly series.
+    double clipShare=0.;
 
+    // One answer for a badge: Unsafe first, then Unknown, then Limited.
+    // A missing figure is never hidden behind "limited"; read the five
+    // rules one by one for the detail.
     constexpr Level worst() const
     {
         Level Result=Level::Ok;
@@ -61,8 +66,8 @@ struct Finding
         for(Level Each:Rules)
         {
             if(Each==Level::Unsafe) return Level::Unsafe;
-            if(Each==Level::Limited) Result=Level::Limited;
-            else if(Each==Level::Unknown && Result==Level::Ok) Result=Level::Unknown;
+            if(Each==Level::Unknown) Result=Level::Unknown;
+            else if(Each==Level::Limited && Result==Level::Ok) Result=Level::Limited;
         }
         return Result;
     }
@@ -118,7 +123,8 @@ constexpr Finding check(const Module& M,const Input& In,Layout L,Site S={})
     // The working voltage has to stay inside the tracker's range from a hot
     // roof to a cold one. Voc's coefficient stands in for Vmp's, which data
     // sheets rarely print. It is the smaller of the two, so the hot value
-    // here is slightly optimistic.
+    // here is slightly optimistic. This is an approximation, not a measured
+    // Vmp curve; show it as such wherever the window rule is explained.
     if(M.vmp>0. && M.vocPerK!=0. && HasNoct)
     {
         F.vmpHot=L.series*scaled(M.vmp,M.vocPerK,F.hotCell);
@@ -138,7 +144,9 @@ constexpr Finding check(const Module& M,const Input& In,Layout L,Site S={})
     }
 
     // The array's short-circuit current must stay under the input's rating.
-    if(M.isc>0. && HasNoct)
+    // Without the printed Isc coefficient the hot value cannot be worked
+    // out, so the rule stays Unknown instead of assuming no rise.
+    if(M.isc>0. && M.iscPerK!=0. && HasNoct)
     {
         F.iShort=L.parallel*scaled(M.isc,M.iscPerK,F.hotCell);
         if(In.iscMax>0.) F.shortCircuit=F.iShort>In.iscMax?Level::Unsafe:Level::Ok;
