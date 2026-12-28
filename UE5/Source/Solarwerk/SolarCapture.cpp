@@ -129,7 +129,7 @@ bool ASolarPawn::StartCapture()
         return true;
     }
     UE_LOG(LogTemp,Display,TEXT("SolarCapture output: %s"),*CaptureFolder);
-    CaptureReport=TEXT("view,engine,width,height,camera_x_cm,camera_y_cm,camera_z_cm,pitch,yaw,hfov,items,wire_m,warmup_frames,missing_materials\n");
+    CaptureReport=TEXT("view,engine,width,height,camera_x_cm,camera_y_cm,camera_z_cm,pitch,yaw,hfov,items,wire_m,warmup_frames,sun_elevation_deg,sun_yaw_deg,missing_materials\n");
     SetCaptureFrame();
     return true;
 }
@@ -294,6 +294,27 @@ void ASolarPawn::SetCaptureFrame()
         }
         Row=Front==Page::Equipment?5:CareerMode?2:1;
     }
+    const bool Morning=FParse::Param(FCommandLine::Get(),TEXT("SolarMorning"));
+    const bool Expand=FParse::Param(FCommandLine::Get(),TEXT("SolarExpand"));
+    const bool CompareLab=FParse::Param(FCommandLine::Get(),TEXT("SolarThree"));
+    if(Shot==7 && (Morning || Expand || CompareLab))
+    {
+        Session.initializeEnvironment();
+        Life.begin(Session.cfg,Session.settledPolicy,2027,6,15,CompareLab?12.:6.4);
+        Life.running=false;
+        if(!Session.beginUpgrade(Profile)) { StopCapture(TEXT("Cannot initialize continuous mode")); return; }
+        Life.setInvestment(Session.receipt.total,Session.upgrade.spentCents);
+        Session.phone=false;
+        Session.celebration=0.;
+        Inspect=true;
+        if(Expand) AppView=6;
+        if(CompareLab)
+        {
+            OpenTestBench();
+            if(!TestBench.cycle(1,1) || !TestBench.cycle(2,-1))
+            { StopCapture(TEXT("Three comparison setups unavailable")); return; }
+        }
+    }
     CaptureWithHud=!Study && (Film || View==solar::photo::View::Plan || Shot>=4);
     PlanningFace=CaptureWithHud?Session.cfg.workFace():solar::Face::Auto;
     Rebuild();
@@ -314,6 +335,11 @@ void ASolarPawn::SetCaptureFrame()
         Eye=FVector(-728.,-312.,379.);
         Look=(FVector(-32.,solar::liftY,248.)-Eye).Rotation();
         CaptureFov=62.f;
+    }
+    else if(Shot==7 && Life.active)
+    {
+        Animate();
+        CaptureFov=72.f;
     }
     else if(Session.delivering() || Shot==4 || Shot>=8)
     {
@@ -464,6 +490,13 @@ void ASolarPawn::StudyFrame()
 void ASolarPawn::TickCapture()
 {
     if(CaptureEnded) return;
+    if(AppView==8)
+    {
+        // The lab normally updates only when its clock advances. With a
+        // frozen clock, refresh after streaming and exposure have settled.
+        if(StableFrames==24 || StableFrames==48 || StableFrames==72) LabLight=-999;
+        UpdateLab(0.);
+    }
     // An index alone isn't a running preset. In particular a replay never
     // calls SetCaptureFrame. Subtracting zero from the platform clock would
     // count the machine's uptime and could close the entire game on frame 1.
@@ -526,10 +559,13 @@ void ASolarPawn::TickCapture()
             StableFrames=0;
             return;
         }
-        CaptureReport+=FString::Printf(TEXT("%s,%s,%d,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f,%d,%.3f,%d,%s\n"),
+        const auto Direction=Yard->SolarDirection();
+        FMinimalViewInfo CameraInfo;
+        CalcCamera(0.f,CameraInfo);
+        CaptureReport+=FString::Printf(TEXT("%s,%s,%d,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f,%d,%.3f,%d,%.3f,%.3f,%s\n"),
             solarcapture::Views[CaptureIndex],*FEngineVersion::Current().ToString(),Size.X,Size.Y,
-            Eye.X,Eye.Y,Eye.Z,Look.Pitch,Look.Yaw,double(CaptureFov),Session.cfg.items,
-            Session.cfg.wireLength()*.01,StableFrames,*MissingMaterials);
+            CameraInfo.Location.X,CameraInfo.Location.Y,CameraInfo.Location.Z,CameraInfo.Rotation.Pitch,CameraInfo.Rotation.Yaw,double(CameraInfo.FOV),Session.cfg.items,
+            Session.cfg.wireLength()*.01,StableFrames,Direction.Pitch,Direction.Yaw,*MissingMaterials);
         UE_LOG(LogTemp,Display,TEXT("SolarCapture saved %dx%d: %s"),Size.X,Size.Y,*CaptureFile);
         if(++CaptureIndex==CaptureLimit)
         {

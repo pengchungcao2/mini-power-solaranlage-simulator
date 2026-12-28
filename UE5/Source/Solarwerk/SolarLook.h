@@ -10,6 +10,11 @@ struct FProfile
 #include "SolarLookFields.inl"
 #undef TUNE
 
+    float HudCut=0.f, HudFontScale=.636f, NoticeSeconds=2.25f, BannerSeconds=2.35f;
+    const TCHAR* HudFonts[3]={TEXT("Solarwerk/Fonts/Manrope-SemiBold.ttf"),
+        TEXT("Solarwerk/Fonts/Manrope-ExtraBold.ttf"),TEXT("Solarwerk/Fonts/BarlowCondensed-BoldItalic.ttf")};
+    int32 HudFaces[3]={0,1,2};
+
     static constexpr FProfile Reference()
     {
         return {
@@ -68,5 +73,5 @@ struct FProfile
 
 // The local preview supplies the ungraded reference here, then applies the
 // editable profile exactly once. Regular builds have no editor or IPC.
-extern const FProfile Scene;
+extern FProfile Scene;
 }

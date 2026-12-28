@@ -37,7 +37,9 @@
 #include "SolarFront.h"
 #include "SolarPhoneInput.inl"
 
-const solarlook::FProfile solarlook::Scene{};
+#include "Misc/ConfigCacheIni.h"
+solarlook::FProfile solarlook::Scene{};
+#include "SolarStyle.inl"
 
 namespace solarrun
 {
@@ -175,6 +177,7 @@ void ASolarPawn::StoreProgress()
 void ASolarPawn::BeginPlay()
 {
     Super::BeginPlay();
+    solarlook::SelectStyle();
     ConfigureSolarLighting();
 #if !UE_BUILD_SHIPPING
     if(FParse::Param(FCommandLine::Get(),TEXT("SolarExposureCheck")))
@@ -504,7 +507,7 @@ void ASolarPawn::Rebuild()
 void ASolarPawn::Message(const TCHAR* What)
 {
     Notice=What;
-    NoticeTime=2.25f;
+    NoticeTime=solarlook::Scene.NoticeSeconds;
 }
 
 void ASolarPawn::ResetMenu()

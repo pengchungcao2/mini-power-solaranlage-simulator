@@ -119,6 +119,7 @@ public:
     ASolarSet();
     bool EquipmentFinish=false;
     void Lighting();
+    FRotator SolarDirection() const;
     void LabProduct(const solar::Game& G);
     static FString MissingSurfaces();
     void TimeOfDay(const solar::Game& G,const solar::Life* Life=nullptr,bool InteriorShot=false,bool ServiceScene=false,
@@ -188,7 +189,6 @@ private:
     UPROPERTY() TMap<int32,TObjectPtr<UInstancedStaticMeshComponent>> Batches;
     friend class FSolarPainter;
 };
-
 UCLASS()
 class SOLARWERK_API ASolarPawn : public APawn
 {

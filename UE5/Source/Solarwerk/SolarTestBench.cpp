@@ -322,6 +322,18 @@ void ASolarPawn::UpdateLab(double Dt)
         Camera->CaptureScene();
         ++Captures;
     }
+    if(CaptureIndex>=0 && !TestBench.upgradeView())
+    {
+        for(int32 Col=0;Col<3;++Col)
+        {
+            const auto* Lens=LabCameras[Sources[Col]].Get();
+            if(!Lens) continue;
+            const auto Pos=Lens->GetComponentLocation();
+            const auto Rot=Lens->GetComponentRotation();
+            UE_LOG(LogTemp,Display,TEXT("SolarLabCamera %d,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f"),
+                Col,Pos.X,Pos.Y,Pos.Z,Rot.Pitch,Rot.Yaw,double(Lens->FOVAngle));
+        }
+    }
     if(Measure)
     {
         const double SubmitMs=(FPlatformTime::Seconds()-Started)*1000.;

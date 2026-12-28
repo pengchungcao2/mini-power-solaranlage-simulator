@@ -1,4 +1,5 @@
 #include "SolarRuntime.h"
+#include "SolarLook.h"
 #include "SolarEconomics.h"
 #include "SolarReadings.h"
 namespace solarreturns { const solar::economics::Report* PlanningYear(const ASolarPawn& Pawn); }
@@ -24,10 +25,9 @@ namespace solarreturns { const solar::economics::Report* PlanningYear(const ASol
 
 namespace solarui
 {
-const auto Accent=Gold;
+const auto& Accent=Gold;
 const auto Warn=rgb(0xc9501c);
 const FLinearColor HoverWash(0.f,.13f,.26f,.08f);
-constexpr float CutRatio=.74f;
 
 const TCHAR* const Sites[]={TEXT("Gartenzaun"),TEXT("Balkon"),TEXT("Fassade"),TEXT("Garten"),
                              TEXT("Flachdach"),TEXT("Ziegeldach"),TEXT("Solarpark")};
@@ -288,10 +288,10 @@ TSharedPtr<const FCompositeFont> TypefaceAt(int Index)
         return Font;
     };
     static const TSharedPtr<const FCompositeFont> Fonts[]={
-        Face(TEXT("Solarwerk/Fonts/Manrope-SemiBold.ttf"),EFontHinting::AutoLight,true),
-        Face(TEXT("Solarwerk/Fonts/Manrope-ExtraBold.ttf"),EFontHinting::AutoLight,true),
-        Face(TEXT("Solarwerk/Fonts/BarlowCondensed-BoldItalic.ttf"),EFontHinting::Default)};
-    return Fonts[Index];
+        Face(solarlook::Scene.HudFonts[0],EFontHinting::AutoLight,true),
+        Face(solarlook::Scene.HudFonts[1],EFontHinting::AutoLight,true),
+        Face(solarlook::Scene.HudFonts[2],EFontHinting::Default)};
+    return Fonts[solarlook::Scene.HudFaces[Index]];
 }
 
 void AddTriangle(TArray<FCanvasUVTri>& List,FVector2D A,FVector2D B,FVector2D C,FLinearColor CA,FLinearColor CB,FLinearColor CC)
@@ -351,6 +351,17 @@ void ASolarHUD::Round(float X,float Y,float W,float H,float Radius,const FLinear
         DrawRect(Color,LeftMargin+Unit*X,TopMargin+Unit*Y,Unit*W,Unit*H);
         return;
     }
+    // HudCut 0 draws real rounded corners. A style with HudCut above 0
+    // brings back the notched 1.008 panels.
+    if(solarlook::Scene.HudCut>0.f && W>=60 && H>=24 && Radius>=4 && Radius<=20 && Radius*2<H &&
+        (Color==solarui::Ink || Color==solarui::Panel || Color==solarui::Sub ||
+         Color==solarui::Teal || Color==solarui::Gold || Color==solarui::Mint ||
+         Color==solarui::Edge || Color==solarui::HoverWash))
+    {
+        const float Cut=FMath::Min(Radius*solarlook::Scene.HudCut,H*.24f);
+        solarui::CutPanel(Canvas,{LeftMargin+Unit*X,TopMargin+Unit*Y},{Unit*W,Unit*H},Unit*Cut,Color);
+        return;
+    }
     const float R=FMath::Min(Radius,FMath::Min(W,H)*.5f);
     const FVector2D Middle(LeftMargin+Unit*(X+W*.5),TopMargin+Unit*(Y+H*.5));
     const int Steps=FMath::Clamp(int(R*.5f),4,22);
@@ -382,6 +393,14 @@ void ASolarHUD::Box(float X,float Y,float W,float H,const FLinearColor& Color)
 {
     if(W>=200 && H>=125 && Color==solarui::Ink)
     {
+        if(solarlook::Scene.HudCut>0.f)
+        {
+            solarui::CutPanel(Canvas,{LeftMargin+Unit*X,TopMargin+Unit*(Y+4)},
+                {Unit*W,Unit*H},17*solarlook::Scene.HudCut*Unit,solarui::rgb(0x020812,.22f));
+            Round(X,Y,W,H,17,Color);
+            Shade(X,Y,W-15,1.3f,solarui::rgb(0xbcd5e0,.38f),solarui::rgb(0xbcd5e0,.03f));
+            return;
+        }
         // Soft, slightly blue drop shadow under each large card.
         Round(X-2,Y+6,W+4,H+6,26,solarui::rgb(0x1e3c5a,.07f));
         Round(X,Y+3,W,H+2,24,solarui::rgb(0x1e3c5a,.10f));
@@ -459,7 +478,7 @@ void ASolarHUD::DrawFace(float X,float Y,const FString& Value,float Height,const
         RuntimeFace=NewObject<UFont>(this);
         RuntimeFace->FontCacheType=EFontCacheType::Runtime;
     }
-    FSlateFontInfo Info(solarui::TypefaceAt(Weight),Pixels*.636f);
+    FSlateFontInfo Info(solarui::TypefaceAt(Weight),Pixels*solarlook::Scene.HudFontScale);
     // Only the final external-link symbol on a single-line caption is
     // missing from the UI fonts. Keep the localized label and link intact.
     const int32 Count=Value.Len();
@@ -1535,7 +1554,7 @@ void ASolarHUD::Celebrate(const ASolarPawn& PlayerView)
         const float Y=float(324.+(285.-((I*197)%800))*Age+175.*Age*Age);
         Line(X,Y,X+6.f*FMath::Cos(6.f*float(Age)+I),Y+9.f*FMath::Sin(9.f*float(Age)+I),4.f,Tints[I%4]);
     }
-    if(Seconds<2.35)
+    if(Seconds<solarlook::Scene.BannerSeconds)
     {
         const float Y=189.f+float(65.*std::exp(-Seconds*6.)*std::cos(Seconds*14.));
         const float CX=PlayerView.Session.phone?939.f:720.f;

@@ -254,21 +254,19 @@ inline FLinearColor rgb(int Hex,float Alpha=1.f)
 // Light "Wohnlicht" interface, 2026-12-28. White cards on the scene, brand
 // blue for actions. Names keep their roles: Ink is the card, Snow the main
 // text, Soft secondary text, Gold the brand fill, Mint the readable accent.
-// Light "Wohnlicht" interface, 2026-12-28. White cards on the scene, brand
-// blue for actions. Names keep their roles: Ink is the card, Snow the main
-// text, Soft secondary text, Gold the brand fill, Mint the readable accent.
-inline const auto Ink=rgb(0xffffff,.90f);
-inline const auto Panel=rgb(0xeef3f7,.98f);
-inline const auto Sub=rgb(0xe6edf3,.98f);
-inline const auto Edge=rgb(0x16242e,.14f);
-inline const auto Teal=rgb(0xd6efff,.985f);
-inline const auto Snow=rgb(0x16242e);
-inline const auto Soft=rgb(0x5d6f7b);
-inline const auto CoinGold=rgb(0xb97a00);
-inline const auto Gold=rgb(0x00a8ea);
-inline const auto Mint=rgb(0x0077b8);
+// A [SolarStyle.*] section can still override each of them.
+inline auto Ink=rgb(0xffffff,.90f);
+inline auto Panel=rgb(0xeef3f7,.98f);
+inline auto Sub=rgb(0xe6edf3,.98f);
+inline auto Edge=rgb(0x16242e,.14f);
+inline auto Teal=rgb(0xd6efff,.985f);
+inline auto Snow=rgb(0x16242e);
+inline auto Soft=rgb(0x5d6f7b);
+inline auto CoinGold=rgb(0xb97a00);
+inline auto Gold=rgb(0x00a8ea);
+inline auto Mint=rgb(0x0077b8);
 // Text and strokes on a Gold fill, and text placed directly on the scene.
-inline const auto OnAccent=rgb(0x04121c);
-inline const auto Chalk=rgb(0xffffff);
-inline const auto Dim=rgb(0x07111c,.68f);
+inline auto OnAccent=rgb(0x04121c);
+inline auto Chalk=rgb(0xffffff);
+inline auto Dim=rgb(0x07111c,.68f);
 }
