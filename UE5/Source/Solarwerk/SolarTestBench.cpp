@@ -541,16 +541,16 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
 
 void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
 {
-    const solarui::FDarkSurface DarkSurface;
     using namespace solarui;
     using namespace solartestui;
     const auto& Test=PlayerView.TestBench;
     const bool Pair=Test.upgradeView();
     const auto& Clock=Test.live();
     constexpr const TCHAR* Ranges[]={TEXT("1 Tag"),TEXT("7 Tage"),TEXT("30 Tage"),TEXT("1 Jahr")};
-    const auto Background=rgb(0x091d2c),Surface=rgb(0x102a3e),Grid=rgb(0x85b9eb);
-    const auto Border=rgb(0x365568),KeyColor=rgb(0x153347),Selected=rgb(0x23506b);
-    const auto LocalBar=rgb(0x69edc6);
+    // Light test bench, 2026-12-28: page in the card grey, white cards, brand blue.
+    const auto Background=rgb(0xeef3f7),Surface=rgb(0xffffff),Grid=rgb(0x6f93b3);
+    const auto Border=rgb(0xcfdae3),KeyColor=rgb(0xffffff),Selected=rgb(0xd6efff);
+    const auto LocalBar=rgb(0x00916e);
     const FLinearColor ActionBlue(Gold.R,Gold.G,Gold.B,.999f);
     const bool Expanded=!Pair && PlayerView.LabAdvanced;
     auto Frame=[&](solarfront::Rect R,const FLinearColor& Fill,float Radius=7.f)
@@ -578,7 +578,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
 #include "SolarLabSchedulePanel.inl"
         return;
     }
-    Round(0,0,1440,52,0,rgb(0x0e283a));
+    Round(0,0,1440,52,0,rgb(0xffffff));
     Box(0,51,1440,1,Border);
     Frame(leave,KeyColor,20);
     Hover(leave.x,leave.y,leave.w,leave.h,20);
@@ -626,14 +626,14 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
     const bool Extended=Test.intervals()>1;
     const int Period=Test.days==1?0:Test.days==7?1:Test.days==30?2:3;
     const FString Duration=Extended?FString::Printf(TEXT("%d × %s"),Test.intervals(),Ranges[Period]):FString(Ranges[Period]);
-    Frame({24,62,348,47},rgb(0x061826),10);
+    Frame({24,62,348,47},rgb(0xe6edf3),10);
     for(int I=0;I<4;++I) Tab(period(I),Ranges[I],I==Period);
     Round(play.x,play.y,play.w,play.h,8,ActionBlue);
     Hover(play.x,play.y,play.w,play.h);
     const bool Running=!Test.paused && !Test.finished();
     if(Running)
     {
-        Box(play.x+17,78,2,15,Ink); Box(play.x+24,78,2,15,Ink);
+        Box(play.x+17,78,2,15,OnAccent); Box(play.x+24,78,2,15,OnAccent);
     }
     else
     {
@@ -706,7 +706,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         const auto& Live=Test.live(Col);
         const auto X=left(Col),Mid=X+228.f;
         const auto R=view(Col);
-        const auto Accent=Col==0?rgb(0x70d7ff):Col==1?rgb(0xffbf43):rgb(0x6ce7b9);
+        const auto Accent=Col==0?rgb(0x0077b8):Col==1?rgb(0xb97a00):rgb(0x00916e);
         Warning|=(C.unit==4 || C.unit==16) && C.stations==1 && B.count>8;
         SxtParallel|=B.sunEnergyXT();
         Storage|=C.wh>0;
@@ -716,7 +716,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         {
             const auto Place=pairView(Col);
             const float StartX=Place.x, Middle=Place.center();
-            const auto Tint=Col?LocalBar:rgb(0x9ecfff);
+            const auto Tint=Col?LocalBar:rgb(0x4aa3d8);
             Round(StartX-15,196,684,563,16,Surface);
             Typeface(StartX+3,207,Col?TEXT("Nach Ausbau"):TEXT("Vorher"),25,Tint,190,false,1);
             Label(StartX+419,209,B.hasACStore()?FString(UTF8_TO_TCHAR(solar::acStores[B.acStore].name)):DeviceName(B),22,Snow,454,true);
@@ -796,7 +796,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             if(Col)
             {
                 Label(StartX+3,719,Year?TEXT("Mehrersparnis im Modelljahr"):TEXT("Mehrersparnis im Testzeitraum"),22,Soft,418);
-                Typeface(StartX+537,715,(Delta>0?FString(TEXT("+")):FString())+Euros(Delta),27,Delta<0?rgb(0xffc15e):LocalBar,221,true,1);
+                Typeface(StartX+537,715,(Delta>0?FString(TEXT("+")):FString())+Euros(Delta),27,Delta<0?rgb(0xa85f00):LocalBar,221,true,1);
             }
             else
             {
@@ -1000,9 +1000,9 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         Typeface(X+360,750,Compared,19,Snow,164,true,1);
     }
     if(SxtParallel)
-        Label(720,785,TEXT("SunEnergyXT 500 / Pro · Simulation mit 2.500 W gesamt. Gerät je Eingang 625 W, 22 A, max. 25 A Kurzschlussstrom."),19,rgb(0xffc15e),1390,true);
+        Label(720,785,TEXT("SunEnergyXT 500 / Pro · Simulation mit 2.500 W gesamt. Gerät je Eingang 625 W, 22 A, max. 25 A Kurzschlussstrom."),19,rgb(0xa85f00),1390,true);
     else if(Warning)
-        Label(720,785,TEXT("Nur Simulation   ·   3 Module je Eingang können die Stromgrenze überschreiten. Nicht nachbauen!"),20,rgb(0xffc15e),1390,true);
+        Label(720,785,TEXT("Nur Simulation   ·   3 Module je Eingang können die Stromgrenze überschreiten. Nicht nachbauen!"),20,rgb(0xa85f00),1390,true);
     else if(Pair)
         Label(720,785,TEXT("Beide Anlagen im selben Zeitraum   ·   Ziehen zum Drehen   ·   Mausrad zum Zoomen"),18,Soft,1390,true);
     else if(PlayerView.LabStats && Year)

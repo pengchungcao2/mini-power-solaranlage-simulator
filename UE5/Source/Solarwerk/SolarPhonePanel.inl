@@ -173,6 +173,8 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
     const double SoC=Battery?std::clamp(Wh/B.storage(),0.,1.):0.;
     const auto White=rgb(0xffffff),Muted=rgb(0x485f71),Green=rgb(0x006a55),Wash=rgb(0xe4edf2);
     const auto Deep=rgb(0x0c3044),Leaf=rgb(0xd0f4e7),Coral=rgb(0xa73519),Blush=rgb(0xffe6dc);
+    // Selected and primary states use the brand blue of the game interface.
+    const auto Pick=rgb(0x0077b8),PickSoft=rgb(0xd6efff);
     const auto Percent=Offline?FString(TEXT("–")):FString::Printf(TEXT("%.0f %%"),100.*SoC);
     auto Surface=[&](const auto& R,const FLinearColor& Color,bool Enabled=true,float Radius=13.f)
     {
@@ -188,9 +190,9 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
     auto Action=[&](const FString& Title,bool Warning=false)
     {
         const auto R=solarphone::action;
-        Surface(R,Warning?Coral:Deep);
+        Surface(R,Warning?Coral:Pick);
         Typeface(R.x+19,R.mid()-10,Title,20,White,R.w-62,false,1);
-        Arrow(R.x+R.w-24,R.mid(),8,Warning?White:Mint);
+        Arrow(R.x+R.w-24,R.mid(),8,White);
     };
     auto LevelBar=[&](float X,float Y,float Width,float Height,bool Mark)
     {
@@ -240,10 +242,10 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
     auto Choice=[&](int I,const TCHAR* Value)
     {
         const auto R=solarfront::answer(I);
-        Surface(R,Deep);
-        Round(R.x+11,R.y+8,31,31,15.5f,Teal);
-        Typeface(R.x+26,R.mid()-9,FString::FromInt(I+1),17,Mint,25,true,1);
-        Label(R.x+56,R.mid()-10,Value,19,Snow,R.w-66);
+        Surface(R,PickSoft);
+        Round(R.x+11,R.y+8,31,31,15.5f,Pick);
+        Typeface(R.x+26,R.mid()-9,FString::FromInt(I+1),17,White,25,true,1);
+        Label(R.x+56,R.mid()-10,Value,19,Deep,R.w-66);
     };
     if(Page==0)
     {
@@ -279,7 +281,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
             {
                 const auto Period=solarphone::period(I);
                 const bool Chosen=UI.period==I;
-                Surface(Period,Chosen?Deep:Wash);
+                Surface(Period,Chosen?Pick:Wash);
                 Typeface(Period.center(),Period.mid()-9,RangeNames[I],17,Chosen?White:Muted,Period.w-8,true,1);
             }
             const auto Toggle=solarphone::pause;
@@ -420,17 +422,17 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
             {
                 const auto R=solarphone::mode(I);
                 const bool Chosen=I==Mode;
-                Surface(R,!Control?Wash:Chosen?Deep:White,Control);
+                Surface(R,!Control?Wash:Chosen?Pick:White,Control);
                 const auto Title=!Control?Muted:Chosen?White:Ink;
-                const auto Color=!Control?Muted:Chosen?Mint:Green;
+                const auto Color=!Control?Muted:Chosen?White:Green;
                 Round(R.x+15,R.mid()-10,20,20,10,Color);
-                Round(R.x+18,R.mid()-7,14,14,7,!Control?Wash:Chosen?Deep:White);
+                Round(R.x+18,R.mid()-7,14,14,7,!Control?Wash:Chosen?Pick:White);
                 if(Chosen) Round(R.x+21,R.mid()-4,8,8,4,Color);
                 Typeface(145,R.y+7,Policies[I],19,Title,348,false,1);
                 const auto Hint=I==0?FString(TEXT("Solarstrom nutzen, 10 % im Akku lassen")):
                     I==1?FString::Printf(TEXT("Entladegrenze %d %% · bei Netzausfall 10 %%"),Reserve):
                     FString(TEXT("Direkt ins Haus, ohne Laden und Entladen"));
-                Label(145,R.y+33,Hint,16,Chosen && Control?Mint:Muted,348);
+                Label(145,R.y+33,Hint,16,Chosen && Control?PickSoft:Muted,348);
             }
             if(Live && !Outage)
             {
@@ -574,8 +576,8 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
         {
             const auto R=solarphone::nav(I);
             const bool Chosen=I==Page;
-            Surface(R,Chosen?Deep:Wash);
-            const auto Tint=Chosen?Mint:Muted;
+            Surface(R,Chosen?Pick:Wash);
+            const auto Tint=Chosen?White:Muted;
             const float X=R.x+14,Y=R.mid();
             if(I==0)
             {
@@ -585,7 +587,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
             {
                 Round(X,Y-7,18,14,3,Tint);
                 Round(X+18,Y-3,2,6,1,Tint);
-                Round(X+3,Y-4,9,8,1,Chosen?Deep:Wash);
+                Round(X+3,Y-4,9,8,1,Chosen?Pick:Wash);
             }
             else
             {

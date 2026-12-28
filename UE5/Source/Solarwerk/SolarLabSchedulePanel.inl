@@ -22,7 +22,7 @@ for(int Row=0;Row<=Schedule::pageSize;++Row)
     const bool Blocked=Draft.blocked(I);
     const bool Enabled=Item.enabled() && !Blocked;
     const float Y=loadY(Row);
-    Round(22,Y-3,1396,50,6,Item.ev?rgb(0x174358):Row%2?Surface:rgb(0x0d2435));
+    Round(22,Y-3,1396,50,6,Item.ev?rgb(0xd6efff):Row%2?Surface:rgb(0xf4f7fa));
     if(Enabled) Round(23,Y+2,4,40,2,Mint);
     if(!Item.ev) Label(48,Y+12,FString::FromInt(I+1),17,Soft,34,true);
     Label(Item.ev?36:72,Y+11,Item.ev?TEXT("E-Auto"):solarhome::names[Item.kind],20,
