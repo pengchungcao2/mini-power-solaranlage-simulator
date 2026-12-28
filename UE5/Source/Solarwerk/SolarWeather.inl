@@ -65,7 +65,7 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
         // The clay scan is red. Its daylight compensation for slate
         // overcorrects the blue channel in indirect sunset light only.
         if(Clay && (Ref.Key&0xffffff)==solarpaint::Slate && Sunset>0.f && Ref.Value.A>.8f)
-            Color*=FMath::Lerp(FLinearColor::White,FLinearColor(1.32f,.92f,.27f),Sunset);
+            Color*=FMath::Lerp(FLinearColor::White,FLinearColor(1.36f,.72f,.27f),Sunset);
         Color.A=1.f;
         Color=Color*(1.f-(Field?.21f:.49f)*Rain);
         const FLinearColor IceTint=Field?FLinearColor(1.61f,1.93f,3.8f):
