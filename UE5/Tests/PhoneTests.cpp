@@ -176,10 +176,19 @@ void dispatch()
     {
         l=snapshot;
         assert(p.ui.reserve(g,l,pct));
+        // Resolve the changing efficiency independently at hourly boundaries.
+        auto split=l;
+        double deliveredWh=0.;
+        for(int h=0;h<6;++h)
+        {
+            const double before=split.stored, leg=split.dischargeEfficiency();
+            split.advance(g.cfg,g.settledPolicy,1.);
+            deliveredWh+=(before-split.stored)*leg;
+        }
         l.advance(g.cfg,g.settledPolicy,6.);
         const auto output=std::max(0.,snapshot.stored-cap*pct*.01);
         assert(near(l.stored,snapshot.stored-output));
-        assert(near(l.total.discharge-snapshot.total.discharge,output*.95/1000.));
+        assert(near(l.total.discharge-snapshot.total.discharge,deliveredWh/1000.));
         assert(near(l.total.pv+l.total.discharge,l.total.used+l.total.gridOut+l.total.charge));
     }
     assert(l.restart(g.cfg,g.settledPolicy,2028,2,29,6.) && l.reservePercent==90);

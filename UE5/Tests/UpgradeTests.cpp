@@ -272,9 +272,12 @@ void packs()
         assert(l.find(unit,pack)<0);
         const double original=l.h.stored;
         const auto start=l.h.total;
+        const double accepted=l.h.acceptedWh, withdrawn=l.h.withdrawnWh;
         l.h.advance(g.cfg,Policy::Self,48.);
         const auto& t=l.h.total;
-        nearValue(l.h.stored,original+1000.*((t.charge-start.charge)*.95-(t.discharge-start.discharge)/.95));
+        nearValue(l.h.stored,original+(l.h.acceptedWh-accepted)-(l.h.withdrawnWh-withdrawn));
+        assert(l.h.acceptedWh-accepted<=1000.*(t.charge-start.charge)+1.e-7);
+        assert(l.h.withdrawnWh-withdrawn+1.e-7>=1000.*(t.discharge-start.discharge));
         nearValue(t.load,t.gridIn+t.used+t.unmet);
         nearValue(t.pv+t.discharge,t.used+t.charge+t.gridOut);
     }

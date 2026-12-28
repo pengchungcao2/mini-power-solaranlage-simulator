@@ -218,7 +218,8 @@ void surplus()
     check(t);
     t.begin(b,self,2027,6,5,12.);
     const double fillHours=.083;
-    t.stored=b.storage()-fillHours*t.charge*Life::efficiency;
+    assert(t.chargeEfficiency()==Life::efficiency); // High voltage remains unchanged.
+    t.stored=b.storage()-fillHours*t.charge*t.chargeEfficiency();
     auto c=enabled(EVMode::Solar);
     assert(t.setEV(c));
     const double initial=t.ev.watts, later=std::min(3680.,t.pv-(t.load-initial));
