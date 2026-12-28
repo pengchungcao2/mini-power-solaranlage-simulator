@@ -554,6 +554,7 @@ void ASolarPawn::ArchiveInput(APlayerController* PC)
 
 void ASolarHUD::ArchivePanel(const ASolarPawn& P)
 {
+    const solarui::FDarkSurface DarkSurface;
     using namespace solarfront;
     using namespace solarui;
     const bool Active=P.Life.active;

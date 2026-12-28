@@ -695,6 +695,7 @@ FString solarcity::name(int location)
 
 void ASolarHUD::CityPanel(const ASolarPawn& P)
 {
+    const solarui::FDarkSurface DarkSurface;
     using namespace solarui;
     const int Selected=P.AppView==8?P.TestBench.city():P.Session.cfg.city;
     Box(0,0,1440,810,rgb(0x091d2c));
@@ -1434,6 +1435,7 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
     }
     if(PlayerView.Arrival==2)
     {
+        const solarui::FDarkSurface DarkSurface;
         Round(62,191,360,509,40,rgb(0x020910,.16f));
         Round(58,180,360,509,40,rgb(0x6a808e));
         Round(60,182,356,505,38,rgb(0x07121b));

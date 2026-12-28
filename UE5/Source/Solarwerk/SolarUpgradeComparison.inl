@@ -3,6 +3,7 @@
 #include "SolarBranchText.inl"
 void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
 {
+    const solarui::FDarkSurface DarkSurface;
     using namespace solarui;
     using namespace solarreturns;
     const auto& G=Pawn.Session;

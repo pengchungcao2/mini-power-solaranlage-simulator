@@ -88,6 +88,7 @@ void ASolarPawn::StartTimeInput(APlayerController* PC)
 
 void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
 {
+    const solarui::FDarkSurface DarkSurface;
     using namespace solarui;
     using namespace solarfront;
     using Form=solar::StartTimeDraft;

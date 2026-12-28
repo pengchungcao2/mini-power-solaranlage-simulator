@@ -541,6 +541,7 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
 
 void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
 {
+    const solarui::FDarkSurface DarkSurface;
     using namespace solarui;
     using namespace solartestui;
     const auto& Test=PlayerView.TestBench;

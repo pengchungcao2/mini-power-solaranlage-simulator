@@ -269,4 +269,24 @@ inline auto Mint=rgb(0x0077b8);
 inline auto OnAccent=rgb(0x04121c);
 inline auto Chalk=rgb(0xffffff);
 inline auto Dim=rgb(0x07111c,.68f);
+
+// Screens that still paint their own dark backdrop keep the 1.008 colours
+// until they are redrawn for the light interface.
+struct FDarkSurface
+{
+    FDarkSurface()
+    {
+        const FLinearColor Old[Count]={rgb(0x071824,.967f),rgb(0x102d43,.98f),rgb(0x173d56,.98f),
+            rgb(0x86bed5,.34f),rgb(0x005d82,.985f),rgb(0xf4fbff),rgb(0xbad6e6),rgb(0xffc653),
+            rgb(0x00a9ed),rgb(0x81ddff),rgb(0x071824)};
+        for(int Slot=0;Slot<Count;++Slot) { Kept[Slot]=*Live[Slot]; *Live[Slot]=Old[Slot]; }
+    }
+    ~FDarkSurface() { for(int Slot=0;Slot<Count;++Slot) *Live[Slot]=Kept[Slot]; }
+    FDarkSurface(const FDarkSurface&)=delete;
+    FDarkSurface& operator=(const FDarkSurface&)=delete;
+private:
+    static constexpr int Count=11;
+    FLinearColor* Live[Count]={&Ink,&Panel,&Sub,&Edge,&Teal,&Snow,&Soft,&CoinGold,&Gold,&Mint,&OnAccent};
+    FLinearColor Kept[Count];
+};
 }

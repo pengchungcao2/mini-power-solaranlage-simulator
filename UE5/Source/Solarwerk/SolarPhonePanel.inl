@@ -150,6 +150,8 @@ void ASolarHUD::FlowPlot(const ASolarPawn& PlayerView)
 
 void ASolarHUD::Phone(const ASolarPawn& PlayerView)
 {
+    // The phone has its own light screen colours, written against the 1.008 palette.
+    const solarui::FDarkSurface DarkSurface;
     using namespace solarui;
     const auto& G=PlayerView.Session;
     const auto& L=PlayerView.Life;
