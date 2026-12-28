@@ -1427,6 +1427,26 @@
         TreeGround(R,Root,Height,Phase);
     }
 
+    // The standard apple (models 108 and 109) for the orchard meadow: a
+    // short stem under a low, wide crown. Falls back to the garden tree.
+    void Apfel(double X,double Y,double Height,int Seed)
+    {
+        using namespace solarpaint;
+        if(!HasLeafCards || !HasModel(108) || !HasModel(109))
+        {
+            Tree(X,Y,Height,false,Seed);
+            return;
+        }
+        FRandomStream R(Seed);
+        const FVector Root(X,Y,-1.);
+        const double Phase=R.FRand()*6.283185;
+        const auto Heading=FRotator(0.,Phase/solar::rad,0.).Quaternion();
+        const FVector Scale=FVector(R.FRandRange(.92f,1.08f),R.FRandRange(.92f,1.08f),1.)*(Height/600.);
+        Model(108,Root,Heading,Scale,0xf2e5d6);
+        Model(109,Root,Heading,Scale,Seed%3?0xfff0ce:0xf1f6d2);
+        TreeGround(R,Root,Height,Phase);
+    }
+
     // Two selectable surroundings on top of the village (solarlook::Scene.
     // Surroundings). Scenery only: nothing here is a planner object or
     // enters the yield model, and all of it leaves with the neighbourhood.
@@ -1484,7 +1504,7 @@
                 for(const auto& T:Taken) Free&=FVector2D::Distance(T,FVector2D(U,Y))>560.;
                 if(X==-3980. && std::abs(std::fmod(std::abs(Y)+855.,1710.)-855.)<330.) Free=false;
                 if(!Free) continue;
-                Tree(U,Y,R.FRandRange(430.f,540.f),false,Seed*3);
+                Apfel(U,Y,R.FRandRange(450.f,560.f),Seed*3);
                 // Uncut grass under and between the crowns.
                 if(!HasModel(97)) continue;
                 for(int K=0;K<5;++K)

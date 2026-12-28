@@ -103,7 +103,7 @@ class Mesh:
 
 
 class Tree:
-    def __init__(self, base_id, name, seed, upright=None):
+    def __init__(self, base_id, name, seed, upright=None, orchard=None):
         self.wood = Mesh(base_id, name)
         self.leaves = Mesh(base_id, name, True)
         self.rng = Random(seed)
@@ -111,8 +111,8 @@ class Tree:
         self.details = Random(seed+73)
         self.bark = Random(seed+178)
         self.buds = Random(seed+327)
-        self.fir = upright is None and base_id >= 66
-        self.orchard = base_id == 62
+        self.fir = upright is None and orchard is None and base_id >= 66
+        self.orchard = base_id == 62 if orchard is None else orchard
         self.upright = base_id == 64 if upright is None else upright
         self.phase = self.uniform(0., tau)
 
@@ -620,11 +620,32 @@ def build():
         (1, 4, 376, 5.0), (3, 3, 414, 4.2), (2, -1, 452, 3.4), (-1, -3, 490, 2.6),
         (-2, -1, 524, 1.7), (0, 1, 552, .7)
     ], limbs, .62, -4., twigs=(7, 9))
+    # A standard apple for the Streuobstwiese: a short stem, a low and wide
+    # scaffold, more limbs and twigs than the garden orchard tree.
+    apfel = Tree(108, 'TreeApfel', 5527, upright=False, orchard=True)
+    plan = Random(5528)
+    limbs = []
+    for i in range(19):
+        t = i/18.
+        z = 118. + 262.*t**.95
+        shape = sin(pi*(.04 + .78*t))**.45
+        reach = (70. + 96.*shape)*plan.uniform(.85, 1.15)
+        rise = (64. + 42.*t)*plan.uniform(.75, 1.25)
+        limbs.append((round(z, 1), round((i*137.5 + plan.uniform(-20., 20.)) % 360., 1), round(reach, 1),
+                      round(min(z + rise, 470.), 1), round(plan.uniform(-30., 30.), 1),
+                      round(6.6 - 3.6*t + plan.uniform(-.3, .3), 2)))
+    apfel.broadleaf([
+        (0, 0, -12, 21), (0, 0, 1, 19.2), (.3, -.4, 14, 16.4), (2, -1, 36, 14.),
+        (5, -3, 66, 13.2), (4, -7, 92, 12.8), (0, -9, 118, 12.6), (-4, -8, 142, 11.),
+        (-5, -4, 172, 9.6), (-2, 2, 204, 8.4), (3, 6, 236, 7.2), (8, 5, 270, 6.),
+        (9, -1, 304, 4.9), (4, -6, 338, 3.9), (-2, -5, 372, 3.), (-5, 1, 404, 2.1),
+        (-1, 6, 432, 1.2), (4, 4, 452, .65)
+    ], limbs, .9, -6., twigs=(5, 8))
     spruce = Tree(66, 'TreeSpruce', 365)
     spruce.conifer(True)
     old = Tree(68, 'TreeSpruceHigh', 443)
     old.conifer(False)
-    return [mesh for tree in (field, orchard, avenue, spruce, old, linde) for mesh in tree.finish()]
+    return [mesh for tree in (field, orchard, avenue, spruce, old, linde, apfel) for mesh in tree.finish()]
 
 
 if __name__ == '__main__':

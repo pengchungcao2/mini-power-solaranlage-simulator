@@ -707,8 +707,14 @@ public:
                     }
                     // Resolve once when the batch is created. Keep the existing
                     // material, Nanite permutation and instance keys in the PAK.
+                    // Module glass has an anti-reflective, lightly textured face and
+                    // the frame is anodised, not polished: both scatter the sun more
+                    // than window glass or bare zinc.
+                    const bool ModuleFace=Tint==0x101a22 || Tint==0x121c25 || Tint==Encapsulant || Tint==FineGrid ||
+                        Tint==Cell || Tint==CellDeep || Tint==CellSoft;
+                    const bool ModuleFrame=Tint==PanelLip || Tint==Rim;
                     const float RawRoughness=Coating.roughness>0.f?Coating.roughness:
-                        Pane?.105f:Polished?.175f:Metal?.32f:Textured?.88f:.73f;
+                        Pane?.105f:ModuleFace?.23f:Polished?.175f:ModuleFrame?.46f:Metal?.32f:Textured?.88f:.73f;
                     Mat->SetScalarParameterValue(TEXT("Roughness"),
                         Set.EquipmentFinish?solarlook::Scene.Finish(RawRoughness):RawRoughness);
                     if(Coating.roughness>0.f)
