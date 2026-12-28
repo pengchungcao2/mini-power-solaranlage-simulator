@@ -660,7 +660,9 @@ void ASolarHUD::ArchivePanel(const ASolarPawn& P)
     {
         const auto Row=archiveRow(I);
         const bool Current=I==Selected;
-        Box(Row.x,Row.y,Row.w,Row.h,Current?Teal:rgb(I%2?0x102c40:0x0d2536));
+        // Light rows on the light page; the 1.008 palette keeps its dark pair.
+        const bool Night=Snow.R+Snow.G+Snow.B>1.5f;
+        Box(Row.x,Row.y,Row.w,Row.h,Current?Teal:Night?rgb(I%2?0x102c40:0x0d2536):rgb(I%2?0xffffff:0xf4f8fb));
         Label(213,Row.y+10,FString::Printf(TEXT("%02d"),I+1),18,Current?Mint:Soft,40);
         DrawFace(260,Row.y+9,P.SlotExists[I]?P.SlotName[I]:FString(TEXT("–")),19,Snow,270,false,0);
         Label(540,Row.y+11,P.SlotText[I],16,P.SlotBackup[I]?Mint:P.SlotExists[I]?Mint:Soft,229);

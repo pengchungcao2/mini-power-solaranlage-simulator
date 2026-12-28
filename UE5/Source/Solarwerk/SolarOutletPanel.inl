@@ -18,7 +18,7 @@ auto ACButton=[&](outletui::Button Area,const TCHAR* Caption,bool Chosen=false,b
 {
     Round(Area.x,Area.y,Area.w,Area.h,8,!Enabled?Sub:Chosen?Mint:Edge);
     if(Enabled) Hover(Area.x,Area.y,Area.w,Area.h,8);
-    Typeface(Area.center(),Area.mid()-10,Caption,18,!Enabled?Soft:Chosen?OnAccent:Snow,Area.w-14,true,1);
+    Typeface(Area.center(),Area.mid()-10,Caption,18,!Enabled?Soft:Chosen?(Snow.R+Snow.G+Snow.B>1.5f?OnAccent:Chalk):Snow,Area.w-14,true,1);
 };
 Typeface(222,133,TEXT("AC-Anschluss"),27,Snow,275,false,1);
 Label(222,170,ACValid?ACOutside?TEXT("Bisherige Außenposition"):ACWall?

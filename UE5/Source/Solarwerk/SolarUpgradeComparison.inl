@@ -64,7 +64,8 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     const auto LiveButton=solarupgrade::catalog::compareLive;
     Chip(LiveButton.x,LiveButton.y,LiveButton.w,LiveButton.h,TEXT("3D-Vergleich   ·   L"),true);
     const auto& D=E->Change;
-    const auto Coral=rgb(0xff9f73);
+    // Pale coral reads on the dark panel only; on white it needs the darker warning tone.
+    const auto Coral=Snow.R+Snow.G+Snow.B>1.5f?rgb(0xff9f73):rgb(0xc9501c);
     const double Original=G.receipt.total*.01+G.upgrade.spentCents*.01;
     const double Future=Original+D.cost;
     const bool Valid=Original>0. && Future>0.;
