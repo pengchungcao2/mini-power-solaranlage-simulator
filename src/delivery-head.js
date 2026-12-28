@@ -27,6 +27,7 @@ THE SOFTWARE.
 */
 import {unzlibSync} from 'three/addons/libs/fflate.module.js'
 import packed from './delivery-head-mesh.js'
+import {sceneBytes} from './scene-bytes.js'
 
 const skin=new T.MeshStandardMaterial({vertexColors:true,roughness:.72})
 const lenses=new T.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.115,roughness:.13,depthWrite:false})
@@ -38,7 +39,7 @@ let source
 // Positions in the compact mesh are hundredths of a millimetre. Keep the
 // authored normals on eyelids, rims and the continuous jaw-to-neck surface.
 function decode(){
- const raw=unzlibSync(Uint8Array.from(atob(packed),c=>c.charCodeAt(0)))
+ const raw=unzlibSync(sceneBytes(packed))
  const data=new DataView(raw.buffer,raw.byteOffset,raw.byteLength),parts={}
  let offset=0
  const u16=()=>data.getUint16((offset+=2)-2,true)

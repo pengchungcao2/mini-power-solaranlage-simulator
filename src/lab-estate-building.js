@@ -4,6 +4,7 @@ import * as T from 'three'
 import {group,box,soft,ball,rod,post,mat,rad,V} from './art.js'
 import {arboretum,plant,hedgeSpray} from './botany.js'
 import {houseType} from './house-types.js'
+import {asphalt} from './street.js'
 import {exteriorFinish,paintedWall,paintedRoof,paintSwatches,boardCladding} from './house-exterior.js'
 import {furniture} from './room-plan.js'
 import {applianceModel} from './appliance-models.js'
@@ -204,13 +205,27 @@ function roomAtlas(){
    g.save();g.translate((i%3)*p,Math.floor(i/3)*p)
    g.beginPath();g.rect(0,0,p,p);g.clip()
    const shade=g.createLinearGradient(0,0,0,p)
-   shade.addColorStop(0,'#807863');shade.addColorStop(.7,'#5b5147');shade.addColorStop(1,'#302c29')
+   shade.addColorStop(0,'#383835');shade.addColorStop(.46,'#736b5b');shade.addColorStop(1,'#302c29')
    g.fillStyle=shade;g.fillRect(0,0,p,p)
    const x=-12+rand()*165
    g.fillStyle='#4b4945';g.fillRect(x,57,61,144)
    g.fillStyle=i%2?'#807d71':'#6f685c';g.fillRect(x+4,62,54,93)
    g.fillStyle='#635d52';g.fillRect(x+29,58,4,103)
    g.fillStyle='#433d37';g.fillRect(0,163,256,54)
+   g.fillStyle='#706254';g.fillRect(0,161,256,4)
+   for(let j=0;j<7;j++){
+    const height=11+rand()*19
+    g.fillStyle=['#585c51','#786f62','#4d5250'][j%3]
+    g.fillRect(x+11+5*j,161-height,4,height)
+   }
+   if(i%3!==0){
+    const centre=x>73?86:163,glow=g.createRadialGradient(centre,106,5,centre,106,74)
+    glow.addColorStop(0,'#f8ce90bc');glow.addColorStop(1,'#e1ba7d00')
+    g.fillStyle=glow;g.fillRect(centre-74,32,148,148)
+    g.fillStyle='#2e3031';g.fillRect(centre-1,0,2,85)
+    g.beginPath();g.ellipse(centre,89,16,11,0,0,2*PI)
+    g.fillStyle='#ebdbc4';g.fill()
+   }
    if(i%3!==1){
     const k=65+rand()*130
     g.fillStyle='#a57554';g.fillRect(k-10,187,20,20)
@@ -224,7 +239,7 @@ function roomAtlas(){
    for(let u=0;u<p;u++){
     const edge=min(u,p-u)
     if(u<left||u>p-right){
-     const fold=.53+.13*cos(u*.438+.87*sin(u*.091+i))+.069*sin(u*.111)+.038*rand()
+     const fold=.51+.19*cos(u*.351+.94*sin(u*.091+i))+.073*sin(u*.111)+.038*rand()
      g.fillStyle='rgba(237,226,209,'+fold+')';g.fillRect(u,0,1,p)
     }
     g.fillStyle='rgba(28,21,17,'+(.82*clamp(1-edge/36,0,1))+')';g.fillRect(u,0,1,p)
@@ -234,6 +249,10 @@ function roomAtlas(){
     g.fillStyle='#b8aa97';g.fillRect(0,0,p,length)
     g.fillStyle='#635951';for(let j=0;j<length;j+=4)g.fillRect(0,j,p,1)
    }
+   const head=g.createLinearGradient(0,0,0,p)
+   head.addColorStop(0,'#11191dec');head.addColorStop(.28,'#121a200f')
+   head.addColorStop(.75,'#22181421');head.addColorStop(1,'#2c211cd6')
+   g.fillStyle=head;g.fillRect(0,0,p,p)
    g.restore()
   }
  })
@@ -269,12 +288,12 @@ function glazing(map,trees,tint){
   shader.fragmentShader='varying vec4 outlook;\n'+(trees?'uniform sampler2D treeLine;\n':'')+shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 heading=normalize(outlook.xyz);
    float elevation=heading.y+outlook.w/36.;
-   float fresnel=.192+.56*pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.);
+   float fresnel=.154+.63*pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.);
    vec3 sky=mix(vec3(.77,.85,.86),vec3(.23,.44,.74),smoothstep(.0,.74,heading.y));
    vec3 outside=mix(vec3(.064,.12,.157),sky,smoothstep(-.23,.23,elevation));
   `+forest+`
    float daylight=clamp(length(irradiance)*.36,.1,1.);
-   outgoingLight=outgoingLight*vec3(.59,.73,.77)*(1.-fresnel)+outside*fresnel*daylight;
+   outgoingLight=outgoingLight*vec3(.66,.79,.84)*(1.-fresnel)+outside*fresnel*daylight;
    #include <opaque_fragment>
   `)
  }
@@ -336,10 +355,11 @@ function complete(){
   paving:wallMat(new T.Color(1.61,1.81,2.01),stone,[1.5,1.5],.002),
   roofing:wallMat(0x8e9ba8,stone,[2.1,2.1],.003),
   tiles:metric(mat(0xfffaf8,{...clay(),roughness:.79}),[],true),
-  pane:glazing(panes,null,0),panes,woods,belt,lawn,mulch,leaves
+  pane:glazing(panes,null,0),panes,woods,belt,lawn,mulch,leaves,road:asphalt(stone)
  }
  for(const [name,color] of Object.entries({putz:0xe9e1d3,klinker:0xaf5944,holz:0xaf7850,lowBoards:0xaf7850,tiles:0xaa5033}))
   finishes[name].userData.finishColor=color
+ finishes.roofing.userData.flatRoof=true
  return finishes
 }
 export function contact(parent,x,y,z,w,d){
@@ -447,6 +467,11 @@ function entrance(parent,x){
  box(g,-.062,1.344,.154,.337,.019,.016,steel)
  box(g,-.163,.086,.146,.93,.062,.015,zinc)
  box(g,0,2.25,.25,1.94,.09,.579,0x445556)
+ box(g,0,2.289,.291,1.96,.032,.563,zinc)
+ box(g,0,2.246,.561,1.957,.056,.025,graphite)
+ box(g,.838,1.112,.028,.157,.312,.063,graphite)
+ box(g,.838,1.164,.071,.11,.08,.026,ivory)
+ box(g,.838,1.044,.067,.053,.041,.018,zinc)
  for(const s of sides)rod(g,V(s*.765,2.53,.036),V(s*.765,2.3,.46),.012,steel)
  for(let i=0;i<3;i++)box(g,0,-.045-i*.063,.221+i*.313,1.93,.105,.385,complete().paving)
  box(g,-.138,.011,.222,.82,.006,.32,0x635440)
@@ -573,19 +598,35 @@ export function building(parent,rail,plan){
 function sideHouse(g,obj){
  const F=complete(),{w,h,d}=obj
  const e=h*.716,drop=h-e,a=Math.atan2(drop,d/2)
- box(g,0,e/2,0,w,e,d,[0xdacfbb,0xe2dac7,0xccc6b7][obj.variant%3])
+ const finish=[F.putz,F.klinker,F.holz][(obj.variant??0)%3]
+ box(g,0,e/2,0,w,e,d,finish)
+ box(g,0,e*.035,0,w+.062,e*.07,d+.062,steel)
+ function light(face,x,y,width,height){
+  box(face,x,y,.017,width,height,.057,ivory)
+  box(face,x,y,.053,width*.86,height*.87,.037,F.pane)
+  box(face,x,y,.082,.052,height*.91,.034,ivory)
+  box(face,x,y-.5*height,.07,width+.102,.054,.169,zinc)
+ }
  for(const side of sides){
   const front=group(g,0,0,side*d*.5)
   front.rotation.y=side<0?PI:0
   for(const x of [-.3,0,.3])for(const y of [.29,.74]){
-    box(front,x*w,y*e,.017,w*.174,e*.263,.057,0xf2eee6)
-    box(front,x*w,y*e,.053,w*.147,e*.222,.037,F.pane)
-    box(front,x*w,y*e,.082,.052,e*.237,.034,ivory)
+   if(side>0&&!x&&y<.5){
+    box(front,0,e*.224,.041,w*.185,e*.438,.089,graphite)
+    box(front,-w*.026,e*.226,.088,w*.115,e*.408,.029,oak)
+    box(front,w*.057,e*.226,.087,w*.036,e*.399,.023,F.pane)
+    box(front,0,e*.456,.141,w*.229,.069,.334,zinc)
+   }else light(front,x*w,y*e,w*.174,e*.263)
   }
+  const end=group(g,side*w*.5,0,0);end.rotation.y=side*PI/2
+  for(const x of [-1,1])for(const y of [.29,.74])light(end,x*d*.213,y*e,d*.186,e*.263)
+  light(end,0,e+drop*.238,d*.119,drop*.35)
   const r=group(g,0,e+drop/2,d*side/4)
   r.rotation.x=a*side
-  box(r,0,-.074,0,w+.54,.145,Math.hypot(d/2,drop)+.44,obj.variant%2?graphite:F.tiles)
-  const triangle=new T.Mesh(gableGeometry,solids)
+  const length=Math.hypot(d/2,drop)+.44
+  box(r,0,-.074,0,w+.54,.145,length,obj.variant%2?graphite:F.tiles)
+  box(r,0,-.149,side*(length/2-.022),w+.573,.113,.107,zinc)
+  const triangle=new T.Mesh(gableGeometry,finish)
   triangle.position.set(w*side*.5,e,0);triangle.rotation.y=side*PI/2
   triangle.scale.set(d,drop,1);triangle.castShadow=true;g.add(triangle)
  }
@@ -653,7 +694,7 @@ export function grounds(parent,plan){
  if(fences.length){
    const edge=max(...fences.filter(f=>abs(f.yaw)<65).map(f=>f.z),12)
    box(base,0,-.014,edge+1,extent*2,.037,2,F.stone)
-   box(base,0,-.024,edge+5.23,extent*2,.027,6.45,0x55585a)
+   box(base,0,-.024,edge+5.23,extent*2,.027,6.45,F.road)
    for(let i=-13;i<13;i++)box(base,i*2.7,.016,edge+1.93,2.69,.06,.113,0xb4b3b0)
  }
  for(const object of plan.objects||[]){

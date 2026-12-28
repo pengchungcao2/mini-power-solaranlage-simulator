@@ -34,6 +34,7 @@ class UStaticMeshComponent;
 class UDirectionalLightComponent;
 class USkyLightComponent;
 class UPointLightComponent;
+class USpotLightComponent;
 class APlayerController;
 struct FStreamableHandle;
 
@@ -93,6 +94,21 @@ struct FSolarPan
     FTransform Rest[4];
 };
 
+// Only inputs used by the static shell, including the country road and
+// fixed vegetation. Editable scenery, panels and planters have other actors.
+struct FSolarExteriorStamp
+{
+    solar::HouseDesign Design;
+    solar::Site Site;
+    int32 Style,Height,Width,Depth,Pitch,Heading;
+    bool Large,Empty,Edited;
+    explicit FSolarExteriorStamp(const solar::Build& B)
+      :Design(B.design),Site(B.site),Style(B.homeStyle),Height(B.heightStep),
+       Width(B.widthStep),Depth(B.depthStep),Pitch(B.roofAngle),Heading(B.headingDeg),
+       Large(B.large()),Empty(B.emptyLot),Edited(B.customEnvironment){}
+    bool operator==(const FSolarExteriorStamp&) const=default;
+};
+
 // Each moving assembly has its own local transform. Hundreds of cells and tiles
 // share a small number of components, batched by shape and material.
 UCLASS()
@@ -137,6 +153,7 @@ public:
     void Driver();
     void CloseUp(const solar::Game& G);
 private:
+    TOptional<FSolarExteriorStamp> LastExterior;
     UPROPERTY() TMap<int32,TObjectPtr<UStaticMesh>> WorkModels;
     UPROPERTY(Transient) TMap<FName,TObjectPtr<UMaterialInterface>> MaterialParents;
     TMap<int32,TArray<FTransform>> PreviousPoses;
@@ -158,7 +175,9 @@ private:
     UPROPERTY() TObjectPtr<USkyLightComponent> Ambient;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Dome;
     UPROPERTY() TObjectPtr<UPointLightComponent> Porch;
+    UPROPERTY() TArray<TObjectPtr<USpotLightComponent>> LaneLights;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> LitWindows;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> LampDiffuser;
     float WindowLevel=-1.f;
     float Dusk=0.f;
     bool CanUseLeaves=false;
@@ -249,7 +268,7 @@ public:
     void StartTimeInput(APlayerController* PC);
     int ArchiveAction=0, ArchiveReturn=0;
     uint64 ForecastRevision=0;
-    int ArchiveRow=0, ArchiveLatest=-2;
+    int ArchiveRow=0, ArchiveLatest=-2, StartupRequest=0;
     bool bArchiveRebuilt=false;
     double ArchiveFrameStart=0.;
     TSharedPtr<struct FSolarArchiveRecovery> ArchiveRecovery;
@@ -261,6 +280,8 @@ public:
     FString SlotDraft;
     bool SlotSelected=false,SlotInvalid=false;
     int SlotCaret=0;
+    void PrefetchArchives();
+    bool WaitingForSlots() const;
     void ScanArchives();
     void WarmArchives();
     void ArchiveChanged(int I);
@@ -269,9 +290,9 @@ public:
     void WriteArchive(int I,const FString& Title);
     void EditArchive(int I);
     void EditArchiveInput(APlayerController* PC,bool Commit,bool Cancel);
-    void OpenArchive();
+    void OpenArchive(bool Fresh=false);
     void ArchiveInput(APlayerController* PC);
-    void DescribeSlot(int I);
+    void DescribeSlot(int I,bool Scanned=false);
     FString ArchivePath(int I) const;
     solar::TestBench TestBench;
     solartestui::Schedule LabLoads;
@@ -452,6 +473,7 @@ private:
     void OpenWallet();
     void ReturnToMenu();
     bool CanSave=true;
+    solar::archive::Bytes CareerSnapshot;
     bool DialDrag=false, BudgetDrag=false;
     TSharedPtr<struct FSolarTour> Tour;
     bool StartTour();
@@ -472,7 +494,7 @@ private:
     void StoreProgress();
     void ExportTourProject();
     void ResetMenu();
-    void StartLevel(bool Resume);
+    void StartLevel(const solar::Farm* Resume=nullptr);
     void Focus();
     bool DirectHouse=false, StudioRoomDirty=true, StudioFacadeDirty=true, StudioReverse=false;
     double StudioTilt=0.;

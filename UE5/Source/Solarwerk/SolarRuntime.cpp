@@ -22,6 +22,7 @@
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
+#include "Misc/Paths.h"
 #include "Async/Async.h"
 #include "HAL/IConsoleManager.h"
 #include "RHICommandList.h"
@@ -78,8 +79,13 @@ void ASolarPawn::ReadProgress()
     const FString ProgressSlot=solarrun::Slot();
     if(UGameplayStatics::DoesSaveGameExist(ProgressSlot,0))
     {
-        Save=Cast<USolarProgress>(UGameplayStatics::LoadGameFromSlot(ProgressSlot,0));
-        if(!Save || Save->Records.Num()!=solar::levelCount ||
+        // Deserialize precisely the bytes we will check before replacing a
+        // career. A second game process may be using the same profile.
+        TArray<uint8> Encoded;
+        Save=UGameplayStatics::LoadDataFromSlot(Encoded,ProgressSlot,0) && !Encoded.IsEmpty()?
+            Cast<USolarProgress>(UGameplayStatics::LoadGameFromMemory(Encoded)):nullptr;
+        if(!Save || Save->ParkRevision<0 || Save->ParkRevision>1 ||
+           Save->ParkMonth<-1 || Save->ParkMonth>=12 || Save->Records.Num()!=solar::levelCount ||
            (Save->CreditedEuros.Num()!=0 && Save->CreditedEuros.Num()!=solar::levelCount) ||
            (Save->StudioCreditedEuros.Num()!=0 && Save->StudioCreditedEuros.Num()!=solar::levelCount))
         {
@@ -89,6 +95,7 @@ void ASolarPawn::ReadProgress()
             Save=nullptr;
             return;
         }
+        CareerSnapshot.assign(Encoded.GetData(),Encoded.GetData()+Encoded.Num());
         for(int I=0;I<solar::levelCount;++I)
         {
             Profile.best[I]=FMath::Clamp(Save->Records[I],0,100);
@@ -150,7 +157,19 @@ void ASolarPawn::StoreProgress()
         Save->ParkLastDischarge=Session.farm.lastDischarge;
         Save->ParkLastLoss=Session.farm.lastLoss;
     }
-    SaveOk=UGameplayStatics::SaveGameToSlot(Save,solarrun::Slot(),0);
+    TArray<uint8> Data;
+    SaveOk=UGameplayStatics::SaveGameToMemory(Save,Data) && !Data.IsEmpty();
+    if(!SaveOk) return;
+#if PLATFORM_WINDOWS
+    // Same location and serialization as UE's FGenericSaveGameSystem.
+    // Replace from a staged file under the same lock as the household slots.
+    const FString File=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("SaveGames")/(solarrun::Slot()+TEXT(".sav")));
+    solar::archive::Bytes Next(Data.GetData(),Data.GetData()+Data.Num());
+    SaveOk=solar::archive::replaceProgress(*File,CareerSnapshot,Next);
+    if(SaveOk) CareerSnapshot=MoveTemp(Next);
+#else
+    SaveOk=UGameplayStatics::SaveDataToSlot(Data,solarrun::Slot(),0);
+#endif
 }
 
 void ASolarPawn::BeginPlay()
@@ -183,10 +202,11 @@ void ASolarPawn::BeginPlay()
     Moving->EquipmentFinish=true;
     DetailView->EquipmentFinish=true;
     Yard->Lighting();
-    Tool->Driver();
     if(LaunchEco){Settings.quality=0; ApplyRendering(TEXT("start"));}
     if(StartCapture()) return;
     if(!StartTour()) ReadProgress();
+    // Read the menu catalogue while the initial exterior is being constructed.
+    PrefetchArchives();
     LoadPreferences();
     if(LaunchEco)
     {
@@ -258,7 +278,7 @@ void ASolarPawn::PrepareCrew()
                 Paths.Emplace(Package+TEXT(".")+Name);
         }
     };
-    Include(10,26);    // gloves, hardware and equipment
+    Include(10,28);    // gloves, hardware, equipment and both ratchet meshes
     Include(42,45);    // helmet and glasses
     Include(70,89);    // operator, clothing and pallet truck
     Include(99,104);   // face, mouth and eyes
@@ -474,10 +494,10 @@ void ASolarPawn::Rebuild()
     Installed->Installation(Session,AtTitle() && Session.step==solar::Step::Select);
     // Restored plants are already commissioned. Both installation props
     // stay hidden until the next project, when StartLevel rebuilds them.
-    if(!Session.finished())
+    if(!Session.finished() && Session.step!=solar::Step::Select)
     {
         Moving->MobilePanel(Session.cfg);
-        Lift->Carriage(Session.cfg);
+        if(Session.cfg.roof()) Lift->Carriage(Session.cfg);
     }
 }
 
@@ -489,6 +509,7 @@ void ASolarPawn::Message(const TCHAR* What)
 
 void ASolarPawn::ResetMenu()
 {
+    StartupRequest=0;
     ArrayReveal=0.;
     ClearFreight();
     ParkView=0; ParkBatch=1; ParkTurn=ParkTilt=0.; ParkZoom=1.;
@@ -527,7 +548,7 @@ void ASolarPawn::Focus()
     Elevation=FMath::Clamp(Aim.Pitch,-86.,84.);
 }
 
-void ASolarPawn::StartLevel(bool Resume)
+void ASolarPawn::StartLevel(const solar::Farm* Resume)
 {
     using namespace solar;
     ClearFreight();
@@ -542,7 +563,13 @@ void ASolarPawn::StartLevel(bool Resume)
     const bool ContinuePark=Resume && CareerMode && Save && Save->ParkMonth>=0 &&
         Save->ParkMonth<12 && Session.cfg.park();
     if(ContinuePark) Session.start(false);
-    else Session.plan(!CareerMode);
+    else
+    {
+        // A restored plant can return directly to the site picker without
+        // passing the Home shortcut that normally streams the delivery crew.
+        PrepareCrew();
+        Session.plan(!CareerMode);
+    }
     Session.guide=Profile.owns(0);
     Session.fastTool=Profile.owns(3);
     Session.fastLift=Profile.owns(4);
@@ -557,41 +584,7 @@ void ASolarPawn::StartLevel(bool Resume)
         Session.index=Session.cfg.count;
         Session.links=Session.routeCount();
         Session.linkedMask=(1ULL<<Session.cfg.count)-1;
-        solar::Farm Restored;
-        Restored.month=Save->ParkMonth;
-        Restored.groups=FMath::Clamp(Save->ParkBlocks,1,solar::Farm::maxGroups);
-        Restored.health=FMath::Clamp(Save->Condition,.55,1.);
-        Restored.sold=FMath::Max(0.,Save->OutputKWh);
-        if(Save->ParkRevision==1)
-        {
-            Restored.budget=Save->Funds;
-            Restored.cabinets=Save->ParkCabinets;
-            Restored.containers=Save->ParkContainers;
-            Restored.years=Save->ParkYears;
-            Restored.generated=Save->ParkGenerated;
-            Restored.stored=Save->ParkStored;
-            Restored.revenue=Save->ParkRevenue;
-            Restored.spent=Save->ParkSpent;
-            Restored.lastSold=Save->ParkLastSold;
-            Restored.lastPV=Save->ParkLastPV;
-            Restored.lastRevenue=Save->ParkLastRevenue;
-            Restored.lastDischarge=Save->ParkLastDischarge;
-            Restored.lastLoss=Save->ParkLastLoss;
-        }
-        else
-        {
-            // Previous parks sold the entire production. Grant their transition
-            // allowance only once and do not repay previous sales.
-            Restored.generated=Restored.sold;
-            Restored.revenue=Restored.sold*.08;
-            Restored.budget+=FMath::Max(0.,Save->Funds);
-        }
-        if(!Restored.valid() || Save->ParkRevision>1)
-        {
-            Message(TEXT("Parkdaten nicht lesbar. Dein Spielstand bleibt erhalten."));
-            return;
-        }
-        Session.farm=Restored;
+        Session.farm=*Resume;
         Session.deductions=FMath::Clamp(Save->ParkPenalty,0,99);
         Session.step=Step::Manage;
         Session.phone=true;
@@ -830,12 +823,15 @@ void ASolarPawn::Config(APlayerController* PC)
     const bool Cursor=Pointer(PC,X,Y);
     const bool Click=Cursor && Press(EKeys::LeftMouseButton);
     const bool Moved=Cursor && (FMath::Abs(X-LastMenuX)+FMath::Abs(Y-LastMenuY)>1.f);
-    const bool HoverEntry=Moved && LastMenuX>=0.f && !Vertical && !By;
+    // Only explicit clicks may steer an automated keyboard replay. A
+    // desktop cursor crossing its window must not change the game mode.
+    const bool HoverEntry=!Tour.IsValid() && Moved && LastMenuX>=0.f && !Vertical && !By && !Press(EKeys::Enter) && !Press(EKeys::SpaceBar);
     if(Moved) { LastMenuX=X; LastMenuY=Y; }
     const bool Accept=Press(EKeys::Enter) || Press(EKeys::SpaceBar);
     if(!(Session.houseEdit.active && Session.houseEdit.tools.number>=0) &&
        (Press(EKeys::BackSpace)||Press(EKeys::Escape)||(Click && back.hit(X,Y))))
     {
+        StartupRequest=0;
         ReturnToMenu();
         return;
     }
@@ -846,6 +842,52 @@ void ASolarPawn::Config(APlayerController* PC)
         return;
     }
     auto LaunchPark=[&](){
+        // Validate the entire record before switching the menu, project or
+        // live game. A damaged or newer park must leave the home screen intact.
+        if(Profile.parkReady() && Save && (Save->ParkMonth<-1 || Save->ParkMonth>=12 ||
+           Save->ParkRevision<0 || Save->ParkRevision>1))
+        {
+            Message(TEXT("Parkdaten nicht lesbar. Dein Spielstand bleibt erhalten."));
+            return;
+        }
+        const bool Resume=Profile.parkReady() && Save && Save->ParkMonth>=0;
+        solar::Farm Restored;
+        if(Resume)
+        {
+            Restored.month=Save->ParkMonth;
+            Restored.groups=FMath::Clamp(Save->ParkBlocks,1,solar::Farm::maxGroups);
+            Restored.health=FMath::Clamp(Save->Condition,.55,1.);
+            Restored.sold=FMath::Max(0.,Save->OutputKWh);
+            if(Save->ParkRevision==1)
+            {
+                Restored.budget=Save->Funds;
+                Restored.cabinets=Save->ParkCabinets;
+                Restored.containers=Save->ParkContainers;
+                Restored.years=Save->ParkYears;
+                Restored.generated=Save->ParkGenerated;
+                Restored.stored=Save->ParkStored;
+                Restored.revenue=Save->ParkRevenue;
+                Restored.spent=Save->ParkSpent;
+                Restored.lastSold=Save->ParkLastSold;
+                Restored.lastPV=Save->ParkLastPV;
+                Restored.lastRevenue=Save->ParkLastRevenue;
+                Restored.lastDischarge=Save->ParkLastDischarge;
+                Restored.lastLoss=Save->ParkLastLoss;
+            }
+            else
+            {
+                // Previous parks sold the entire production. Grant their transition
+                // allowance only once and do not repay previous sales.
+                Restored.generated=Restored.sold;
+                Restored.revenue=Restored.sold*.08;
+                Restored.budget+=FMath::Max(0.,Save->Funds);
+            }
+            if(!Restored.valid())
+            {
+                Message(TEXT("Parkdaten nicht lesbar. Dein Spielstand bleibt erhalten."));
+                return;
+            }
+        }
         if(!Profile.preparePark(B)){
             Item=solar::Career::parkIndex;
             OpenWallet();
@@ -855,20 +897,32 @@ void ASolarPawn::Config(APlayerController* PC)
         Front=Page::Equipment;
         Row=5;
         NoticeTime=0.f;
-        Rebuild();
-        PrepareCrew();
-        if(Save && Save->ParkMonth>=0 && Save->ParkMonth<12) StartLevel(true);
+        if(Resume) StartLevel(&Restored);
+        else
+        {
+            Rebuild();
+            PrepareCrew();
+        }
     };
     if(Front==Page::Home)
     {
         if(Click && quitHome.hit(X,Y)) { FPlatformMisc::RequestExit(false); return; }
-        if(Press(EKeys::P)) { LaunchPark(); return; }
-        if(ArchiveLatest==-2 || !ArchivePreview) ScanArchives();
-        else WarmArchives();
-        if(ArchiveLatest>=0 && ((Click && archiveQuick.hit(X,Y)) ||
-           (Press(EKeys::F9) && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift)))))
-        { LoadArchive(ArchiveLatest); return; }
-        if(Press(EKeys::F9) || (Click && loadFromHome.hit(X,Y))) { OpenArchive(); return; }
+        if(Press(EKeys::P)) { StartupRequest=0; LaunchPark(); return; }
+        const bool Quick=Press(EKeys::F9) && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift));
+        if(Press(EKeys::F9) || (Click && loadFromHome.hit(X,Y))) StartupRequest=Quick?2:1;
+        const bool Fresh=ArchiveLatest==-2 || !ArchivePreview;
+        // A slow disk may still be reading on frame one. Remember the
+        // shortcut, keep rendering and never run a second scan over it.
+        if(Fresh && !WaitingForSlots()) ScanArchives();
+        else if(!Fresh) WarmArchives();
+        if(!Fresh || ArchiveLatest!=-2)
+        {
+            const int Request=StartupRequest;
+            StartupRequest=0;
+            if(ArchiveLatest>=0 && (Request==2 || (Click && archiveQuick.hit(X,Y))))
+            { LoadArchive(ArchiveLatest); return; }
+            if(Request) { OpenArchive(Fresh); return; }
+        }
         if(Vertical || By) Choice=menuOrder(Cycle(menuOrder(Choice),Vertical?Vertical:By,4));
         bool Pick=Accept;
         if(Click || HoverEntry)
@@ -876,6 +930,7 @@ void ASolarPawn::Config(APlayerController* PC)
             for(int I=0;I<4;++I) if(entry(I).hit(X,Y)) {Choice=I; Pick|=Click;}
         }
         if(!Pick) return;
+        StartupRequest=0;
         NoticeTime=0.f;
         if(Choice==3) { OpenTestBench(); return; }
         if(Choice==2) {OpenWallet();return;}
@@ -914,8 +969,7 @@ void ASolarPawn::Config(APlayerController* PC)
                 if(Goods==solar::Career::parkPass) LaunchPark();
                 return;
             }
-            const bool LabPass=Goods==solar::Career::brandPass || Goods==solar::Career::hallPass;
-            if(LabPass && !Tour.IsValid() && (!CanSave || !Save))
+            if(!Tour.IsValid() && (!CanSave || !Save))
             {
                 Message(TEXT("Speichern nicht möglich. Keine Münzen abgezogen."));
                 return;
@@ -923,7 +977,7 @@ void ASolarPawn::Config(APlayerController* PC)
             const auto BeforeBuy=Profile;
             if(!Profile.purchase(Goods)) { Message(TEXT("Dafür reichen deine Münzen noch nicht.")); return; }
             StoreProgress();
-            if(LabPass && !SaveOk && !Tour.IsValid())
+            if(!SaveOk && !Tour.IsValid())
             {
                 Profile=BeforeBuy;
                 Save->Credits=Profile.coins;
@@ -1158,7 +1212,7 @@ void ASolarPawn::Config(APlayerController* PC)
         Message(TEXT("Zu wenig freie Fläche. Anzahl oder Hausplan ändern."));
         return;
     }
-    StartLevel(false);
+    StartLevel();
 }
 
 void ASolarPawn::FramePlan(solar::Face Face)
@@ -2460,7 +2514,7 @@ void ASolarPawn::Tick(float DeltaSeconds)
         }
     };
     Super::Tick(DeltaSeconds);
-    ON_SCOPE_EXIT { if(AppView==8 || LabCovered.IsValid()) LabBackdrop(Cast<APlayerController>(GetController())); };
+    ON_SCOPE_EXIT { if(AppView==8 || AppView==9 || LabCovered.IsValid()) LabBackdrop(Cast<APlayerController>(GetController())); };
     if(CaptureIndex>=0) { TickCapture(); return; }
     auto* PC=Cast<APlayerController>(GetController());
     if(!PC || !Yard || !Surroundings || !Installed || !Moving || !Tool || !Lift || !DetailView) return;
@@ -2490,6 +2544,7 @@ void ASolarPawn::Tick(float DeltaSeconds)
     if(MaterialsOpen) { MaterialsInput(PC); return; }
     if(SettingsInput(PC))
     {
+        StartupRequest=0;
         RadioQueue();
         if(Tour) TickTour(PC);
         return;
@@ -2626,12 +2681,14 @@ void ASolarPawn::Tick(float DeltaSeconds)
         Session.farm.containers!=ContainersBefore || Session.rig.cursor!=PieceBefore || Session.holdingStone!=HoldingBefore))
         Installed->Installation(Session);
     if(AppView==8) UpdateLab(Dt);
-    else Animate();
+    // F9 completely covers the viewport. Keep a room visible behind it
+    // instead of swapping the shell twice and rebuilding precipitation.
+    else if(AppView!=9) Animate();
     // Sample after both TimeOfDay and SurfaceWeather. A seek can change the
     // light by over ten stops within a single frame. A one-frame camera cut
     // tells UE to use this frame's metered target, keeping normal EV and bias.
     const bool OutdoorMeter=Session.finished() && !Session.editing && !ShowingUpgrade() &&
-        AppView!=8 && !(Life.active && AppView==1);
+        AppView!=8 && AppView!=9 && !(Life.active && AppView==1);
     const bool FastClock=Life.active && Life.running && Life.speeds[Life.rate]>=10800.;
     if(YardMeter.update(Yard->LightLevel(),OutdoorMeter,FastClock) && PC->PlayerCameraManager)
         PC->PlayerCameraManager->SetGameCameraCutThisFrame();
@@ -2802,8 +2859,13 @@ void ASolarPawn::Animate()
     Yard->TimeOfDay(G,&Life,SeeRooms,ShowingUpgrade(),RainLevel,FlakeLevel,CloudLevel);
     Yard->SurfaceWeather(RainLevel,DriftLevel,FlakeLevel,CloudLevel);
     const bool Falling=RainLevel>.01f || FlakeLevel>.01f;
-    if(Falling) Showers->FallingWater(B,Phase,Eye,RainLevel,FlakeLevel,Ice);
-    if(Showers->IsHidden()==Falling) Showers->SetActorHiddenInGame(!Falling);
+    // Emit only after the active camera has been positioned. A switch of
+    // homes, floors or camera presets can move it many metres in one tick.
+    ON_SCOPE_EXIT
+    {
+        if(Falling) Showers->FallingWater(B,Phase,Eye,RainLevel,FlakeLevel,Ice);
+        if(Showers->IsHidden()==Falling) Showers->SetActorHiddenInGame(!Falling);
+    };
     if(ShowShell && StudioFacadeDirty)
     {
         Yard->Environment(B);
@@ -3238,6 +3300,9 @@ void ASolarPawn::Animate()
         Grip.Roll+=G.driver?Stroke.Roll:7.+21.*std::sin(G.torque*6.*UE_PI);
         Tool->SetActorLocationAndRotation(B.fence()?Target:Target+Axis*Stroke.Tip,Grip);
     }
+    // A resumed installation may need the tool without a delivery. Construct
+    // it on first use, reusing the crew preload whenever it has completed.
+    if(ShowRatchet) Tool->Driver();
     Tool->SetActorHiddenInGame(!ShowRatchet);
     // Hide/show invalidates every glove component's render state. Keep the
     // same proxies and their previous transforms through a continuous action.
@@ -3258,6 +3323,8 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
     ON_SCOPE_EXIT { solarlook::Scene.Grade(OutResult.PostProcessSettings,OutResult.FOV,Session.acView()); };
     OutResult.Location=Eye;
     OutResult.Rotation=Look;
+    const auto& Studio=Session.houseEdit;
+    const bool StudioRoom=Studio.active && Studio.page>=2 && Studio.tools.preview;
     // Restrained full-frame grade. The HUD is composited afterwards.
     OutResult.PostProcessBlendWeight=1.f;
     {
@@ -3268,6 +3335,30 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
         Grade.ColorContrast=FVector4(1.,1.,1.,1.025);
         Grade.bOverride_FilmShoulder=true;
         Grade.FilmShoulder=.30f;
+        const bool Exterior=!StudioRoom && !(Life.active && AppView==1) && !Session.detail &&
+            !Session.acView() && !Session.cablePending() && !Session.mountView() && !Session.linkView();
+        if(Exterior)
+        {
+            // Keep sky, plaster and the dark side of the installation within
+            // the same frame. Grade the world before the UI and user's F12
+            // trim, leaving isolated product lighting and the cutaway alone.
+            const float Wet=FMath::Max(CloudLevel,FMath::Max(RainLevel,FlakeLevel));
+            const float Warm=(1.f-Wet)*(Yard?1.f-Yard->DuskLevel():1.f);
+            Grade.bOverride_ColorGammaShadows=true;
+            const double Twilight=Yard?Yard->DuskLevel():0.;
+            Grade.ColorGammaShadows=FVector4(1.015+.009*Twilight,1.034+.016*Twilight,1.058+.054*Twilight,1.);
+            Grade.bOverride_ColorGainHighlights=true;
+            Grade.ColorGainHighlights=FVector4(1.+.037*Warm,1.+.009*Warm,1.-.032*Warm,1.);
+            Grade.bOverride_LocalExposureHighlightContrastScale=true;
+            Grade.LocalExposureHighlightContrastScale=.86f;
+            Grade.bOverride_LocalExposureShadowContrastScale=true;
+            Grade.LocalExposureShadowContrastScale=.84f;
+            Grade.bOverride_LocalExposureDetailStrength=true;
+            Grade.LocalExposureDetailStrength=1.06f;
+            Grade.ColorContrast.W=1.018-Wet*.018;
+            Grade.ColorSaturation.W=.976-Wet*.094;
+            Grade.FilmShoulder=.276f;
+        }
         Grade.bOverride_VignetteIntensity=true;
         Grade.VignetteIntensity=.16f;
         Grade.bOverride_BloomIntensity=true;
@@ -3298,8 +3389,6 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
         Session.step==solar::Step::Select && AtTitle() && Session.cfg.tile()?63.f:
         Session.step==solar::Step::Select || Inspect?72.f:87.f;
     if(Session.rigging() && !Session.editing && !Session.detail && !Inspect) OutResult.FOV=RackFov;
-    const auto& Studio=Session.houseEdit;
-    const bool StudioRoom=Studio.active && Studio.page>=2 && Studio.tools.preview;
     const bool StudioOpen=StudioRoom || (Studio.active && Studio.page==1);
     if((Life.active && AppView==7) || StudioOpen) OutResult.FOV=64.f;
     // The macro assembly is isolated from the building. Ease its lens rather
@@ -3382,7 +3471,9 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
         Post.bOverride_AutoExposureBias=true;
         // The dark overcast horizon otherwise pushes the bright plaster and wet glass into clipping.
         const float DiffuseBias=FMath::Max(.35f*CloudLevel,FMath::Max(.87f*RainLevel,.32f*FlakeLevel));
-        Post.AutoExposureBias=.48f-3.58f*Shade*Shade-DiffuseBias*(1.f-Shade);
+        const float SunHeight=Life.active?float(Life.sun().up):float(Session.review.sun().up);
+        const float Night=Shade*(1.f-FMath::SmoothStep(-.195f,-.058f,SunHeight));
+        Post.AutoExposureBias=.44f-2.35f*Shade*Shade-1.29f*Night-DiffuseBias*(1.f-Shade);
         if(StudioRoom || (Life.active && AppView==1))
         {
             // Fixed EV100 in the room. A black backdrop or a dark television

@@ -1275,6 +1275,136 @@ void namedSlots(const fs::path& dir)
     std::puts("PASS archive: 10 named V11 slots, custom house and AC, equipment, PV, legacy bytes, rename, recovery and invalid names");
 }
 
+void protectedWrites(const fs::path& dir)
+{
+    HomeState a;
+    a.start(Site::Garden,0,2);
+    const auto main=dir/"Guard.swa",backup=dir/"Guard.swa.bak",lock=dir/"Guard.swa.lock";
+    const auto path=main.wstring();
+    auto select=[&](){ return archive::confirmOverwrite(path.c_str(),archive::inspectSlot(path.c_str())); };
+    auto save=[&](const archive::Selection& target)
+    {
+        return archive::save(path.c_str(),a.g,a.l,a.award,L"New",target);
+    };
+    assert(save({}));
+    const auto first=read(main);
+    auto selected=select();
+    a.l.advance(a.g.cfg,a.g.settledPolicy,2.);
+    assert(save(selected));
+    const auto second=read(main);
+    assert(first!=second && read(backup)==first);
+    // Another writer won after the UI checked an empty or occupied row.
+    // Even saving identical bytes must reject a stale confirmation.
+    assert(!save({}) && !save(selected));
+    const auto current=select();
+    assert(current && !current->backup);
+    assert(!archive::renameSlot(path.c_str(),current->info.revision,L"Old view",selected));
+    assert(read(main)==second && read(backup)==first);
+    a.l.advance(a.g.cfg,a.g.settledPolicy,1.);
+    write(backup,second);
+    assert(!save(current) && read(main)==second && read(backup)==second);
+    write(backup,first);
+    write(lock,first);
+    assert(!save(current) && !archive::renameSlot(path.c_str(),current->info.revision,L"Busy",current));
+    assert(read(lock)==first && fs::remove(lock));
+    const auto pending=dir/"Guard.swa.bak.tmp";
+    assert(fs::create_directory(pending));
+    assert(!save(current) && fs::remove(pending));
+    // A previous process may have stopped after replacing the primary.
+    // Its displaced original is not disposable scratch space.
+    write(pending,first);
+    assert(!save(current) && read(pending)==first && fs::remove(pending));
+#ifdef _WIN32
+    {
+        // A reader allows validation but prevents the final replacement.
+        std::ifstream held(main,std::ios::binary);
+        assert(held && !save(current));
+    }
+    const auto access=fs::status(main).permissions();
+    fs::permissions(main,fs::perms::owner_write|fs::perms::group_write|fs::perms::others_write,fs::perm_options::remove);
+    assert(!save(current) && read(main)==second && read(backup)==first);
+    fs::permissions(main,access);
+    {
+        // The new primary can be installed but the backup cannot be
+        // replaced. The displaced file must return without another write.
+        std::ifstream held(backup,std::ios::binary);
+        assert(held && !save(current));
+    }
+#endif
+    assert(read(main)==second && read(backup)==first);
+    assert(!fs::exists(lock) && !fs::exists(dir/"Guard.swa.tmp") && !fs::exists(dir/"Guard.swa.bak.tmp"));
+    assert(fs::remove(main));
+    assert(!save({}) && !save(current) && !fs::exists(main) && read(backup)==first);
+    selected=select();
+    assert(selected && selected->backup);
+#ifdef _WIN32
+    std::FILE* held=nullptr;
+    assert(_wfopen_s(&held,path.c_str(),L"wb+")==0 && held);
+    assert(std::fwrite(second.data(),1,second.size(),held)==second.size() && std::fflush(held)==0);
+    assert(!select() && !archive::currentSlot(path.c_str(),selected) && !save(selected) && !a.store(main));
+    assert(std::fclose(held)==0 && read(main)==second && read(backup)==first && fs::remove(main));
+#endif
+    write(backup,second);
+    assert(!save(selected) && !fs::exists(main) && read(backup)==second);
+    write(backup,first);
+    write(main,first); // Same bytes, no longer a recovery.
+    assert(!save(selected) && read(main)==first && read(backup)==first);
+    write(main,Bytes(7));
+    selected=select();
+    write(main,Bytes(7,1));
+    assert(!save(selected) && read(main)==Bytes(7,1) && read(backup)==first);
+    assert(save(select()) && read(backup)==first);
+    assert(fs::remove(backup));
+    auto future=first,damaged=first;
+    future[4]=255;
+    damaged.back()^=1;
+    for(const auto& bad:{future,damaged,Bytes(16),Bytes(256*1024)})
+    {
+        write(main,bad);
+        // A second confirmation must not authorize destroying the only copy.
+        assert(!select() && !save({}) && !a.store(main) && !a.store(main));
+        assert(read(main)==bad && !fs::exists(backup));
+    }
+    write(backup,second);
+    auto newerInner=first;
+    newerInner[16]=255;
+    repairCRC(newerInner);
+    for(const auto& unknown:{future,newerInner,Bytes(256*1024+1)})
+    {
+        write(main,unknown);
+        assert(!select() && !save({}) && !a.store(main));
+        assert(read(main)==unknown && read(backup)==second);
+    }
+    write(main,damaged);
+    selected=select();
+    assert(selected && selected->backup && save(selected) && read(backup)==second);
+    std::puts("PASS archive: stale writes, busy slot, rollback, recovery and sole unknown or corrupt files protected");
+}
+
+void progressWrites(const fs::path& dir)
+{
+    const auto main=dir/"Career.sav",backup=dir/"Career.sav.bak",lock=dir/"Career.sav.lock",temp=dir/"Career.sav.tmp";
+    const auto path=main.wstring();
+    const Bytes old={1,0,2},next={1,0,3},large(256*1024+1,7);
+    auto replace=[&](const Bytes& expected,const Bytes& data)
+    {
+        return archive::replaceProgress(path.c_str(),expected,data);
+    };
+    assert(!replace({},{}) && !replace(old,next) && !fs::exists(main));
+    assert(replace({},old) && read(main)==old && !fs::exists(backup));
+    write(backup,next);
+    assert(!replace({},next) && !replace(next,next) && !replace(old,{}));
+    write(lock,old);
+    assert(!replace(old,next) && fs::remove(lock));
+    assert(fs::create_directory(temp) && !replace(old,next) && fs::remove(temp));
+    assert(read(main)==old && replace(old,next) && replace(next,next) && !replace(old,old));
+    assert(replace(next,large) && read(main)==large && replace(large,old));
+    assert(read(main)==old && read(backup)==next && !fs::exists(lock) && !fs::exists(temp));
+    std::ofstream(main,std::ios::binary|std::ios::trunc).close();
+    assert(!replace({},next) && fs::file_size(main)==0);
+    std::puts("PASS career: create only, exact replacement, stale and failed writes, no backup rotation");
+}
+
 void branches(const fs::path& dir)
 {
     HomeState a,b;
@@ -1704,6 +1834,8 @@ int main()
     roomDimensions(dir);
     advancedRooms(dir);
     namedSlots(dir);
+    protectedWrites(dir);
+    progressWrites(dir);
     integratedStorage(dir);
     solarbankMax(dir);
     mapStorage(dir);

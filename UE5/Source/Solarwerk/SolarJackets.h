@@ -26,6 +26,13 @@ void pairSpan(V a,V b,V offset,int pole,Emit emit) {
     emit(last,end);
 }
 
+// A draft may already include the next order. Only installed hooks have
+// a recorded batch end. New modules share the complete preview row.
+struct HookBatches {
+    int installed[energy::maxPanels]{};
+    int end(int panel,int count) const { return installed[panel]?installed[panel]:count; }
+};
+
 // Resolve the manufactured parts in their actual local axes once per loom.
 // Split a span only at the edges of obstacles it encounters. A continuous
 // height envelope gives adjacent spans the same point at a shared bend.
@@ -33,7 +40,7 @@ class JacketClearance {
     struct Support {
         V origin,u,v,normal;
         double x,y;
-        bool stone,hook=false;
+        bool stone,apron=false,rear=false;
         V local(V p) const {
             const V d=p-origin;
             return {d.dot(u),d.dot(v),d.dot(normal)};
@@ -48,7 +55,7 @@ class JacketClearance {
                 return first<=last;
             };
             return clip(a.x,d.x,x+pad) && clip(a.y,d.y,y+pad) &&
-                   clip(a.z,d.z,stone?6.5:12.);
+                   clip(a.z,d.z,stone?16.:12.);
         }
     };
     // Coordinates of the public-side face of the unrolled facade.
@@ -87,40 +94,154 @@ class JacketClearance {
             prev=next;
         }
     }
-    Support parts[6*capacity];
-    int count=0;
+    // The thin steel uprights cannot be cleared with a vertical lift.
+    // Clip the span against each upright in its own rack frame. A manual
+    // bend entirely inside a foot uses the same edge from either direction.
+    struct Foot {
+        V origin,u,v,n;
+        double x,y,arm=0.;
+        V local(V p) const {
+            auto d=p-origin;
+            return {d.dot(u)/x,d.dot(v)/y,d.dot(n)};
+        }
+        bool clip(V a,V d,double& first,double& last) const {
+            auto slab=[&](double p,double step){
+                if(std::abs(step)<1.e-7)return std::abs(p)<=1.;
+                double start=(-1.-p)/step,end=(1.-p)/step;
+                if(start>end)std::swap(start,end);
+                first=std::max(first,start);
+                last=std::min(last,end);
+                return first<last;
+            };
+            return slab(a.x,d.x) && slab(a.y,d.y);
+        }
+        // Perimeter distance from the lower left corner, in half-edges.
+        static double edge(V p){
+            if(std::abs(p.x)>std::abs(p.y))return p.x>0.?3.+p.y:7.-p.y;
+            return p.y>0.?5.-p.x:1.+p.x;
+        }
+        V point(double s,double z) const {
+            if(s<0.)s+=8.;
+            if(s>=8.)s-=8.;
+            const double du=std::clamp(2.-std::abs(s-3.),-1.,1.);
+            const double dv=std::clamp(2.-std::abs(s-5.),-1.,1.);
+            return origin+u*(du*x)+v*(dv*y)+n*z;
+        }
+    };
+    // Up to four stones, one rim, four supports and two cable clips per panel.
+    static constexpr int maxParts=5*energy::maxPanels,maxFeet=4*energy::maxPanels;
+    Support parts[maxParts];
+    Foot feet[maxFeet];
+    struct Seat { V clip,u,v,n; };
+    Seat seats[2*energy::maxPanels];
+    int count=0,footCount=0,seatCount=0;
+    bool ballast=false;
 public:
     JacketClearance()=default;
     bool same(const JacketClearance& other) const {
-        if(count!=other.count || facadeX!=other.facadeX)return false;
+        if(count!=other.count || footCount!=other.footCount || seatCount!=other.seatCount || facadeX!=other.facadeX)return false;
         auto eq=[](V a,V b){ return a.x==b.x && a.y==b.y && a.z==b.z; };
         for(int i=0;i<count;++i){
             const auto& a=parts[i]; const auto& b=other.parts[i];
-            if(a.stone!=b.stone || a.hook!=b.hook || a.x!=b.x || a.y!=b.y ||
+            if(a.stone!=b.stone || a.apron!=b.apron || a.rear!=b.rear || a.x!=b.x || a.y!=b.y ||
                !eq(a.origin,b.origin) || !eq(a.u,b.u) || !eq(a.v,b.v) || !eq(a.normal,b.normal))return false;
         }
+        for(int i=0;i<footCount;++i)if(!eq(feet[i].origin,other.feet[i].origin))return false;
+        for(int i=0;i<seatCount;++i)if(!eq(seats[i].clip,other.seats[i].clip))return false;
         return true;
     }
-    explicit JacketClearance(const Build& b) {
+    explicit JacketClearance(const Build& b,const HookBatches& batches={}) {
         if(b.upperFloor())facadeX=b.house().front-3.;
-        for(int i=0;i<b.count && i<capacity;++i){
+        for(int i=0;i<b.count && i<energy::maxPanels;++i){
             if(b.panelBallast(i)){
-                for(int j=0;j<4;++j)
-                    parts[count++]={b.ballastBlock(i,j),b.run(i),b.sideAxis(i),{0.,0.,1.},13.75,11.50,true};
+                ballast=true;
+                const auto u=b.run(i),v=b.sideAxis(i);
+                for(int j=0;j<4;++j){
+                    const auto block=b.ballastBlock(i,j);
+                    parts[count++]={block,u,v,{0.,0.,1.},13.75,11.50,true,false,j>=2};
+                    // Each stone is 20 cm inboard of its shoe. Cover the
+                    // angled strip and rear stop, leaving the heel clip free.
+                    const double side=j<2?-1.:1.;
+                    feet[footCount++]={block+u*(side*(j<2?23.:24.2)),u,v,{0.,0.,1.},j<2?4.7:5.9,5.5};
+                }
+                // Centre of the 34 cm low-edge strip, 8 cm above deck.
+                const V centre=b.center(i);
+                auto at=centre-u*(b.panelHalfRun(i)-17.);
+                at.z=b.foot(i,-1,1).z+6.8;
+                parts[count++]={at,u,v,{0.,0.,1.},17.,.5*b.panelWidth(i),false,true};
             }else if(b.panelSite(i)==Site::Tile){
                 const double left=b.neighbor(i,-1)<0?4.:1.1,right=b.neighbor(i,1)<0?4.:1.1;
+                const int before=batches.end(i,b.count);
+                const bool shared=b.rowSize(i,before)>1;
+                for(int sign:{-1,1})
+                    seats[seatCount++]={b.cableSeat(i,sign),b.upAxis(i),b.sideAxis(i),b.normal(i)};
                 for(double side:{-1.,1.}){
                     const double row=side*.25*b.panelHeight(i);
                     parts[count++]={b.local(i,row,(right-left)*.5,-3.65),
                         b.upAxis(i),b.sideAxis(i),b.normal(i),2.05,(b.panelWidth(i)+left+right)*.5,false};
                     for(int sign:{-1,1}){
-                        if(sign>0 && b.rowSize(i)>1)continue;
-                        parts[count++]={b.local(i,row,b.hookPosition(i,sign),-11.2),
-                            b.upAxis(i),b.sideAxis(i),b.normal(i),5.7,1.7,false,true};
+                        if(sign>0 && shared)continue;
+                        // The folded elbow extends 6.5 cm downslope from
+                        // the stem, which follows the seam of the clay pan.
+                        const auto seat=roofhook::locate(b,i,row,b.hookPosition(i,sign,before));
+                        feet[footCount++]={b.local(i,seat.seam-3.25,seat.trough,-roofhook::railPlane),
+                            b.upAxis(i),b.sideAxis(i),b.normal(i),4.8,3.,row+4.1-(seat.seam-3.25)};
                     }
                 }
             }
         }
+    }
+    bool hasBallast() const { return ballast; }
+    bool hasTileClips() const { return seatCount>0; }
+    // The click target and the camera only have the layout, while the
+    // installed loom also has the order history. Reserve every possible
+    // seat of a retained hook so all three choose the same rigid fitting.
+    static bool freeTileSeat(const Build& b,V p,V axis) {
+        for(int i=0;i<b.count;++i){
+            if(b.panelSite(i)!=Site::Tile)continue;
+            const V d=p-b.center(i);
+            if(std::abs(d.y)>.5*b.panelWidth(i)+22.)continue;
+            const auto up=b.upAxis(i);
+            const double x=d.dot(up),direction=axis.dot(up);
+            for(double sign:{-1.,1.}){
+                const double row=sign*.25*b.panelHeight(i);
+                // The rigid body fits below a rail, but its flexible ends
+                // must meet the glands outside the rail's 9 cm cable ramp.
+                // Inlet tails travel from 13.47 to 18.11 cm along the axis.
+                if(std::abs(x-row-13.7*direction)<11.1 ||
+                   std::abs(x-row+15.79*direction)<13.45)return false;
+                // Same 20 x 11 cm half-extents as junction(), plus the
+                // folded elbow's 4.8 x 3 cm keep-out on the cable plane.
+                if(std::abs(d.y)>.5*b.panelWidth(i)+14.)continue;
+                const auto seam=roofhook::locate(b,i,row,0.).seam;
+                if(std::abs(x-(seam-3.25))>24.8)continue;
+                for(int end=i+1;end<=b.count;++end){
+                    auto blocked=[&](int side){
+                        const auto seat=roofhook::locate(b,i,row,b.hookPosition(i,side,end));
+                        return std::abs(d.y-seat.trough)<=14.;
+                    };
+                    if(blocked(-1) || (b.rowSize(i,end)==1 && blocked(1)))return false;
+                }
+            }
+        }
+        return true;
+    }
+    bool freeSeat(V p,V turn) const {
+        for(int i=0;i<count;++i){
+            const auto& r=parts[i];
+            if(std::abs(p.z-r.origin.z)>6.5)continue;
+            if(r.apron){
+                auto q=r.local(turn);
+                if(std::abs(q.x+r.x)<6. && std::abs(q.y)<r.y+10.)return false;
+            }
+            if(!r.stone)continue;
+            const auto q=r.local(p);
+            auto extent=[](V d){return 9.+19.*std::abs(d.x)+9.*std::abs(d.y);};
+            // Allow 19 x 9 cm for the open plugs, the jacket ramps at
+            // the stone and the folded heel beyond the rear ramp.
+            if(std::abs(q.x)<r.x+8.+extent(r.u) && std::abs(q.y)<r.y+extent(r.v))return false;
+        }
+        return true;
     }
     bool clear(V a,V b,double margin) const {
         for(int i=0;i<count;++i){
@@ -128,6 +249,16 @@ public:
             const V p=r.local(a);
             double lo=0.,hi=1.;
             if(r.interval(p,r.local(b)-p,margin,lo,hi))return false;
+        }
+        // The narrow stems may be a whole tile away from a rail. A
+        // fixed metal tie must not straddle one of their bypasses.
+        for(int i=0;i<footCount;++i){
+            auto f=feet[i];
+            f.x+=margin;f.y+=margin;
+            const auto start=f.local(a),end=f.local(b);
+            if(std::min(start.z,end.z)>16. || std::max(start.z,end.z)<-6.)continue;
+            double lo=0.,hi=1.;
+            if(f.clip(start,end-start,lo,hi))return false;
         }
         return true;
     }
@@ -142,8 +273,74 @@ public:
             facadeSpan(a,b,emit);
             return;
         }
-        double cuts[2+24*capacity];
-        int indices[6*capacity],n=0,k=0;
+        // Match the fixed cable clip on the lower tile rail. Leave the
+        // free side of the bracket before descending to the cable plane.
+        for(int i=0;i<seatCount;++i){
+            const auto& seat=seats[i];
+            if((seat.clip-b).dot(seat.clip-b)<1.e-7){emit(a,b);return;}
+            if((seat.clip-a).dot(seat.clip-a)>1.e-7)continue;
+            const auto rim=a+seat.u*9.;
+            const auto bottom=rim-seat.n*(roofhook::railPlane-3.44-3.);
+            auto low=bottom;
+            for(int j=0;j<footCount;++j){
+                const auto& f=feet[j];
+                if(f.n.z==1.)continue;
+                const auto local=f.local(bottom);
+                // The vertical drop also crosses the sliding arm, which
+                // can reach well beyond the elbow to the rail bolt.
+                const double x=local.x*f.x;
+                if(x>=std::min(-f.x,f.arm-2.) && x<=std::max(f.x,f.arm+2.) && std::abs(local.y)<=1.)
+                    low=low+seat.v*((local.y<0.?-1.:1.)-local.y)*f.y;
+            }
+            const auto top=rim+(low-bottom);
+            emit(a,top);emit(top,low);a=low;
+            break;
+        }
+        struct Crossing {int id; double start,end;};
+        Crossing hits[maxFeet];
+        int size=0;
+        const auto delta=b-a;
+        for(int i=0;i<footCount;++i){
+            const auto& f=feet[i];
+            const auto start=f.local(a),end=f.local(b);
+            if(f.n.z==1.){
+                if(std::min(start.z,end.z)>16. || std::max(start.z,end.z)<-5.34)continue;
+            // A high branch can still descend 3.3 cm on the rail ramp
+            // in shape() and cross the upper fold of the roof hook.
+            }else if(std::min(start.z,end.z)>9.+3.3 || std::max(start.z,end.z)<0.)continue;
+            double lo=0.,hi=1.;
+            if(!f.clip(start,end-start,lo,hi))continue;
+            hits[size++]={i,lo,hi};
+        }
+        if(size==0){ shape(a,b,emit); return; }
+        std::sort(hits,hits+size,[](Crossing p,Crossing q){return p.start<q.start;});
+        V previous=a;
+        for(int i=0;i<size;++i){
+            const auto hit=hits[i];
+            const auto& f=feet[hit.id];
+            const V from=a+delta*hit.start,to=a+delta*hit.end;
+            const auto left=f.local(from),right=f.local(to);
+            double s=f.edge(left),t=f.edge(right);
+            if(t-s>4.)t-=8.;
+            if(t-s< -4.)t+=8.;
+            auto emitTo=[&](V end){
+                if((previous-end).dot(previous-end)>1.e-9)shape(previous,end,emit);
+                previous=end;
+            };
+            const auto first=f.point(s,left.z);
+            if(hit.start>0.)emitTo(first);
+            else previous=first;
+            const double step=t>s?2.:-2.;
+            for(double c=(std::floor(s/step)+1.)*step;(t-c)*step>0.;c+=step)
+                emitTo(f.point(c,left.z+(right.z-left.z)*(c-s)/(t-s)));
+            emitTo(f.point(t,right.z));
+        }
+        if(hits[size-1].end<1.)shape(previous,b,emit);
+    }
+private:
+    template<class Emit> void shape(V a,V b,Emit emit) const {
+        double cuts[2+4*maxParts+6*energy::maxPanels];
+        int indices[maxParts],n=0,k=0;
         const V delta=b-a;
         for(int i=0;i<count;++i){
             const auto& r=parts[i];
@@ -152,6 +349,29 @@ public:
             if(!r.interval(samplePoint,localDelta,9.,lo,hi))continue;
             indices[n++]=i;
             cuts[k++]=lo; cuts[k++]=hi;
+            if(!r.stone && !r.apron && std::abs(localDelta.x)>1.e-7){
+                // The upper sliding pad reaches 4.1 + 1.6 cm past the
+                // rail centre. Finish the drop before its exposed lip.
+                const double t=(6.8-samplePoint.x)/localDelta.x;
+                if(t>lo && t<hi)cuts[k++]=t;
+            }
+            if(r.rear && std::abs(localDelta.x)>1.e-7){
+                const double t=(r.x+2.8-samplePoint.x)/localDelta.x;
+                if(t>lo && t<hi)cuts[k++]=t;
+            }
+            if(r.apron && std::abs(localDelta.x)>1.e-7){
+                // Tilted rim and the inner edge of its return flange.
+                for(double d:{0.,4.8}){
+                    const double t=(d-r.x-samplePoint.x)/localDelta.x;
+                    if(t>lo && t<hi)cuts[k++]=t;
+                }
+            }
+            if(r.apron && std::abs(localDelta.y)>1.e-7){
+                for(double d:{4.8-r.y,r.y-4.8}){
+                    const double t=(d-samplePoint.y)/localDelta.y;
+                    if(t>lo && t<hi)cuts[k++]=t;
+                }
+            }
             if(r.interval(samplePoint,localDelta,1.3,lo,hi)){
                 cuts[k++]=lo; cuts[k++]=hi;
             }
@@ -162,10 +382,15 @@ public:
             V result=samplePoint;
             for(int j=0;j<n;++j){
                 const auto& r=parts[indices[j]];
-                if(r.hook)continue;
+                if(r.apron)continue;
                 const V q=r.local(samplePoint);
                 const double margin=std::max(std::abs(q.x)-r.x,std::abs(q.y)-r.y);
-                const double fade=std::clamp((9.-margin)/7.7,0.,1.);
+                double fade=std::clamp((9.-margin)/7.7,0.,1.);
+                if(!r.stone && q.x>0.)
+                    fade=std::clamp(std::min((r.x+9.-q.x)/(r.x+9.-6.8),(r.y+9.-std::abs(q.y))/7.7),0.,1.);
+                // The fixed transverse lead sits just 2.9 cm beyond the
+                // rear block. Return to its collar before the rail starts.
+                if(r.rear)fade=std::min(fade,std::clamp((r.x+2.8-q.x)/1.5,0.,1.));
                 // Go above a stone and below a tiled-roof rail. Preserve a
                 // little of the incoming height difference between jackets.
                 if(r.stone?(q.z < -6.5 || q.z>=6.5):(q.z<=-9. || q.z>5.))continue;
@@ -175,17 +400,22 @@ public:
                 const double lift=fade*(r.stone?std::max(0.,6.0-.82*q.z):std::min(-drop,-2.53-q.z));
                 if(std::abs(lift)>best){best=std::abs(lift);result=samplePoint+r.normal*lift;}
             }
-            // Pass through the gap between the lowered rail and the
-            // horizontal flange. A shifted panel can put it under a bend.
+            // Only 5 cm remain under the low rim. Follow the 20 degree
+            // slope, then use the recess inside the return flange to pass
+            // over the stones. Fan the high lanes sideways as they descend.
             for(int j=0;j<n;++j){
                 const auto& r=parts[indices[j]];
-                if(!r.hook)continue;
-                const V q=r.local(result);
-                if(q.z>=4.7 || q.z< -3.)continue;
-                const double margin=std::max(std::abs(q.x)-r.x,std::abs(q.y)-r.y);
-                const double fade=std::clamp((9.-margin)/7.7,0.,1.);
-                // Move the entire bundle together, clear of the 0.62 cm flange.
-                result=result+r.normal*(std::min(1.08,4.7-q.z)*fade);
+                if(!r.apron)continue;
+                const auto p=r.local(result);
+                if(p.z>12. || p.z< -8.)continue;
+                const double d=p.x+r.x;
+                const double margin=std::max(std::abs(p.x)-r.x,std::abs(p.y)-r.y);
+                const double blend=std::clamp((9.-margin)/7.7,0.,1.);
+                const double limit=3.42+std::max(0.,d)*.364+
+                    std::clamp(std::min(r.y-std::abs(p.y)-4.8,(d-4.8)*.35),0.,2.8);
+                const double drop=std::max(0.,8.+p.z-limit)*blend;
+                result.z-=drop;
+                result=result+r.v*(std::min(drop,9.)*std::clamp((52.-std::abs(p.y))/9.,0.,1.));
             }
             return result;
         };

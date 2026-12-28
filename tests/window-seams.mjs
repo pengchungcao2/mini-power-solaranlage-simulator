@@ -9,7 +9,7 @@ const hooks=registerHooks({load(url,ctx,next){
  if(/\.(css|jpg|webp|png|hdr)$/.test(url))return {shortCircuit:true,format:'module',source:"export default ''"}
  return next(url,ctx)
 }})
-const {house,atmosphere,clean}=await import('../src/art.js')
+const {house,atmosphere,clean,landscape,setSurroundings}=await import('../src/art.js')
 hooks.deregister()
 // Run production batching on real Three geometry. Substitute the image IO
 // only. The geometry test has no GPU, screenshot or network dependency.
@@ -143,4 +143,76 @@ test('Brick house window joints and a single glass layer survive finish changes'
  }
  assert.ok(windows>=30&&flowerWindows>=2)
  t.diagnostic(JSON.stringify({windows,flowerWindows,checks,lightRays:checks*10}))
+})
+
+test('All bays of a 24 m deep custom house receive a room behind the glass',()=>{
+ const plan=setHouse({id:'garden',width:6.4,depth:3.8},'family')
+ plan.houseDepth=24
+ const views=openings(plan),{p}=house(new T.Group(),plan,{free:true})
+ assert.ok(views.left.some(a=>a.pane<0)&&views.right.some(a=>a.pane>4))
+ let glass=0
+ p.traverse(o=>{
+  if(o.material?.color?.getHex()===0xb7cfe0&&o.material.map)glass+=o.isInstancedMesh?o.count:1
+ })
+ // The glazed insert on the front door uses the same room material.
+ assert.equal(glass,Object.values(views).flat().length+1)
+ clean(p)
+})
+
+test('Duplex walk connects the second door to the main path outside the garden pad',()=>{
+ for(const width of [12.6,14.8,17]){
+  const plan=setHouse({id:'garden',width:6.4,depth:3.8},'duplex')
+  plan.houseWidth=width
+  const {p}=house(new T.Group(),plan,{free:true})
+  const door=openings(plan).wall.find(w=>w.entry)
+  const path=p.getObjectByName('duplexWalk')
+  assert.ok(path)
+  p.updateWorldMatrix(true,true)
+  const pos=path.geometry.attributes.position
+  const padX=Math.ceil(plan.width/1.71)*.856+.425
+  const padZ=1.75+plan.depth/2+Math.ceil(plan.depth/1.335)*.668+.33
+  for(let i=0;i<pos.count;i++){
+   const x=pos.getX(i),z=pos.getZ(i)
+   assert.ok(x>1.0815&&x<width/2&&z>.853&&z<7.755)
+   assert.ok(x>padX+.075||z>padZ+.075)
+   assert.ok(pos.getY(i)<0&&pos.getY(i)>-.012)
+  }
+  // Follow the centre line from the step, around the bend and across to
+  // the existing kerb. Allow the narrow joints between individual stones.
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0))
+  const r=.945,cx=door.x-r,cz=5.96,arc=r*Math.PI/2
+  let gap=0
+  for(let s=.862-cz;s<arc+cx-1.082;s+=.005){
+   const x=s<0?door.x:s<arc?cx+r*Math.cos(s/r):cx-(s-arc)
+   const z=s<0?cz+s:s<arc?cz+r*Math.sin(s/r):cz+r
+   ray.ray.origin.set(x,1,z)
+   gap=ray.intersectObject(path).length?0:gap+.005
+   assert.ok(gap<=.011,'missing paving at '+[x,z])
+  }
+  clean(p)
+ }
+})
+
+test('Extending the house shifts the rear street and its lamps together, without drift',()=>{
+ const scene=new T.Scene(),land=landscape(scene),belt=land.getObjectByName('villageBelt')
+ const batches=[]
+ belt.traverse(o=>{if(o.isInstancedMesh)batches.push([o,o.instanceMatrix.array.slice()])})
+ const shifted=new Set()
+ setSurroundings(scene,{houseDepth:24})
+ for(const [mesh,positions] of batches){
+  const kind=mesh.material.customProgramCacheKey()==='asphalt-kerb'?'road':
+   mesh.material.emissive?.getHex()===0xffba70?'lamp':null
+  if(!kind)continue
+  for(let i=0;i<positions.length;i+=16){
+   const z=positions[i+14],now=mesh.instanceMatrix.array[i+14]
+   near(now,z<0?z-11:z)
+   if(z<0)shifted.add(kind)
+  }
+ }
+ assert.deepEqual(shifted,new Set(['road','lamp']))
+ setSurroundings(scene,{houseDepth:8})
+ for(const [mesh,positions] of batches)assert.deepEqual(mesh.instanceMatrix.array,positions)
+ setSurroundings(scene,{free:true})
+ assert.equal(belt.visible,false)
+ clean(land)
 })

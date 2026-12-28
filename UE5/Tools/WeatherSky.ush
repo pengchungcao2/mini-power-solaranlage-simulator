@@ -1,0 +1,43 @@
+// Daylight from the atmosphere and the stored HDR sky. Preserve the
+// luminance detail within cloud edges and suppress the old baked sun.
+// Both layers are read in world space, independently of camera distance.
+float h = saturate(Ray.z);
+float up = Beam.z;
+float facing = saturate(dot(Beam.xyz,Ray));
+float light = smoothstep(-0.085,0.285,up);
+float sunset = (1.0-smoothstep(0.055,0.49,up))*(1.0-Cover);
+float veil = smoothstep(0.03,0.91,Cover);
+float horizon = exp2(-5.3*h);
+float noon = light*light;
+
+float3 weights = float3(0.2126,0.7152,0.0722);
+float high = max(0.0,dot(Upper.rgb,weights));
+float low = max(0.0,dot(Lower.rgb,weights));
+float highDetail = high/(high+1.25);
+float lowDetail = low/(low+1.15);
+float detail = highDetail*0.68 + lowDetail*0.32;
+float3 view = max(PhysicalSky.rgb,0.0);
+float3 key = lerp(float3(1.,0.967,0.933),float3(1.,0.51,0.205),sunset);
+float3 fill = lerp(float3(0.088,0.198,0.444),float3(0.475,0.606,0.772),horizon);
+float3 air = clamp(view,fill*SkyGain*noon, SkyGain*(2.5*noon+0.001));
+float3 upperSky = Upper.rgb / (0.77+0.35*high);
+float3 lowerSky = Lower.rgb / (0.88+0.28*low);
+float3 cloudy = (upperSky*0.80 + lowerSky*0.20)*float3(0.77,0.876,1.);
+cloudy *= lerp(float3(1.,1.,1.),float3(1.12,0.785,0.62),sunset);
+float3 lit = lerp(air,cloudy*SkyGain*noon,0.61*smoothstep(0.,0.16,h));
+lit += key*SkyGain*noon*(0.29+0.86*sunset)*pow(facing,14.);
+float disk = smoothstep(0.999966,0.999994,facing);
+lit += key*SkyGain*disk*light*145.*(1.-0.65*detail);
+
+float bank = 0.051 + 0.92*detail + 0.22*horizon;
+float3 storm = float3(0.765,0.865,1.)*bank*noon*SkyGain;
+storm *= 1.-0.38*smoothstep(0.68,1.,Cover);
+lit = lerp(lit,storm,veil);
+
+// The night sky is never metered from the fallback direction of a sun
+// that the renderer culled. Use the same signed elevation as the PV model.
+float dusk = smoothstep(-0.175,-0.052,up)*(1.-smoothstep(-0.052,0.045,up));
+float3 night = lerp(float3(0.062,0.135,0.30),float3(0.43,0.65,0.96),horizon);
+night *= (4.8+19.2*dusk) * (1.10-0.42*detail-0.16*veil);
+night += float3(12.,4.7,1.9)*dusk*horizon*pow(facing,5.)*(1.-veil);
+return max(lit*smoothstep(-0.105,0.005,up),night*(1.-noon));

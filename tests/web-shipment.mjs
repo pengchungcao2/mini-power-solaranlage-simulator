@@ -10,6 +10,36 @@ const renderer=script('renderer.js').replace(/^import .*$/gm,'').replaceAll('exp
 const start=script('start.js')
 const switches=start.slice(start.indexOf('function cancelRead()'),start.indexOf('function notice2D('))
 const route='function route(a){const [k,v]=a.split(":");'+script('route-guard.js')+'\nconfirm(k)}'
+test('preparing the site yields first and cancels if the canvas changes',async()=>{
+ for(const cancel of [false,true]){
+  const queue=[],calls=[]
+  const state={requestAnimationFrame:f=>queue.push(f),setTimeout:f=>f(),performance}
+  runInNewContext(renderer,state)
+  const gl={flush:()=>calls.push('flush'),isContextLost:()=>false}
+  const r={extensions:{has:()=>true},getContext:()=>gl,compile:()=>calls.push('compile')}
+  const ready=state.queueTrial(r,{},{})
+  assert.deepEqual(calls,[])
+  if(cancel)r.diagram=true
+  queue.shift()()
+  assert.equal(await ready,!cancel)
+  assert.deepEqual(calls,cancel?[]:['compile','flush'])
+ }
+})
+test('opening the effects device overlaps GPU linking and survives a lost context',async()=>{
+ for(const mode of ['parallel','serial','plan','lost']){
+  const calls=[]
+  const state={requestAnimationFrame:f=>f(),setTimeout:f=>f(),performance}
+  runInNewContext(renderer,state)
+  let lost=false
+  const gl={flush:()=>calls.push('flush'),isContextLost:()=>lost}
+  const r={diagram:mode==='plan',extensions:{has:()=>mode!=='serial'},getContext:()=>gl,
+   compile:()=>calls.push('compile'),prefetchDelivery:()=>calls.push('delivery'),
+   info:{programs:[{program:true,isReady:()=>true,getUniforms:()=>calls.push('uniforms')}]}}
+  await state.warmTrial(r,{},{},{},{},()=>{calls.push('effects');lost=mode==='lost'})
+  assert.deepEqual(calls,mode==='parallel'?['compile','flush','effects','delivery','uniforms']:
+   mode==='lost'?['compile','flush','effects']:['effects'])
+ }
+})
 function setup(plan,dispatch){
  const queue=[],calls={build:0,advanced:0,finished:0,disposed:0,confirmed:0}
  const gl={isContextLost:()=>false}

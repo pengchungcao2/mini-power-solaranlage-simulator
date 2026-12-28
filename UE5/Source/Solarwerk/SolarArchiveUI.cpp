@@ -9,7 +9,10 @@
 
 FString ASolarPawn::ArchivePath(int I) const
 {
-    const FString Root=FPaths::ProjectSavedDir()/(Tour.IsValid()?TEXT("Tours/ArchiveQA"):TEXT("SaveGames"));
+    // Cold-load tours only consume fixtures and never share slots with a
+    // normal replay (which writes slot 1) or the player's household.
+    const FString Root=FPaths::ProjectSavedDir()/(!Tour.IsValid()?TEXT("SaveGames"):
+        FParse::Param(FCommandLine::Get(),TEXT("SolarRestoreCheck"))?TEXT("Tours/RestoreQA"):TEXT("Tours/ArchiveQA"));
     return FPaths::ConvertRelativePathToFull(Root/FString::Printf(TEXT("Anlage-%d.swa"),I+1));
 }
 
@@ -33,17 +36,25 @@ struct FSolarArchivePreview
         solar::archive::Selection File;
         solar::archive::Preview Ready;
         bool Tried=false;
+        FDateTime When{};
+        bool Occupied=false;
+
+        void Inspect(const TCHAR* Path)
+        {
+            auto Next=solar::archive::inspectSlot(Path,File);
+            if(Next!=File) { File=MoveTemp(Next); Ready.reset(); Tried=false; }
+            auto& FS=IFileManager::Get();
+            const auto Backup=FString(Path)+TEXT(".bak");
+            When=File?FS.GetTimeStamp(File->backup?*Backup:Path):FDateTime{};
+            Occupied=File || FS.FileExists(Path) || FS.FileExists(*Backup);
+        }
     };
     FRow Rows[Count];
+    TFuture<TArray<FRow>> Startup;
     solar::archive::Selection Confirmed,Working;
     TFuture<solar::archive::Preview> Pending;
     int Busy=-1,Priority=-1;
 
-    void Refresh(int I,const TCHAR* Path)
-    {
-        auto Next=solar::archive::inspectSlot(Path,Rows[I].File);
-        if(Next!=Rows[I].File) Rows[I]=FRow{MoveTemp(Next),{},false};
-    }
     void Collect()
     {
         if(Busy<0 || !Pending.IsReady()) return;
@@ -106,13 +117,11 @@ int digit(APlayerController* PC)
 }
 }
 
-void ASolarPawn::DescribeSlot(int I)
+void ASolarPawn::DescribeSlot(int I,bool Scanned)
 {
-    const auto Path=ArchivePath(I);
-    auto& Files=IFileManager::Get();
-    const auto Backup=Path+TEXT(".bak");
-    ArchivePreview->Refresh(I,*Path);
-    const auto& File=ArchivePreview->Rows[I].File;
+    auto& Slot=ArchivePreview->Rows[I];
+    if(!Scanned) Slot.Inspect(*ArchivePath(I));
+    const auto& File=Slot.File;
     SlotExists[I]=bool(File);
     SlotBackup[I]=File && File->backup;
     SlotRevision[I]=File?File->info.revision:0;
@@ -123,7 +132,7 @@ void ASolarPawn::DescribeSlot(int I)
     {
         const auto& Info=File->info;
         const bool Main=!File->backup;
-        const auto When=Files.GetTimeStamp(Main?*Path:*Backup);
+        const auto When=Slot.When;
         SlotStamp[I]=When.GetTicks();
         if(!Info.title.empty()) SlotName[I]=Info.title.c_str();
         SlotText[I]=FString::Printf(TEXT("%d Mod.   ·   %d Wp   ·   Tag %d"),Info.panels,Info.watts,Info.day);
@@ -133,11 +142,49 @@ void ASolarPawn::DescribeSlot(int I)
     else
     {
         SlotName[I].Reset();
-        SlotText[I]=Files.FileExists(*Path) || Files.FileExists(*Backup)?TEXT("Nicht lesbar"):TEXT("Leer");
+        SlotText[I]=Slot.Occupied?TEXT("Nicht lesbar"):TEXT("Leer");
     }
     ArchiveLatest=-1;
     for(int K=0;K<solararchiveui::count;++K)
         if(SlotExists[K] && (ArchiveLatest<0 || SlotStamp[K]>SlotStamp[ArchiveLatest])) ArchiveLatest=K;
+}
+
+void ASolarPawn::PrefetchArchives()
+{
+    if(ArchivePreview) return;
+    ArchivePreview=MakeShared<FSolarArchivePreview>();
+    TArray<FString> Paths;
+    Paths.Reserve(solararchiveui::count);
+    for(int I=0;I<solararchiveui::count;++I) Paths.Add(ArchivePath(I));
+    // The menu receives an immutable snapshot. The selected slot's bytes
+    // are always checked again before loading or writing, even for Shift+F9.
+    const bool TestSlowIO=Tour.IsValid() && FParse::Param(FCommandLine::Get(),TEXT("SolarRestoreCheck")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("SolarSlowArchive"));
+    ArchivePreview->Startup=Async(EAsyncExecution::ThreadPool,[Files=MoveTemp(Paths),TestSlowIO]()
+    {
+        if(TestSlowIO) FPlatformProcess::Sleep(2.f);
+        TArray<FSolarArchivePreview::FRow> Inspected;
+        Inspected.SetNum(Files.Num());
+        int Newest=-1;
+        for(int I=0;I<Files.Num();++I)
+        {
+            auto& RowData=Inspected[I];
+            RowData.Inspect(*Files[I]);
+            if(RowData.File && (Newest<0 || RowData.When>Inspected[Newest].When)) Newest=I;
+        }
+        if(Newest>=0)
+        {
+            auto& Quick=Inspected[Newest];
+            Quick.Ready=solar::archive::prepare(Quick.File->source);
+            Quick.Tried=true;
+        }
+        return Inspected;
+    });
+}
+
+bool ASolarPawn::WaitingForSlots() const
+{
+    return ArchivePreview && ArchivePreview->Startup.IsValid() && !ArchivePreview->Startup.IsReady();
 }
 
 void ASolarPawn::WarmArchives()
@@ -150,18 +197,26 @@ void ASolarPawn::ScanArchives()
     static const bool Measure=FParse::Param(FCommandLine::Get(),TEXT("SolarPerf"));
     const double Start=Measure?FPlatformTime::Seconds():0.;
     if(!ArchivePreview) ArchivePreview=MakeShared<FSolarArchivePreview>();
+    auto& Startup=ArchivePreview->Startup;
+    const bool Prefetched=Startup.IsValid() && Startup.IsReady();
+    if(Prefetched)
+    {
+        auto Files=Startup.Get();
+        for(int I=0;I<Files.Num();++I) ArchivePreview->Rows[I]=MoveTemp(Files[I]);
+    }
+    Startup=decltype(ArchivePreview->Startup){};
     ArchivePreview->Confirmed.reset();
-    for(int I=0;I<solararchiveui::count;++I) DescribeSlot(I);
+    for(int I=0;I<solararchiveui::count;++I) DescribeSlot(I,Prefetched);
     ArchivePreview->Queue(ArchiveLatest);
     if(Measure)
-        UE_LOG(LogTemp,Display,TEXT("SolarPerf archive scanMs=%.3f"),(FPlatformTime::Seconds()-Start)*1000.);
+        UE_LOG(LogTemp,Display,TEXT("SolarPerf archive scanMs=%.3f prefetched=%d"),(FPlatformTime::Seconds()-Start)*1000.,int(Prefetched));
 }
 
-void ASolarPawn::OpenArchive()
+void ASolarPawn::OpenArchive(bool Fresh)
 {
     ArchiveRecovery.Reset();
     RadioList=false;
-    ScanArchives();
+    if(!Fresh) ScanArchives();
     ArchiveRow=ArchiveLatest>=0?ArchiveLatest:0;
     ArchiveAction=0;
     NoticeTime=0.f;
@@ -274,6 +329,10 @@ void ASolarPawn::AcceptArchive()
     SetYardView(0); LensMix=0.;
     UpgradePlan=UpgradeChoice=UpgradePanelSlot=0; UpgradeSpot=-1; UpgradeT=0.;
     UpgradeError=UpgradeConfirm=UpgradeDragging=false;
+    // Weather previews belong to the previous household. The committed
+    // weather trial, if any, is already part of the restored Life.
+    WeatherFX=0;
+    RainLevel=CloudLevel=FlakeLevel=DriftLevel=0.f;
     RoomStorey=CarStamp=LastCover=-1;
     Life.layoutDirty=true;
     Rebuild();
@@ -287,25 +346,33 @@ void ASolarPawn::AcceptArchive()
 void ASolarPawn::WriteArchive(int I,const FString& Title)
 {
     if(!Life.active) return;
+    if(!ArchivePreview) { ArchiveChanged(I); return; }
     const auto Path=ArchivePath(I);
     auto& Files=IFileManager::Get();
     const bool Occupied=Files.FileExists(*Path) || Files.FileExists(*(Path+TEXT(".bak")));
     const bool Confirm=ArchiveRow==I && ArchiveAction==1;
     ArchiveRow=I;
+    solar::archive::Selection Target;
     if(Occupied || SlotExists[I])
     {
         const auto Previous=SlotRevision[I];
         const auto Stamp=SlotStamp[I];
         const auto Before=ArchivePreview->Rows[I].File;
         DescribeSlot(I);
-        if(!Confirm || Before!=ArchivePreview->Rows[I].File || Previous!=SlotRevision[I] || Stamp!=SlotStamp[I])
+        const auto& File=ArchivePreview->Rows[I].File;
+        if(!File) { ArchiveAction=10; return; }
+        if(!Confirm || Before!=File || Previous!=SlotRevision[I] || Stamp!=SlotStamp[I])
         {
+            ArchivePreview->Confirmed=solar::archive::confirmOverwrite(*Path,File);
             ArchiveAction=1;
             return;
         }
+        Target=ArchivePreview->Confirmed;
+        if(!Target) { ArchiveAction=10; return; }
     }
     const FString Name=Title.IsEmpty()?FString::Printf(TEXT("Anlage %02d"),I+1):Title;
-    const bool Saved=solar::archive::save(*Path,Session,Life,Award,*Name);
+    const bool Saved=solar::archive::save(*Path,Session,Life,Award,*Name,Target);
+    ArchivePreview->Confirmed.reset();
     DescribeSlot(I);
     ArchivePreview->Queue(I);
     ArchiveAction=Saved && SlotExists[I]?5:6;
@@ -332,7 +399,8 @@ void ASolarPawn::EditArchiveInput(APlayerController* PC,bool Commit,bool Cancel)
         const FString Name=SlotDraft.TrimStartAndEnd();
         if(!solar::archive::validTitle(*Name)) { SlotInvalid=true; return; }
         if(!SlotExists[I]) { WriteArchive(I,Name); return; }
-        const bool Renamed=solar::archive::renameSlot(*ArchivePath(I),SlotRevision[I],*Name);
+        const auto& File=ArchivePreview->Rows[I].File;
+        const bool Renamed=File && solar::archive::renameSlot(*ArchivePath(I),SlotRevision[I],*Name,File);
         DescribeSlot(I);
         ArchivePreview->Queue(I);
         ArchiveAction=Renamed?8:9;

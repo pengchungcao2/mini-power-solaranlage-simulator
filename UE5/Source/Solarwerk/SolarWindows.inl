@@ -1,3 +1,50 @@
+    // The player house is assembled from the same casements as the other
+    // houses. Record the rough openings while fitting them, so the masonry
+    // and finish can follow changes to the storeys and shell independently.
+    struct FWallJoinery
+    {
+        struct FOpening
+        {
+            double U,Z,W,H;
+            int Face,Room;
+            bool Entry;
+        };
+        FOpening Bay[40]{};
+        int Count=0;
+        double Height=0.;
+        bool Cut(double U,double Z,double W,double H,int Face,int Room,bool Entry=false)
+        {
+            // Attic lights sit on the separate triangular gable construction.
+            if(Z+H*.5+5.>Height || Count>=int(std::size(Bay))) return false;
+            Bay[Count++]={U,Z,W,H,Face,Room,Entry};
+            return true;
+        }
+        // Intersect masonry and vertical siding with the same set of cuts.
+        // The extra tenth of a centimetre on siding keeps the return visible.
+        template<class Draw>
+        void Between(int Face,double L,double R,double B,double T,double Margin,const Draw& Emit,int Start=0) const
+        {
+            if(R<=L || T<=B) return;
+            for(int I=Start;I<Count;++I)
+            {
+                const auto& A=Bay[I];
+                if(A.Face!=Face) continue;
+                const double Lip=(A.Entry?3.7:4.7)+Margin;
+                const double X0=A.U-A.W*.5-Lip,X1=A.U+A.W*.5+Lip;
+                const double Z0=A.Z-A.H*.5-Lip,Z1=A.Z+A.H*.5+Lip;
+                if(R<=X0 || L>=X1 || T<=Z0 || B>=Z1) continue;
+                Between(Face,L,X0,B,T,Margin,Emit,I+1);
+                Between(Face,X1,R,B,T,Margin,Emit,I+1);
+                Between(Face,std::max(L,X0),std::min(R,X1),B,Z0,Margin,Emit,I+1);
+                Between(Face,std::max(L,X0),std::min(R,X1),Z1,T,Margin,Emit,I+1);
+                return;
+            }
+            Emit((L+R)*.5,(B+T)*.5,R-L,T-B);
+        }
+    };
+    FWallJoinery* Joinery=nullptr;
+    static constexpr double WindowSetback=17.,RoomBack=46.,SashGlass=3.05;
+
     // Window leaves, seals, aluminium sills and compact roll shutters. The
     // façade dimensions also define the openings excluded by the planner.
     void Window(double X,double Y,double Z,double W,double H,bool Back=false,bool Pale=false,
@@ -5,24 +52,27 @@
     {
         using namespace solarpaint;
         const double Sign=Back?1.:-1.;
+        const int Bay=int(std::floor((Y+72.)/246.));
+        const int Room=int(std::abs(X*.071+Y*.037+Z*.047))+(Back?3:0);
+        const bool Recessed=Exterior && Joinery &&
+            Joinery->Cut(EndWall?X:Y,Z,W,H,int(EndWall)*2+int(Back),Room);
+        const double Inset=Recessed?WindowSetback:0.;
         auto Block=[&](double D,double V,double U,double T,double Width,double Height,int Rgb)
         {
-            if(EndWall) Box(X+V,Y+Sign*D,Z+U,Width,T,Height,Rgb);
-            else Box(X+Sign*D,Y+V,Z+U,T,Width,Height,Rgb);
+            if(EndWall) Box(X+V,Y+Sign*(D-Inset),Z+U,Width,T,Height,Rgb);
+            else Box(X+Sign*(D-Inset),Y+V,Z+U,T,Width,Height,Rgb);
         };
         // Work in the same outward-facing coordinates on all four walls.
         // A sloping fold catches the moving sun without a painted highlight.
         const double Facing=EndWall?Sign*90.:(Back?0.:180.);
         auto Fold=[&](double D,double V,double U,double T,double Width,double Height,int Rgb,double Slope,double Turn=0.)
         {
-            const FVector At=EndWall?FVector(X+V,Y+Sign*D,Z+U):FVector(X+Sign*D,Y+V,Z+U);
+            const FVector At=EndWall?FVector(X+V,Y+Sign*(D-Inset),Z+U):FVector(X+Sign*(D-Inset),Y+V,Z+U);
             Part(At,FVector(T,Width,Height),Rgb,FRotator(Slope,Facing+Turn,0.).Quaternion());
         };
         if(Exterior) Exterior->Aperture(Back,EndWall,EndWall?X:Y,Z,W,H);
         const int Original=Pale?White:0x343b3e;
         const int Frame=Exterior?Exterior->Trim(Original):Original;
-        const int Bay=int(std::floor((Y+72.)/246.));
-        const int Room=int(std::abs(X*.071+Y*.037+Z*.047))+(Back?3:0);
         const int Reveal=Pale?0xaba9a4:0xbab9b1;
         // The studio's two clear left casements show the entire opening.
         // Build returns around it rather than sandwiching full sheets of
@@ -51,6 +101,9 @@
         else Border(4.,W+10.,H+10.,ClearW,ClearH,Frame);
 
         const int GlassTone=(Bay+int(Z/276.)+(Back?1:0))%3==0?WindowLit:WindowCool;
+        // A single rear surface retains the selected room's dusk response.
+        // The transparent sheet is added at SashGlass in FinishJoinery.
+        if(Recessed) Block(Inset-RoomBack-.5,0.,0.,1.,W+10.,H+10.,GlassTone);
         const bool Fanlight=Transom || H>216.;
         const double Cross=H*.253,Lower=Cross-4.2,Upper=Cross+4.2;
         const double PaneWidth=(ClearW-10.)*.5;
@@ -60,7 +113,7 @@
             const double V=Side*(PaneWidth*.5+5.);
             auto Pane=[&](double Bottom,double Top)
             {
-                Solid(3.05,V,(Top+Bottom)*.5,PaneWidth,Top-Bottom,GlassTone);
+                if(!Recessed) Solid(SashGlass,V,(Top+Bottom)*.5,PaneWidth,Top-Bottom,GlassTone);
             };
             if(Fanlight)
             {
@@ -92,15 +145,15 @@
                 Fold(10.57,Side*(W*.5-3.06),0.,.88,.9,H-4.5,Frame,0.,-Handed*42.);
                 Fold(6.75,Side*3.76,0.,.72,.8,H-10.,Frame,0.,Handed*42.);
             }
-            // Stacked linen hangs below the fanlight. Vary how far each
-            // curtain is drawn without changing the daylight/night glass.
+            // The one-piece wall on neighbouring houses only needs a
+            // distant hint of the cloth. Recessed rooms use a curved mesh.
             const int Folds=2+(Room+(Side>0.?Room/3:1))%(W<130.?3:5);
             const bool Linen=Room%3!=0;
             const double Drop=Fanlight?Lower+ClearH*.5-.16:ClearH;
             const double Hem=(Drop-ClearH)*.5;
             // Some rooms have the curtains completely drawn back. Alternate
             // the two fabric normals in the reveal instead of printing stripes.
-            const int Drawn=Close && Room%5==1?0:Folds;
+            const int Drawn=Recessed || (Close && Room%5==1)?0:Folds;
             for(int J=0;J<Drawn;++J)
             {
                 const double V=Side*(W*.5-9.9-J*5.2);
@@ -112,7 +165,7 @@
                 }
                 else Block(4.9,V,Hem,.55,5.2,Drop,Linen?0x777e7a:0x40525d);
             }
-            if(Close && !EndWall && Side>0.)
+            if(Close && !Recessed && !EndWall && Side>0.)
             {
                 Block(6.86,2.1,-8.,1.,2.05,7.5,Iron);
                 Block(7.72,2.1,-8.,1.4,1.3,1.4,Alloy);
@@ -122,14 +175,16 @@
         if(H<216.)
         {
             // Folded aluminium drip, raised end caps and a shaded underside.
-            Fold(7.86,0.,-H*.5-1.35,16.18,W+9.9,1.84,Zinc,-5.);
-            Block(15.69,0.,-H*.5-2.91,1.,W+9.9,3.2,Zinc);
+            const double Rise=Inset*.5*std::tan(5.*solar::rad);
+            Fold(7.86+Inset*.5,0.,-H*.5-1.35+Rise,16.18+Inset,W+9.9,1.84,Zinc,-5.);
+            Block(15.69+Inset,0.,-H*.5-2.91,1.,W+9.9,3.2,Zinc);
             if(Close)
             {
-                Fold(15.07,0.,-H*.5-4.08,1.58,W+9.9,.45,Iron,-18.);
-                Block(7.7,0.,-H*.5-2.79,13.7,W+8.8,.69,Iron);
+                Fold(15.07+Inset,0.,-H*.5-4.08,1.58,W+9.9,.45,Iron,-18.);
+                Block(7.7+Inset*.5,0.,-H*.5-2.79,13.7+Inset,W+8.8,.69,Iron);
             }
-            for(double Side:{-1.,1.}) Fold(8.,Side*(W*.5+4.),-H*.5+.44,15.95,1.62,4.72,Iron,-5.);
+            for(double Side:{-1.,1.})
+                Fold(8.+Inset*.5,Side*(W*.5+4.),-H*.5+.44+Rise,15.95+Inset,1.62,4.72,Iron,-5.);
             const int Slats=EndWall?2:Room%6==0?14:Room%5==1?0:1+Room%7;
             Block(8.,0.,H*.5-1.,9.,W+1.,8.,Frame);
             Block(9.,0.,H*.5-5.,6.,W-7.,1.4,Rubber);
@@ -137,7 +192,31 @@
                 Fold(8.1,0.,H*.5-7.5-3.36*J,1.15,W-8.2,3.18,Pale?0xc1bcb3:0x5c6366,6.);
             Block(8.45,0.,H*.5-6.58-3.36*Slats,1.8,W-8.,2.15,Frame);
         }
-        else Block(5.8,0.,-H*.5+3.,2.3,W,5.,Zinc);
+        else Block(5.8+Inset*.5,0.,-H*.5+3.,2.3+Inset,W,5.,Zinc);
+    }
+
+    // Four wall runs meet around a solid core. Only the outer 50 cm is
+    // divided. Each opening is removed from the masonry before rendering,
+    // including the doorway, which goes all the way down to the step.
+    void WallReturns(const solar::Home& Home,int Wall)
+    {
+        const double Depth=Home.back-Home.front,Width=Home.halfWidth*2.,Height=Joinery->Height;
+        constexpr double Skin=RoomBack+4.;
+        Box((Home.front+Home.back)*.5,0.,Height*.5,Depth-2.*Skin,Width-2.*Skin,Height,Wall);
+        for(int Face=0;Face<4;++Face)
+        {
+            const bool End=Face>=2;
+            const double S=(Face%2)?1.:-1.;
+            const double Outer=End?S*Home.halfWidth:S<0.?Home.front:Home.back;
+            const double Left=End?Home.front+Skin:-Home.halfWidth;
+            const double Right=End?Home.back-Skin:Home.halfWidth;
+            const double Plane=Outer-S*Skin*.5;
+            Joinery->Between(Face,Left,Right,0.,Height,0.,[&](double U,double Z,double W,double H)
+            {
+                if(End) Box(U,Plane,Z,W,Skin,H,Wall);
+                else Box(Plane,U,Z,Skin,W,H,Wall);
+            });
+        }
     }
 
     void RoofWindows(const solar::Build& B,const solar::Home& Home,double ShellWidth,FExterior& Exterior)
@@ -148,7 +227,20 @@
             for(double Y:{-277.,12.,279.,468.}) Window(Home.front,Y,438.,138.,158.,false,false,false,false,true,&Exterior);
             for(double Y:{-349.,-77.,246.}) Window(Home.back,Y,446.,147.,163.,true,false,false,false,true,&Exterior);
             const bool BeamFacade=B.design.material==5;
-            Box(12.,0.,BeamFacade?286.:291.,10.,ShellWidth+4.,8.,BeamFacade?solar::exterior::oak:Zinc);
+            const bool Siding=Joinery && !B.design.material && !B.design.facade;
+            auto Course=[&](double A,double C)
+            {
+                if(!Joinery || BeamFacade)
+                    Box(12.,(A+C)*.5,BeamFacade?286.:291.,10.,C-A,8.,BeamFacade?solar::exterior::oak:Zinc);
+                else
+                {
+                    Box(13.45,(A+C)*.5,291.,4.7,C-A,6.1,0xaba9a4);
+                    Part(FVector(11.9,(A+C)*.5,294.33),FVector(6.6,C-A,.86),Zinc,Tilt(7.));
+                    Box(8.83,(A+C)*.5,292.7,.64,C-A,2.77,Zinc);
+                }
+            };
+            Course(-ShellWidth*.5-2.,Siding?373.:ShellWidth*.5+2.);
+            if(Siding) Course(563.,ShellWidth*.5+2.);
             for(double Y:{-277.,279.})
             {
                 // Keep the outside lip fixed and stop the trough in front
@@ -167,6 +259,9 @@
                     Box(-6.,Y+V,330.,40.,5.,3.,Iron);
                     Box(13.,Y+V,340.8,5.,5.,23.5,Iron);
                 }
+                // The detailed planter uses rooted plants instead of these
+                // silhouettes. The trough and load brackets are shared.
+                if(Joinery) continue;
                 for(int I=-4;I<=4;++I)
                 {
                     const double V=Y+16.*I;

@@ -1,5 +1,5 @@
 MINI POWER  /  SOLARANLAGE SIMULATOR 2027
-Kraftwerk   ·   Win64   ·   1.007
+Kraftwerk   ·   Win64   ·   1.008
 
 SPRACHE  /  LANGUAGE  /  语言
 Windows: F10 oder „Sprache“ im Hauptmenü. Web: Sprachauswahl im Menü

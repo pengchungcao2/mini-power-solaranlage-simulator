@@ -2,7 +2,8 @@
 // No renderer, light or clock lives here. All simulation values belong to the caller.
 import * as T from 'three'
 import {group,box,rod,V,rad} from './art.js'
-import {panel as gamePanel,maxCarrier} from './equipment.js'
+import {panel as gamePanel,laminate as panelLaminate,maxCarrier} from './equipment.js'
+import {studyGlass} from './glazing.js'
 import {importedTigoLead} from './tigo-model.js'
 import {maxMount,maxStudyPose} from './max-stand.js'
 import {maxRestraint} from './max-restraint.js'
@@ -38,22 +39,17 @@ const body=0x19232b, metal=0x55646b, steel=0x9caab0
 
 function laminate(spec){
  if(faces.has(spec.id))return faces.get(spec.id)
- // Reuse the game's actual unbroken black laminate, not a cropped product photo.
- // Its high-detail connectors are omitted in this smaller three-panel display.
- let map=null,layout
- if(typeof document!=='undefined'){
-  const model=gamePanel(null,spec)
-  model.traverse(o=>{
-   if(o.material?.userData.pv&&!o.material.userData.pv.back){
-    map=o.material.map;layout=o.material.userData.pv
-   }
-  })
- }
+ // Request just the face, without baking the unused rear texture or cable geometry.
+ const front=typeof document==='undefined'?null:panelLaminate(spec)
+ const map=front?.map??null
  // Near noon, normal incidence aligns the default camera with the sun.
  // Limit the broad reflection so an entire black module cannot turn white.
  const m=new T.MeshPhongMaterial({map,color:map?0xf8fcff:0x17232f,
    specular:new T.Color(.0026,.0032,.0042),shininess:39})
- if(layout)m.userData.pv=layout
+ if(front){
+  m.userData.pv=front.userData.pv
+  if(m.userData.pv.pitch)studyGlass(m,spec)
+ }
  faces.set(spec.id,m)
  return m
 }
@@ -101,8 +97,8 @@ function pvArray(parent,plan,project){
   for(const s of signed){
    if(!flex&&!optimized){
     // Black anodised extrusion and shallow inner lip, with no central white seam.
-    box(frame,s*(w/2-.011),0,.003,.022,height,th+.004,0x293138)
-    box(frame,0,s*(height/2-.011),.003,w-.044,.022,th+.004,0x252f35)
+    box(frame,s*(w/2-.011),0,.003,.022,height,th+.004,0x4a545f)
+    box(frame,0,s*(height/2-.011),.003,w-.044,.022,th+.004,0x424c56)
    }
    if(site==='pitch'||site==='wall'||site==='balcony'){
     box(frame,s*w*.31,0,-.045,.042,height*.98,.045,metal)

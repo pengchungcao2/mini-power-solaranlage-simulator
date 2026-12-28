@@ -6,6 +6,7 @@ import {createRequire} from 'node:module'
 import {basename} from 'node:path'
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js'
 import {FloatType} from 'three'
+import {terrainTintBytes} from '../src/terrain.js'
 const sharp=createRequire(import.meta.url)('sharp')
 const cwd=process.cwd()
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
@@ -91,7 +92,7 @@ function adapt(path){
  }
  if(name==='world.js'){
   s="import {resizeDisplay,displayShadow,sampleDisplay} from './display-settings.js'\n"+s
-  s="import {trialRenderer,warmTrial} from '../web-trial-20261225/renderer.js'\n"+s
+  s="import {trialRenderer,queueTrial,warmTrial} from '../web-trial-20261225/renderer.js'\n"+s
   patch(/const renderer=new T.WebGLRenderer\(.+\)/, "const renderer=trialRenderer(canvas,T,()=>({game,rail,slot,stageCode,stage,atelier,fx,loom,proposal,light:sun.intensity}))\n canvas=renderer.domElement")
   patch("renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap","renderer.shadowMap.enabled=!renderer.economy;renderer.shadowMap.type=T.PCFShadowMap")
   patch("import {makeDelivery}","import {makeDelivery,prepareDelivery}")
@@ -103,8 +104,9 @@ function adapt(path){
   patch("if(snap||camPos.length()<.1)","if(snap||renderer.economy||matchMedia('(prefers-reduced-motion: reduce)').matches||camPos.length()<.1)")
   patch("if(game&&!fp&&!(fx?.truck", "if(game&&!fp&&document.body.dataset.screen!=='home'&&!(fx?.truck")
   patch("return {ready,shipment", `return {ready,renderer,
+   previewSite:()=>queueTrial(renderer,scene,camera),
    previewShipment:next=>renderer.prefetchDelivery(scene,camera,next,prepareDelivery),
-   warm:next=>warmTrial(renderer,scene,camera,next,prepareDelivery),shipment`)
+   warm:(next,onQueued)=>warmTrial(renderer,scene,camera,next,prepareDelivery,onQueued),shipment`)
   patch("landscape(scene);invalidate()", "displayShadow(sun,renderer);if(!renderer.diagram)landscape(scene);invalidate()")
  }
  if(name==='art.js'){
@@ -122,6 +124,10 @@ function adapt(path){
  }
  if(name==='botany.js'){
   patch('slices=248','slices=112')
+  // The field texture is deterministic. Bake the exact RGBA values once,
+  // leaving the hill geometry, lighting and editable ground scale live.
+  s="import {sceneBytes} from './scene-bytes.js'\n"+s
+  patch('const data=terrainTintBytes()', "const data=sceneBytes('"+Buffer.from(terrainTintBytes()).toString('base64')+"')")
  }
  if(name==='equipment.js'){
   patch('width=back?1024:flex?1280:1920','width=back?384:flex?512:768')

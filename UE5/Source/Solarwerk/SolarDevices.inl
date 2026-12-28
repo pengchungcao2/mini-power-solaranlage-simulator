@@ -1574,26 +1574,41 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         return;
     }
     if(ShowPack && Id==7){
-        // STREAM Ultra has a narrow, upright inset front with a wrapping
-        // charcoal frame, recessed handholds and a vertical control strip.
-        const double CenterZ=Base+22.03;
-        Case(-1.6,0.,CenterZ,26.8,25.5,44.1,2.66,Carbon);
-        Cap(-14.78,-.52,CenterZ,1.45,23.16,41.45,2.56,Seal);
-        Cap(-15.53,-.52,CenterZ,.71,22.17,40.86,2.27,Silver);
+        // STREAM Ultra EU, Appearance 1–6. Leave open pockets in the two
+        // cheeks below the grip lips. The smooth top has a rear hood seam.
+        constexpr int Shell=0x323336;
+        const double FaceZ=Base+21.79,GripZ=Base+37.3;
+        Block(-1.6,0.,Base+21.76,26.8,20.5,43.52,Carbon);
+        Block(-1.6,0.,Base+17.05,23.6,25.5,34.1,Shell);
+        Block(-1.6,0.,Base+42.01,23.6,25.5,3.02,Shell);
+        Block(-12.475,0.,GripZ,1.85,25.5,6.4,Shell);
+        Block(5.025,0.,GripZ,10.35,25.5,6.4,Shell);
+        Block(-1.6,0.,Base+43.71,25.2,23.6,.78,Shell);
+        Block(.47,0.,Base+44.09,.21,22.4,.05,Seal);
         for(double S:{-1.,1.}){
-            Block(-1.,S*12.72,CenterZ+13.9,14.,.36,5.02,Seal);
-            Block(-1.,S*12.9,CenterZ+11.42,13.7,.21,.53,Steel);
-            Block(-15.41,S*11.01-.52,CenterZ,.42,.24,35.8,Steel);
+            for(double X:{-13.4,10.2})
+                Beam(At(X,S*11.15,Base),At(X,S*11.15,Base+43.52),3.2,Shell,true);
+            Block(-5.85,S*10.25,GripZ,11.4,.10,6.4,Seal);
+            Beam(At(-10.56,S*11.73,GripZ+2.42),At(-1.14,S*11.73,GripZ+2.42),1.72,Graphite,true);
+            Block(-5.85,S*11.50,GripZ-3.18,10.96,2.37,.11,SlateGrey);
+            Block(.47,S*12.75,Base+21.76,.18,.09,43.41,Seal);
         }
-        if(!Ready)return;
-        Block(-14.55,11.52,CenterZ,.59,1.11,32.4,Seal);
-        Block(-14.96,11.52,CenterZ+9.21,.43,.69,3.8,0xc3a573);
-        Block(-14.93,11.52,CenterZ+14.2,.35,.32,4.2,Light);
+        // Removable silver panel, reveal, dark power key over the gold
+        // insert and a long status lens BELOW the key. Retain the live tint.
+        Cap(-14.76,0.,FaceZ,1.36,24.2,41.93,2.05,Seal);
+        Cap(-15.39,-.9,FaceZ,.76,22.03,41.43,2.06,Steel);
+        Cap(-15.75,-.9,FaceZ,.27,21.64,41.11,1.85,Silver);
+        Block(-15.47,10.85,FaceZ,.16,1.25,39.12,Graphite);
+        Block(-15.59,10.85,Base+33.76,.16,.68,2.99,0xc9a66c);
+        Block(-15.63,10.85,Base+36.70,.29,.72,3.04,Seal);
+        Block(-15.8,10.85,Base+36.70,.10,.41,2.72,Steel);
+        Block(-15.61,10.85,Base+14.73,.19,.68,20.90,SlateGrey);
+        Block(-15.74,10.85,Base+14.73,.12,.26,19.71,Ready?Light:Steel);
         auto VerticalLogo=[&](double X,double Y,double Z){
-            return At(X,-9.6+Z,CenterZ+13.-Y);
+            return At(X,-10.13+Z,Base+35.28-Y);
         };
-        DeviceLettering(VerticalLogo,"ECOFLOW",-15.96,0.,0.,1.43,0.,Rim);
-        for(int J=0;J<12;J++)Block(-2.51+.61*J,0.,CenterZ+22.07,.31,21.5,.18,Seal);
+        DeviceLettering(VerticalLogo,"ECOFLOW",-15.96,0.,0.,1.04,0.,Rim);
+        if(!Ready)return;
         StreamRear(6.52,Base+11.33);
         return;
     }

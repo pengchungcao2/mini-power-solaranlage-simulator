@@ -69,7 +69,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     {
         const bool MovingTruck=Session.stage==solar::Stage::Delivery && Session.freightT<.33;
         // A covered player camera says nothing about the cost on return.
-        GraphicsProfile->Sample(!SettingsOpen && !Paused && !LabCovered.IsValid() && (Session.step!=solar::Step::Select || AppView==8),
+        GraphicsProfile->Sample(!SettingsOpen && !Paused && !LabCovered.IsValid() && (GraphicsProfile->SharedMemory || Session.step!=solar::Step::Select || AppView==8),
                                 Session.stage==solar::Stage::Order || MovingTruck);
     }
     if(GraphicsProfile && GraphicsProfile->CheckFrames>0 && --GraphicsProfile->CheckFrames==0)

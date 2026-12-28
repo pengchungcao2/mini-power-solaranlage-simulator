@@ -54,7 +54,7 @@ function texture(w,h,draw){
 
 // Draw in the manufacturer's landscape orientation. RFMM10NH6 has 182 × 91 mm
 // cells across the long side, while the rigid modules have two 9 × 6 substrings.
-function laminate(a,back=false){
+export function laminate(a,back=false){
  const key=a.id+(back?'/rear':'/face')
  if(finishes.has(key))return finishes.get(key)
  const flex=a.id==='flex',abc=a.id==='aiko'&&!back,joly=a.id==='joly'
@@ -62,10 +62,10 @@ function laminate(a,back=false){
  // NEOSTAR 3S+ hides the contacts behind the cells. NIWA Black and Black Jade
  // show dark interconnects through the glass. All three have black cell gaps.
  const base=flex?[16,23,34]:abc?[15,16,19]:back?[23,24,28]:joly?[20,21,26]:[21,21,22]
+ const mx=flex?.026:.020,my=flex?.046:.020,gx=flex?.003:abc?.0016:.002,gy=abc?.0016:.002
+ const dx=(a.l-2*mx+gx)/cols,dy=(a.h-2*my+gy)/rows
  const map=texture(width,Math.round(width*a.h/a.l),(c,w,h)=>{
   c.scale(w/a.l,h/a.h)
-  const mx=flex?.026:.020,my=flex?.046:.020,gx=flex?.003:abc?.0016:.002,gy=abc?.0016:.002
-  const dx=(a.l-2*mx+gx)/cols,dy=(a.h-2*my+gy)/rows
   const cw=dx-gx,ch=dy-gy
   c.fillStyle=flex?'#67727b':abc?'#0c0d0f':'#0a0b0e'
   c.fillRect(0,0,a.l,a.h)
@@ -109,7 +109,11 @@ function laminate(a,back=false){
  const m=finish(0xffffff,{map,roughness:back?.31:flex?.43:abc?.16:.19,
   metalness:0,envMapIntensity:back?.48:flex?.56:.78})
  m.userData.pv={cols,rows,back,base}
- if(!back&&!flex)coverGlass(m)
+ if(!back&&!flex){
+  // Keep the optical detail registered to the same cell centres at every mip level.
+  m.userData.pv.pitch=[a.l/dx,a.h/dy]
+  coverGlass(m,a)
+ }
  finishes.set(key,m);return m
 }
 const rearFlange=a=>a.id==='joly'?.033:.028

@@ -51,12 +51,17 @@ export function makeTiles(load){
   shader.fragmentShader='varying vec2 tileProfile;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
    #include <roughnessmap_fragment>
    float crown=smoothstep(.002,.032,tileProfile.x);
-   float contactShade=1.-.52*exp(-max(.0,tileProfile.y)*44.);
-   diffuseColor.rgb*=contactShade*mix(vec3(.82,.85,.82),vec3(1.05),crown);
-   roughnessFactor*=1.08-.25*crown;
+   float contactShade=1.-.68*exp(-max(.0,tileProfile.y)*34.);
+   // Rain concentrates mineral deposits below each overlap and in the
+   // troughs. Sample the same clay scan for irregular, metre-scale wear.
+   float patina=texture2D(map,vMapUv*vec2(.31,.21)).r;
+   float moss=(1.-crown)*smoothstep(.20,.39,patina);
+   vec3 fired=mix(vec3(.73,.78,.74),vec3(1.12,1.08,1.05),crown);
+   diffuseColor.rgb*=contactShade*fired*mix(vec3(1.),vec3(.68,.87,.7),moss);
+   roughnessFactor*=1.08-.31*crown;
   `)
  }
- tile.customProgramCacheKey=()=> 'rolled-clay-3'
+ tile.customProgramCacheKey=()=> 'rolled-clay-4'
  return tile
 }
 export function tileLayer(roof,width,length,tile,random){

@@ -67,13 +67,14 @@ void ASolarPawn::LabView(bool Device)
     LabLight=-999;
 }
 
-// The comparison draws an opaque 1440 x 810 dashboard, with independent
-// capture cameras. Only omit the player's completely covered world pass.
+// Both the comparison and archive fill the same opaque 1440 x 810 area.
+// The comparison uses independent capture cameras. Omit only the covered
+// player view and resume rendering on the very frame an overlay closes.
 // Wider/narrower windows still show the world in their margins.
 void ASolarPawn::LabBackdrop(APlayerController* PC)
 {
     UGameViewportClient* Covered=nullptr;
-    if(PC && AppView==8 && !SettingsOpen && CityChoice<0 && CaptureIndex<0 && !MaterialsOpen)
+    if(PC && (AppView==8 || AppView==9) && !SettingsOpen && !StartTime.open && CityChoice<0 && CaptureIndex<0 && !MaterialsOpen)
     {
         static const bool ShowWorld=FParse::Param(FCommandLine::Get(),TEXT("SolarLabShowWorld")) ||
             FParse::Param(FCommandLine::Get(),TEXT("SolarLabBaseline"));

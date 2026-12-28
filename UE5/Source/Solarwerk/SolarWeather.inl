@@ -5,21 +5,28 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
     const float Cloud=solar::render::Sky(Rain,Flakes,Overcast).cloud;
     // Diffuse, dry overcast. Keep the terrain dry, avoid particle draws and
     // only update the sky scattering on visible transitions.
-    const int32 SkyStep=FMath::RoundToInt(8.f*Overcast);
+    const int32 SkyStep=FMath::RoundToInt(8.f*Cloud);
     if(Sun && SkyStep!=CloudKey)
     {
         CloudKey=SkyStep;
         if(auto* Atmosphere=FindComponentByClass<USkyAtmosphereComponent>())
-            Atmosphere->SetMieScatteringScale(.0032f+.0024f*float(SkyStep));
+        {
+            const float Veil=SkyStep*.125f;
+            Atmosphere->SetMieScatteringScale(.0039f+.024f*Veil);
+            Atmosphere->SetAerialPespectiveViewDistanceScale(1.65f+1.5f*Veil);
+        }
     }
     const int32 Target=FMath::RoundToInt(Rain*24.f)+32*FMath::RoundToInt(Snow*24.f)+1024*FMath::RoundToInt(Cloud*24.f);
     if(Target==SurfaceKey) return;
     SurfaceKey=Target;
+    if(Dome)
+        if(auto* Sky=Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0)))
+            Sky->SetScalarParameterValue(TEXT("WeatherCover"),Cloud);
     if(auto* Mist=Sun?FindComponentByClass<UExponentialHeightFogComponent>():nullptr)
     {
-        Mist->SetFogDensity((.013f+Cloud*.137f)*solarlook::Scene.FogGain);
+        Mist->SetFogDensity((.019f+Cloud*.106f)*solarlook::Scene.FogGain);
         Mist->SetFogHeightFalloff(.28f-.17f*Cloud);
-        Mist->SetStartDistance((3400.f-Cloud*2950.f)*solarlook::Scene.FogReach);
+        Mist->SetStartDistance((2050.f-Cloud*1600.f)*solarlook::Scene.FogReach);
         Mist->SetFogMaxOpacity(.63f+.24f*Cloud);
     }
     for(const auto& Ref:DrySurface)
@@ -34,12 +41,19 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
         // Leave darker trees and visible tyre tracks against the bright meadow.
         if(Shape==90 || Shape==3 || Shape>=61)
         {
-            FLinearColor Shift=Shape==90?FLinearColor(3.55f,2.38f,5.05f):
-                                       FLinearColor(1.47f,.97f,1.97f);
+            if(Shape==90)
+            {
+                // Asphalt and grass share one mesh. The field shader can
+                // separate their responses without another terrain pass.
+                MID->SetScalarParameterValue(TEXT("Wetness"),Rain);
+                MID->SetScalarParameterValue(TEXT("SnowCover"),Snow);
+                continue;
+            }
+            const FLinearColor Shift(1.47f,.97f,1.97f);
             FLinearColor Tone=Ref.Value*FMath::Lerp(FLinearColor::White,Shift,Snow)*(1.f-.19f*Rain);
             Tone.A=1.f;
             MID->SetVectorParameterValue(TEXT("Color"),Tone);
-            if(Shape>=61 && Shape!=90) MID->SetScalarParameterValue(TEXT("Breeze"),1.f+Rain*.79f+Flakes*.22f);
+            if(Shape>=61) MID->SetScalarParameterValue(TEXT("Breeze"),1.f+Rain*.79f+Flakes*.22f);
             continue;
         }
         const bool Field=FCString::Strcmp(Kind,TEXT("M_Meadow"))==0;
@@ -91,9 +105,9 @@ void ASolarSet::FallingWater(const solar::Build& B,double Time,FVector Camera,fl
         if(B.balcony() && X>=0. && X<=H.front && std::abs(Y)<625.) Limit=332.+B.extra();
         const double Near=FMath::Clamp((FVector::DistSquared(Camera,Point)-15400.)/100000.,0.,1.);
         const double Fade=Near*FMath::Clamp((Z-Limit)/24.,0.,1.)*Strength;
-        const double Rad=(Winter?1.65+2.18*Drop.radius:.49+.36*Drop.radius)*Fade;
-        const double Length=Winter?Rad*1.12:Speed*.0165*Fade;
-        const int Tone=Winter?0xf1f6ff:I%4?0x93aab9:0x657d8d;
+        const double Rad=(Winter?.75+1.24*Drop.radius:.24+.21*Drop.radius)*Fade;
+        const double Length=Winter?Rad*1.3:Speed*.012*Fade;
+        const int Tone=Winter?0xf1f6ff:I%4?0xd3e0ee:0xa8c1d9;
         Draw.Part(Point,FVector(Rad,Rad,Length),Tone,Wind,Winter?2:0);
     }
     // Individual water glints sit just above the panel glass, in panel coordinates.

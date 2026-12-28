@@ -44,6 +44,7 @@ struct FSolarUpgradeTour
     solar::V Original[10]{};
     solar::Wire PVLeads[2]{};
     solar::V OriginalUnit{};
+    solar::meterchoice::Id ExpectedMeter=solar::meterchoice::Id::Legacy;
     bool MaxAC() const { return Kind==TEXT("MaxAC"); }
     int ACModel() const { return MaxAC()?solar::solarbankMaxAC:Kind==TEXT("StreamAC")?0:Kind==TEXT("FlowAC")?1:Kind==TEXT("FlowACPlus")?2:-1; }
     bool SeparateAC() const { return ACModel()>=0; }
@@ -244,7 +245,14 @@ struct FSolarUpgradeTour
         Press(84,solarupgrade::action);
         Expect(92,P.UpgradeConfirm && P.UpgradeChoice==Choice,TEXT("upgrade-reconfirm"));
         Press(105,solarupgrade::pay);
-        if(Time==113) Spent+=Offer.dueCents;
+        if(Time==113)
+        {
+            // Checkout resolves the preview's default meter to a specific compatible model.
+            // Adding a pack to an existing AC system does not replace its meter.
+            ExpectedMeter=Offer.commissionsMeter()?Offer.proposedMeter():B.meterId;
+            if(Offer.commissionsMeter()) Offer.meterId=ExpectedMeter;
+            Spent+=Offer.dueCents;
+        }
         Expect(113,AtPhase(Phase::Mail) && !P.UpgradeConfirm && U.offer==Offer && U.orders==Order+1 &&
             U.spentCents==Spent && G.balanceCents==StartBalance-Spent,TEXT("upgrade-paid-once"));
         Press(198,solarupgrade::action);
@@ -316,7 +324,7 @@ struct FSolarUpgradeTour
             }
             if(SeparateAC())
             {
-                Hardware=Hardware && B.acStore==ACModel() && B.acStorePositionOK() && !Offer.creditCents &&
+                Hardware=Hardware && B.acStore==ACModel() && B.meterId==ExpectedMeter && B.acStorePositionOK() && !Offer.creditCents &&
                     B.count==2 && B.unit==InitialUnit() && (B.unitPos()-OriginalUnit).size()<.01 && Required==1;
                 for(int J=0;J<2 && Hardware;++J)
                 {
@@ -325,8 +333,8 @@ struct FSolarUpgradeTour
                     for(int K=0;K<Current.size && Hardware;++K)
                         Hardware=(Current.points[K]-PVLeads[J].points[K]).size()<.01;
                 }
-                UE_LOG(LogTemp,Display,TEXT("SolarACStore model=%d micro=%d offset=%d wh=%d pvUnchanged=%d"),
-                    B.acStore,B.unit,B.acStoreOffset,int(B.storage()),int(Hardware));
+                UE_LOG(LogTemp,Display,TEXT("SolarACStore model=%d micro=%d offset=%d wh=%d pvUnchanged=%d meter=%d expected=%d"),
+                    B.acStore,B.unit,B.acStoreOffset,int(B.storage()),int(Hardware),int(B.meterId),int(ExpectedMeter));
             }
             if(Triple())
             {
@@ -716,6 +724,9 @@ struct FSolarTour
     int Completed=0, LevelStart=0;
     FString Levels=TEXT("level,begin,last,score,boxes,panels,leads,wp,unit,paidCents,acKWh,localKWh,earned,unlocked\n");
     int Frame=-48,Prior=-1,Age=0,Requested=-1,Written=0,Last=-1;
+    bool RestoreCheck=false,PickFirst=false,ParkRecovery=false;
+    int RestoreWait=0;
+    int FirstPanels=0, CrewFrames=0;
     FString Root,Csv;
     FDelegateHandle Handle;
     TArray<FKey> Held;
@@ -804,6 +815,24 @@ bool ASolarPawn::StartTour()
     // Benchmark the real viewport with the fixed input timeline but without
     // screenshot readback, JPEG compression or disk I/O in the measured loop.
     T.Timing=!T.LogicOnly && !T.Probe && FParse::Param(FCommandLine::Get(),TEXT("SolarTiming"));
+    // Provide completed, unmodified game saves in Tours/RestoreQA, with
+    // slot 10 the newest and slot 1 a different array. Start on the very
+    // first input tick, not after the normal cinematic warm-up.
+    T.ParkRecovery=Which==TEXT("Free") && T.Timing && FParse::Param(FCommandLine::Get(),TEXT("SolarParkRecoveryCheck"));
+    T.RestoreCheck=T.ParkRecovery || (Which==TEXT("Free") && (T.Timing || T.Probe) &&
+        FParse::Param(FCommandLine::Get(),TEXT("SolarRestoreCheck")));
+    if(T.ParkRecovery)
+    {
+        Save=NewObject<USolarProgress>(this);
+        Save->ParkMonth=3;
+        Save->ParkRevision=2;
+        Profile.restoreEquipment(0,3);
+    }
+    if(T.RestoreCheck)
+    {
+        T.PickFirst=FParse::Param(FCommandLine::Get(),TEXT("SolarRestorePick"));
+        T.Frame=0;
+    }
     T.ClockTest=T.Timing && T.HouseTest && FParse::Param(FCommandLine::Get(),TEXT("SolarClockTest"));
     T.CalendarTest=T.ClockTest || (T.Timing && T.HouseTest && FParse::Param(FCommandLine::Get(),TEXT("SolarCalendarTest")));
     if(FParse::Param(FCommandLine::Get(),TEXT("SolarControlsTest")))
@@ -900,7 +929,7 @@ void ASolarPawn::TickTour(APlayerController* PC)
     const bool StudioTest=T.ArrayCheck && FParse::Param(FCommandLine::Get(),TEXT("SolarStudioTest"));
     const bool StudioAngles=StudioTest && FParse::Param(FCommandLine::Get(),TEXT("SolarHouseViews"));
     const bool QuickTest=!RoofDemo && !T.Campaign && FParse::Param(FCommandLine::Get(),TEXT("SolarQuickTest"));
-    const bool ShortTest=T.SettingsTest || T.LoadTest || T.CityTest;
+    const bool ShortTest=T.SettingsTest || T.LoadTest || T.CityTest || T.ParkRecovery;
     const int A=ShortTest?T.Frame:Raw-(RoofDemo?FMath::Clamp(Raw-214,0,158+(StudioTest?1528:0)+(StudioAngles?494:0)):0);
     // Play six consecutive contracts. Pause and leave through the normal
     // post-installation UI; only the earned profile selects the next job.
@@ -942,7 +971,10 @@ void ASolarPawn::TickTour(APlayerController* PC)
     // both scripted actions, keeping the per-step stall timeout intact.
     const int HookFrames=B.tile()?2*int(std::ceil(24.*solar::roofhook::seconds)):0;
     const int CatalogFrames=T.LabPassTest?PassEnd+44:0;
-    const int Deadline=FrameLimit+LabFrames+HookFrames+CatalogFrames+Retrofit.Frames()+Retrofit.Inspection();
+    // Account for actual one-second crew animations. Only credit the
+    // normal timeline, with a finite cap and the same per-step watchdog.
+    if(G.crewLeft>0. && T.CrewFrames<24*20) ++T.CrewFrames;
+    const int Deadline=FrameLimit+LabFrames+HookFrames+CatalogFrames+Retrofit.Frames()+Retrofit.Inspection()+T.CrewFrames;
     if(T.Requested>=0 || T.Frame>Deadline || (A>440 && G.stage!=Stage::Delivery && !G.finished()))
     {
         UE_LOG(LogTemp,Error,TEXT("SolarTour stalled frame=%d deadline=%d age=%d endAge=%d pending=%d"),T.Frame,Deadline,A,LastAge,T.Requested);
@@ -958,6 +990,22 @@ void ASolarPawn::TickTour(APlayerController* PC)
             Life.days,Life.total.pv,Life.total.load,Life.total.used,Life.total.gridIn,Life.total.euro(),
             Life.paybackDay,Life.paybackMinute,Life.paybackInvestmentCents,T.LargestResidual);
     }
+    if(T.RestoreCheck && T.Frame>=146+T.RestoreWait)
+    {
+        const bool OK=!T.Failed && !CanSave && AppView==0 && (T.ParkRecovery?
+            B.park() && G.step==solar::Step::Manage && G.farm.month==3:
+            G.finished() && Life.active);
+        const FString Summary=FString::Printf(TEXT("SolarRestoreCheck %s picked=%d frames=%d first=%d final=%d"),
+            OK?TEXT("PASS"):TEXT("FAIL"),int(T.PickFirst),T.Frame,T.FirstPanels,B.count);
+        UE_LOG(LogTemp,Display,TEXT("%s"),*Summary);
+        FFileHelper::SaveStringToFile(T.Csv,*(T.Root/TEXT("input.csv")));
+        FFileHelper::SaveStringToFile(Summary,*(T.Root/TEXT("result.txt")));
+        if(T.Timing) FFileHelper::SaveStringToFile(T.Durations,*(T.Root/TEXT("timings.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+        T.Closed=true;
+        UGameViewportClient::OnScreenshotCaptured().Remove(T.Handle);
+        FPlatformMisc::RequestExitWithStatus(false,OK?0:8);
+        return;
+    }
     if(ShortTest && (T.Failed || A>=(T.CityTest?398:246)))
     {
         const bool OK=!T.Failed && !SettingsOpen && !SettingsWriteFailed && !CanSave && Front==Page::Home && AppView==0 &&
@@ -972,7 +1020,7 @@ void ASolarPawn::TickTour(APlayerController* PC)
         FPlatformMisc::RequestExitWithStatus(false,OK?0:8);
         return;
     }
-    if(Done || T.Failed)
+    if(!T.RestoreCheck && (Done || T.Failed))
     {
         if(T.ParkTest && !FFileHelper::SaveStringToFile(T.Park.Ledger,*(T.Root/TEXT("park.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) T.Failed=true;
         const bool Operated=T.ParkTest?FSolarParkTour::Complete(G) && T.Park.YearsClosed==G.farm.years+1 && T.Park.Opening>0:
@@ -1086,7 +1134,68 @@ void ASolarPawn::TickTour(APlayerController* PC)
         if(!Passed) T.Failed=true;
         UE_LOG(LogTemp,Display,TEXT("SolarPointer %s %s at frame %d"),View,Passed?TEXT("OK"):TEXT("FAIL"),T.Frame);
     };
-    if(T.CityTest)
+    if(T.ParkRecovery)
+    {
+        const bool Home=Front==Page::Home && G.step==solar::Step::Select && !B.park();
+        Check(3,Home,TEXT("reject-newer-park"));
+        Check(7,Home,TEXT("reject-overflow-park"));
+        if(T.Frame==4)
+        {
+            Save->ParkRevision=1;
+            Save->ParkStored=500.;
+            Save->ParkCabinets=1;
+        }
+        if(T.Frame==8) { Save->ParkRevision=0; Save->ParkMonth=12; }
+        Check(11,Home,TEXT("reject-park-month"));
+        if(T.Frame==12) Save->ParkMonth=3;
+        if(T.Frame==0 || T.Frame==4 || T.Frame==8 || T.Frame==12) Key(EKeys::P);
+        if(T.Frame==16 && (!B.park() || G.step!=solar::Step::Manage || G.farm.month!=3)) T.Failed=true;
+    }
+    else if(T.RestoreCheck)
+    {
+        // The F9 request is issued on the first frame even on slow media.
+        // Count real waiting frames but anchor checks to the completed scan.
+        if(T.Frame>0 && StartupRequest && T.RestoreWait<600) ++T.RestoreWait;
+        const int F=T.Frame-T.RestoreWait;
+        const int Loaded=T.PickFirst?3:1;
+        auto Verify=[&](bool OK,const TCHAR* Name)
+        {
+            if(!OK) T.Failed=true;
+            UE_LOG(LogTemp,Display,TEXT("SolarRestore %s %s frame=%d slot=%d panels=%d weather=%d"),
+                Name,OK?TEXT("OK"):TEXT("FAIL"),F,ArchiveRow,B.count,WeatherFX);
+        };
+        if(T.Frame==0)
+        {
+            Verify(Front==Page::Home && (ArchiveLatest==-2 || (ArchiveLatest==9 && SlotExists[0])),TEXT("home"));
+            if(!T.PickFirst) Key(EKeys::LeftShift);
+            Key(EKeys::F9);
+        }
+        if(T.PickFirst && F==2) {Verify(AppView==9,TEXT("picker"));Key(EKeys::One);}
+        if(F==Loaded)
+        {
+            Verify(bArchiveRebuilt && G.finished() && Life.active && AppView==0 &&
+                B.count==(T.PickFirst?2:8),TEXT("loaded"));
+            T.FirstPanels=B.count;
+            Key(EKeys::C);
+        }
+        if(F==Loaded+1) Verify(WholeHouse,TEXT("responsive"));
+        if(F==24 || F==26 || F==28 || F==30) Key(EKeys::W);
+        if(F==48)
+        {
+            Verify(WeatherFX!=0,TEXT("preview"));
+            Key(EKeys::F9);
+        }
+        if(F==50) {Verify(AppView==9,TEXT("slots")); Key(T.PickFirst?EKeys::Zero:EKeys::One);}
+        if(F==52 || F==54) Key(EKeys::Enter);
+        if(F==54) Verify(ArchiveAction==2 && B.count==T.FirstPanels,TEXT("pinned"));
+        if(F==55) Verify(bArchiveRebuilt && AppView==0 && G.finished() && Life.active &&
+            B.count!=T.FirstPanels && WeatherFX==0 && !WholeHouse,TEXT("switched"));
+        if(F==92) Key(EKeys::F9);
+        if(F==94) Key(T.PickFirst?EKeys::One:EKeys::Zero);
+        if(F==96 || F==98) Key(EKeys::Enter);
+        if(F==99) Verify(bArchiveRebuilt && B.count==T.FirstPanels && WeatherFX==0 && AppView==0,TEXT("restored"));
+    }
+    else if(T.CityTest)
     {
         // -SolarRun=Free -SolarCityCheck -SolarProbe -SolarSparse
         auto HitCity=[&](int At,solarfront::Rect R){Click(At,int(R.center()),int(R.mid()));};

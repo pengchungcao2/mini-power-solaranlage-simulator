@@ -504,18 +504,90 @@ function hoymiles(s,key,w,h,d,pairedHMS){
  s.pin(x+.012,h*.623,0,.011,.002,coal,'x')
  s.box(-.188,.0002,0,.053,.001,.071,ink)
 }
+// EcoFlow EU STREAM Ultra / Ultra X / AC Pro, Overview → Appearance 1–6.
+// The removable face sits forward of a separate strip on the right. Side
+// apertures and edge radii are estimated from the elevations, in metres.
+function streamShell(s,key,w,h,d){
+ const x=w/2,z=d/2,wide=key==='streamultrax',coat=0x323336
+ function outline(w,h,r,point){
+  const loop=[]
+  for(let i=0;i<4;i++)for(let j=0;j<=3;j++){
+   const t=(i+j/3)*Math.PI/2
+   loop.push(point((i===0||i===3?1:-1)*(w/2-r)+r*Math.cos(t),(i<2?1:-1)*(h/2-r)+r*Math.sin(t)))
+  }
+  return loop
+ }
+ function band(a,b,colour,side=1){
+  for(let i=0;i<a.length;i++){
+   const j=(i+1)%a.length
+   if(side>0)s.facet(a[i],a[j],b[j],b[i],colour)
+   else s.facet(a[j],a[i],b[i],b[j],colour)
+  }
+ }
+ // Closed around the crown and base, open below each grip. The fingers
+ // reach under an actual lip. No solid box or hidden side behind the hole.
+ const outer=u=>outline(d-.014,h-.0006,.011,(a,b)=>[u,h/2-.0003+b,-.002-a])
+ band(outer(.014-x),outer(x-.014),coat)
+ const y=h*.846,t=z-.099,hood=t-.063
+ for(const a of twice){
+  const shoulder=outline(d-.022,h-.008,.009,(u,v)=>[a*(x-.004),h/2+v,-.002-u])
+  const wall=outline(d-.042,h-.028,.006,(u,v)=>[a*x,h/2+v,-.002-u])
+  const rim=outline(.114,.065,.016,(u,v)=>[a*x,y+v,t-u])
+  const lip=outline(.109,.060,.014,(u,v)=>[a*(x-.003),y+v,t-u])
+  const slot=outline(.104,.054,.012,(u,v)=>[a*(x-.025),y+v,t-u])
+  band(outer(a*(x-.014)),shoulder,coat,a)
+  band(shoulder,wall,coat,a)
+  band(wall,rim,coat,a)
+  band(rim,lip,0x17181a,a)
+  band(lip,slot,0x242528,a)
+  s.plate(a*(x-.025),y,t,.106,.056,.011,0x0b0c0e,a,'body')
+  s.box(a*(x-.010),y+.024,t,.014,.017,.092,0x1d1d1f)
+  s.box(a*(x-.0029),y+.016,t,.001,.0016,.091,0x46474a)
+  // Sloping ends of the protective hood. Leave the sockets accessible.
+  const end=(height,q)=>[a*(x+.0006),height,q]
+  const side=[end(h*.77,hood),end(h*.84,-z+.024),end(h-.016,-z+.024),end(h-.016,hood)]
+  if(a<0)side.reverse()
+  s.facet(...side,0x46474a)
+  s.box(a*(x-.0004),h/2,hood,.0016,h-.029,.002,boot)
+  s.box(a*(x-.0005),h*.871,hood-.003,.0048,.188*h,.004,0x393a3e)
+  if(!wide){
+   s.plate(a*(x+.00025),h*.43,hood-.031,.055,.077,.004,0x242528,a,'body')
+   s.plate(a*(x+.0005),h*.43,hood-.031,.052,.074,.003,0x303134,a,'body')
+  }
+ }
+ s.box(0,h-.0012,(hood-z+.017)/2,w-.032,.0024,hood+z-.017,0x414245)
+ s.box(0,h-.0005,hood+.002,w-.039,.001,.004,ink)
+ // Dark reveal followed by the rolled perimeter and a satin silver panel.
+ const mid=h*.494,wFace=w-(wide?.042:.036),hFace=.937*h
+ const ring=(width,height,r,q)=>outline(width,height,r,(u,v)=>[u-.009,mid+v,z+q])
+ const seam=ring(wFace+.003,hFace+.002,.022,-.010)
+ const edge=ring(wFace,hFace,.021,.009)
+ const panel=ring(wFace-.007,hFace-.005,.018,.01325)
+ band(seam,edge,0x48494c)
+ band(edge,panel,0xc6c7c9)
+ const centre=[-.009,mid,z+.01325],shade=u=>u[0]<-.009?0x898b8e:0xc6c7c9
+ for(let i=0;i<panel.length;i++){
+  const p=panel[i],q=panel[(i+1)%panel.length]
+  s.facet(p,q,centre,centre,[shade(p),shade(q),0xa9abae,0xa9abae])
+ }
+ const frame=q=>outline(w-.013,hFace+.006,.021,(u,v)=>[u,mid+v,z+q])
+ band(frame(-.014),frame(-.0028),0x212224)
+ s.plate(0,mid,z-.0028,w-.013,hFace+.006,.021,0x151619,0,'body')
+ s.label('ECOFLOW',-x+(wide?.034:.026),h*.8,z+.0138,.063,.013,'#343539',0,-Math.PI/2,{fit:true})
+ // Upper dark key, short model-coloured insert, then a long recessed light guide.
+ const u=x-.019,trim=wide?0xc33823:key==='streamacpro'?0x26272a:0xc9a66c
+ s.plate(u,mid,z-.0022,.013,hFace-.014,.006,0x090b0d)
+ s.plate(u,h*.799,z-.001,.0074,.062,.0037,trim,0,'body')
+ s.plate(u,h*.832,z,.0076,.031,.0038,0x17181b)
+ s.plate(u,h*.832,z+.0005,.004,.028,.002,0x727377,0,'body')
+ s.plate(u,h*.334,z-.001,.0068,h*.474,.0034,0x46474a)
+ s.plate(u,h*.334,z-.0005,.0026,h*.447,.0013,0xffffff,0,'led')
+}
+
 function eco(s,key,w,h,d){
  if(key.includes('5000'))return streamBody(s,key==='stream5000ext',key==='streamac5000')
  const wide=key==='streamultrax',z=d/2,x=w/2
- s.box(0,h*.5,-.002,w,h,d-.014,0x272b30,.017)
- s.box(0,h/2,z-.006,w-.011,h-.018,.022,0x16191b,.01)
- s.box(-.008,h/2,z+.002,w-.033,h-.025,.022,0x6a6d70,.011)
- s.facet([-x+.016,.023,z+.01325],[x-.032,.023,z+.01325],[x-.032,h-.022,z+.01325],[-x+.016,h-.022,z+.01325],
-  [0x56595d,0x85878a,0xcacccd,0x797c81])
- s.label('ECOFLOW',-x+.026,h*.796,z+.0138,.09,.014,'#34393e',0,-Math.PI/2)
- s.box(x-.016,h*.788,z+.006,.006,.031,.003,wide?0xbd5d33:0xc2a575)
- s.box(x-.016,h*.346,z+.006,.0025,h*.448,.002,0xffffff,0,'led')
- s.grip(w,h,d,h*.867,ink,.092*d)
+ streamShell(s,key,w,h,d)
  s.box(0,h*.5,-z+.019,w*.967,h*.99,.03,ink)
  // Rear elevation in EcoFlow's STREAM Ultra, Ultra X and AC Pro manuals.
  // On the X the complete terminal bank stays on the narrow power section.
@@ -530,7 +602,7 @@ function eco(s,key,w,h,d){
  }
  for(const sign of twice)for(const height of [.121,.346,.55,.748])
   s.pin(sign*(x-.014),h*height,-z,.006,.007,ink,'z','body',8)
- s.box(centre,y-.001,-z+.004,.212,.059,.011,coal,.004)
+ s.box(centre,y-.001,-z+.004,.212,.059,.011,coal)
  s.pin(grid,y,-z,.018,.016,coal,'z')
  s.pin(grid,y,-z-.009,.014,.005,boot,'z')
  s.anchor('ac',grid,y,-z-.012)
@@ -539,22 +611,23 @@ function eco(s,key,w,h,d){
  s.anchor('parallel',parallel,y,-z-.008)
  for(const n of twice){
   const u=centre+n*.031
-  s.box(u,y,-z-.002,.059,.057,.006,0x51565a,.003)
+  s.box(u,y,-z-.002,.059,.057,.006,0x51565a)
   for(const a of twice)for(const b of twice)s.pin(u+a*.024,y+b*.023,-z-.005,.0027,.002,boot,'z','body',8)
   s.pin(u,y,-z-.004,.026,.008,coal,'z','body',20)
   s.pin(u,y,-z-.008,.022,.002,boot,'z','body',20)
-  s.box(u,y+.023,-z-.007,.036,.009,.009,ink,.002)
-  s.box(u,y-.02,-z-.009,.021,.009,.006,coal,.002)
+  s.pin(u,y+.023,-z-.007,.0045,.036,ink,'x','body',8)
+  s.box(u,y-.02,-z-.009,.021,.009,.006,coal)
  }
  s.box(centre,y+.03,-z-.005,.034,.009,.007,boot,.003)
- s.box(centre,y+.03,-z-.009,.025,.003,.0015,metal,.0006)
+ s.box(centre,y+.03,-z-.009,.025,.003,.0015,metal)
  if(!supportsPV)return
  const {pv}=ultraTerminals(w,h+.010,d)
  const step=wide?.031:w*.128
  s.box(centre,h*.204,-z-.005,span+.007,.004,.014,ink)
+ s.box(centre,h*.089,-z-.004,span+.007,.019,.016,coal)
  for(let row=0;row<4;row++){
   const [u,v,t]=wide?[centre+.0925-row*2*step,h*.253+.010,-z-.006]:pv[row]
-  s.box(u,h*.064,-z,.033,.024,.009,coal,.002)
+  s.box(u,h*.064,-z,.033,.024,.009,ink)
   for(const sign of twice){
    const j=u+sign*step/2,tip=v-.010+(sign>0?.005:-.005)
    s.pin(j,h*.121,t,.003,h*.131,boot,'y','body',6)

@@ -41,9 +41,12 @@ constexpr const TCHAR* Views[]={
     TEXT("cart"),TEXT("unboxing"),TEXT("solar"),TEXT("success"),
     TEXT("menu"),TEXT("bungalow"),TEXT("duplex"),TEXT("townhouse"),TEXT("apartment"),TEXT("villa"),TEXT("career"),
     TEXT("ladder"),TEXT("hoist"),TEXT("clamp"),TEXT("phone"),TEXT("careerEnd"),TEXT("night"),
-    TEXT("portrait"),TEXT("tiller"),TEXT("stride"),TEXT("canopy"),TEXT("valley")
+    TEXT("portrait"),TEXT("tiller"),TEXT("stride"),TEXT("canopy"),TEXT("valley"),
+    TEXT("frontage"),TEXT("threshold"),TEXT("frontage-evening"),TEXT("threshold-evening"),TEXT("street"),TEXT("terrace"),
+    TEXT("sunrise"),TEXT("noon"),TEXT("overcast"),TEXT("rain"),TEXT("late"),TEXT("blue"),TEXT("midnight"),
+    TEXT("snow"),TEXT("street-late"),TEXT("street-rain"),TEXT("garden-light"),TEXT("street-blue"),TEXT("street-night"),TEXT("street-wet")
 };
-constexpr int32 Base=int32(solar::photo::View::Count), Count=Base+26;
+constexpr int32 Base=int32(solar::photo::View::Count), Count=Base+46;
 static_assert(UE_ARRAY_COUNT(Views)==Count);
 
 bool LocatePart(AActor* Owner,FName Mesh,FTransform& Transform)
@@ -97,8 +100,10 @@ bool ASolarPawn::StartCapture()
     if(Chosen.Equals(TEXT("freightfilm"),ESearchCase::IgnoreCase)) CaptureLimit=solarcapture::MovieFrames;
     else if(Chosen.Equals(TEXT("werkfilm"),ESearchCase::IgnoreCase)) CaptureLimit=solarcapture::StudyFrames;
     else if(Chosen.Equals(TEXT("finale"),ESearchCase::IgnoreCase)) { CaptureIndex=solarcapture::Base+19; CaptureLimit=CaptureIndex+2; }
-    else if(Chosen.Equals(TEXT("bench"),ESearchCase::IgnoreCase)) CaptureIndex=solarcapture::Base+15;
-    else if(Chosen.Equals(TEXT("craft"),ESearchCase::IgnoreCase)) CaptureIndex=solarcapture::Base+21;
+    else if(Chosen.Equals(TEXT("bench"),ESearchCase::IgnoreCase)) { CaptureIndex=solarcapture::Base+15; CaptureLimit=solarcapture::Base+26; }
+    else if(Chosen.Equals(TEXT("craft"),ESearchCase::IgnoreCase)) { CaptureIndex=solarcapture::Base+21; CaptureLimit=solarcapture::Base+26; }
+    else if(Chosen.Equals(TEXT("exteriors"),ESearchCase::IgnoreCase)) { CaptureIndex=solarcapture::Base+24; CaptureLimit=CaptureIndex+8; }
+    else if(Chosen.Equals(TEXT("lightstudy"),ESearchCase::IgnoreCase)) CaptureIndex=solarcapture::Base+32;
     else if(Chosen.Equals(TEXT("truck"),ESearchCase::IgnoreCase)) { CaptureIndex=solarcapture::Base; CaptureLimit=CaptureIndex+4; }
     else if(!Chosen.Equals(TEXT("all"),ESearchCase::IgnoreCase))
     {
@@ -141,15 +146,33 @@ void ASolarPawn::SetCaptureFrame()
     Profile={};
     Award=0;
     ReviewPage=Report::Score;
-    const auto View=Preset>=0?solar::photo::View::House:static_cast<solar::photo::View>(CaptureIndex);
+    const auto View=Preset==28 || Preset==29 || Preset>=32?solar::photo::View::Dusk:
+        Preset==31?solar::photo::View::Balcony:Preset>=0?solar::photo::View::House:static_cast<solar::photo::View>(CaptureIndex);
     CareerMode=false;
     if(!solar::photo::arrange(Session,View)) { StopCapture(TEXT("Preset failed layout validation.")); return; }
-    if(Preset==24 || Preset==25)
+    if(Preset>=24)
     {
         // Use the real neighbourhood here, including its whole street,
         // instead of the legacy hand-placed, empty-lot validation scene.
         Session.cfg.items=0;
         Session.cfg.emptyLot=false;
+    }
+    if(Preset>=32)
+    {
+        // The same calendar, sun, automatic exposure and weather preview a
+        // player sees in continuous mode. Only the time and camera are fixed.
+        static constexpr double Hours[]={6.4,13.,13.,13.,20.,21.55,0.,13.,19.8,14.,18.5,21.55,0.,21.55};
+        static_assert(UE_ARRAY_COUNT(Hours)==solarcapture::Count-solarcapture::Base-32);
+        using Irr=solar::energy::Irradiance;
+        const auto Sky=Preset==34?Irr::Cloudy:Preset==35 || Preset==41 || Preset==45?Irr::Rain:Preset==39?Irr::Snow:Irr::Sunny;
+        Life.begin(Session.cfg,Session.settledPolicy,2027,Preset==39?1:6,15,Hours[Preset-32]);
+        Life.running=false;
+        WeatherFX=int(Sky);
+        RainLevel=Sky==Irr::Rain?1.f:0.f;
+        CloudLevel=Sky==Irr::Cloudy?1.f:0.f;
+        FlakeLevel=Sky==Irr::Snow?1.f:0.f;
+        DriftLevel=FlakeLevel*.94f;
+        UE_LOG(LogTemp,Display,TEXT("SolarStudy preset=%d hour=%.3f up=%.4f weather=%d"),Preset,Life.hour,Life.sun().up,WeatherFX);
     }
     // Render through the same pawn, receipt, animated lift and camera as real play.
     if(Shot>=0 && Shot<=5)
@@ -327,6 +350,26 @@ void ASolarPawn::SetCaptureFrame()
         Eye=Preset==24?FVector(661.,-850.,182.):FVector(-30.,-185.,960.);
         Look=Preset==24?FRotator(16.,-27.,0.):FRotator(-5.,72.,0.);
         CaptureFov=Preset==24?70.f:49.f;
+    }
+    else if(Preset>=26)
+    {
+        // Repeatable, non-interactive inspection of the same façade in
+        // daylight and at dusk. Use actual surfaces and camera projection.
+        const bool Street=Preset==30 || Preset==40 || Preset==41 || Preset>=43, Terrace=Preset==31, Near=Preset==27 || Preset==29;
+        Eye=Street?FVector(-695.,-819.,169.):Terrace?FVector(-691.,535.,421.):
+            Near?FVector(-285.,640.,168.):FVector(-1120.,920.,325.);
+        const auto Aim=Street?FVector(-1160.,644.,205.):Terrace?FVector(180.,43.,413.):
+            Near?FVector(15.,352.,157.):FVector(15.,35.,305.);
+        Look=(Aim-Eye).Rotation();
+        CaptureFov=Street?68.f:Near?60.f:72.f;
+        if(Preset>=32 && !Street)
+        {
+            Eye=Preset==42?FVector(-947.,-972.,166.):FVector(-1290.,760.,184.);
+            Look=(FVector(15.,25.,319.)-Eye).Rotation();
+            CaptureFov=71.f;
+        }
+        if(Preset>=32 && (RainLevel>0.f || FlakeLevel>0.f))
+            Showers->FallingWater(Session.cfg,Phase,Eye,RainLevel,FlakeLevel,false);
     }
     if(Study) StudyFrame();
     SetActorLocationAndRotation(Eye,Look);

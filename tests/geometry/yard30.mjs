@@ -14,6 +14,7 @@ import {Box3,Group,Vector3} from 'three'
 import {defaultPlan,isBankMPPT} from '../../src/rules.js'
 import {regular,problems} from '../../src/layout.js'
 import {installedDevice,installedPose} from '../../src/retrofit-layout.js'
+import {packSpec} from '../../src/retrofit-parts.js'
 import {surfaces,shellMetrics} from '../../src/surfaces.js'
 import {wiring,stringMap} from '../../src/wiring.js'
 import {collectorMap} from '../../src/pv-collector.js'
@@ -39,8 +40,9 @@ function labels(){
 }
 // Match the installed world pass, including the AC lead and paid rack
 // meshes. The solver receives real local transforms, never expected hits.
-function gardenRun({count,dev,cols,tilt=20,model='joly',heads=1,yaw=0,loc=0,
+function gardenRun({count,dev,cols,tilt=20,model='joly',heads=1,yaw=0,loc=0,saved,
  houseType='duplex',depth=6,spacing=1,custom,offset=0,automatic=false,packs=0}){
+ if(saved)return installedGarden(saved)
  const p={...defaultPlan('garden'),houseWidth:houseType==='duplex'?13.25:10.1,houseDepth:8,
   houseType,width:9,depth,model,flow:1,tilt,count}
  p.layout=regular(p,cols).map(f=>({...f,yaw:f.yaw+yaw,u:f.u+offset,v:f.v*spacing}))
@@ -48,8 +50,12 @@ function gardenRun({count,dev,cols,tilt=20,model='joly',heads=1,yaw=0,loc=0,
  // The rig was linked when only the original four inputs were present.
  const history=Array.from({length:heads-1},(_,i)=>({kind:'parallel',tower:i+1,dev,hub:'dock',hosts:p.layout.slice(0,4).map((_,j)=>j%(i+2))}))
  const cables=heads===1&&isBankMPPT(dev)?stringMap(count,dev).map(i=>i+1):p.layout.map((_,i)=>i+1)
- if(packs)history.push({kind:'pack',tower:0,quantity:packs,pack:{sxt500:'sxtb500',sxt500pro:'sxtb500',sf2400pro:'ab3000l',zen:'ab2000l'}[dev]})
- const g={plan:p,dev,loc:custom?3:loc,custom,cables,retrofit:{history}}
+ if(packs)history.push({kind:'pack',tower:0,quantity:packs,pack:packSpec(dev).id})
+ return installedGarden({plan:p,dev,loc:custom?3:loc,custom,cables,retrofit:{history}},automatic)
+}
+
+function installedGarden(g,automatic=false){
+ const {plan:p,cables}=g
  const stage=new Group(),ground=[]
  const frames=p.layout.map((_,i)=>pvFrame(p,i,undefined,createMount))
  for(const f of frames){f.b.position.copy(f.place);stage.add(f.b)}

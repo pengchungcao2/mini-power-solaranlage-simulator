@@ -1820,7 +1820,7 @@ export function makeWorld(canvas){
   if(stageCode==='photo'&&game.shot==='street'&&width<height)
    camera.near=max(camera.near,clamp((distance-18)*.42,0,3.2))
   // Keep the house legible when portrait framing moves the camera two streets away.
-  if(scene.fog)scene.fog.density=grade.fog*(min(.014,.215/max(1,distance))+(clock?.mist||0)*min(1,14/max(1,distance)))
+  if(scene.fog&&clock)scene.fog.density=grade.fog*clock.airDensity(distance)
   const atelierView=!!planning||!!fx?.retrofit||['delivery','photo','place','scenery','deviceXY','route','wirePlan','cableBench','check','fault'].includes(stageCode)||stageCode==='wire'&&(game.assemblyDevice||game.activeCable!=null||game.readyAC)||stageCode==='operation'&&game.operation.view==='inside'
   if(stageCode==='scenery')camera.near=clamp(distance*.002,.085,2)
   if(!fp&&atelier.closeFocus)camera.near=max(.038,distance-.54)

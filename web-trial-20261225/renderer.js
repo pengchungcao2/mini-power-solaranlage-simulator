@@ -6,12 +6,25 @@ const yieldFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(r
 // Three r170's compileAsync keeps polling a disposed material cache if the
 // context disappears during startup. Check the same linked programs, but
 // stop immediately when this scene has moved to its software canvas.
-export async function warmTrial(r,scene,camera,next,build){
- if(r.diagram||!r.extensions?.has('KHR_parallel_shader_compile'))return
+export async function queueTrial(r,scene,camera){
+ if(r.diagram||!r.extensions?.has('KHR_parallel_shader_compile'))return false
  await yieldFrame()
- if(r.diagram||r.getContext().isContextLost())return
+ if(r.diagram||r.getContext().isContextLost())return false
+ const gl=r.getContext()
  r.compile(scene,camera)
- r.getContext().flush()
+ gl.flush()
+ return true
+}
+export async function warmTrial(r,scene,camera,next,build,onQueued){
+ if(!await queueTrial(r,scene,camera)){
+  onQueued?.()
+  return
+ }
+ if(onQueued){
+  await yieldFrame()
+  onQueued()
+  if(r.diagram||r.getContext().isContextLost())return
+ }
  if(next)await r.prefetchDelivery(scene,camera,next,build)
  await finishPrograms(r)
 }
@@ -302,6 +315,10 @@ function webgl(canvas,T){
  if(gl&&!gl.isContextLost()){
   try{
    const r=new T.WebGLRenderer({canvas,context:gl,alpha:false,antialias:false,powerPreference:'low-power'})
+   // Query optional capabilities alongside context creation. On ANGLE a
+   // first extension query can otherwise wait for preceding texture uploads.
+   r.extensions.has('KHR_parallel_shader_compile')
+   r.capabilities?.getMaxAnisotropy()
    configureDisplay(r)
    return r
   }catch{/* WebGL may be exposed but fail during initialization. */}

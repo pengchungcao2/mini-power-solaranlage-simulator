@@ -115,7 +115,9 @@ async function launchWorld(action){
  $('loadText').textContent='Baustelle wird vorbereitet …'
  try{
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
-  if(navigator.userActivation?.hasBeenActive)prepareEffects()
+  // Opening the audio device can block the main thread in a fresh browser.
+  // Let the GPU start linking first. Keep both jobs under the loading screen.
+  const warmEffects=()=>{if(navigator.userActivation?.hasBeenActive)prepareEffects()}
   w=makeWorld($('world'))
   /*controllers*/
   w.onDot(pickWorldDot)
@@ -138,6 +140,9 @@ async function launchWorld(action){
   const mode=command==='readSlot'?saveTab:command==='resume'?value:command
   const next=command==='readSlot'?slotList[Number(value)-1]?.game:data.ongoing[mode]
   const shipment=next?.phase==='delivery'&&next.receipt&&playable(next,mode)?next:null
+  // The sky and streets are ready before the saved house and its hardware.
+  // Link their shaders while the saved view and any cargo are assembled.
+  if(reading)await w.previewSite()
   if(!w.renderer.diagram||reading&&shipment){
    // Direct loads do not pass through the receipt. Split the van, cargo
    // and animated workers over frames before entering the saved scene.
@@ -160,8 +165,8 @@ async function launchWorld(action){
   // "Fortsetzen". Loading a slot still goes through the normal checks above.
   if(reading||command==='free'||shipment||g.phase==='safety'){
    busy=true
-   try{await w.warm(reading?null:shipment)}finally{busy=false}
-  }
+   try{await w.warm(reading?null:shipment,warmEffects)}finally{busy=false}
+  }else warmEffects()
   w.draw(.016)
   prevTime=performance.now()
   if(!window.trialHalted)loading.hidden=true

@@ -20,6 +20,7 @@ export function weatherFrame(p,frame,mode='auto'){
 // lawn and paving, including instanced objects and rotated modules.
 const patchFunctions=`
 uniform vec4 uLabStorm;
+uniform float uLabFlatRoof;
 float labHash(vec2 p){
  vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
  q+=dot(q,q.yzx+33.33);
@@ -35,9 +36,14 @@ float labNoise(vec2 p){
 const coating=`
 vec3 labPos=cameraPosition-vViewPosition*mat3(viewMatrix);
 float labUp=(normal*mat3(viewMatrix)).y;
+#ifdef PHONG
+ vec2 beadFootprint=fwidth(vLabPanel)*vec2(79.,45.);
+ float beadDetail=1.-smoothstep(.19,.82,max(beadFootprint.x,beadFootprint.y));
+#endif
 if(labUp>.06){
  vec2 patchUV=labPos.xz+labPos.y*vec2(.34,-.53);
- float mottling=.59*labNoise(patchUV*1.52)+.28*labNoise(patchUV*5.7)+.13*labNoise(patchUV*31.);
+ float broad=labNoise(patchUV*1.52),fine=labNoise(patchUV*5.7);
+ float mottling=.59*broad+.28*fine+.13*labNoise(patchUV*31.);
  float slope=smoothstep(.06,.9,labUp);
  float cover=uLabStorm.x*(.43+.58*slope);
  #ifdef PHONG
@@ -48,6 +54,9 @@ if(labUp>.06){
  float snow=smoothstep(.88,1.09,mottling+cover)*smoothstep(.06,.47,labUp)*smoothstep(0.,.14,cover);
  float wet=uLabStorm.y*(1.-snow)*smoothstep(.06,.5,labUp);
  float pools=smoothstep(.49,.71,mottling)*smoothstep(.89,.99,labUp);
+ // On the flat membrane, give water a broad low-contrast sheen. Reserve
+ // the fine, bright broken edge for actual snow. Leave metal flashings alone.
+ if(uLabFlatRoof>.5)pools=.46*smoothstep(.33,.80,mix(broad,fine,.2))*smoothstep(.89,.99,labUp);
  #ifdef LAB_PERMEABLE
   pools=0.;
  #endif
@@ -64,14 +73,14 @@ if(labUp>.06){
   reflection*=.04;
  #endif
  #ifdef PHONG
-  if(uLabStorm.w>0.){
+  if(uLabStorm.w>0. && beadDetail>0.){
    vec2 glass=vLabPanel*vec2(79.,45.);
    glass.y+=uLabStorm.w*labHash(vec2(floor(glass.x),1.))*.39;
    vec2 ids=floor(glass);
    vec2 bead=fract(glass)-.24-vec2(labHash(ids),labHash(ids+27.))*.52;
    bead.y*=.77;
    float drop=1.-smoothstep(.02,.16,length(bead));
-   reflection+=.15*drop*smoothstep(.45,.83,labHash(ids-15.));
+   reflection+=.12*beadDetail*drop*smoothstep(.45,.83,labHash(ids-15.));
   }
  #endif
  if(uLabStorm.w>0. && pools>.01){
@@ -97,6 +106,7 @@ function outdoorCoating(outdoor,storm){
    copy.onBeforeCompile=(shader,renderer)=>{
     m.onBeforeCompile(shader,renderer)
     shader.uniforms.uLabStorm=storm
+    shader.uniforms.uLabFlatRoof={value:m.userData.flatRoof?1:0}
     if(m.isMeshPhongMaterial){
      const uv='varying vec2 vLabPanel;\n'
      shader.vertexShader=uv+shader.vertexShader.replace('#include <begin_vertex>',`

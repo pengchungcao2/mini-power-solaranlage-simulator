@@ -5,8 +5,46 @@ import * as T from 'three'
 const glassView={value:null},mirrorSize={value:new T.Vector2()},reflection={value:0}
 const glassStep={value:new T.Vector2()}
 
-export function coverGlass(material){
+// Resolve the real cell gaps below the glass and the lip above its gasket
+// in the existing face draw. Fade each axis independently below 2.5 pixels
+// per cell, particularly on foreshortened roof sheets. Snow hides the cells.
+function sheetDetail(shader,material,spec,lip){
+ shader.uniforms.pvLayout={value:new T.Vector4(...material.userData.pv.pitch,lip/spec.l,lip/spec.h)}
+ shader.fragmentShader='uniform vec4 pvLayout;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  vec2 pixelUV=max(fwidth(vMapUv),vec2(.0001));
+  vec2 pitchPx=pixelUV*pvLayout.xy;
+  vec2 gap=abs(fract((vMapUv-.5)*pvLayout.xy+.5)-.5);
+  vec2 line=(1.-smoothstep(vec2(0.),.90*pitchPx+.006,gap))*(1.-smoothstep(vec2(.20),vec2(.40),pitchPx));
+  vec2 inset=(min(vMapUv,1.-vMapUv)-pvLayout.zw)/pixelUV;
+  float inner=min(inset.x,inset.y);
+  float seal=1.-smoothstep(.0,2.1,inner);
+  float lip=(1.-smoothstep(.18,1.35,inner))*smoothstep(.0018,.006,max(pixelUV.x,pixelUV.y));
+  float bare=1.-smoothstep(.03,.13,diffuseColor.g);
+  outgoingLight*=1.+bare*(1.45*lip-.41*seal-.24*max(line.x,line.y));
+  #include <opaque_fragment>
+ `)
+}
+
+// The comparison plots have no mirror pass or HDR environment. Take a
+// broad sky reflection from their existing hemisphere light instead.
+export function studyGlass(material,spec){
+ material.customProgramCacheKey=()=> 'pv-study-glass'
  material.onBeforeCompile=shader=>{
+  sheetDetail(shader,material,spec,.022)
+  shader.fragmentShader=shader.fragmentShader.replace('#include <envmap_fragment>',`
+   #include <envmap_fragment>
+   vec3 incident=normalize(vViewPosition);
+   float horizon=(reflect(-incident,normal)*mat3(viewMatrix)).y;
+   float grazing=1.-saturate(dot(normal,incident));
+   float sky=.52+.48*smoothstep(-.32,.42,horizon)+grazing*grazing;
+   outgoingLight+=irradiance*vec3(.012,.017,.024)*sky*(1.-smoothstep(.03,.13,diffuseColor.g));
+  `)
+ }
+}
+
+export function coverGlass(material,spec){
+ material.onBeforeCompile=shader=>{
+  sheetDetail(shader,material,spec,.010)
   Object.assign(shader.uniforms,{glassView,mirrorSize,reflection,glassStep})
   const begin='vec3 outgoingLight = totalDiffuse'
   shader.fragmentShader=`
@@ -29,21 +67,16 @@ export function coverGlass(material){
       vec2 b=glassStep*vec2(-.36,.55);
       vec3 local=.25*(texture2D(glassView,uv+a).rgb+texture2D(glassView,uv-a).rgb+
                        texture2D(glassView,uv+b).rgb+texture2D(glassView,uv-b).rgb);
-      field=mix(field,local*(.027+.30*f),.84*reflection);
+      field=mix(field,local*(.027+.17*f),.84*reflection);
      }
-     // Resolve the narrow bevel at oblique angles. Its subpixel coverage
-     // borrows the incident sky light, so an unlit array stays dark.
-     vec2 bevelPx=max(fwidth(vMapUv),vec2(.0001));
-     vec2 insetPx=(min(vMapUv,1.-vMapUv)-vec2(.006,.010))/bevelPx;
-     float shoulder=1.-smoothstep(.0,1.35,min(insetPx.x,insetPx.y));
-     float distant=smoothstep(.0025,.009,bevelPx.y);
-     totalSpecular=field*(1.12+.22*(1.-glassFacing)+2.4*shoulder*distant)+edge;
+     // Keep the grazing sky from flattening the whole array to grey.
+     totalSpecular=field*(.72+.40*glassFacing)+edge;
      float lensY=dot(totalSpecular,vec3(.2126,.7152,.0722));
      vec3 tint=mix(vec3(.92,.97,1.04),vec3(.69,.86,1.08),smoothstep(.012,.19,lensY));
      totalSpecular *= tint*pow(1.+pow(lensY*12.,1.26),-.794);
      vec3 outgoingLight = totalDiffuse`)
  }
- material.customProgramCacheKey=()=> 'pv-antireflex-3'
+ material.customProgramCacheKey=()=> 'pv-antireflex-4'
 }
 
 // A single planar pass is exact only when every reflecting sheet is on

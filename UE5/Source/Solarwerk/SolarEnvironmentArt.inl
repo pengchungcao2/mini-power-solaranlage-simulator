@@ -7,13 +7,18 @@ void NeighbourHouse(const solar::Decor& D)
     // while dragging. The front door faces the lane on its own side.
     const bool Reverse=D.at.u<-1720.;
     const int Style=D.variant%6;
-    const int Key=Style+int(Reverse)*6;
+    const int Key=Style+int(Reverse)*6+int(HasLeafCards)*12;
     const FVector Origin(Reverse?-2400.:0.,0.,0.);
     static TMap<int32,TMap<int32,TArray<FTransform>>> Templates;
     auto& HouseParts=Templates.FindOrAdd(Key);
     if(HouseParts.IsEmpty()){
         Swap(Queue,HouseParts);
-        House(Origin.X,0.,Style%3?2:1,Style==1?Klinker:0xefe6d4,Style%2?Slate:Brick);
+        const int Floors=Style%3?2:1;
+        House(Origin.X,0.,Floors,Style==1?Klinker:0xefe6d4,Style%2?Slate:Brick);
+        // Keep the trained plants in the same local template as the wall.
+        // They follow a drag or resize and disappear with the house.
+        if(Style==0 || Style==3 || Style==4)
+            GableVine(Origin.X,0.,Style==3?-1.:1.,Floors,5711+Style*137);
         Swap(Queue,HouseParts);
     }
     const FVector Root(D.at.u,D.at.v,solar::groundLevel(D.at.u,D.at.v));
@@ -36,10 +41,17 @@ void NeighbourHouse(const solar::Decor& D)
             const auto X=Rotation.GetAxisX()*Size;
             const auto Y=Rotation.GetAxisY()*Size;
             const auto Z=Rotation.GetAxisZ()*Size;
-            const bool Vertical=(Group.Key>>24)==1;
-            const auto Facing=Vertical?FRotationMatrix::MakeFromZX(Z,X).ToQuat():
+            // The leaf atlas runs along local Y, while the strips beneath
+            // it run along X. Preserve both axes' stem attachments.
+            const int Shape=Group.Key>>24;
+            const auto Facing=Shape==1?FRotationMatrix::MakeFromZX(Z,X).ToQuat():
+                Shape==3?FRotationMatrix::MakeFromYX(Y,X).ToQuat():
                 FRotationMatrix::MakeFromXY(X,Y).ToQuat();
-            Out.Emplace(Facing,Place,Pose.GetScale3D()*FVector(X.Size(),Y.Size(),Z.Size()));
+            // Orthogonalising the frame discards shear. Keep the projected
+            // width so tall, narrow houses cannot stretch leaves through
+            // adjacent windows or behind the plaster.
+            const double Width=Shape==3?FVector::CrossProduct(X,Y).Size()/Y.Size():X.Size();
+            Out.Emplace(Facing,Place,Pose.GetScale3D()*FVector(Width,Y.Size(),Z.Size()));
         }
     }
 }

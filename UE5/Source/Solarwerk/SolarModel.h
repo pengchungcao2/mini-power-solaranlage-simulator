@@ -628,6 +628,10 @@ struct Game
         *this = Game{};
         cfg = old;
         cfg.commissionedMap0=-1;
+        // A retrofit belongs to its purchased plant and its upgrade ledger,
+        // never to the next project opened from the same home model.
+        cfg.acStore=-1;
+        cfg.acStoreOffset=0;
         cfg.pack=cfg.peerPack=cfg.thirdPack=-1;
         cfg.packs=cfg.peerPacks=cfg.thirdPacks=0;
         cfg.configureStations();

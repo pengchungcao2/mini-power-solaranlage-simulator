@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import {registerHooks} from 'node:module'
 import assert from 'node:assert/strict'
-import {Raycaster,Box3,Vector3} from 'three'
+import {Raycaster,Box3,Color,Vector3} from 'three'
 import {workshop} from '../src/lab-hardware-geometry.js'
 import {makeLabHardware} from '../src/lab-hardware.js'
 import {batteryModel,inverterModel,lunaController,expansionModel,batteryCase} from '../src/lab-hardware-models.js'
@@ -57,6 +57,30 @@ for(const id of ['bp2700','bp5000','ab2000l','ab3000l'])test(id+' contact stays 
  near(sb.max.y,seated.userData.size.height)
  assert.ok(fb.max.y>sb.max.y+.010)
  assert.deepEqual(free.userData.ports,{})
+})
+test('STREAM front key, model trim and long status lens sit beside the panel, with two recessed grips',()=>{
+ for(const [key,trim] of [['streamultra',0xc9a66c],['streamultrax',0xc33823],['streamacpro',0x26272a]]){
+  const [w,H,d]=batteryCase(key),h=H-.010,s=workshop(key)
+  try{
+   batteryModel(s,{key,packs:[]})
+   const g=s.finish({key},true)
+   const hit=(p,v)=>new Raycaster(p,v).intersectObject(g,true)[0]
+   for(const side of [-1,1]){
+    const depth=y=>w/2-side*hit(vec(side,.010+h*.846+y,d/2-.099),vec(-side,0,0)).point.x
+    near(depth(-.055),0)
+    assert.ok(depth(0)>.018,key+' finger clearance')
+    assert.ok(depth(.022)<.006,key+' grip lip')
+   }
+   const front=y=>hit(vec(w/2-.019,.010+h*y,1),vec(0,0,-1))
+   const accent=front(.764)
+   const rgb=new Color().fromBufferAttribute(accent.object.geometry.attributes.color,accent.face.a)
+   assert.equal(rgb.getHex(),trim,key)
+   assert.ok(front(.832).point.z>accent.point.z,key+' raised button')
+   for(const y of [.13,.34,.54])assert.ok(front(y).object.name.endsWith(' / led'),key)
+   assert.ok(front(.34).point.z<hit(vec(0,.15,1),vec(0,0,-1)).point.z-.010,key+' separate front case')
+   assert.equal(g.children.length,3,key+' batched finishes')
+  }finally{s.dispose()}
+ }
 })
 test('STREAM Ultra family rear AC group, PV rails and 5000 extension',()=>{
  const ultra=inspect('streamultra'),wide=inspect('streamultrax'),ac=inspect('streamacpro')

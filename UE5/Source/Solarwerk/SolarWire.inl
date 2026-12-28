@@ -536,7 +536,10 @@ struct BranchPair
         // Bring each plane past the plugs before turning back into its gland.
         // In particular a lead arriving from a second row must not cut
         // across the nearer plug as the latter slides into its socket.
-        const V turn=center+axis*(34.+offset.extend)+side*std::clamp((start-center).dot(side),-18.,18.)+normal*level;
+        // Spread the fan sideways before it dips below a low frame.
+        // Leave the surveyed mounting plane and the plug centres unchanged.
+        const double split=normal.z==1.?(inlet(slot,pole)-center).dot(side)+pole:0.;
+        const V turn=center+axis*(34.+offset.extend)+side*(std::clamp((start-center).dot(side),-18.,18.)+split)+normal*level;
         const V delta=turn-start;
         const V plane=delta-normal*delta.dot(normal);
         const V lift=turn+axis*offset.slide-plane*(1.-std::min(.36,6./std::max(.01,plane.size())));
@@ -581,6 +584,53 @@ inline BranchPair branchBody(const Build& b,int port)
         }
     }
     return {origin+n*lift,descends?down*(-1.):down,{0.,1.,0.},n,b.branchCount(port)};
+}
+
+// Keep the full twin fitting and its unplug stroke in a clear strip.
+// The survey point stays in the invoice. The mating targets, flexible
+// leads and common jacket all use the same installed connector.
+inline void seatPairs(const Build& b,BranchPair (&pairs)[4],const JacketClearance& supports)
+{
+    if(!supports.hasBallast() && !supports.hasTileClips())return;
+    const Strip sheet(b);
+    for(int i=0;i<4;++i){
+        auto& pair=pairs[i];
+        if(pair.ways<2)continue;
+        const int lead=b.branchLead(i);
+        const bool tile=b.panelSite(lead)==Site::Tile;
+        if(!tile && (pair.normal.z!=1. || !supports.hasBallast()))continue;
+        const V at=pair.center;
+        auto clear=[&](V p){
+            return tile?JacketClearance::freeTileSeat(b,p,pair.axis):supports.freeSeat(p,p+pair.axis*34.);
+        };
+        if(clear(at))continue;
+        const auto face=b.panelFace(lead);
+        const int index=sheet.first[int(face)];
+        auto fits=[&](V p){
+            if(!clear(p))return false;
+            for(int j=0;j<4;++j){
+                if(j==i || pairs[j].ways<2)continue;
+                const V d=p-pairs[j].center;
+                if(std::abs(d.dot(pair.axis))<38. && std::abs(d.y)<22. && std::abs(d.dot(pair.normal))<2.5)return false;
+            }
+            const auto point=sheet.pin({face,p.x,p.y});
+            if(point.s<sheet.knots[index].s+20. || point.s>sheet.knots[index+1].s-20.)return false;
+            for(int j=0;j<sheet.count;++j){
+                const auto& r=sheet.blocks[j];
+                if(point.s+20.>r.lo && point.s-20.<r.hi && point.y+11.>r.left && point.y-11.<r.right)return false;
+            }
+            return std::abs(p.y)<sheet.span-11.;
+        };
+        for(double d=4.;d<=100.;d+=4.){
+            bool done=false;
+            for(V side:{pair.side,pair.side*(-1.),pair.axis,pair.axis*(-1.),
+                        pair.axis+pair.side,pair.axis-pair.side,pair.side-pair.axis,(pair.axis+pair.side)*(-1.)}){
+                const auto p=at+side*d;
+                if(fits(p)){pair.center=p;done=true;break;}
+            }
+            if(done)break;
+        }
+    }
 }
 
 // Manually swapped inputs can send a lead across a neighbouring splitter.
@@ -758,12 +808,14 @@ struct BranchHarness
         }
     }
 };
-inline BranchPair branchPair(const Build& b,int port)
+inline BranchPair branchPair(const Build& b,int port,const JacketClearance& fixtures)
 {
     if(b.branchCount(port)<2) return {};
-    if(b.branchPairs(2)+b.branchPairs(3)<2) return branchBody(b,port);
+    const bool single=b.branchPairs(2)+b.branchPairs(3)<2;
     BranchHarness layout;
     for(int c=0;c<4;++c) layout.body[c]=branchBody(b,c);
+    seatPairs(b,layout.body,fixtures);
+    if(single)return layout.body[port];
     for(int i=0;i<b.count;++i){
         const int slot=b.lines[i].port;
         if(slot<0 || slot>=12) continue;
@@ -776,13 +828,17 @@ inline BranchPair branchPair(const Build& b,int port)
     // on a manual reroute or a different roof face without a game-state key.
     static thread_local BranchHarness previous;
     static thread_local JacketClearance oldSupports;
-    const JacketClearance fixtures(b);
     if(!previous.same(layout) || !fixtures.same(oldSupports)){
         layout.separate(fixtures);
         oldSupports=fixtures;
         previous=layout;
     }
     return previous.body[port];
+}
+inline BranchPair branchPair(const Build& b,int port)
+{
+    if(b.branchCount(port)<2)return {};
+    return branchPair(b,port,JacketClearance(b));
 }
 inline V branchPoint(const Build& b,int slot,double gap=0.)
 {

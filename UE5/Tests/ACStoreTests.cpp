@@ -215,6 +215,32 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     l.advance(g.cfg,g.settledPolicy,5.);
     loaded.h.advance(saved.cfg,saved.settledPolicy,5.);
     assert(l.stored==loaded.h.stored && l.total.gridIn==loaded.h.total.gridIn);
+    // Loading an AC upgrade must not transfer its appliance without
+    // its receipt into the next new game. The source slot stays intact.
+    {
+        auto fresh=std::make_unique<ACFixture>(loaded);
+        fresh->g.reset();
+        auto& next=fresh->g;
+        assert(next.cfg.acStore==-1 && next.cfg.acStoreOffset==0 && next.upgrade.history.empty());
+        next.plan(true);
+        assert(next.reviewOrder() && next.approveOrder());
+        next.stage=Stage::Work;
+        next.step=Step::Finish;
+        next.links=next.routeCount();
+        next.linkedMask=(1ULL<<count)-1;
+        fresh->h=Life{};
+        fresh->h.begin(next.cfg,next.settledPolicy,2027,6,5,9.);
+        fresh->h.setInvestment(next.receipt.total,0);
+        assert(next.beginUpgrade() && archive::canSave(next,fresh->h));
+        auto copy=path+L".fresh";
+        assert(archive::save(copy.c_str(),next,fresh->h));
+        int score=-1;
+        assert(archive::load(copy.c_str(),next,fresh->h,score));
+        assert(!next.cfg.hasACStore() && next.upgrade.history.empty());
+        assert(archive::load(path.c_str(),next,fresh->h,score) && score==123);
+        assert(next.cfg.acStore==id && next.cfg.acStoreOffset==q.acStoreOffset && next.upgrade.history==g.upgrade.history);
+        fs::remove(copy);
+    }
     saved.upgrade.history[0].acStore=-1;
     assert(!archive::save(path.c_str(),saved,loaded.h,award) && archive::available(path.c_str()));
     if(unit==1 && id==0 && site==Site::Garden)

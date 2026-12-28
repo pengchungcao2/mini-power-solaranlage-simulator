@@ -6,6 +6,7 @@ import {shellMetrics,openings,boundary} from './surfaces.js'
 import {houseType} from './house-types.js'
 import {exteriorFinish,paintSwatches,paintedWall,paintedRoof,boardCladding} from './house-exterior.js'
 import {neighbourMetrics,buildNeighbour} from './neighbour.js'
+import {asphalt,driveway,driveHalfWidth,duplexWalk} from './street.js'
 import {roomReflection} from './glazing.js'
 import {arboretum,plant,hedgeSpray,rollingFields,foliageLight} from './botany.js'
 import sky from '../public/sky.hdr'
@@ -66,7 +67,7 @@ function canvasMap(size,draw,height=size){
 }
 const crown=hedgeSpray
 const branch=new T.CylinderGeometry(.25,.5,1,6,1,true)
-let finishes,neighborWalls,greens,ridgePaint,zinc,plate,roofCover,brickwork,contact,edgeShade,windowGlass,shutters,soil,paving,frontOak,villageTiles,chips,porchGlow
+let finishes,neighborWalls,greens,ridgePaint,zinc,plate,roofCover,brickwork,contact,edgeShade,windowGlass,shutters,soil,paving,frontOak,villageTiles,chips,porchGlow,roadBed
 function plantMaterials(){greens=arboretum(tex)}
 // Soft contact at the base of walls, shrubs and sills. These use shared,
 // depth-tested decals rather than an extra full-frame render pass.
@@ -114,7 +115,7 @@ function pavingStone(color,map){
 // They move independently behind the glass. The street is reflected live.
 function reveal(pane){
  pane.onBeforeCompile=shader=>{
-  shader.vertexShader='varying vec4 roomLayers;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+  shader.vertexShader='varying vec4 roomLayers; varying float roomTone;\n'+shader.vertexShader.replace('#include <project_vertex>',`
     #include <project_vertex>
     mat3 casement=mat3(modelViewMatrix);
     #ifdef USE_INSTANCING
@@ -124,30 +125,49 @@ function reveal(pane){
     float faceCos=abs(dot(normalize(casement[2]),paneView));
     vec2 sideView=vec2(dot(normalize(casement[0]),paneView),dot(normalize(casement[1]),paneView));
     vec2 ray=sideView/max(.42,faceCos)/max(vec2(.84),vec2(length(casement[0]),length(casement[1])));
-    vec2 room=.56*uv+.22-clamp(ray*.32,vec2(-.207),vec2(.207));
-    vec2 linen=.81*uv+.095-clamp(ray*.078,vec2(-.083),vec2(.083));
+    // Choose the hanging and the tint from the window centre in world
+    // space. Neither changes when the camera or the lighting moves.
+    vec4 origin=vec4(0.,0.,0.,1.);
+    #ifdef USE_INSTANCING
+     origin=instanceMatrix*origin;
+    #endif
+    vec3 address=(modelMatrix*origin).xyz;
+    roomTone=fract(dot(address,vec3(.3189,.7791,.4239)));
+    vec2 aperture=vec2(roomTone<.48?1.-uv.x:uv.x,uv.y);
+    ray.x*=roomTone<.48?-1.:1.;
+    vec2 room=.60*aperture+.2-clamp(ray*.37,vec2(-.194),vec2(.194));
+    vec2 linen=.81*aperture+.095-clamp(ray*.092,vec2(-.083),vec2(.083));
+    linen.x+=.112*(roomTone-.5)*sin(3.14159*linen.x);
     roomLayers=vec4(.5*room.x,room.y,.5+.5*linen.x,linen.y);
   `)
-  shader.fragmentShader='varying vec4 roomLayers;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+  shader.fragmentShader='varying vec4 roomLayers; varying float roomTone;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
     vec3 wall=texture2D(map,roomLayers.xy).rgb;
     vec4 linen=texture2D(map,roomLayers.zw);
-    vec3 interior=mix(wall,linen.rgb,linen.a);
+    vec3 fabric=mix(vec3(.71,.91,1.),vec3(1.13,.97,.72),roomTone);
+    vec3 interior=mix(wall*.78,linen.rgb*fabric,linen.a);
     vec2 inset=min(vMapUv,1.-vMapUv);
-    float trim=.49+.51*smoothstep(.0,.046,min(inset.x,inset.y));
-    diffuseColor.rgb*=interior*trim;
-    totalEmissiveRadiance*=interior*trim;
+    float trim=.29+.71*smoothstep(.0,.083,min(inset.x,inset.y));
+    float head=1.-.52*smoothstep(.67,.96,vMapUv.y);
+    diffuseColor.rgb*=interior*trim*head*(.65+.36*roomTone);
+    totalEmissiveRadiance*=interior*trim*(.69+.66*roomTone);
   `)
   roomReflection(shader)
  }
- pane.customProgramCacheKey=()=> 'room-inset-linen-2'
+ pane.customProgramCacheKey=()=> 'room-inset-linen-3'
 }
 function glazing(index){
  return canvasMap(512,(c,r)=>{
   const rect=(color,...rect)=>{c.fillStyle=color;c.fillRect(...rect)}
   const wall=c.createLinearGradient(0,0,49,256)
-  wall.addColorStop(0,'#32383d');wall.addColorStop(.34,'#676760')
-  wall.addColorStop(.76,'#4e504e');wall.addColorStop(1,'#24272b')
+  wall.addColorStop(0,'#24272c');wall.addColorStop(.34,'#686459')
+  wall.addColorStop(.76,'#424647');wall.addColorStop(1,'#24272b')
   rect(wall,0,0,256,256)
+  // Deep doorway and a return wall behind the furnishings.
+  const door=index%2?40:176
+  rect('#484844',door,53,60,130);rect('#2a2c2d',door+4,57,52,126)
+  rect('#83806e',door+3,54,1.5,124);rect('#444743',door+17,62,38,120)
+  rect('#2f3131',door+24,73,25,48);rect('#686759',door+26,75,21,44)
+  rect('#343733',door+26,97,21,22)
   // Soft falloff from a shaded reading lamp. The colour of the light itself
   // comes from the same clock as the outdoor exposure.
   const lamp=[76,102,142,163,125][index],desk=166+index*4
@@ -186,13 +206,13 @@ function glazing(index){
    rect(['#353c3b','#51514a','#464340'][i%3],frame-12+i*4,desk-h,3.5,h)
   }
   // Alternating pleats and a soft inner fold on each curtain.
-  const openings=[[78,44],[36,82],[101,104],[53,44],[114,103]][index]
+  const openings=[[76,53],[51,82],[97,94],[61,54],[114,97]][index]
   for(let x=0;x<256;x++){
    const edge=min(x,255-x),gap=openings[Number(x>=128)]-edge
    if(gap<0)continue
-   const fold=.82*sin(edge*.44+1.25*cos(edge*.096)+index*.53)+.61*cos(edge*.169+index)
-   const light=Math.round(131+26*fold+7*r())
-   const color='rgba('+light+','+(light-3)+','+(light-9)+','+(.81*min(1,gap/3))+')'
+   const fold=.88*sin(edge*.37+1.25*cos(edge*.096)+index*.53)+.65*cos(edge*.169+index)
+   const light=Math.round(134+38*fold+6*r()-21*max(0,1-gap/7))
+   const color='rgba('+light+','+(light-3)+','+(light-9)+','+(.83*min(1,gap/3))+')'
    rect(color,256+x,0,1,256)
   }
   c.globalCompositeOperation='source-atop'
@@ -242,15 +262,22 @@ function sheltered(m){
  const surface=m.onBeforeCompile.bind(m),key=m.customProgramCacheKey()
  m.onBeforeCompile=shader=>{
   surface(shader)
-  shader.vertexShader='attribute vec2 cornice; varying vec4 houseFace;\n'+shader.vertexShader.replace(
-   '#include <project_vertex>','#include <project_vertex>\nhouseFace=vec4(position.xy,cornice);')
-  shader.fragmentShader='varying vec4 houseFace;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  const face='varying vec4 houseFace; varying float halfSpan;\n'
+  shader.vertexShader='attribute vec3 cornice; '+face+shader.vertexShader.replace(
+   '#include <project_vertex>','#include <project_vertex>\nhouseFace=vec4(position.xy,cornice.xy);halfSpan=cornice.z;')
+  shader.fragmentShader=face+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    float underRoof=max(.0,houseFace.z-houseFace.y-abs(houseFace.x)*houseFace.w);
    float groundClearance=max(.0,houseFace.y-.325);
-   float splash=exp(-groundClearance*5.2);
-   float deepShade=1.-.33*exp(-underRoof*6.8)-.09*exp(-underRoof*1.6);
-   diffuseColor.rgb*=deepShade*mix(vec3(1.),vec3(.69,.66,.55),splash);
+   float corner=max(.0,halfSpan-abs(houseFace.x));
+   // Rain wash below the eaves and mineral splash at the plinth. The
+   // texture is a second, vertically stretched sample of the same scan.
+   float wash=texture2D(map,houseFace.xy*vec2(.86,.062)).r;
+   float splash=exp(-groundClearance*(2.9+wash*6.2));
+   float deepShade=1.-.41*exp(-underRoof*5.8)-.18*exp(-underRoof*1.35);
+   deepShade*=1.-.19*exp(-corner*4.6)-.16*exp(-abs(corner-.147)*17.);
+   float wallWash=1.+.21*(wash-.2)*(.48+splash+exp(-underRoof*2.7));
+   diffuseColor.rgb*=wallWash*deepShade*mix(vec3(1.),vec3(.64,.62,.49),splash);
   `)
  }
  m.customProgramCacheKey=()=> 'house-shade-'+key
@@ -311,6 +338,7 @@ function facadeMaterials(){
  neighborWalls=[mat(new T.Color(3.12,3.8,5.04),{map:stuccoScan,roughness:.97}),
   mat(0xe4ded3,{map:brickScan,bumpMap:brickScan,bumpScale:.01,roughness:.91}),
   mat(new T.Color(2.84,3.08,3.69),{map:stuccoScan,roughness:.93})]
+ for(const wall of neighborWalls)wall.vertexColors=true
  tile=makeTiles(tex)
  ridgePaint=mat(new T.Color(.75,.49,.42),{map:tile.map,bumpMap:tile.map,bumpScale:.0018,roughness:.82,side:T.DoubleSide})
  zinc=mat(0x909795,{metalness:.52,roughness:.5,bumpMap:tex(stucco,[2,2],true),bumpScale:.0004})
@@ -321,7 +349,7 @@ export const iron=mat(0x63707b,{metalness:.65,roughness:.38}), alu=mat(0xc8d1d9,
 export let plaster,wood,lawn,gravel,tile
 let roofs,frames
 export function weatherSurfaces(){
- const all=[lawn,paving,chips,gravel,soil,wood,roofCover,tile,villageTiles,ridgePaint]
+ const all=[lawn,paving,chips,gravel,soil,wood,roofCover,tile,villageTiles,ridgePaint,roadBed]
  if(roofs)for(const palette of Object.values(roofs))all.push(...palette.values())
  for(const palette of [finishes,lowFinishes])if(palette)
   for(const swap of Object.values(palette))all.push(swap.get(tile),swap.get(ridgePaint))
@@ -338,6 +366,7 @@ export async function atmosphere(scene){
  lawn=mat(0x9aba85,{map:tex(meadow,[51,51]),aoMap:tex(grass,[11,11]),aoMapIntensity:.084*grade.ao,roughness:.98})
  soil=mat(0xbca590,{map:tex(stone,[4,1]),roughness:1})
  const mix=tex(exposed,[1,1])
+ roadBed=asphalt(mix)
  gravel=pavingStone(new T.Color(1.01,1.14,1.34),mix)
  paving=pavingStone(new T.Color(1.31,1.44,1.67),mix)
  chips=pavingStone(new T.Color(1.17,1.28,1.3),tex(aggregate,[1,1]))
@@ -351,18 +380,20 @@ export async function atmosphere(scene){
   [tile,paintedRoof(tile,{roof})],[ridgePaint,paintedRoof(ridgePaint,{roof})],
   [roofCover,paintedRoof(roofCover,{roof},true)]
  ])
- const env=await new RGBELoader().loadAsync(sky);env.mapping=T.EquirectangularReflectionMapping;scene.environment=scene.background=env
- scene.backgroundRotation.y=scene.environmentRotation.y=2.28;scene.backgroundIntensity=.98;scene.environmentIntensity=.73*grade.sky
- scene.fog=new T.FogExp2(0xc0d4df,.014*grade.fog)
- const sun=new T.DirectionalLight(0xfff2df,3.15*grade.sun);sun.position.set(11,17,11);sun.target.position.set(0,2,0);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
+ const env=await new RGBELoader().loadAsync(sky);env.mapping=T.EquirectangularReflectionMapping
+ scene.environment=env;scene.environmentRotation.y=2.28;scene.background=null
+ scene.fog=new T.FogExp2(0xb7d2ea,.012*grade.fog)
+ const sun=new T.DirectionalLight();sun.position.set(7.6,17,13);sun.target.position.set(0,2,0);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
  Object.assign(sun.shadow.camera,{left:-12,right:12,bottom:-12,top:12,near:1,far:48});sun.shadow.normalBias=.006;sun.shadow.bias=-.00010;sun.shadow.radius=1.5
- scene.add(sun,sun.target,new T.HemisphereLight(0xdaebff,0xd2c29f,.26*grade.sky))
+ scene.add(sun,sun.target,new T.HemisphereLight())
  return sun
 }
 function tree(p,x,z,h,pine=false,variation=Math.floor(random()*6)){
  const t=group(p,x,0,z)
- shade(p,x,-.004,z,h*.93,h*.79)
- shade(p,x,-.003,z,h*.27,h*.25)
+ const offRoad=(x||z)&&abs(z)<14
+ shade(p,x,-.004,z,h*(offRoad?.81:.93),h*(offRoad?.72:.79))
+ if(offRoad)treeBase(p,x,z,h)
+ shade(p,x,offRoad?.017:-.003,z,h*.21,h*.205)
  t.rotation.y=x||z?random()*PI*2:0
  t.scale.setScalar(h/(pine?9:8))
  const resize=plant(t,!!pine,variation,Math.hypot(x,z)>14)
@@ -404,8 +435,8 @@ function facade(p,width,eave,peak,openings){
   reveal(l,t,r,t,.74);reveal(r,b,l,b,.99)
  }
  const geometry=new T.BufferGeometry()
- const heights=new T.Float32BufferAttribute(new Float32Array(pos.length/3*2),2)
- for(let i=0;i<heights.count;i++)heights.setXY(i,peak,(peak-eave)*2/width)
+ const heights=new T.Float32BufferAttribute(new Float32Array(pos.length),3)
+ for(let i=0;i<heights.count;i++)heights.setXYZ(i,peak,(peak-eave)*2/width,width/2)
  geometry.setAttribute('cornice',heights)
  for(const [attr,a,n] of [['position',pos,3],['uv',uv,2],['color',rgb,3]])
   geometry.setAttribute(attr,new T.Float32BufferAttribute(a,n))
@@ -422,7 +453,9 @@ function windowUnit(p,{x,y,w,h,pane=0,modern=false,blinds=0,shutter=false,transo
  const frame=modern?darkSash:lightSash,t=group(p,x,y,-.154)
  box(t,0,0,-.038,w+.023,h+.024,.081,frame)
  box(t,0,0,.006,w-.079,h-.077,.017,rubber)
- box(t,0,0,.016,w-.126,h-.128,.017,windowGlass[pane])
+ // Long custom side walls may have more bays than there are room maps.
+ const room=(pane%windowGlass.length+windowGlass.length)%windowGlass.length
+ box(t,0,0,.016,w-.126,h-.128,.017,windowGlass[room])
  // Butt the horizontal rails between the stiles. The oak shader cuts
  // grain per board, so superimposed ends flicker even with one material.
  const stile=.064,bead=.013,seal=.009,line=.004,groove=.035
@@ -489,10 +522,22 @@ function windowUnit(p,{x,y,w,h,pane=0,modern=false,blinds=0,shutter=false,transo
 }
 const villageGable=new T.ExtrudeGeometry(new T.Shape([new T.Vector2(-.5,0),new T.Vector2(.5,0),new T.Vector2(0,1)]),
  {depth:1,bevelEnabled:false}).translate(0,0,-.5).rotateY(PI/2)
+// In the background the house shell is a single shared mesh. Bake the
+// shelter from the eaves and planting into the wall, including in Eco mode.
+const villageShell=(()=>{
+ const g=new T.BoxGeometry(1,1,1,1,8,1),p=g.attributes.position,rgb=[]
+ for(let i=0;i<p.count;i++){
+  const y=p.getY(i)+.5
+  const tone=1.-.52*Math.exp(-y*12)-.39*Math.exp(-(1-y)*15)
+  rgb.push(tone,tone,tone*(.94+.08*y))
+ }
+ g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+ return g
+})()
 // Distant roofs use a single corrugated strip per slope. The rolled profile
 // still changes with the sun, with a much smaller cost than individual pans.
 const villageSlope=(()=>{
- const g=new T.PlaneGeometry(1,1,260,1).rotateX(-PI/2),p=g.attributes.position
+ const g=new T.PlaneGeometry(1,1,208,1).rotateX(-PI/2),p=g.attributes.position
  for(let i=0;i<p.count;i++)p.setY(i,.018+.017*cos(p.getX(i)*PI*104))
  g.computeVertexNormals()
  return g
@@ -501,10 +546,27 @@ function villageWindow(face,x,y,w,h,variant,number,detail,patio=false){
  const frame=variant===1?anthracite:framePVC
  const t=group(face,x,y,0)
  box(t,0,0,.006,w+.09,h+.09,.048,frame)
- box(t,0,0,.036,w-.067,h-.082,.023,windowGlass[number%5])
- box(t,0,0,.052,.054,h-.056,.036,frame)
+ obj(t,shadePlane,0,0,.0475,w-.067,h-.082,1,windowGlass[number%5])
+ if(w>2.35){
+  for(const s of [-1,1])box(t,s*w*.264,0,.052,.077,h-.056,.036,frame)
+ }else if(w>.94)box(t,0,0,.052,.054,h-.056,.036,frame)
  box(t,0,-h/2-.039,.062,w+.139,.041,.197,zinc)
- if(!detail)return
+ if(!detail){
+  if(variant===0&&w>1.15&&!patio){
+   box(t,0,.209*h,.054,w-.056,.057,.032,frame)
+   if(number%3!==0)for(const s of [-1,1]){
+    const dx=s*(w*.5+.234)
+    box(t,dx,0,.05,.334,h+.072,.057,shutters)
+    for(const a of [-1,1])box(t,dx,h*.368*a,.085,.285,.041,.018,anthracite)
+   }
+  }else if(!patio&&number%4===0){
+   box(t,0,h*.36,.075,w-.052,h*.265,.021,zinc)
+   box(t,0,h*.23,.085,w-.041,.036,.027,anthracite)
+  }else if(variant===2&&!patio){
+   box(t,0,h*.5+.054,.033,w+.18,.092,.146,paving)
+  }
+  return
+ }
  shade(face,x,y-.038,.001,w+.47,h+.57,true,true)
  for(const s of [-1,1]){
   box(t,s*(w*.5-.011),0,.05,.052,h,.041,frame)
@@ -516,15 +578,63 @@ function villageWindow(face,x,y,w,h,variant,number,detail,patio=false){
   box(t,0,.21*h,.05,w,.045,.045,frame)
  }
 }
+function streetGarden(front,entry,path,variant){
+ if(variant===1){
+  // Two lidded bins stand behind the hedge, clear of the entrance.
+  for(const s of [-1,1]){
+   const x=2.86+s*.353,z=path-1.42
+   box(front,x,.512,z,.563,.914,.642,anthracite)
+   box(front,x,.997,z,.597,.086,.694,s>0?shutters:iron)
+   box(front,x,1.056,z+.184,.284,.037,.081,anthracite)
+   for(const side of [-1,1])obj(front,streetPipe,x+side*.272,.086,z-.216,.196,.073,.196,iron).rotation.z=PI/2
+  }
+ }
+ // Carry each gate to the pavement. The hedge returns behind the street
+ // tree wells and meets its neighbour midway between the two houses.
+ for(const s of [-1,1]){
+  const pier=entry+s*.951,span=4.4-pier*s-.116
+  const centre=pier+s*(span*.5+.116)
+  box(front,pier,.462,path-.252,.231,.925,.247,variant===1?brickwork:gravel)
+  box(front,pier,.954,path-.252,.288,.064,.304,zinc)
+  if(s>0){
+   box(front,pier,.77,path-.108,.294,.155,.079,anthracite)
+   box(front,pier,.808,path-.065,.212,.027,.014,zinc)
+  }
+  box(front,centre,.139,path-.282,span,.287,.172,gravel)
+  if(variant===2){
+   // Short bays with a continuous bottom rail, capped posts and clipped
+   // shrubs just behind the timber. Long runs need intermediate posts.
+   const bays=Math.ceil(span/1.39)
+   for(const y of [.425,.663])box(front,centre,y,path-.278,span,.155,.093,frontOak)
+   for(let j=1;j<=bays;j++){
+    const x=pier+s*(.116+span*j/bays)
+    box(front,x,.414,path-.282,.132,.845,.152,frontOak)
+    box(front,x,.852,path-.282,.153,.031,.173,zinc)
+    obj(front,crown,x-s*.37,.322,path-.817,1.35,.86,.92,greens[j%3]).rotation.y=j*2.39
+   }
+  }else{
+   const count=Math.ceil(span/.682)
+   for(let i=0;i<count;i++){
+    const x=centre+span*((i+.5)/count-.5)
+    obj(front,crown,x,.438,path-.428,1.37,.78+.102*sin(i+x),.764,greens[variant]).rotation.y=i*2.39
+   }
+  }
+  for(let i=0;i<8;i++){
+   const x=s*(4.32+max(0,i-3)*.65),z=path-.72-min(i,3)*.63
+   const h=.79+.3*variant+.152*cos(x+z*2.38)
+   obj(front,crown,x,h*.4,z,1.71,h*1.36,1.28,greens[(i+variant)%3]).rotation.y=i*2.39
+  }
+ }
+}
 function village(p,x,z,a,variant,detail=false){
  const t=group(p,x,0,z);t.rotation.y=a
  if(detail&&buildNeighbour(t,variant,{obj,group,box,rod,shade,windowGlass,neighborWalls,villageTiles,framePVC,anthracite,slat,frontOak,zinc,paving,chips,gravel,shutters,ridgePaint,soil,crown,greens,sconce,flower,blooms,flowerBox}))return
  const {width,depth,h,peak,run,al,edge,roofWidth}=neighbourMetrics(variant)
  const length=run/cos(al)
  const walls=neighborWalls[variant],tile=villageTiles[variant]
- let n=variant*3
+ let n=variant*3+Math.floor(abs(x+z)*3.2)%5
  shade(t,0,-.003,0,10.22,10.2,false,true)
- box(t,0,h*.5,0,width,h,depth,walls)
+ obj(t,villageShell,0,h*.5,0,width,h,depth,walls)
  box(t,0,.17,0,width+.046,.34,depth+.045,gravel)
  obj(t,villageGable,0,h-.008,0,width,peak-h+.015,depth,variant===1?frontOak:variant===2?0xdbcdb7:0xe9e5d9)
  for(const sign of [1,-1]){
@@ -533,28 +643,55 @@ function village(p,x,z,a,variant,detail=false){
   box(slope,0,-.082,length*.5,7.87,.153,length,0x563e32)
   obj(slope,villageSlope,0,.005,length*.5,7.9,1,length,tile)
   for(const s of [-1,1])box(slope,s*3.939,-.052,length*.5,.091,.205,length+.037,tile)
+  if(!detail&&variant!==2&&sign>0){
+   for(const dx of variant===1?[-2.28,-1.16]:[1.68]){
+    box(slope,dx,.049,length*.465,.994,.061,1.322,anthracite)
+    obj(slope,shadePlane,dx,.089,length*.465,.843,1.143,1,roofGlass).rotation.x=-PI/2
+    box(slope,dx,.082,length*.465+.621,.984,.043,.115,zinc)
+   }
+  }
   box(t,0,edge-.084,3.876*sign,7.962,.107,.136,zinc)
   const front=group(t,0,0,depth/2*sign)
   front.rotation.y=sign>0?0:PI
-  post(front,width*.5-.159,(edge-.295)/2,.106,.056,edge-.295,zinc)
-  rod(front,V(width*.5-.159,edge-.316,.106),V(width*.5-.159,edge-.106,3.873-depth/2),.055,zinc)
+  obj(front,streetPipe,width*.5-.159,(edge-.295)/2,.106,.112,edge-.295,.112,zinc)
+  rod(front,V(width*.5-.159,edge-.316,.106),V(width*.5-.159,edge-.106,3.873-depth/2),.055,zinc,streetPipe)
   const side=group(t,width/2*sign,0,0);side.rotation.y=sign*PI/2
   for(const u of [-1,1])for(const dy of [1.52,4.027]){
-   villageWindow(side,u*depth*.245,dy,1.197,1.381,variant,n++,detail)
+   const narrow=variant===2&&u>0
+   villageWindow(side,u*depth*.245,dy,narrow?.822:variant===1?1.52:1.197,narrow?1.104:1.381,variant,n++,detail)
   }
-  villageWindow(side,0,5.893,.827,.916,variant,n++,detail)
+  for(const x of variant===1?[-.51,.51]:[0])villageWindow(side,x,5.893,.827,.916,variant,n++,detail)
   const doorSlot=variant===0?0:variant===1?-1:1
   for(const v of [-1,0,1]){
    const dx=v*width*.305
-   villageWindow(front,dx,h-.994,1.24,1.349,variant,n++,detail)
+   if(variant===2&&sign>0&&v<1){
+    if(v<0){
+     villageWindow(front,-1.091,1.616,3.217,1.304,variant,n++,detail)
+     villageWindow(front,-1.091,h-1.19,2.784,1.533,variant,n++,detail)
+    }
+    continue
+   }
+   if(variant!==1||sign!==1||v<0){
+    const narrow=(variant===2&&v===1)||(variant===0&&v===0)
+    villageWindow(front,dx,h-1.117,narrow?.944:1.24,1.349,variant,n,detail)
+    if(!detail&&variant===0&&sign>0&&v){
+     box(front,dx,h-1.904,.312,1.201,.182,.246,frontOak)
+     for(const s of [-1,1])box(front,dx+s*.372,h-2.014,.204,.044,.038,.429,zinc)
+     for(let i=-1;i<=1;i++)obj(front,crown,dx+i*.391,h-1.752,.304,.76,.383,.471,greens[i+1])
+    }
+   }
+   n++
    if(sign===1&&v===doorSlot){
     box(front,dx,1.235,.015,1.245,2.24,.076,anthracite)
-    box(front,dx,1.24,.063,1.126,2.124,.049,frontOak)
-    box(front,dx+.217,1.465,.091,.388,1.17,.041,windowGlass[2])
-    if(detail){
-     post(front,dx-.386,1.17,.141,.02,.57,alu)
-     box(front,dx-.713,1.325,.044,.11,.217,.092,iron)
-     box(front,dx,2.436,.163,1.543,.062,.358,anthracite)
+    box(front,dx,1.24,.063,1.126,2.124,.049,[frontOak,anthracite,shutters][variant])
+    if(variant===1){
+     for(let i=0;i<3;i++)obj(front,shadePlane,dx+.051,1.33+i*.307,.114,.722,.218,1,windowGlass[3])
+    }else obj(front,shadePlane,dx+.217,variant===2?1.28:1.465,.1115,.388,variant===2?1.78:1.17,1,windowGlass[2])
+    box(front,dx-.386,1.17,.129,.033,.58,.076,zinc)
+    box(front,dx-.713,1.325,.044,.11,.217,.092,iron)
+    box(front,dx,2.436,.338,1.653,.077,.704,anthracite)
+    for(const s of [-1,1]){
+     box(front,dx+s*.682,2.32,.196,.053,.064,.425,frontOak).rotation.x=-.48
     }
     const step=3.998-depth*.5
     box(front,dx,.083,step*.5,1.583,.166,step,paving)
@@ -567,13 +704,28 @@ function village(p,x,z,a,variant,detail=false){
    // Static streets may have a front path. A player-placed neighbouring
    // house never grows an unrequested path or chimney outside its footprint.
    if(sign===1){
-    const path=abs(a)===PI/2?1.32:4.3
-    box(front,doorSlot*width*.305,-.007,path/2,1.57,.026,path,paving)
+    const alongRoad=abs(a)!==PI/2
+    const path=alongRoad?abs(z-(z>0?17.5:-18.7))-depth/2-3.94:1.32
+    const entry=doorSlot*width*.305
+    box(front,entry,-.007,path/2,1.57,.026,path,paving)
+    if(alongRoad)streetGarden(front,entry,path,variant)
+    else for(let j=0;j<3;j++)box(front,entry,.001,1.624+j*.612,1.061,.026,.477,paving)
+    // The upper projecting oriel has its own sill and a metal drip edge.
+    // Preserve the clear approach to the entrance below.
+    if(variant===1){
+     const bay=group(front,.15*width,h-.994,.32)
+     box(bay,0,0,-.156,3.84,1.735,.409,anthracite)
+     for(const i of [-1,1]){
+      box(bay,0,i*.879,-.099,3.98,.088,.568,zinc)
+      obj(bay,shadePlane,i*.925,0,.0925,1.74,1.503,1,windowGlass[i>0?0:3])
+     }
+    }
    }
    for(let j=0;j<9;j++){
-    const dx=j*.738-2.95
-    if(abs(dx-doorSlot*width*.305)<1.02)continue
-    obj(front,crown,dx,.389,.45,1.29,.87+.23*cos(j*.68),1.14,greens[j%3]).rotation.y=j*2.39
+    const dx=j*.738-2.95+.106*sin(j+x)
+    if(abs(dx-(sign===1?doorSlot*width*.305:0))<1.02)continue
+    const size=.84+.26*cos(j*1.68+x)
+    obj(front,crown,dx,.32*size,.52+.166*cos(j*2.39),1.39*size,size,1.03,greens[j%3]).rotation.y=j*2.39
    }
   }
  }
@@ -600,9 +752,10 @@ const flower=(()=>{
 const blooms=[0xefe9d4,0xd19fb8,0xceadb5,0xc73141,0xe95a66].map(color=>new T.MeshLambertMaterial({color,side:T.DoubleSide}))
 const sconce=mat(0xe8dfc9,{roughness:.48,emissive:0xffba70,emissiveIntensity:0})
 function shrub(p,x,y,z,w,h,d){
+ const lean=sin(7.23*x+6.54*z)
  for(let i=0;i<6;i++){
-  const a=i*2.39,b=i/6,r=.42*(1-b)
-  let o=obj(p,crown,x+cos(a)*r*w,y+h*(.33+b*.45),z+sin(a)*r*d,
+  const a=i*2.39+lean*2.68,b=i/6,r=.42*(1-b)
+  let o=obj(p,crown,x+cos(a)*r*w,y+h*(.33+b*(.45+.075*lean)),z+sin(a)*r*d,
    w*(.76+random()*.23),h*(.78+random()*.27),d*.9,greens[Math.floor(b*2.75)])
   o.rotation.set(.44*sin(a),a,-.44*cos(a))
  }
@@ -624,7 +777,34 @@ const tuft=(()=>{
 })()
 const grassBlade=new T.MeshLambertMaterial({color:0x9dab5e,side:T.DoubleSide,vertexColors:true,emissive:0x151904})
 grassBlade.userData.noShadow=true
-function grassyEdges(p,garden){
+// Where a mower cannot reach, a shallow patch of leaf litter and a ragged
+// margin of shoots make a softer transition from bark to cut grass.
+const litter=(()=>{
+ const g=new T.CircleGeometry(.5,17).rotateX(-PI/2),p=g.attributes.position
+ p.setY(0,.015)
+ for(let i=1;i<p.count;i++){
+  const a=(i-1)*2*PI/17,r=.49+.057*cos(5*a)+.026*sin(3*a)
+  p.setXYZ(i,r*cos(a),-.014,-r*sin(a))
+ }
+ g.computeVertexNormals()
+ return g
+})()
+function treeBase(p,x,z,h){
+ const width=.91+.047*h,phase=x*3.1+z*.76
+ obj(p,litter,x,0,z,width,1,width*1.14,soil).rotation.y=phase
+ for(let i=0;i<16;i++){
+  const a=i*2.39+phase,r=width*(.39+.114*sin(i*3.62))
+  const dx=x+r*cos(a),dz=z+r*sin(a)
+  if(i<3){
+   const height=.22+.064*cos(i*4.1)
+   obj(p,crown,dx,height*.27,dz,.493,height,.406,greens[i]).rotation.y=a
+  }else{
+   const w=.143+.086*cos(a)
+   obj(p,tuft,dx,-.012,dz,w,.166+.054*sin(a),w,grassBlade).rotation.y=a
+  }
+ }
+}
+function grassyEdges(p,garden,walk){
  // A short sward, with longer blades by the stone edging. Use a separate
  // seed so that tuning the density does not rearrange the flower beds.
  const prior=seed,count=3380,mat4=new T.Matrix4(),geo=new T.InstancedMesh(tuft,grassBlade,count)
@@ -632,14 +812,16 @@ function grassyEdges(p,garden){
  const tint=new T.Color()
  for(let i=0;i<count;i++){
   const side=i%2?1:-1,z=.94+random()*9.92
-  const x=side*(i<688?1.115+.28*random()**1.8:1.146+random()*6.68)
+  const x=side*(i<min(688,count*.41)?1.115+.28*random()**1.8:1.146+random()*6.68)
   if(z>7.72&&abs(x)<1.86||garden&&abs(x)<5.6&&z>2.32&&z<5.04)continue
   const w=.04+.097*random(),long=abs(x)<1.17||abs(x)>6.32
   const patch=.51+.26*sin(z*4.38+sin(x*1.76))+.21*sin(x*3.1+z*.74)
   const h=(.022+.039*random())*(long?1.51:.88)*(.69+.61*patch)
   mat4.makeRotationY(random()*PI).scale(V(w,h,w)).setPosition(x,-.013,z)
+  tint.setRGB(.81+patch*.24,1.05-.13*patch,.73+.27*random()).multiplyScalar(.69+.48*random())
+  if(walk?.contains(x,z))continue
   geo.setMatrixAt(n,mat4)
-  geo.setColorAt(n++,tint.setRGB(.81+patch*.24,1.05-.13*patch,.73+.27*random()).multiplyScalar(.69+.48*random()))
+  geo.setColorAt(n++,tint)
  }
  seed=prior;geo.count=n;geo.receiveShadow=true;p.add(geo)
 }
@@ -648,8 +830,10 @@ function grassyEdges(p,garden){
 const slabLong=new RoundedBoxGeometry(.501,.051,.324,1,.0045)
 const slabShort=new RoundedBoxGeometry(.248,.051,.324,1,.0045)
 const grit=new T.IcosahedronGeometry(.5)
-function gardenPath(p,garden){
+function gardenPath(p,garden,second){
  const path=group(p)
+ const walk=second&&duplexWalk(second.x)
+ if(walk)obj(path,walk.geometry,0,0,0,1,1,1,paving).name='duplexWalk'
  shade(path,0,-.006,4.43,2.77,8.05,false,true)
  box(path,0,-.022,4.443,2.06,.044,6.627,soil)
  for(let row=0;row<20;row++){
@@ -668,21 +852,23 @@ function gardenPath(p,garden){
   for(let i=0;i<10;i++)box(path,side*1.051,.004-max(0,i-7)*.006,1.465+i*.662,.061,.055,.656,gravel)
   box(path,side*1.104,-.022,4.43,.055,.031,6.607,chips)
  }
- const stones=new T.InstancedMesh(grit,chips,464),tmp=new T.Object3D(),tint=new T.Color()
+ const stones=new T.InstancedMesh(grit,chips,316),tmp=new T.Object3D(),tint=new T.Color()
  let n=0,s=29519
  const rand=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}
- for(let i=0;i<464;i++){
+ for(let i=0;i<316;i++){
   const z=1.126+rand()*6.62
   if(garden&&z>2.32&&z<5.04)continue
-  const w=.025+.047*rand(),x=1.092+rand()**2*.087
+  const w=.024+.041*rand(),x=1.092+rand()**2*.061
   tmp.scale.set(w,.027+rand()*.026,w*(.77+.53*rand()))
   tmp.position.set((i%2?1:-1)*x,-.011,z)
   tmp.rotation.set(.3*rand(),6.28*rand(),.32*rand())
+  tint.setRGB(.86,.85,.77).multiplyScalar(.52+rand()*.41)
+  if(walk?.contains(tmp.position.x,z))continue
   tmp.updateMatrix();stones.setMatrixAt(n,tmp.matrix)
-  stones.setColorAt(n++,tint.setRGB(.86,.85,.77).multiplyScalar(.31+rand()*.64))
+  stones.setColorAt(n++,tint)
  }
  stones.count=n;stones.receiveShadow=true;path.add(stones)
- grassyEdges(p,garden)
+ grassyEdges(p,garden,walk)
 }
 function flowerBox(p,x,y,w){
  // The folded sill projects 106 mm beyond the wall. Keep the existing
@@ -698,17 +884,41 @@ function flowerBox(p,x,y,w){
   box(t,a*w*.36,-.048,-.044,.026,.025,.298,iron)
  }
  for(let i=0;i<14;i++){
-  const dx=w*((i+.5)/14-.5),dy=.17+.065*sin(i*1.79+x),dz=.009+.048*cos(i+x)
+  const dx=w*((i+.5)/14-.5),dy=.181+.081*sin(i*1.79+x),dz=.018+.054*cos(i+x)
   obj(t,crown,dx,dy,dz,.285,.23,.27,greens[i%3]).rotation.y=i*1.97
   for(let j=0;j<4;j++){
    const bloom=obj(t,flower,dx+.052*sin(2*j),dy+.083+cos(j+i*.75)*.062,dz+.073+.035*sin(j),
-     .071,.079,.071,blooms[j===0?0:3+Number((i+(x>0?1:0))%4===0)])
+     .089,.098,.089,blooms[j===0?0:3+Number((i+(x>0?1:0))%4===0)])
    bloom.rotation.set(.85+.6*cos(i+j),0,sin(j))
   }
  }
 }
-function entry(p){
+function entry(p,hood){
  const jamb=0x5c4234,front=p
+ // Fold a return around the recessed portal. Keep it inside the original
+ // opening and below the wall array. The light and mail slot stay accessible.
+ for(const side of [-1,1]){
+  box(front,side*.682,1.333,-.073,.054,2.214,.157,frontOak)
+  box(front,side*.667,1.335,.011,.021,2.206,.021,iron)
+ }
+ box(front,0,2.462,-.066,1.42,.045,.176,frontOak)
+ box(front,0,2.49,.024,1.516,.034,.095,zinc)
+ if(hood){
+  // Shallow zinc-clad canopy carried on two triangular timber brackets.
+  // The door's 1.60 m cable exclusion remains the widest part of the assembly.
+  const awning=group(front,0,2.452,0)
+  awning.rotation.x=.067
+  box(awning,0,0,.346,1.561,.048,.692,anthracite)
+  box(awning,0,.029,.37,1.586,.016,.681,zinc)
+  box(awning,0,-.013,.701,1.586,.068,.018,iron)
+  for(const s of [-1,1]){
+   box(awning,s*.777,-.011,.353,.021,.063,.688,zinc)
+   box(awning,s*.592,-.068,.311,.071,.091,.609,frontOak)
+   box(front,s*.592,2.223,.04,.092,.271,.071,frontOak)
+   rod(front,V(s*.592,2.126,.065),V(s*.592,2.344,.496),.023,iron)
+  }
+ }
+ shade(front,0,hood?2.284:2.408,.002,1.825,hood?.422:.179,true,true)
  p=group(front,0,0,-.245)
  box(p,0,1.29,.033,1.42,2.38,.092,jamb)
  box(p,0,1.315,.09,1.277,2.211,.047,frontOak)
@@ -768,6 +978,54 @@ function shiftRearStreet(rear,offset){
   mesh.boundingBox=mesh.boundingSphere=null
  }
 }
+// Public fittings are part of the street batch. Their coordinates stay in
+// the same road frame as the rear houses when a deep lot moves that street.
+const streetPipe=new T.CylinderGeometry(.5,.5,1,8,1,true)
+function streetFurniture(road,lane,side){
+ for(const x of [-32.4,-11.43,10.32,34.8]){
+  const lamp=group(road,x,.009,lane+3.073*side)
+  lamp.rotation.y=side>0?PI:0
+  obj(lamp,branch,0,2.793,0,.151,5.602,.151,iron)
+  post(lamp,0,.392,0,.088,.79,anthracite)
+  box(lamp,0,.504,.077,.068,.333,.016,iron)
+  rod(lamp,V(0,5.368,0),V(0,5.74,.385),.039,iron,branch)
+  box(lamp,0,5.733,.585,.087,.063,.493,iron)
+  box(lamp,0,5.739,1.02,.367,.092,.715,anthracite)
+  box(lamp,0,5.682,1.021,.319,.035,.616,sconce)
+  shade(lamp,0,.002,0,.88,.84)
+  const glow=obj(lamp,shadePlane,0,-.008,1.774,6.85,4.27,1,porchGlow)
+  glow.rotation.x=-PI/2;glow.castShadow=glow.receiveShadow=false
+  // Cast-iron gully in the granite gutter, parallel to the kerb.
+  box(road,x-.416,.001,lane+2.461*side,.564,.011,.276,anthracite)
+  for(let i=0;i<8;i++)box(road,x-.637+i*.063,.011,lane+2.461*side,.026,.009,.232,iron)
+ }
+ for(const x of [-19.94,4.63,28.28]){
+  const z=lane+.48*side
+  post(road,x,-.003,z,.353,.018,iron)
+  post(road,x,.006,z,.309,.009,anthracite)
+ }
+}
+function verge(road,x,z,side,index){
+ // Retain a graduated patch of uncut grass at the roots. No collision or
+ // picking surface is added to the editable plot.
+ box(road,x,-.035,z,1.76,.063,1.59,soil)
+ for(const sign of [-1,1]){
+  box(road,x+sign*.88,.013,z,.068,.086,1.733,gravel)
+  box(road,x,.013,z+sign*.829,1.69,.086,.07,gravel)
+ }
+ for(let i=0;i<9;i++){
+  const a=i*2.39+index,d=.472+.146*sin(i*3.6),h=.131+.063*cos(a)
+  obj(road,crown,x+d*cos(a),h*.27,z+d*sin(a),.52,h,.443,greens[i%3]).rotation.y=a
+ }
+ if(index%2===0){
+  for(const s of [-1,1]){
+   const y=.891,dx=x+.485*s
+   box(road,dx,y,z-side*.133,.082,y*2,.082,frontOak)
+   box(road,dx,1.569,z-side*.133,.089,.056,.091,anthracite)
+  }
+  box(road,x,1.61,z-side*.2,1.065,.096,.068,frontOak)
+ }
+}
 export function landscape(scene){
  seed=5235;const land=group(scene),t=group(land)
  t.name='villageBelt'
@@ -778,20 +1036,28 @@ export function landscape(scene){
  // right angles to the road and leave gaps between each pair of gables.
  for(const side of [-1,1]){
   const lane=side===-1?-18.7:17.5,road=side===-1?rear:t
-  box(road,0,-.019,lane,78,.033,5.29,0x76746d)
+  box(road,0,-.019,lane,78,.033,5.29,roadBed)
+  streetFurniture(road,lane,side)
   for(const s of [-1,1]){
-   box(road,0,-.018,lane+s*3.298,78,.054,1.284,paving)
    const drive=side===1&&s===-1
    if(drive){
-    for(const dir of [-1,1])box(road,dir*20.4,.018,lane+s*2.683,37.2,.075,.132,gravel)
+    for(const dir of [-1,1]){
+     box(road,dir*20.4,-.018,lane+s*3.298,37.2,.054,1.284,paving)
+     box(road,dir*20.4,.018,lane+s*2.683,37.2,.075,.132,gravel)
+    }
     box(road,0,-.013,lane+s*2.683,3.6,.035,.132,gravel)
-   }else box(road,0,.018,lane+s*2.683,78,.075,.132,gravel)
+   }else{
+    box(road,0,-.018,lane+s*3.298,78,.054,1.284,paving)
+    box(road,0,.018,lane+s*2.683,78,.075,.132,gravel)
+   }
    for(let j=-20;j<=20;j++)if(!drive||j)box(road,j*1.87,.011,lane+s*3.336,.011,.003,1.181,0x807d73)
   }
   for(let j=-2;j<=2;j++){
    const x=j*14.5+side*.88,z=lane+side*(11.31+random()*1.23)
    village(road,x,z,side>0?PI:0,(j+3+(side>0?1:0))%3)
-   tree(road,x+5.51,z-side*(2.08+random()*3.22),5.87+random()*5.13,(j+2)%2)
+   const vergeZ=lane+side*(4.896+random()*.32)
+   tree(road,x+5.51,vergeZ,5.87+random()*5.13,(j+2)%2)
+   verge(road,x+5.51,vergeZ,side,j)
   }
   for(let i=0;i<6;i++)tree(t,side*(24.43+random()*5.16),i*4.74-11.56,6.65+random()*6.38,i%2)
   for(let i=0;i<2;i++)village(t,side*(19.44+random()*.72),i*10.36-6.74,-side*PI/2,(i+2)%3)
@@ -807,14 +1073,26 @@ export function landscape(scene){
  yard.name='gardenBoundary';grove.name='gardenTrees'
  for(const side of [-1,1]){
   box(yard,side*9.62,.012,1.52,1.66,.047,16.9,soil)
-  shade(yard,side*9.67,.039,1.52,2.24,21.1,false,true)
+  shade(yard,side*9.8,.039,1.52,2.04,20.1,false,true)
   for(let j=0;j<17;j++)box(yard,side*8.72,.025,j-6.46,.088,.107,.991,gravel)
   for(let i=0;i<5;i++)tree(grove,side*(11.7+random()*1.34),i*4-10,5.6+random()*3.2,i%2)
+  box(yard,side*10.4,.88,-7,.115,1.8,.115,wood)
+  for(const s of [-1,1]){
+   box(yard,side*9.612,.026,1.52+s*8.42,1.66,.102,.069,gravel)
+   for(let i=0;i<4;i++){
+    const h=.68+.24*sin(i*1.67)
+    obj(yard,crown,side*(9.1+i*.289),h*.345,1.52+s*7.945,.84,h,.893,greens[i%3]).rotation.y=i*2.39
+   }
+  }
   for(let i=-6;i<10;i++){
    const x=side*10.4
    box(yard,x,.89,i,.115,1.78,.115,wood)
    for(let j=0;j<7;j++)box(yard,x,.16+j*.225,i-.5,.064,.213,.995,wood)
    shrub(yard,x-side*.57,0,i+random()*.3,.94,1.18+random()*.47,1.15)
+   for(let j=0;j<2;j++){
+    const z=i-j*.49,h=.274+.151*sin(i*1.72+side*j)
+    obj(yard,crown,side*(9.108+.12*cos(z)),h*.41,z,1.13,h,.71,greens[(i+j+6)%3]).rotation.y=i+j
+   }
   }
  }
  const front=group(land),{start,pitch,bays,z}=boundary
@@ -830,19 +1108,15 @@ export function landscape(scene){
   const x=sign*1.875
   box(front,x,.75,z,.15,1.52,.164,wood)
   box(front,x,1.519,z,.15,.035,.186,zinc)
-  for(let k=0;k<11;k++)box(yard,sign*1.844,-.012,8.313+k*.627,.083,.05,.62,gravel)
  }
- box(yard,0,-.021,11.45,3.6,.052,6.9,chips)
- for(let row=0;row<23;row++){
-  const half=row%2
-  for(let col=0;col<6+half;col++){
-   const end=half&&(col===0||col===6)
-   const x=end?(col===0?-1.65:1.65):.6*(col-2.5-half*.5)
-   const slab=end?slabShort:slabLong
-   obj(yard,slab,x,-.011,8.15+row*.3,end?1.19:1.187,1,.906,(row+col*3)%8===0?gravel:paving)
-  }
+ for(const [i,surface] of [paving,gravel,soil].entries())
+  obj(yard,driveway[i],0,0,0,1,1,1,surface)
+ for(const s of [-1,1])for(let i=0;i<36;i++){
+  const z=7.78+.113*i+.054*sin(i*3.1+s)
+  const x=s*(driveHalfWidth(z)+.193+.099*cos(i*2.39+s))
+  const h=.081+.041*sin(i*.88+s)
+  obj(yard,tuft,x,-.012,z,.174,h,.14,grassBlade).rotation.y=i*2.39
  }
- box(yard,0,-.012,7.88,2.025,.052,.23,paving)
  for(let j=0;j<34;j++){
   const sx=(j%2?1:-1)*(8.91+.34*random()),sz=random()*8
   shrub(yard,sx,.037,sz,.54,.24,.49)
@@ -1116,7 +1390,7 @@ function dwellingWindow(parent,a,style){
   for(let i=1;i<=5;i++)box(g,0,bottom+.091+i*.16,.173,reach*2,.021,.022,zinc)
  }else{
   const n=Math.ceil(reach*2/.117)
-  for(let i=1;i<n;i++)box(g,reach*(i*2/n-1),bottom+.576,.173,.014,.923,.018,anthracite)
+  for(let i=1;i<n;i++)box(g,reach*(i*2/n-1),bottom+.576,.173,.024,.923,.022,anthracite)
  }
  rod(g,V(-reach-.025,cap+.026,.173),V(reach+.025,cap+.026,.173),.018,lit?frontOak:zinc)
 }
@@ -1194,7 +1468,7 @@ export function house(parent,spec,{free=false}={}){
  for(const a of windows)if(a.flowers)flowerBox(p,a.x,a.y-.808,1.28)
  const door=group(p)
  if(wall)door.scale.y=.91
- entry(door)
+ entry(door,id!=='balcony')
  facade(p,bw,eave,eave,[...windows,{x:0,y:1.329*door.scale.y,w:1.42,h:2.303*door.scale.y}])
  for(const opening of windows)dwellingWindow(p,opening,style)
  const rear=group(p,0,0,-extent);rear.rotation.y=PI
@@ -1206,6 +1480,12 @@ export function house(parent,spec,{free=false}={}){
   const sideWindows=s<0?openingsByFace.left:openingsByFace.right
   if(flat){
    post(p,s*(bw/2-.13),dh*.5,.133,.066,dh,zinc)
+   // A folded rainwater head below the soffit, with a cast-iron foot.
+   const x=s*(bw/2-.13)
+   box(p,x,dh-.102,.138,.152,.192,.171,iron)
+   box(p,x,dh-.04,.138,.166,.057,.182,zinc)
+   post(p,x,.146,.133,.073,.292,iron)
+   post(p,x,.291,.133,.076,.044,zinc)
    for(let y=.4;y<dh-.11;y+=1.12){
     post(p,s*(bw/2-.13),y,.133,.073,.035,iron)
     box(p,s*(bw/2-.13),y,.049,.036,.024,.105,iron)
@@ -1221,6 +1501,16 @@ export function house(parent,spec,{free=false}={}){
    const trim=style==='bungalow'?darkFascia:lightFascia
    box(p,0,dh+.159,-extent/2,w+.038,.19,extent+.72,trim)
    box(p,0,dh+.04,-extent/2,w+.024,.036,extent+.705,zinc)
+   // Return the folded fascia under the overhang. Its lower shadow joint
+   // and the seams between sheets remain below the flat installation plane.
+   box(p,0,dh+.016,-extent/2,w+.016,.023,extent+.695,anthracite)
+   for(const s of [-1,1]){
+    const count=Math.ceil(w/1.49),sides=Math.ceil(extent/1.49)
+    for(let j=1;j<count;j++)
+     box(p,w*(j/count-.5),dh+.16,-extent/2+s*(extent/2+.36),.022,.19,.018,zinc)
+    for(let j=1;j<sides;j++)
+     box(p,s*(w/2+.019),dh+.16,-extent*j/sides,.018,.19,.022,zinc)
+   }
   }
   const sheets=Math.ceil(w/.984),rear=1-extent
   for(let i=0;i<sheets;i++){
@@ -1271,9 +1561,8 @@ export function house(parent,spec,{free=false}={}){
    box(p,second.x,.049*(2-i),.247+i*.395,1.58,.098*(2-i),.413,gravel)
    box(p,second.x,.095*(2-i)+.021,.247+i*.395,1.601,.043,.423,paving)
   }
-  for(let i=0;i<5;i++)box(p,second.x,-.008,1.125+i*.486,1.562,.028,.473,paving)
  }
- gardenPath(p,id==='garden')
+ gardenPath(p,id==='garden',second)
  const planting=group(p)
  for(const side of [-1,1]){
   const inner=terrace?span*.5+(side<0?.59:.21):1.144
@@ -1282,17 +1571,25 @@ export function house(parent,spec,{free=false}={}){
   if(length<.29)continue
   box(p,x,.006,.43,length,.046,.83,soil)
   box(p,x,.026,.876,length,.058,.059,gravel)
+  for(const s of [-1,1])box(p,x+s*(length*.5-.026),.025,.429,.052,.059,.835,gravel)
   for(let j=0;j<12;j++){
    const dx=side*(inner+.101+j*(length-.16)/11)
-   if(abs(abs(dx)-1.67)<.29)continue
-   const z=.49+.135*sin(j*2.39),h=.137+.105*random()
-   shrub(planting,dx,.028,z,.393,h,.42)
+   const z=.49+.131*sin(j*2.39)
+   // Low ground cover fills the service gap. It shares the clearance
+   // transform of the other plants when a floor unit is actually present.
+   if(abs(abs(dx)-1.67)<.29){
+    for(let i=0;i<4;i++)obj(planting,tuft,dx+.144*cos(i*2.39),.016,z+.131*sin(i*2.39),
+     .243,.116,.231,grassBlade).rotation.y=i
+    continue
+   }
+   const atEnd=j===0||j>9,h=.198+.10*random()+.038*sin(dx*4.4)+(atEnd?.07:0)
+   shrub(planting,dx,.028,z,atEnd?.493:.438,h,.431)
    if((j+side)%3===0)continue
-   const hue=blooms[j%4===0?0:side>0?1:2]
+   const hue=blooms[j%4===0?0:style==='duplex'?4:style==='bungalow'?2:side>0?1:2]
    for(let i=0;i<5;i++){
-    const rx=dx+.157*sin(i*2.39),rz=z+.171*cos(i*2.07),ry=h+.037+random()*.155
+    const rx=dx+.157*sin(i*2.39),rz=z+.171*cos(i*2.07),ry=h+.036+random()*min(.148,.468-h)
     rod(planting,V(dx,.039,z),V(rx,ry,rz),.003,0x637039,branch)
-    const petal=obj(planting,flower,rx,ry,rz,.068,.084,.068,hue)
+    const petal=obj(planting,flower,rx,ry,rz,.079,.091,.079,hue)
     petal.rotation.set(.57+.6*random(),.47*random(),.42*sin(i*j))
     obj(planting,pollen,rx,ry+.003,rz,.018,1,.018,0xf5ae34).quaternion.copy(petal.quaternion)
    }

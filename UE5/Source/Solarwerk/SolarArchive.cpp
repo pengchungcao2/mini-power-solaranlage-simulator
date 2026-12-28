@@ -11,6 +11,14 @@
 #include <utility>
 #ifdef _WIN32
 #include <io.h>
+#if __has_include("Windows/WindowsHWrapper.h")
+#include "Windows/WindowsHWrapper.h"
+#else
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #endif
 
 namespace solar
@@ -882,18 +890,84 @@ std::FILE* openFile(const Path& path,bool writing)
     return std::fopen(path.c_str(),writing?"wb":"rb");
 #endif
 }
-Bytes readFile(const Path& path)
+// A missing file is a successful observation. A lock, size limit or failed
+// read is not: never select an older backup on those grounds.
+bool readImage(const Path& path,std::optional<Bytes>& image,std::size_t limit=maxBytes)
 {
+    image.reset();
     std::error_code error;
     const auto size=fs::file_size(path,error);
-    if(error || size<header || size>maxBytes) return {};
+    if(error) return error==std::errc::no_such_file_or_directory;
+    if(size>limit) return false;
     auto* file=openFile(path,false);
-    if(!file) return {};
+    if(!file) return false;
     Bytes bytes(static_cast<std::size_t>(size));
-    const bool complete=std::fread(bytes.data(),1,bytes.size(),file)==bytes.size() &&
+    const bool complete=(bytes.empty() || std::fread(bytes.data(),1,bytes.size(),file)==bytes.size()) &&
         std::fgetc(file)==EOF && !std::ferror(file);
-    if(std::fclose(file)!=0 || !complete) return {};
-    return bytes;
+    if(std::fclose(file)!=0 || !complete) return false;
+    image=std::move(bytes);
+    return true;
+}
+Bytes readFile(const Path& path)
+{
+    std::optional<Bytes> data;
+    return readImage(path,data) && data?std::move(*data):Bytes{};
+}
+
+bool matchesFile(const Path& path,const Bytes* expected)
+{
+    std::optional<Bytes> data;
+    return readImage(path,data,expected?expected->size():0) && (expected?data==*expected:!data);
+}
+
+bool newerFormat(Bytes& bytes)
+{
+    Stream<true> in{bytes};
+    unsigned id=0,format=0;
+    in(id,format);
+    if(!in.ok || id!=magic) return false;
+    if(format==titleVersion)
+    {
+        in.offset=header;
+        in(format);
+    }
+    return in.ok && format>meterVersion;
+}
+
+// Save and rename share the staging names. Acquire the slot exclusively
+// across processes, and never wait for another writer on the game thread.
+auto lockSlot(const Path& dest)
+{
+    const Path lock=Path(dest).concat(L".lock");
+    std::FILE* file=nullptr;
+#ifdef _WIN32
+    // Delete on close, including process exit.
+    _wfopen_s(&file,lock.c_str(),L"wbxD");
+    auto release=[](std::FILE* f){ std::fclose(f); };
+#else
+    file=std::fopen(lock.c_str(),"wbx");
+    auto release=[lock](std::FILE* f){ std::fclose(f); std::remove(lock.c_str()); };
+#endif
+    return std::unique_ptr<std::FILE,decltype(release)>(file,release);
+}
+
+bool publish(const Path& temp,const Path& dest,bool replace)
+{
+    std::error_code error;
+    if(replace)
+    {
+        fs::rename(temp,dest,error);
+        return !error;
+    }
+    // An empty slot must stay create-only even after the last check.
+#ifdef _WIN32
+    return _wrename(temp.c_str(),dest.c_str())==0;
+#else
+    fs::create_hard_link(temp,dest,error);
+    if(error) return false;
+    fs::remove(temp,error);
+    return true;
+#endif
 }
 
 // Write and verify a sibling first. A failed write, flush, readback or
@@ -902,16 +976,70 @@ bool stageFile(const Path& temp,const Bytes& data)
 {
     auto* file=openFile(temp,true);
     if(!file) return false;
-    bool ok=std::fwrite(data.data(),1,data.size(),file)==data.size() && std::fflush(file)==0;
+    bool ok=(data.empty() || std::fwrite(data.data(),1,data.size(),file)==data.size()) && std::fflush(file)==0;
 #ifdef _WIN32
     if(ok) ok=_commit(_fileno(file))==0;
 #endif
     if(std::fclose(file)!=0) ok=false;
-    if(ok && readFile(temp)==data) return true;
+    if(ok && matchesFile(temp,&data)) return true;
     std::error_code error;
     fs::remove(temp,error);
     return false;
 }
+
+// The caller holds the slot lock. Recheck the file after the slow flush.
+bool replaceChecked(const Path& dest,const Bytes* expected,const Bytes& next)
+{
+    const Path temp=Path(dest).concat(L".tmp");
+    if(!stageFile(temp,next)) return false;
+    if(matchesFile(dest,expected) && publish(temp,dest,expected!=nullptr)) return true;
+    std::error_code error;
+    fs::remove(temp,error);
+    return false;
+}
+
+// Keep the existing .bak untouched until the new primary is in place.
+// The displaced primary stays on disk throughout, including on a failed
+// rotation. Never reuse a pending copy left by an interrupted operation.
+bool replaceAndRotate(const Path& temp,const Path& dest,const Path& backup,
+                      const Bytes& previous,const Bytes* recovery,const Bytes& next)
+{
+    const Path pending=Path(backup).concat(L".tmp");
+    if(!matchesFile(pending,nullptr)) return false;
+#ifdef _WIN32
+    const auto attributes=GetFileAttributesW(dest.c_str());
+    if(attributes==INVALID_FILE_ATTRIBUTES || (attributes&FILE_ATTRIBUTE_READONLY)) return false;
+    const bool swapped=ReplaceFileW(dest.c_str(),temp.c_str(),pending.c_str(),0,nullptr,nullptr)!=0;
+#else
+    std::error_code error;
+    fs::create_hard_link(dest,pending,error);
+    if(error) return false;
+    const bool swapped=matchesFile(pending,&previous) && publish(temp,dest,true);
+    if(!swapped && fs::equivalent(dest,pending,error)) fs::remove(pending,error);
+#endif
+    if(swapped && matchesFile(pending,&previous) && matchesFile(dest,&next) &&
+       matchesFile(backup,recovery) && publish(pending,backup,recovery!=nullptr)) return true;
+
+    // ReplaceFileW can leave the old file under the pending name even on
+    // failure. Restore by rename only, never by rewriting bytes on a full disk.
+    // Leave the pending file intact if another writer took the primary.
+    if(swapped && matchesFile(dest,&next)) publish(pending,dest,true);
+    else if(matchesFile(dest,nullptr) && matchesFile(pending,&previous)) publish(pending,dest,false);
+    return false;
+}
+}
+
+bool replaceProgress(const wchar_t* path,const Bytes& expected,const Bytes& next)
+{
+    if(!path || !*path || next.empty()) return false;
+    const Path dest(path);
+    std::error_code error;
+    if(dest.has_parent_path()) fs::create_directories(dest.parent_path(),error);
+    if(error) return false;
+    const auto lock=lockSlot(dest);
+    const Bytes* previous=expected.empty()?nullptr:&expected;
+    if(!lock || !matchesFile(dest,previous)) return false;
+    return expected==next || replaceChecked(dest,previous,next);
 }
 
 bool canSave(const Game& game,const Life& life)
@@ -947,65 +1075,72 @@ bool inspect(const wchar_t* path,Details& info,Bytes* source)
 Selection inspectSlot(const wchar_t* path,const Selection& previous)
 {
     if(!path || !*path) return {};
-    auto main=readFile(Path(path));
+    std::optional<Bytes> main;
+    if(!readImage(Path(path),main) || (main && newerFormat(*main))) return {};
     if(previous && !previous->backup && previous->source==main) return previous;
     auto slot=std::make_shared<Slot>();
-    const bool rejected=previous && previous->backup && previous->rejectedMain==main;
-    if(!rejected && describe(main,slot->info))
+    const bool rejected=previous && previous->backup && previous->other==main;
+    if(!rejected && main && describe(*main,slot->info))
     {
-        slot->source=std::move(main);
+        slot->source=std::move(*main);
         return slot;
     }
     auto copy=readFile(Path(path).concat(L".bak"));
     if(rejected && previous->source==copy) return previous;
     if(!describe(copy,slot->info)) return {};
     slot->backup=true;
-    slot->rejectedMain=std::move(main);
+    slot->other=std::move(main);
     slot->source=std::move(copy);
     return slot;
 }
 static Bytes readSelection(const wchar_t* path,const Selection& selected)
 {
-    auto data=readFile(Path(path));
-    if(!selected) return data;
-    if(selected->backup)
+    std::optional<Bytes> data;
+    if(!readImage(Path(path),data)) return {};
+    if(selected && selected->backup)
     {
-        if(data!=selected->rejectedMain) return {};
-        data=readFile(Path(path).concat(L".bak"));
+        if(data!=selected->other) return {};
+        if(!readImage(Path(path).concat(L".bak"),data)) return {};
     }
     // Compare the entire selected version, including header, revision and
     // title. The caller adopts these very bytes, never a later re-open.
-    if(data!=selected->source) return {};
-    return data;
+    if(selected && data!=selected->source) return {};
+    return std::move(data).value_or(Bytes{});
 }
 bool currentSlot(const wchar_t* path,const Selection& selected)
 {
     return path && *path && selected && !readSelection(path,selected).empty();
 }
-bool renameSlot(const wchar_t* path,unsigned revision,std::wstring_view title)
+Selection confirmOverwrite(const wchar_t* path,const Selection& selected)
+{
+    if(!path || !*path || !selected) return {};
+    if(selected->backup) return selected;
+    auto target=std::make_shared<Slot>(*selected);
+    if(!readImage(Path(path).concat(L".bak"),target->other) ||
+       (target->other && newerFormat(*target->other))) return {};
+    return target;
+}
+bool renameSlot(const wchar_t* path,unsigned revision,std::wstring_view title,const Selection& selected)
 {
     if(!path || !*path || !validTitle(title)) return false;
     const Path dest(path);
+    const auto lock=lockSlot(dest);
+    if(!lock) return false;
     auto old=readFile(dest);
+    if(selected && (selected->backup || old!=selected->source)) return false;
     const auto snapshot=decode(old);
     if(!snapshot || revision!=snapshot->revision) return false;
     if(snapshot->title==title) return true;
     auto data=titled(old,title);
     if(!decode(data)) return false;
-    Path temp=dest;
-    temp+=".tmp";
-    if(!stageFile(temp,data)) return false;
     // Keep the last gameplay backup when only the title changed.
-    std::error_code error;
-    if(readFile(dest)==old)
-    {
-        fs::rename(temp,dest,error);
-        if(!error) return true;
-    }
-    fs::remove(temp,error);
-    return false;
+    return replaceChecked(dest,&old,data);
 }
 bool save(const wchar_t* path,const Game& game,const Life& life,int award,std::wstring_view title)
+{
+    return save(path,game,life,award,title,confirmOverwrite(path,inspectSlot(path)));
+}
+bool save(const wchar_t* path,const Game& game,const Life& life,int award,std::wstring_view title,const Selection& target)
 {
     if(!path || !*path || !canSave(game,life)) return false;
     // Trials are session-only. Save their accumulated Wh unchanged, with the
@@ -1026,41 +1161,23 @@ bool save(const wchar_t* path,const Game& game,const Life& life,int award,std::w
     std::error_code error;
     if(dest.has_parent_path()) fs::create_directories(dest.parent_path(),error);
     if(error) return false;
-    Bytes previous;
-    if(fs::exists(dest,error))
-    {
-        previous=readFile(dest);
-        // A truncated primary can be replaced after loading the verified
-        // backup. Never replace a locked or otherwise unreadable file.
-        if(previous.empty())
-        {
-            if(fs::file_size(dest,error)>=header || error) return false;
-            Path backup=dest;
-            backup+=".bak";
-            auto recovery=readFile(backup);
-            if(!decode(recovery)) return false;
-        }
-        if(previous==data) return true;
-    }
-    Path temp=dest;
-    temp+=".tmp";
-    if(error || !stageFile(temp,data)) return false;
-    if(decode(previous))
-    {
-        Path backup=dest,stagedBackup=dest;
-        backup+=".bak";
-        stagedBackup+=".bak.tmp";
-        const bool staged=stageFile(stagedBackup,previous);
-        if(staged) fs::rename(stagedBackup,backup,error);
-        if(!staged || error)
-        {
-            if(staged) fs::remove(stagedBackup,error);
-            fs::remove(temp,error);
-            return false;
-        }
-    }
-    fs::rename(temp,dest,error);
-    if(!error) return true;
+    const auto lock=lockSlot(dest);
+    if(!lock) return false;
+    const Path backup=Path(dest).concat(L".bak");
+    // Map the selected bytes and their companion back to the two filenames.
+    const Bytes* previous=target?&target->source:nullptr;
+    const Bytes* recovery=target && target->other?&*target->other:nullptr;
+    if(target && target->backup) std::swap(previous,recovery);
+    const bool rotate=target && !target->backup;
+    // Unknown or damaged data without a verified recovery copy is never
+    // an empty slot. A stale selection must fail even for an identical save.
+    if(!matchesFile(dest,previous) || !matchesFile(backup,recovery)) return false;
+    if(rotate && *previous==data) return true;
+    const Path temp=Path(dest).concat(L".tmp");
+    if(!stageFile(temp,data)) return false;
+    if(matchesFile(backup,recovery) && matchesFile(dest,previous) &&
+       (rotate?replaceAndRotate(temp,dest,backup,*previous,recovery,data):
+               publish(temp,dest,previous!=nullptr))) return true;
     fs::remove(temp,error);
     return false;
 }

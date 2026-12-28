@@ -1472,6 +1472,7 @@ struct PanelMotion
 }
 
 #include "SolarYard.inl"
+#include "SolarRoofSeat.inl"
 #include "SolarJackets.h"
 #include "SolarWire.inl"
 #include "SolarACClearance.inl"

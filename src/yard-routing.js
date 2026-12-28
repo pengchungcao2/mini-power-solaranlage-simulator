@@ -197,7 +197,9 @@ function tighten(path,clear){
   const target=a.clone().lerp(b,d/(d+b.distanceTo(p)))
   if(target.distanceToSquared(p)<.00025**2)continue
   for(const q of [target,target.clone().setY(p.y),p.clone().setY(target.y),p.clone().setX(target.x),p.clone().setZ(target.z)]){
-   for(let scale=1;scale>=.03125;scale*=.5){
+   // A diagonal past the far corner of a house can be metres long.
+   // Its last few millimetres of slack must cover the outer jacket.
+   for(let scale=1;scale>=1/512;scale*=.5){
     const v=p.clone().lerp(q,scale)
     if(a.distanceTo(v)+b.distanceTo(v)>=a.distanceTo(result[i])+b.distanceTo(result[i]))continue
     if(clear(a,v)&&clear(v,b)){result[i]=v;break}
@@ -220,11 +222,45 @@ function ease(path,clear){
  return [...points,path.at(-1)]
 }
 
+// A three-way Y can face back towards its own row. The short centre
+// lead must clear the outer two, and a long diagonal must dip under the
+// low frame edge before returning around the outside of its inlet.
+function dressCollector(l,span,others,solids,intersects,nearby,fits){
+ const k=span.knots,a=k[0],tip=k.at(-1),heel=k.at(-2)
+ const {slot,axis,spread}=l.path.branch
+ const clear=points=>points.every((p,i)=>!i||
+  !solids.some(q=>intersects(points[i-1],p,q))&&!nearby(points[i-1],p,others))
+ if(clear(k)&&fits(l,span))return
+ const exit=a.clone().add(k[1].clone().sub(a).setLength(.008))
+ function tryPath(knots){
+  if(length(knots)>l.path.meters-.001||!clear(knots))return
+  const next=spanAlong(span,knots,false)
+  if(fits(l,next))return next
+  for(const step of [1,-1,2,-2]){
+   const rolled={...next,lay:step*Math.PI/12}
+   if(fits(l,rolled))return rolled
+  }
+ }
+ if(slot===1){
+  const turn=heel.clone().addScaledVector(axis,.004).setY(heel.y+.04)
+  return tryPath([a,exit,turn,heel,tip])
+ }
+ const forward=V(Math.sin(l.yaw),0,Math.cos(l.yaw))
+ const drop=heel.clone().sub(a).dot(forward)>0?.29:.62
+ for(const [side,reach] of [[.028,.003],[.019,-.004],[.019,-.013],[.015,-.009]]){
+  const guard=heel.clone().addScaledVector(axis,reach).addScaledVector(spread,(slot-1)*side)
+  const landing=exit.clone().lerp(guard,drop).setY(tip.y+.005)
+  const next=tryPath([a,exit,landing,guard,heel,tip])
+  if(next)return next
+ }
+}
+
 export function routeYard(game,links,ac,result,fits,blocks,frames,intersects,nearby){
  if(game.loc!==3||!ac||game.acTrack!=null||game.acBends?.length||ac.path.pins?.length||
    links.some(l=>l.path.pins?.length||game.tracks?.[l.id]!=null||game.bends?.[l.id]?.length))return
  const dc=links.filter(l=>!l.path.trunk),rack=dc[0]?.path.rack
- if(!rack?.side||rack.slope||rack.cover||rack.bays.length!==1||dc.length!==4||dc.some(l=>!l.path.mc4))return
+ // Partly populated banks share the same housing, feet and wall turns.
+ if(!rack?.side||rack.slope||rack.cover||rack.bays.length!==1||dc.length>4||dc.some(l=>!l.path.mc4))return
  // The Solarbank rests on 10 mm rubber buffers directly above the runners.
  // Their footprints lie inside the rail boxes. Keep the rest of the real
  // underside open, including the narrow exit over the last runner.
@@ -238,13 +274,24 @@ export function routeYard(game,links,ac,result,fits,blocks,frames,intersects,nea
   if(!f?.at)continue
   for(const x of [.0425,.0575])reserve(peers,l,[f.at(x,-.20,-.032),f.at(x,-.144,-.015)])
  }
- for(const l of links)if(l.path.trunk)reserve(peers,l,(result.get(l)||l.span).knots)
+ const arms=links.filter(l=>l.path.trunk)
+ const triples=arms.filter(l=>l.path.branch?.collector&&l.path.branch.kind===3)
+ for(const l of triples.sort((a,b)=>abs(a.path.branch.slot-1)-abs(b.path.branch.slot-1))){
+  const others=peers.filter(s=>s.link!==l)
+  for(const other of arms)if(other!==l)reserve(others,other,(result.get(other)||other.span).knots)
+  const next=dressCollector(l,result.get(l)||l.span,others,solids,intersects,nearby,fits)
+  if(next)result.set(l,next)
+ }
+ for(const l of arms)reserve(peers,l,(result.get(l)||l.span).knots)
  for(const l of dc)heads.set(l,socket(peers,links,l))
  const order=[ac,...dc.slice().sort((x,y)=>x.span.knots.at(-1).y-y.span.knots.at(-1).y)]
  for(const l of order){
   const active=result.get(l)||l.span,others=peers.filter(s=>s.link!==l)
   const clear=(a,b)=>!solids.some(q=>intersects(a,b,q))&&!nearby(a,b,others)
-  const valid=active.knots.every((b,i,k)=>!i||clear(k[i-1],b))
+  // The wall screws reach across the space behind the jacket. Check
+  // them in both directions, whichever of the two runs is laid first.
+  const valid=active.knots.every((b,i,k)=>!i||clear(k[i-1],b))&&
+   !active.ties.some(t=>t.base&&nearby(t.p,t.p.clone().add(t.base),others))
   const k=l.span.knots
   if(!valid||!fits(l,active)){
    const tail=l===ac?k.findIndex((p,i)=>i>1&&abs(p.z-.049)<.0001&&p.y>.074&&abs(p.x)>1.084):-2
@@ -321,6 +368,7 @@ export function routeYard(game,links,ac,result,fits,blocks,frames,intersects,nea
   }
   const first=peers.length,route=(result.get(l)||l.span).knots
   reserve(peers,l,route)
+  for(const t of (result.get(l)||l.span).ties)if(t.base)reserve(peers,l,[t.p,t.p.clone().add(t.base)])
   // Two neighbouring plug tails are wider than the floor leads.
   if(l!==ac)for(let j=first;j<peers.length;j++){
    const edge=peers[j]

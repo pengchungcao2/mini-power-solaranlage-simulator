@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fieldNoise,terrainTintBytes,terrainSize} from './terrain.js'
 import leaves from '../public/bau-leaf-color.jpg'
 import cutout from '../public/bau-leaf-alpha.jpg'
 import bark from '../public/bau-bark.jpg'
@@ -16,9 +17,12 @@ export function arboretum(load){
  if(materials.length)return materials.slice(0,3)
  const map=load(leaves,[1,1]),alphaMap=load(cutout,[1,1],true)
  map.anisotropy=alphaMap.anisotropy=2
- for(const rgb of [0xbfc6b2,0xe4dfcd,0xe6eac9,0x9dc1bd,0xb6d0cc]){
-  const m=new T.MeshLambertMaterial({color:rgb,map,alphaMap,alphaTest:.39,
-   side:T.DoubleSide,vertexColors:true,emissive:0x82877a})
+ for(const [index,rgb] of [0xb2c3a9,0xe6d9ac,0xe8edcb,0x8cabb7,0xaec0c8].entries()){
+  // The same scan contains solid beech leaves and much finer fir needles.
+  // Averaging a patch of needles at street distance leaves little coverage.
+  // Use different cutoffs in the colour pass and the matching depth pass.
+  const m=new T.MeshLambertMaterial({color:rgb,map,alphaMap,alphaTest:index<3?.34:.192,
+   side:T.DoubleSide,vertexColors:true,emissive:0x737d78})
   // These normals follow the crown envelope. Inverting them on a back face
   // would reveal a dark triangular card on an otherwise sunlit branch.
   m.onBeforeCompile=shader=>{
@@ -26,6 +30,19 @@ export function arboretum(load){
     '#include <normal_fragment_begin>\nnormal *= faceDirection;')
     .replace('#include <color_fragment>',
      '#include <color_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb;')
+    .replace('#include <lights_fragment_end>',`
+     #include <lights_fragment_end>
+     // Warm light transmitted through the thinner, outer leaves. Limit the
+     // effect to the backlit rim and use the actual sun colour and strength.
+     #if NUM_DIR_LIGHTS > 0
+      vec3 sunVector=directionalLights[0].direction;
+      float scatter=max(0.,dot(-normalize(vViewPosition),sunVector));
+      float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+      float thin=smoothstep(.64,1.36,vColor.g);
+      float glow=(.016+.096*scatter*scatter)*(.24+.76*rim)*thin;
+      reflectedLight.directDiffuse+=directionalLights[0].color*diffuseColor.rgb*vec3(1.47,1.06,.51)*glow;
+     #endif
+    `)
   }
   materials.push(m)
  }
@@ -63,14 +80,14 @@ function spray(buf,p,tip,width,roll,light,pine,alt,curve,phase=0,shoot=false,far
  const side=dir.clone().cross(open?out:abs(dir.y)>.96?v(1):up).normalize()
  side.applyAxisAngle(dir,open?(roll-PI*.5)*.64:roll)
  const sideNormal=dir.clone().cross(side)
- const crown=tip.clone().multiplyScalar(.39)
- crown.y=.25+.084*tip.y
+ const crown=tip.clone().multiplyScalar(.45)
+ crown.y=pine?.47+.045*tip.y:phase?.31+.23*(tip.y-4.1):.56
  const skew=sin(phase*1.23),bend=(phase?.56:.64)*cos(phase*2.83),mirror=sin(phase*1.92)<0
  const gold=.123*sin(phase*.89),u=.5*Number(!!alt)
  // Bow both the midrib and the lateral shoots on the main canopy.
  // Short secondary twigs use a single bend to keep the silhouette light.
  const curved=phase&&!pine&&!far&&width>.35&&(!shoot||cos(phase*1.49)>-.27)
- const folded=curved||phase&&cos(phase*1.49)>(shoot?.27:pine?.55:-.18)
+ const folded=curved||phase&&cos(phase*1.49)>(far?.18:shoot?.27:pine?.55:-.18)
  const rows=curved?3:folded||shoot?2:3,cols=folded?3:2
  for(let row=0;row<rows;row++){
   const t=row/(rows-1),mid=p.clone().lerp(tip,t).addScaledVector(sideNormal,t===.5?(curved?.122*width+.052*length:curve):0)
@@ -83,8 +100,10 @@ function spray(buf,p,tip,width,roll,light,pine,alt,curve,phase=0,shoot=false,far
     m.addScaledVector(sideNormal,-span*(.079+t*.094+curve*.19))
     m.addScaledVector(dir,-.116*span*t)
    }
-   const n=crown.clone().addScaledVector(axis,k*.53).addScaledVector(dir,.18*t).normalize()
-   const amount=light*(.63+.56*t+k*bend*.25+(shoot?.098*sin(phase+2*k):0))
+   const n=crown.clone().addScaledVector(axis,k*.77).addScaledVector(dir,.31*t)
+   if(phase)n.addScaledVector(up,.17*cos(phase*1.7))
+   n.normalize()
+   const amount=light*(.54+.71*t+k*bend*.30+(shoot?.14*sin(phase+2*k):0))
    buf.add(m,n,u+.002+(mirror?1-f:f)*.496,w,[amount*(1+gold),amount,amount*(.97-gold)])
    if(row&&col){
     const i=buf.pos.length/3-1,q=i-cols
@@ -102,8 +121,7 @@ export const hedgeSpray=(()=>{
  }
  return b.geo()
 })()
-// Open tapered branch sections share a texture in metric coordinates. The base
-// splits into low root flares, then into gently kinked boughs and fine twigs.
+// Open tapered branch sections share a texture in metric coordinates.
 function branch(buf,p,end,r0,r1,sides=6){
  const d=end.clone().sub(p).normalize(),s=d.clone().cross(abs(d.y)>.94?v(1):up).normalize()
  for(let i=0;i<=sides;i++){
@@ -151,25 +169,34 @@ function grow(pine,variation,far){
  const bark=buffer(),leaf=buffer(),fringe=buffer(),centres=[]
  const stem=y=>v((pine?.008:.039)*y*sin(.95*y+variation),y,(pine?.008:.036)*y*cos(.83*y-variation))
  const top=pine?8.82:7.45
- let before=stem(-.028),radius=pine?.169:.235
- for(const f of [.037,.124,.24,.34,.473,.618,.756,.862,.944,1]){
-  const p=stem(top*f),d=(pine?.127:.158)*(1-.93*f)
-  // Keep the centre of each ring so a widened crown still meets the
-  // original stem. Root flares are centred on the ground anchor.
-  for(let i=0;i<=11;i++)centres.push(before.x,before.z,p.x,p.z)
-  branch(bark,before,p,radius,d,11);before=p;radius=d
+ // One continuous collar sinks through the turf. The buttresses flatten
+ // into the soil before the bark reaches the ground. Keep the same seed
+ // consumption as the old root sections so the crowns do not move.
+ const sides=12,flutes=Array.from({length:16},r)
+ const rings=[-.052,.021,.113,...[.037,.124,.24,.34,.473,.618,.756,.862,.944,1].map(f=>top*f)]
+ for(const [row,y] of rings.entries()){
+  const p=stem(y),axis=stem(y+.01).sub(stem(y-.01)).normalize()
+  const d=(pine?.127:.158)*(1-.93*y/top)
+  const flare=max(0,1-y/.29)**3,base=.52+.66*min(1,y*.93)
+  for(let i=0;i<=sides;i++){
+   const k=i%sides,a=PI*2*(i+.33*flutes[12])/sides
+   const lobe=flutes[k]*(k%2?.23:.87)+.28
+   const n=horiz(a,1),point=p.clone().addScaledVector(n,d*(1+flare*lobe+.029*cos(a*3+flutes[13])))
+   n.y=flare*lobe*1.45-n.dot(axis)/axis.y
+   const light=base*(1+.068*cos(3*a+flutes[14])+.04*sin(a+flutes[15]))
+   bark.add(point,n.normalize(),i/sides,y*.52,[light,light,light])
+   centres.push(p.x,p.z)
+   if(i&&row){
+    const j=bark.pos.length/3-1,q=j-sides-1
+    bark.idx.push(q-1,j-1,j,q-1,j,q)
+   }
+  }
  }
- for(let i=0;i<8;i++){
-  const a=i*2.39
-  branch(bark,horiz(a,.091,.18*r()+.093),horiz(a,.23+.23*r(),-.061),.085,.024)
- }
- while(centres.length<bark.pos.length/3*2)centres.push(0,0)
  let index=0
  const fan=(base,end,width,roll,tint,curve=.11,shoot=false)=>{
   const i=index++
-  if(far&&i%3)return
   const phase=i*2.39996+variation*17.27+.71
-  return spray(leaf,base,end,width*(far?1.37:1),roll,tint,pine,cos(phase)>0,curve,phase,shoot,far)
+  return spray(leaf,base,end,width,roll,tint,pine,cos(phase)>0,curve,phase,shoot,far)
  }
  if(pine){
   for(let j=0;j<19;j++){
@@ -177,11 +204,19 @@ function grow(pine,variation,far){
    const count=9-Math.floor(f*3.1)
    for(let i=0;i<count;i++){
     const a=PI*2*i/count+j*2.47+.38*r()
-    const length=(1.91-1.47*f)*(.82+.34*r()),b=stem(y+.462*r())
+    const length=(.24+1.79*(1-f)**(.73+variation*.18))*(.77+.39*r()),b=stem(y+.36*r())
     const joint=b.clone().add(horiz(a,length*.62,-.56+r()*.44+f*.48))
     const end=joint.clone().add(horiz(a+.32*r()-.15,length*.38,.078+r()*.24))
     if(!far)branch(bark,b,joint,.029-.018*f,.009,5)
-    const light=(.98+.51*f)*(.81+r()*.58)
+    const light=(.84+.55*f)*(.79+r()*.55)
+    if(far){
+     // Every whorl keeps a bowed, drooping arm and an upright fan. Their
+     // shared base connects at the trunk even when viewed from above.
+     fan(b,end,length*1.31,.35-.75*r(),light,-.17*length)
+     const crest=end.clone().add(horiz(a,-length*.12,.17+.18*length))
+     fan(b,crest,length*1.16,1.19+.65*r(),light*1.13,.084*length)
+     continue
+    }
     fan(b,end,length*.92,.29-.61*r(),light,-.22)
     fan(b,end,length*.79,1.15+.68*r(),light*.94,.123)
     fan(b,stem(y+.79).add(horiz(a,length*.62)),length*.87,1.75*r(),light*.92,.086)
@@ -200,13 +235,14 @@ function grow(pine,variation,far){
   const forks=[3,2,4,3,4,2,3,2,4,3,4,4,2,3,2,3,4,2]
   for(let i=0;i<18;i++){
    const f=(i+.5)/18,a=i*2.39+r()*.67,b=stem(1.62+f*4.13+r()*.46)
-   const crownY=2.91+f*4.53+.47*(r()-.5)
-   const radius=.38+1.56*sin(f*PI)**(.43+variation*.09)+.116*sin(a*3.1+variation)
+   const crownY=2.94+f*4.41+.47*(r()-.5)
+   const radius=(.48+1.53*sin((f**(.77+variation*.23))*PI)**(.35+variation*.12))*
+    (1+.125*cos(a+variation)+.089*sin(3.1*a+variation))
    const reach=radius*(.54+.19*r()),rise=(crownY-b.y)*(.63+.21*r())
    const arc=b.clone().add(horiz(a,reach*.43,rise*(.42+.26*r())))
    const fork=b.clone().add(horiz(a+.44*r()-.22,reach,rise))
-   branch(bark,b,arc,.076-.044*f,.05-.028*f)
-   branch(bark,arc,fork,.051-.026*f,.018)
+   branch(bark,b,arc,.076-.044*f,.05-.028*f,far?4:6)
+   branch(bark,arc,fork,.051-.026*f,.018,far?3:6)
    const count=forks[(i+variation*5)%forks.length]
    for(let k=0;k<count;k++){
     const dir=a+.58*(k-(count-1)*.5)+.46*(r()-.5)
@@ -214,7 +250,21 @@ function grow(pine,variation,far){
     const h=crownY+.63*(r()-.5)
     const tip=stem(h).add(horiz(dir,radius*(.74+.32*r())))
     if(!far)branch(bark,origin,tip,.023,.006,4)
-    const spread=.79+.35*r(),sun=.8+.43*f+.26*r()
+    const spread=.81+.35*r(),sun=.74+.52*f+.26*r()
+    if(far){
+     // A complete fork per terminal bough instead of every third spray.
+     // Overlap two shaded inner branches and spread the lit tips in three
+     // dimensions. The whole crown still fits one indexed draw.
+     const node=origin.clone().lerp(tip,.63)
+     const reach=spread*(.59+.27*r()),height=.22+.26*f
+     fan(origin,tip,1.19*spread,PI*r(),sun*.78,.09)
+     fan(origin,tip.clone().add(horiz(dir+.64,.18,height)),.97*spread,PI*r(),sun*.97,.06,true)
+     for(const side of [-1,1]){
+      const end=node.clone().add(horiz(dir+side*(.66+.48*r()),reach,height+.76*(r()-.44)))
+      fan(node,end,spread*(.72+.35*r()),PI*r(),sun*(1.02+.32*r()),.07,true)
+     }
+     continue
+    }
     fan(origin.clone().lerp(tip,.36),tip,.86*spread,PI*r(),sun*.71)
     fan(arc.clone().lerp(fork,.4),fork.clone().add(horiz(dir+.91,.48,.51)),.94*spread,PI*r(),sun*.82)
     for(let n=0;n<9;n++){
@@ -275,40 +325,9 @@ export function plant(t,pine,variation,far=false){
   stem.geometry.boundingBox=null
  }
 }
-// The same low-frequency field shapes both the contours and the damp/dry
-// patches of grass. Interpolate across random lattice points to avoid visible
-// grid edges. This lookup runs once when creating the world.
-function fieldNoise(x,z){
- const u=Math.floor(x),w=Math.floor(z),a=x-u,b=z-w
- const m=a*a*(3-2*a),n=b*b*(3-2*b)
- const sample=(x,z)=>{
-  let k=Math.imul(x,131677)+Math.imul(z,298757)+329219
-  k=Math.imul(k^(k>>>13),139709)
-  k=Math.imul(k^(k>>>15),377419823)
-  return ((k^(k>>>16))>>>0)/2147483648-1
- }
- return (1-n)*((1-m)*sample(u,w)+m*sample(u+1,w))+n*((1-m)*sample(u,w+1)+m*sample(u+1,w+1))
-}
 function terrainTint(){
- const size=256,data=new Uint8Array(size*size*4)
- for(let i=0;i<size*size;i++){
-  // Spend most of the same 256-square texture on the walkable lawn.
-  // The fragment shader uses the inverse of this radial projection.
-  const u=(i%size+.5)/size-.5,w=(Math.floor(i/size)+.5)/size-.5
-  const r=min(.51,Math.sqrt(u*u+w*w)),scale=58/(1-1.70*r)
-  const x=u*scale,z=w*scale,d=r*scale
-  const c=fieldNoise(x*.18+1.6,z*.18-3.1),h=fieldNoise(x*.028-1.42,z*.028+.52)
-  const a=fieldNoise(x*.051+c*.24,z*.063+h*.23),b=fieldNoise(x*.106+h*.37,z*.106-c*.28)
-  const patch=fieldNoise(.64*x+.33*z,.57*z-.27*x)
-  const nap=fieldNoise(.55*x+.192*z+c*.23,.093*z-.039*x)
-  const meadow=T.MathUtils.smoothstep(d+3.7*c+3.1*b,10,23)
-  const slope=T.MathUtils.smoothstep(a+.15*h,-.13,.37)
-  const dry=meadow*(.25+.71*slope)+(1-meadow)*(-.43+.31*patch)
-  const blades=meadow*(.52*a+.31*c+.17*b)+(1-meadow)*(.52*nap+.48*patch)
-  data.set([128+71*dry+27*a+18*b+11*c,128+68*h+33*c+22*b,
-   128+61*b+57*c,128+121*blades],i*4)
- }
- const t=new T.DataTexture(data,size,size)
+ const data=terrainTintBytes()
+ const t=new T.DataTexture(data,terrainSize,terrainSize)
  t.generateMipmaps=true;t.magFilter=T.LinearFilter
  t.minFilter=T.LinearMipmapLinearFilter;t.needsUpdate=true
  return t
@@ -356,6 +375,8 @@ function hinterland(parent,noise){
     float range=length(vViewPosition);
     float depth=1.-exp(-pow(max(fogDensity,.0108)*range*.49,2.));
     float haze=mix(.421,.826,smoothstep(135.,204.,range));
+    // Let the ridge recede into precipitation beyond the nearer fields.
+    haze=mix(haze,.992,smoothstep(.017,.036,fogDensity));
     gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,haze*depth);
    #endif
   `)
@@ -450,8 +471,14 @@ export function rollingFields(parent,lawn){
    sward*=mix(vec3(1.),vec3(.54,.78,.62),verge*(1.-smoothstep(.61,2.1,aa)));
    sward*=1.-.145*pair*border;
    diffuseColor.rgb*=mix(vec3(1.),sward,farm*(1.-.38*smoothstep(1.3,7.8,pixel)));
-  `).replace('#include <fog_fragment>',
-   '#ifdef USE_FOG\n float haze=1.-exp(-pow(max(fogDensity,.0096)*length(vViewPosition)*.474,2.));\n gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,haze*.59);\n#endif')
+  `).replace('#include <fog_fragment>',`
+   #ifdef USE_FOG
+    float range=length(vViewPosition);
+    float haze=1.-exp(-pow(max(fogDensity,.0096)*range*.474,2.));
+    float bank=smoothstep(.017,.036,fogDensity)*smoothstep(15.,70.,range);
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,haze*mix(.59,.955,bank));
+   #endif
+  `)
  }
  const ground=new T.Mesh(geom,lawn);ground.receiveShadow=true;parent.add(ground)
  ground.name='rollingFields'

@@ -57,7 +57,10 @@ def surface(name, source=None, size=220., with_normal=False):
     clustered = name != "M_Horizon" and not name.startswith("M_Work_")
     command = ue.SystemLibrary.get_command_line()
     refresh = (name.startswith('M_Work_') and '-SolarRefreshWork' in command) or (
-        name == "M_Work_bark" and '-SolarRefreshBark' in command)
+        name == "M_Work_bark" and '-SolarRefreshBark' in command) or (
+        name == "M_Horizon" and '-SolarRefreshSky' in command) or (
+        name == "M_Work_field" and '-SolarRefreshField' in command) or (
+        name in ("M_Pane", "M_Foliage") and '-SolarRefreshExterior' in command)
     if updating and not refresh:
         if clustered:
             mat = ASSETS.load_asset(key)
@@ -121,13 +124,40 @@ def surface(name, source=None, size=220., with_normal=False):
     def param(name_, value):
         return expr("ScalarParameter", parameter_name=name_, default_value=value)
 
+    def custom_pin(label):
+        pin = ue.CustomInput()
+        pin.set_editor_property("input_name", label)
+        return pin
+
     if name == "M_Horizon":
         mat.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_UNLIT)
         mat.set_editor_property("two_sided", True)
         mat.set_editor_property("is_sky", True)
         direction = mul(expr("CameraVectorWS"), expr("Constant", r=-1.))
-        rgb = sample(texture, direction, ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
-        output(mul(rgb, param("SkyGain", 4250.)), PROPS.MP_EMISSIVE_COLOR)
+        # Reuse the local HDR for cloud structure only. Its horizon and
+        # photographed sun would contradict the simulated date and heading.
+        def cloud_field(xy_rotation, lift):
+            ray = expr("Custom", code=xy_rotation, inputs=[custom_pin("Ray")],
+                       output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3)
+            link(direction, ray, "Ray")
+            above = pair("Add", ray, expr("Constant3Vector", constant=ue.LinearColor(0., 0., lift, 1.)))
+            return sample(texture, above, ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+
+        pins = {
+            "Ray": direction, "Beam": expr("VectorParameter", parameter_name="ToSun", default_value=ue.LinearColor(-.5502, .63295, .54464, 1.)),
+            "PhysicalSky": expr("SkyAtmosphereViewLuminance"),
+            "Upper": cloud_field("return Ray;", .245),
+            "Lower": cloud_field("return float3(-Ray.y, Ray.x, 0.62*Ray.z);", .31),
+            "Cover": param("WeatherCover", 0.),
+            "SkyGain": param("SkyGain", 4250.),
+        }
+        sky = expr("Custom", description="Solarwerk daylight and layered clouds",
+                   code=(Path(__file__).with_name("WeatherSky.ush")).read_text(encoding="utf-8-sig"),
+                   inputs=[custom_pin(pin) for pin in pins],
+                   output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3)
+        for pin, value in pins.items():
+            link(value, sky, pin)
+        output(sky, PROPS.MP_EMISSIVE_COLOR)
     else:
         mat.set_editor_property("used_with_instanced_static_meshes", True)
         tint = expr("VectorParameter", parameter_name="Color", default_value=ue.LinearColor(1., 1., 1., 1.))
@@ -240,7 +270,34 @@ def surface(name, source=None, size=220., with_normal=False):
                     c = sample(field_tex, uv, ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
                     noise.append(mul(mask(c, "g"), constant(weight)))
                 signal = add(add(noise[0], noise[1]), noise[2])
-                tint = mul(tint, add(constant(.62), mul(signal, constant(1.577))))
+                # Roads, verges and meadow are one continuous mesh. Use the
+                # painted asphalt's low chroma and cool cast to keep it dark
+                # in snow. Wet wheel tracks reflect more than wet vegetation.
+                params = {"BaseTint": tint, "Paint": coded, "Grain": signal, "Dry": gloss,
+                          "Rain": param("Wetness", 0.), "Frost": param("SnowCover", 0.)}
+                ground_weather = expr("Custom", description="Pavement and pasture",
+                                      inputs=[custom_pin(pin) for pin in params],
+                                      output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4, code="""
+float pavement = 1.0 - smoothstep(0.008,0.062,max(Paint.r,Paint.g)-Paint.b);
+float patch = smoothstep(0.07,0.33,Grain);
+float wet = Rain * pavement;
+float3 base = BaseTint.rgb*(0.62+Grain*1.577);
+float3 powder = float3(0.7,0.765,0.845)*(0.65+0.36*patch);
+float3 slush = base*float3(1.4,1.43,1.48)+patch*0.055;
+base = lerp(base,lerp(powder,slush,pavement),Frost);
+base *= 1.0 - 0.17*Rain - wet*(0.17 + 0.21*patch);
+// Reduce green spill in standing water and preserve broken highlights on
+// wet asphalt. The same grain drives dry aggregate and the shallow films.
+float film = 1.0 - smoothstep(0.20,0.68,patch);
+base *= lerp(float3(1.,1.,1.),float3(.88,.81,1.10),wet);
+float roughness = lerp(Dry-0.09*Rain, 0.34+0.16*patch-0.23*film, wet);
+return float4(base, roughness);
+""")
+                for pin, value in params.items():
+                    link(value, ground_weather, pin)
+                tint = mask(ground_weather, "rgb")
+                gloss = expr("ComponentMask", r=False, g=False, b=False, a=True)
+                link(ground_weather, gloss)
             elif kind == "bark":
                 # The ring seam and the V direction are authored along the limb,
                 # so the grain, ridges and occlusion turn together at each fork.
@@ -263,8 +320,37 @@ def surface(name, source=None, size=220., with_normal=False):
             # Only selected rooms receive a low, warm interior glow at dusk.
             amber = expr("VectorParameter", parameter_name="Interior",
                          default_value=ue.LinearColor(1., .57, .29, 1.))
-            output(mul(amber, param("Night", 0.)), PROPS.MP_EMISSIVE_COLOR)
+            # A sky-facing laminate reflects more of the cloudy horizon at
+            # grazing angles. A down-facing surface cannot see the sky.
+            sky = expr("Custom", description="Sky in panel glass",
+                       inputs=[custom_pin("NormalWS"), custom_pin("ViewWS")],
+                       output_type=ue.CustomMaterialOutputType.CMOT_FLOAT3, code="""
+float3 r = reflect(-ViewWS,NormalWS);
+float edge = 1.-saturate(dot(NormalWS,ViewWS));
+float3 colour = lerp(float3(.41,.59,.79),float3(.12,.27,.54),saturate(r.z));
+return colour * (.75+2.35*edge*edge) * smoothstep(-.08,.12,r.z) * saturate(1.+NormalWS.z);
+""")
+            link(expr("PixelNormalWS"), sky, "NormalWS")
+            link(expr("CameraVectorWS"), sky, "ViewWS")
+            # A broad pool of light behind the actual pane, with a dimmer
+            # jamb and ceiling. Other uses of this material (including the
+            # porch diffuser and cells) retain their uniform emission.
+            pool = expr("Custom", description="Falloff inside the window reveal",
+                        inputs=[custom_pin("PaneUV"), custom_pin("RoomFalloff")],
+                        output_type=ue.CustomMaterialOutputType.CMOT_FLOAT1, code="""
+float2 t = saturate(PaneUV);
+float2 fromLamp = (t-float2(.36,.42))*float2(1.38,1.21);
+float2 rim = min(t,1.-t);
+float border = smoothstep(0.,.16,min(rim.x,rim.y));
+return lerp(1.,(.52+.86*saturate(1.-1.48*dot(fromLamp,fromLamp)))*(.61+.39*border), RoomFalloff);
+""")
+            link(expr("TextureCoordinate"), pool, "PaneUV")
+            link(param("RoomFalloff", 0.), pool, "RoomFalloff")
+            output(pair("Add", mul(mul(amber, pool), param("Night", 0.)), mul(sky, param("SkyReturn", 0.))),
+                   PROPS.MP_EMISSIVE_COLOR)
         elif name == "M_Foliage":
+            # Keep the midrib opaque while allowing soft light through the blade.
+            mat.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
             # Two deciduous branch variants on the top row, two fir variants below.
             # The mask is imported as an sRGB texture, 0.39 maps to ~0.126 in linear.
             opacity = import_map("bau-leaf-alpha.jpg", "T_LeafMask")
@@ -277,6 +363,7 @@ def surface(name, source=None, size=220., with_normal=False):
             tint = mul(tint, sample(texture, uv, ue.MaterialSamplerType.SAMPLERTYPE_COLOR))
             alpha = sample(opacity, uv, ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
             output(mul(mask(alpha, "r"), param("Density", 1.)), PROPS.MP_OPACITY_MASK)
+            output(mul(tint, param("LeafTransmission", .43)), PROPS.MP_SUBSURFACE_COLOR)
         elif name == "M_Meadow":
             # Mix scales to keep the near grass detailed without repeating
             # the same two-metre patch across the full width of the field.
@@ -352,6 +439,8 @@ for recipe in [
     ("M_Stucco", "art-beige_wall_002.jpg", 196., True),
     *(("M_Work_" + s,) for s in ("plain", "cloth", "rubber", "metal", "glass", "skin", "lens", "bark", "foliage", "field", "sprig")),
 ]:
+    if "-SolarOnlyWeather" in ue.SystemLibrary.get_command_line() and recipe[0] not in ("M_Horizon", "M_Work_field", "M_Pane", "M_Foliage"):
+        continue
     try:
         surface(*recipe)
     except Exception:

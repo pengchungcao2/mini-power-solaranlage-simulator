@@ -594,7 +594,7 @@ void ASolarHUD::Home(const ASolarPawn& P)
         Round(R.x,R.y,R.w,R.h,9,Teal);
         Box(R.x,R.y+12,3,36,Mint);
         Hover(R.x,R.y,R.w,R.h);
-        Label(R.x+16,R.y+6,TEXT("Fortsetzen   ·   Umschalt + F9"),16,Mint,282);
+        Label(R.x+16,R.y+6,P.SlotBackup[P.ArchiveLatest]?TEXT("Sicherung   ·   Umschalt + F9"):TEXT("Fortsetzen   ·   Umschalt + F9"),16,Mint,282);
         DrawFace(R.x+16,R.y+27,P.SlotName[P.ArchiveLatest],20,Snow,282,false,1);
     }
     auto ShortcutRow=[&](solarfront::Rect R,const FString& Title,const TCHAR* Key)
@@ -605,7 +605,7 @@ void ASolarHUD::Home(const ASolarPawn& P)
         Box(R.x+R.w-57,R.mid()-10,1,20,Edge);
         Typeface(R.x+R.w-29,R.mid()-10,Key,20,Soft,41,true,1);
     };
-    ShortcutRow(loadFromHome,TEXT("Spielstände 1–10"),TEXT("F9"));
+    ShortcutRow(loadFromHome,P.StartupRequest?TEXT("Wird geladen …"):TEXT("Spielstände 1–10"),TEXT("F9"));
     // Sponsor caption, visually separate from the interactive store links.
     const auto& Ad=parkLaunch;
     Round(Ad.x,Ad.y,Ad.w,Ad.h,9,Ink);

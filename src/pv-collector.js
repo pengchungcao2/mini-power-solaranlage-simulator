@@ -155,6 +155,24 @@ export function arrayJunction(options){
    trunk.exit=across
   }
  }
+ // On three panels in a straight line the shared outlet sits 160 mm
+ // from the middle drop. Facing along that line can put an outer plug
+ // beyond the paid cut even with a perfectly straight jacket. Turn the
+ // Y across the row without moving its surveyed outlet or either end.
+ if(from==='ground'&&plan.id==='garden'&&record.loc===3&&rack?.side&&slots.length===3&&
+   !rack.slope&&!rack.cover&&rack.bays?.length===1&&record.acTrack==null&&!record.acBends?.length&&
+   record.cables?.every((_,i)=>source(i)==='ground'&&!custom(record,i))){
+  const row=last.clone().sub(first).setY(0).normalize()
+  const mid=points[slots[1]],offset=start.clone().sub(mid).setY(0)
+  const along=offset.dot(row)
+  if(first.clone().lerp(last,.5).distanceTo(mid)<.0001&&Math.abs(offset.length()-.16)<.0001&&Math.abs(along)>.16*.7){
+   const out=new Vector3(row.z,0,-row.x)
+   if(out.dot(offset)<0)out.negate()
+   out.addScaledVector(row,Math.sign(along)*.4).normalize()
+   next=start.clone().add(out)
+   trunk.exit=out
+  }
+ }
  const {axis,spread}=collectorFrame(from,slope,start,next,first,last)
  trunk.outlet=new Vector3().crossVectors(axis,spread).normalize()
  const paths=slots.map((i,slot)=>{
