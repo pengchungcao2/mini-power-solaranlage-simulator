@@ -40,7 +40,7 @@ for(int Row=0;Row<=Schedule::pageSize;++Row)
         if(Item.mode==M)
         {
             Round(R.x,R.y,R.w,R.h,7,Enabled?Mint:Selected);
-            Typeface(R.center(),Y+12,Modes[M+1],19,Enabled?Ink:Snow,R.w-12,true,1);
+            Typeface(R.center(),Y+12,Modes[M+1],19,Enabled?OnAccent:Snow,R.w-12,true,1);
         }
         else Button(R,Modes[M+1]);
     }

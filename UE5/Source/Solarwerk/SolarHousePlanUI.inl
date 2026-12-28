@@ -89,5 +89,5 @@ else
 }
 Round(go.x,go.y,go.w,go.h,11,Ready?Gold:Sub);
 if(Ready) Hover(go.x,go.y,go.w,go.h,11);
-Typeface(go.x+17,go.mid()-12,Ready?TEXT("Weiter zu den Modulen"):TEXT("Positionen prüfen"),22,Ready?Ink:Warn,327,false,1);
-if(Ready) Arrow(go.x+go.w-28,go.mid(),8,Ink);
+Typeface(go.x+17,go.mid()-12,Ready?TEXT("Weiter zu den Modulen"):TEXT("Positionen prüfen"),22,Ready?OnAccent:Warn,327,false,1);
+if(Ready) Arrow(go.x+go.w-28,go.mid(),8,OnAccent);

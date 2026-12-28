@@ -68,7 +68,7 @@
                 {
                     FVector2D P,Q;
                     if(!solarhome::project(PC,A,P) || !solarhome::project(PC,Z,Q)) return;
-                    Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),Thickness+2,Ink);
+                    Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),Thickness+2,OnAccent);
                     Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),Thickness,Tint);
                 };
                 const solar::V Up{0.,0.,D.model().height};
@@ -120,7 +120,7 @@
                     Round(X-13,Y-13,26,26,13,Light);
                     Hover(X-13,Y-13,26,26,13);
                     Label(X,Y-9,D.furniture()?FString::Printf(TEXT("M%d"),I+1-L.installed):FString::FromInt(I+1),
-                          D.furniture()?14.f:17.f,L.on(I)?Ink:Snow,23,true);
+                          D.furniture()?14.f:17.f,L.on(I)?OnAccent:Snow,23,true);
                 }
             }
         }

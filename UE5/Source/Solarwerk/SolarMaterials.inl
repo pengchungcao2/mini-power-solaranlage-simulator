@@ -186,5 +186,5 @@ void ASolarHUD::MaterialsPanel(const ASolarPawn& P)
     }
 #endif
     if(!P.MaterialsStatus.IsEmpty())
-        Label(323,Links?609.f:Saved?409.f:268.f,P.MaterialsStatus,18,Gold,796);
+        Label(323,Links?609.f:Saved?409.f:268.f,P.MaterialsStatus,18,Mint,796);
 }

@@ -551,7 +551,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         if(Primary) Round(R.x,R.y,R.w,R.h,7,ActionBlue);
         else Frame(R,Active?Selected:KeyColor);
         Hover(R.x,R.y,R.w,R.h,7);
-        Typeface(R.center(),R.mid()-Height*.5f,Title,Height,Primary?Ink:Snow,R.w-12,true,1);
+        Typeface(R.center(),R.mid()-Height*.5f,Title,Height,Primary?OnAccent:Snow,R.w-12,true,1);
     };
     auto Tab=[&](solarfront::Rect R,const FString& Title,bool Active)
     {
@@ -624,12 +624,12 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
     }
     else
     {
-        Line(play.x+15,78,play.x+15,93,2,Ink);
-        Line(play.x+15,78,play.x+26,85.5f,2,Ink);
-        Line(play.x+15,93,play.x+26,85.5f,2,Ink);
+        Line(play.x+15,78,play.x+15,93,2,OnAccent);
+        Line(play.x+15,78,play.x+26,85.5f,2,OnAccent);
+        Line(play.x+15,93,play.x+26,85.5f,2,OnAccent);
     }
     Typeface(play.center()+11,75,Test.finished()?TEXT("Neustart"):Running?TEXT("Pause"):
-        Test.progress()>0.?TEXT("Weiter"):TEXT("Start"),20,Ink,play.w-39,true,1);
+        Test.progress()>0.?TEXT("Weiter"):TEXT("Start"),20,OnAccent,play.w-39,true,1);
     auto Factor=[](int Rate)
     {
         FString Digits=FString::FromInt(Rate);

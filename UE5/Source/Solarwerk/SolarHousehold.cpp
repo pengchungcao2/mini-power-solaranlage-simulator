@@ -884,7 +884,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
     auto Button=[&](float X,float Y,float W,float D,const FString& Title,bool Focused=false)
     {
         Box(X,Y,W,D,Focused?Lime:Sub);
-        Label(X+W*.5f,Y+(D-19.f)*.5f,Title,19,Focused?Ink:Snow,W-12,true);
+        Label(X+W*.5f,Y+(D-19.f)*.5f,Title,19,Focused?OnAccent:Snow,W-12,true);
     };
     const bool Offline=L.communication();
     const bool Wifi=Offline && L.connection==solar::Life::Connection::Wifi;
@@ -963,7 +963,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         Label(229,105,Date,22,Snow,155);
         Arrow(405,119,7,Mint);
         Label(59,191,L.pendingConnection()?TEXT("Lokale Bilanz seit Simulationsbeginn"):TEXT("Seit Simulationsbeginn"),17,Soft,346);
-        Label(57,216,Total(2),40,Gold,310);
+        Label(57,216,Total(2),40,Mint,310);
         for(int I=0;I<4;++I)
         {
             const int K=I<2?I:I+1;
@@ -981,7 +981,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             for(int I=0;I<3;++I)
             {
                 Label(59,510+34*I,Labels[I],18,Soft,175);
-                Label(251,510+34*I,White(Values[I],I==2?TEXT("€"):TEXT("kWh")),19,I==2?Gold:Snow,163);
+                Label(251,510+34*I,White(Values[I],I==2?TEXT("€"):TEXT("kWh")),19,I==2?Mint:Snow,163);
             }
         }
         else
@@ -1020,8 +1020,8 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         Round(PhoneEntry.x+13,PhoneEntry.mid()-6,12,12,6,Pending?Gold:Mint);
         Typeface(PhoneEntry.x+36,PhoneEntry.y+(Pending?3.f:13.f),TEXT("Solar-App  ·  Tab"),
                  Pending?19.f:21.f,Snow,PhoneEntry.w-65,false,1);
-        if(Pending) Label(PhoneEntry.x+36,PhoneEntry.y+24,Alert,17,Gold,PhoneEntry.w-65);
-        Arrow(PhoneEntry.x+PhoneEntry.w-18,PhoneEntry.mid(),6,Pending?Gold:Mint);
+        if(Pending) Label(PhoneEntry.x+36,PhoneEntry.y+24,Alert,17,Mint,PhoneEntry.w-65);
+        Arrow(PhoneEntry.x+PhoneEntry.w-18,PhoneEntry.mid(),6,Pending?Mint:Mint);
         Chip(eventsAuto.x,eventsAuto.y,eventsAuto.w,eventsAuto.h,AutoStatus,false,L.autoEvents);
     }
     else
@@ -1037,7 +1037,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             Label(X,70,Total(I),23,I==2?Lime:Snow,177);
         }
         Label(54,115,L.pendingConnection()?TEXT("Lokale Simulation   ·   Fernabfrage unterbrochen"):TEXT("Schätzung seit Simulationsbeginn   ·   Keine Messwerte"),17,Soft,845);
-        Label(1176,115,Alert,18,L.incident()?Gold:Mint,425,true);
+        Label(1176,115,Alert,18,L.incident()?Mint:Mint,425,true);
     }
     if(Page==1 || Page==3)
     {
@@ -1119,7 +1119,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         if(L.outage())
         {
             Label(886,295,FString::Printf(TEXT("Last %.0f W     /     Reserve %.0f Wh"),L.load,L.stored),20,Soft,458);
-            Label(886,331,B.storage()==0.?TEXT("Kein Speicher im Plan"):L.overloaded()?TEXT("Zu hohe Last – Geräte ausschalten"):White(L.minutesLeft(),TEXT("Min. bei aktueller Last")),23,Gold,462);
+            Label(886,331,B.storage()==0.?TEXT("Kein Speicher im Plan"):L.overloaded()?TEXT("Zu hohe Last – Geräte ausschalten"):White(L.minutesLeft(),TEXT("Min. bei aktueller Last")),23,Mint,462);
             Label(886,371,FString::Printf(TEXT("Nicht gedeckt   %.0f W     /     Limit %.0f W"),L.unmet,L.backupW()),19,Snow,461);
             Label(886,409,L.called?White(L.repairMinutes,TEXT("Min. bis zum Service")):L.repairMinutes>0.?
                 White(L.repairMinutes,TEXT("Min. bis zur Netzrückkehr")):FString(TEXT("Manueller Test · Netzservice anfordern")),18,Mint,458);
@@ -1139,7 +1139,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
                 Api?TEXT("D    Abfragen prüfen"):Wifi?TEXT("D    WLAN prüfen"):TEXT("D    Verbindung prüfen"),!L.diagnosed);
             if(L.diagnosed)
             {
-                Label(886,478,Api?TEXT("HTTP 429 · Abrufintervall zu kurz"):Wifi?TEXT("Schwaches Signal am Gerät"):TEXT("WLAN erreichbar · App-Sitzung getrennt"),19,Gold,456);
+                Label(886,478,Api?TEXT("HTTP 429 · Abrufintervall zu kurz"):Wifi?TEXT("Schwaches Signal am Gerät"):TEXT("WLAN erreichbar · App-Sitzung getrennt"),19,Mint,456);
                 Label(886,513,Api?TEXT("Seltener abrufen und Daten neu laden."):Wifi?TEXT("Empfang verbessern und neu verbinden."):TEXT("Sitzung erneuern und Ansicht aktualisieren."),18,Snow,456);
             }
             else Label(886,481,TEXT("Diagnose oder direkte Wiederherstellung."),18,Soft,456);
@@ -1151,7 +1151,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             Label(886,314,Shade?FString::Printf(TEXT("Modul %d erhält weniger Licht."),L.affected+1):
                 FString(TEXT("Die Anlage drosselt die Leistung.")),21,Snow,456);
             Label(886,358,Shade?TEXT("Mit T die Modulleistungen vergleichen."):TEXT("Der simulierte Service prüft die Kühlung."),18,Soft,456);
-            if(!L.running) Label(886,416,TEXT("Pause · Mit K die Zeit fortsetzen"),18,Gold,456);
+            if(!L.running) Label(886,416,TEXT("Pause · Mit K die Zeit fortsetzen"),18,Mint,456);
         }
         else
         {
@@ -1161,7 +1161,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             if(L.snow)
             {
                 Label(886,364,TEXT("Dünne Schneeschicht   ·   bis zu 15 % weniger"),19,Snow,456);
-                Label(886,407,FString::Printf(TEXT("Derzeit %.1f %% weniger als ohne Schnee"),L.snowLoss()*100.).Replace(TEXT("."),TEXT(",")),20,Gold,456);
+                Label(886,407,FString::Printf(TEXT("Derzeit %.1f %% weniger als ohne Schnee"),L.snowLoss()*100.).Replace(TEXT("."),TEXT(",")),20,Mint,456);
                 Box(886,450,453,9,Sub);
                 Box(886,450,float(453.*L.snowCover()),9,Snow);
                 Label(886,487,White(L.meltHours,TEXT("h bis zur Schneeschmelze")),19,Soft,453);
@@ -1199,7 +1199,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             }
         }
         if(L.pendingConnection() && !Offline)
-            Label(886,666,FString(TEXT("Weiterhin offen   ·   "))+LinkStatus,16,Gold,456);
+            Label(886,666,FString(TEXT("Weiterhin offen   ·   "))+LinkStatus,16,Mint,456);
         if(L.faulted) Button(serviceAction.x,serviceAction.y,serviceAction.w,serviceAction.h,
             L.called?TEXT("Auftrag bestätigt"):L.outage()?TEXT("E    Techniker anfordern"):Wifi?TEXT("E    WLAN neu verbinden"):
             Api?TEXT("E    Abrufe drosseln und neu laden"):Offline?TEXT("E    App neu verbinden"):

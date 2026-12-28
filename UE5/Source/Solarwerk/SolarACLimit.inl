@@ -92,7 +92,7 @@ void ASolarHUD::ACLimitPanel(const ASolarPawn& PlayerView)
     {
         Round(R.x,R.y,R.w,R.h,10,Active?Gold:Sub);
         Hover(R.x,R.y,R.w,R.h);
-        Typeface(R.center(),R.mid()-11,Title,20,Active?Ink:Snow,R.w-18,true,1);
+        Typeface(R.center(),R.mid()-11,Title,20,Active?OnAccent:Snow,R.w-18,true,1);
     };
     Box(0,0,1440,810,rgb(0x020e19,.81f));
     Round(371,150,698,488,20,Panel);

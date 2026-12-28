@@ -90,7 +90,7 @@ void ASolarHUD::FlowDiagram(const ASolarPawn& PlayerView,bool Offline)
         Typeface(X,Y,Caption,17,Show?Color:Grey,128,true,1);
         const auto Value=std::abs(Watt)>=10000.?Num(std::abs(Watt)*.001,2)+TEXT(" kW"):
             FString::Printf(TEXT("%.0f W"),std::abs(Watt));
-        Typeface(X,Y+21,Show?Value:FString(TEXT("–")),24,Ink,128,true,1);
+        Typeface(X,Y+21,Show?Value:FString(TEXT("–")),24,OnAccent,128,true,1);
     };
     Reading(163,152,TEXT("Solar"),Generation,Amber);
     Reading(439,152,Offline?TEXT("Netz"):Outage?TEXT("Netzausfall"):Net<-.5?TEXT("Einspeisung"):TEXT("Netzbezug"),Net,Blue,!Outage);
@@ -106,7 +106,7 @@ void ASolarHUD::FlowPlot(const ASolarPawn& PlayerView)
     const auto& R=G.review;
     const auto& Curve=R.curves[R.model];
     const auto Blue=rgb(0x5c4db0),Green=rgb(0x007759),Grey=rgb(0x466575);
-    Label(96,469,FString::Printf(TEXT("Mustertag  ·  %s"),Months[R.month]),17,Ink,175);
+    Label(96,469,FString::Printf(TEXT("Mustertag  ·  %s"),Months[R.month]),17,OnAccent,175);
     Label(306,469,TEXT("Solar"),16,Green,58);
     Label(400,469,TEXT("Haus"),16,Blue,76);
     Round(290,474,9,9,4.5f,Green);
@@ -135,7 +135,7 @@ void ASolarHUD::FlowPlot(const ASolarPawn& PlayerView)
         if(I%4==3 && I<95) Line(X+Pitch,Load,X+Pitch,Y(House((I+1)*.25)),1.9f,Blue);
     }
     const float X=Left+float(R.hour*4.)*Pitch;
-    Line(X,500,X,567,1.8f,Ink);
+    Line(X,500,X,567,1.8f,OnAccent);
     for(const bool PV:{true,false})
     {
         const float V=Y(PV?R.now[R.model]:G.meter.load);
@@ -227,7 +227,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
         Arrow(solarfront::appBack.center(),solarfront::appBack.mid(),8,Deep,true);
     }
     const TCHAR* Head=Page==2?TEXT("Geräte"):Page==1?TEXT("Speicher"):TEXT("Solar-App");
-    Typeface(Full?150.f:97.f,96,Head,27,Ink,195,false,1);
+    Typeface(Full?150.f:97.f,96,Head,27,OnAccent,195,false,1);
     const auto Top=solarphone::status;
     const auto Badge=Outage?TEXT("Ausfall"):Offline?TEXT("Offline"):Alert?TEXT("Meldung"):
         Live?TEXT("Online"):G.finished()?TEXT("Vorschau"):TEXT("Spiel");
@@ -259,7 +259,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
                 !L.backup?TEXT("Notstrom aus"):L.overloaded()?TEXT("Notstrom · Überlast"):
                 L.unmet>.5?TEXT("Notstrom reicht nicht"):TEXT("Notstrom aktiv");
             Label(253,420,FlowMode,18,Outage && L.unmet>.5?Coral:Ink,210);
-            if(Full || !Offline) Arrow(483,430,7,Ink);
+            if(Full || !Offline) Arrow(483,430,7,OnAccent);
         }
         else Label(301,420,Outage?TEXT("Kein Notstrom ohne Speicher"):TEXT("Direktversorgung ohne Speicher"),
             19,Outage?Coral:Muted,389,true);

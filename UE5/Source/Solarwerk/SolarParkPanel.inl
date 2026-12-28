@@ -55,7 +55,7 @@ void ASolarHUD::ParkPanel(const ASolarPawn& Pawn)
     auto Key=[&](UI::Area R,const FString& Name,bool Active=false)
     {
         Pressable(R,Active?Mint:Panel);
-        Typeface(R.center(),R.mid()-10,Name,20,Active?Ink:Snow,R.w-14,true,1);
+        Typeface(R.center(),R.mid()-10,Name,20,Active?OnAccent:Snow,R.w-14,true,1);
     };
 
     // The persistent header describes all assets, even if only a subset
@@ -74,7 +74,7 @@ void ASolarHUD::ParkPanel(const ASolarPawn& Pawn)
     Round(668,96,249,5,2.5f,Sub);
     if(Soc>0.) Round(668,96,249.f*float(Soc),5,2.5f,Mint);
     Label(964,39,TEXT("Guthaben in Spielpunkten"),17,Soft,255);
-    Typeface(964,64,UI::amount(F.budget),28,Gold,265,false,1);
+    Typeface(964,64,UI::amount(F.budget),28,Mint,265,false,1);
     Key(UI::leave,TEXT("Menü  ·  Esc"));
 
     Round(28,133,397,492,17,Ink);
@@ -92,7 +92,7 @@ void ASolarHUD::ParkPanel(const ASolarPawn& Pawn)
             Round(R.x+13,R.y+12,29,29,7,Available?Teal:Sub);
             Typeface(R.x+27.5f,R.y+16,FString::FromInt(Option),19,AccentColor,26,true,1);
             Typeface(R.x+53,R.y+15,Name,21,Available?Snow:Soft,154,false,1);
-            Typeface(R.x+280,R.y+16,Points(F.cost(Option,Batch)),18,Available?Gold:Warn,134,true,1);
+            Typeface(R.x+280,R.y+16,Points(F.cost(Option,Batch)),18,Available?Mint:Warn,134,true,1);
             Label(R.x+15,R.y+52,Added,17,Available?Snow:Soft,332);
         };
         Purchase(2,TEXT("PV-Feld"),TEXT("+ ")+UI::amount(double(Batch)*solar::Farm::panelsPerGroup)+
@@ -106,7 +106,7 @@ void ASolarHUD::ParkPanel(const ASolarPawn& Pawn)
     {
         Typeface(48,152,TEXT("Jahr abgeschlossen"),29,Mint,356,false,1);
         Label(49,195,FString::Printf(TEXT("%d / 100 Punkte   ·   +%d %s"),G.score(),Pawn.Award,
-            Pawn.Award==1?TEXT("Münze"):TEXT("Münzen")),19,Gold,358);
+            Pawn.Award==1?TEXT("Münze"):TEXT("Münzen")),19,Mint,358);
         Line(49,238,402,238,1,Edge);
         Typeface(48,256,TEXT("Seit Betriebsbeginn"),20,Soft,352,false,1);
         auto Sum=[&](int I,const TCHAR* Title,const FString& Value)
@@ -168,7 +168,7 @@ void ASolarHUD::ParkPanel(const ASolarPawn& Pawn)
         {
             const float X=49.f+I*183;
             Label(X,697,Name,17,Soft,174);
-            Typeface(X,727,Value,22,I==4?Gold:Snow,174,false,1);
+            Typeface(X,727,Value,22,I==4?Mint:Snow,174,false,1);
         };
         Reading(0,TEXT("Erzeugt"),UI::energy(F.lastPV));
         Reading(1,TEXT("Verkauft"),UI::energy(F.lastSold));

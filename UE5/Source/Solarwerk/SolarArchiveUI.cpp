@@ -615,7 +615,7 @@ void ASolarHUD::ArchivePanel(const ASolarPawn& P)
     Label(200,77,Active?FString::Printf(TEXT("In Betrieb   ·   %d Module   ·   %d Wp   ·   %02d.%02d.%04d   ·   Tag %d"),
         P.Session.cfg.count,P.Session.cfg.count*P.Session.cfg.watts(),L.day,L.month,L.year,L.days+1):
         FString(TEXT("Gespeicherte Anlagen auf diesem Computer")),19,Soft,1000);
-    Label(200,121,FString::Printf(TEXT("Platz %02d"),Selected+1),18,Gold,128);
+    Label(200,121,FString::Printf(TEXT("Platz %02d"),Selected+1),18,Mint,128);
     Label(322,121,P.SlotTime[Selected],18,Soft,898);
     if(Editing)
     {
@@ -661,9 +661,9 @@ void ASolarHUD::ArchivePanel(const ASolarPawn& P)
         const auto Row=archiveRow(I);
         const bool Current=I==Selected;
         Box(Row.x,Row.y,Row.w,Row.h,Current?Teal:rgb(I%2?0x102c40:0x0d2536));
-        Label(213,Row.y+10,FString::Printf(TEXT("%02d"),I+1),18,Current?Gold:Soft,40);
+        Label(213,Row.y+10,FString::Printf(TEXT("%02d"),I+1),18,Current?Mint:Soft,40);
         DrawFace(260,Row.y+9,P.SlotExists[I]?P.SlotName[I]:FString(TEXT("–")),19,Snow,270,false,0);
-        Label(540,Row.y+11,P.SlotText[I],16,P.SlotBackup[I]?Gold:P.SlotExists[I]?Mint:Soft,229);
+        Label(540,Row.y+11,P.SlotText[I],16,P.SlotBackup[I]?Mint:P.SlotExists[I]?Mint:Soft,229);
         if(Editing) continue;
         if(Active) Btn(archiveWrite(I),Current && Action==1?TEXT("Ersetzen?"):TEXT("Speichern"),Current && Action==1);
         if(P.SlotExists[I])

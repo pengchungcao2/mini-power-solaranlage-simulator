@@ -28,7 +28,7 @@ for(int K=0;K<int(solar::Face::Auto);++K)
     }
 }
 key(PlaceUI::reset,TEXT("Alter Standort   ·   R"),false);
-Label(46,646,FString(TEXT("Bisher   ·   "))+PlaceUI::title(Original.face),18,Gold,292);
+Label(46,646,FString(TEXT("Bisher   ·   "))+PlaceUI::title(Original.face),18,Mint,292);
 
 Box(364,173,648,527,Ink);
 Label(384,189,PlaceUI::title(Floor),21,Snow,253);
@@ -140,7 +140,7 @@ if(Ready)
     right(381,FString::Printf(TEXT("Neue DC-Paare   ·   %d"),Price.newRuns),Euros(Price.cableCents-Price.acCents),Snow);
     right(410,TEXT("AC zusätzlich"),Euros(Price.acCents),Snow);
     Box(1040,438,352,1,Edge);
-    right(448,TEXT("Zu zahlen"),Euros(Price.dueCents),Gold,true);
+    right(448,TEXT("Zu zahlen"),Euros(Price.dueCents),Mint,true);
 }
 else
 {

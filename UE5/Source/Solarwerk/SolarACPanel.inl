@@ -35,11 +35,11 @@ if(!Testing)
     if(EndX-GripX>62.f)
     {
         const float Y=EndY-127.f;
-        Line(GripX,GripY-127.f,EndX,Y,6.f,Ink);
+        Line(GripX,GripY-127.f,EndX,Y,6.f,OnAccent);
         Line(GripX,GripY-127.f,EndX,Y,2.4f,Tone);
         for(int I:{-1,1})
         {
-            Line(EndX-12,Y+I*8.f,EndX,Y,6.f,Ink);
+            Line(EndX-12,Y+I*8.f,EndX,Y,6.f,OnAccent);
             Line(EndX-12,Y+I*8.f,EndX,Y,2.4f,Tone);
         }
     }

@@ -21,7 +21,7 @@ void ASolarHUD::CableStation(const ASolarPawn& PlayerView)
     {
         const float X=192.f+178.f*I;
         Round(X,158,164,5,2,I<S?Mint:I==S?Gold:Sub);
-        Label(X,176,FString::Printf(TEXT("%02d   %s"),I+1,Steps[I]),17,I==S?Gold:I<S?Snow:Soft,162);
+        Label(X,176,FString::Printf(TEXT("%02d   %s"),I+1,Steps[I]),17,I==S?Mint:I<S?Snow:Soft,162);
     }
 
     // Close-up schematic. Only the first red end is interactive. The four
@@ -47,7 +47,7 @@ void ASolarHUD::CableStation(const ASolarPawn& PlayerView)
             for(float D:{-1.f,1.f})
             {
                 Line(511+D*58,317,511,406,18,Steel);
-                Line(511+D*58,317,511+D*18,380,23,Gold);
+                Line(511+D*58,317,511+D*18,380,23,Mint);
                 Line(511,406,511-D*34,495,14,Snow);
             }
             Round(495,390,32,32,16,Body); Round(502,397,18,18,9,Steel);
@@ -137,7 +137,7 @@ void ASolarHUD::CableStation(const ASolarPawn& PlayerView)
             FString::Printf(TEXT("Auftrag   /   %d DC-Wege"),Plan.runs),19,Soft,502);
         if(G.cfg.groupedPV())
             Label(744,505,FString(TEXT("Y-Paare (+/−) am Modul   ·   "))+solarbranch::pairs(G.cfg.branchPairs(2),G.cfg.branchPairs(3)),17,Mint,502);
-        if(S==Bench::Crimp) Label(744,533,TEXT("Einmal drücken und halten. Loslassen setzt zurück."),18,Gold,502);
+        if(S==Bench::Crimp) Label(744,533,TEXT("Einmal drücken und halten. Loslassen setzt zurück."),18,Mint,502);
     }
     Label(192,607,TEXT("Du fertigst nur ein Kabelende."),22,Snow,485);
     Label(192,642,G.cfg.groupedPV()?TEXT("Erst die Y-Paare am Modul, dann vier Wege zum Gerät."):

@@ -115,7 +115,7 @@ void ASolarHUD::GaragePanel(const solar::Life& L)
         C.limit<C.minW()?TEXT("Limit unter Mindestleistung"):
         E.watts>0.?TEXT("Lädt zu Hause"):C.mode==EVMode::Cheap?TEXT("Wartet auf Niedrigtarif"):
         C.mode==EVMode::Solar?TEXT("Zu wenig PV-Überschuss"):TEXT("Wartet auf PV oder Netzstart");
-    Label(48,231,State,18,Ready && (Full || E.watts>0.)?Mint:C.enabled?Gold:Soft,288);
+    Label(48,231,State,18,Ready && (Full || E.watts>0.)?Mint:C.enabled?Mint:Soft,288);
     Label(47,257,C.enabled?number(E.soc(),1)+TEXT(" %"):FString(TEXT("–")),33,Snow,133);
     Label(260,267,C.enabled?number(E.stored,1)+TEXT(" / ")+number(C.capacity)+TEXT(" kWh"):
           number(C.capacity)+TEXT(" kWh"),18,Soft,151,true);
@@ -151,7 +151,7 @@ void ASolarHUD::GaragePanel(const solar::Life& L)
     entry(1,TEXT("Netz"),E.today.grid,E.total.grid,Blue);
     entry(2,TEXT("In den Akku"),E.today.charged,E.total.charged,Soft);
     entry(3,TEXT("Verlust"),E.today.loss,E.total.loss,Soft);
-    entry(4,TEXT("Netzkosten"),E.today.cost,E.total.cost,Gold);
+    entry(4,TEXT("Netzkosten"),E.today.cost,E.total.cost,Mint);
     Box(48,551,288,1,Edge);
 
     Box(1022,173,388,527,Ink);
@@ -179,7 +179,7 @@ void ASolarHUD::GaragePanel(const solar::Life& L)
             Hover(R.x,R.y,R.w,R.h);
             Label(R.center(),R.mid()-11,R.x==Minus.x?TEXT("–"):TEXT("+"),22,Snow,26,true);
         }
-        Label(Minus.x+W*.5f,Minus.y+7,Value,19,I==Goal?Gold:Snow,W-74,true);
+        Label(Minus.x+W*.5f,Minus.y+7,Value,19,I==Goal?Mint:Snow,W-74,true);
     };
     field(Power,TEXT("Limit · kW"),number(C.limit*.001,2));
     field(Goal,TEXT("Ladeziel · %"),number(C.target));
@@ -206,10 +206,10 @@ void ASolarHUD::GaragePanel(const solar::Life& L)
         Label(1038,599,TEXT("PV-Überschuss vor Laden"),17,Soft,232);
         Label(1333,599,Offline?FString(TEXT("–")):power(L.gridOut+E.solarW),17,Mint,122,true);
         Label(1038,626,TEXT("Bedarf je Fahrtag"),17,Soft,232);
-        Label(1333,626,number(E.tripKWh(),1)+TEXT(" kWh"),17,E.tripKWh()>E.targetKWh()?Gold:Snow,122,true);
-        if(C.leave==C.back) Label(1038,661,TEXT("24 Stunden unterwegs je Fahrtag"),16,Gold,356);
-        else if(E.total.missed>0.) Label(1038,661,FString(TEXT("Fehlende Fahrenergie   "))+number(E.total.missed,1)+TEXT(" kWh"),16,Gold,356);
-        else if(E.tripKWh()>E.targetKWh()) Label(1038,661,TEXT("Ladeziel reicht für die Strecke nicht aus"),16,Gold,356);
+        Label(1333,626,number(E.tripKWh(),1)+TEXT(" kWh"),17,E.tripKWh()>E.targetKWh()?Mint:Snow,122,true);
+        if(C.leave==C.back) Label(1038,661,TEXT("24 Stunden unterwegs je Fahrtag"),16,Mint,356);
+        else if(E.total.missed>0.) Label(1038,661,FString(TEXT("Fehlende Fahrenergie   "))+number(E.total.missed,1)+TEXT(" kWh"),16,Mint,356);
+        else if(E.tripKWh()>E.targetKWh()) Label(1038,661,TEXT("Ladeziel reicht für die Strecke nicht aus"),16,Mint,356);
         else if(PausedBox) Label(1038,661,TEXT("Separate Wallbox in Geräteliste pausiert"),16,Soft,356);
         else Label(1038,661,TEXT("Strg   ± 1 Min.      ·      Umschalt   ± 1 Std."),16,Soft,356);
     }

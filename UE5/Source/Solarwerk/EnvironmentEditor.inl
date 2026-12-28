@@ -237,7 +237,7 @@ void ASolarHUD::EnvironmentPanel(const ASolarPawn& Pawn)
     Label(331,44,FString::Printf(TEXT("Bisher   %.0f W"),L.pv),22,Snow,214);
     const double Preview=OK?G.environmentPreview(L):0.;
     Label(558,44,OK?FString::Printf(TEXT("Vorschau   %.0f W"),Preview):FString(TEXT("Vorschau   –")),22,Mint,248);
-    if(OK) Label(827,44,FString::Printf(TEXT("%+.0f W"),Preview-L.pv),22,Preview+.5<L.pv?Gold:Mint,151);
+    if(OK) Label(827,44,FString::Printf(TEXT("%+.0f W"),Preview-L.pv),22,Preview+.5<L.pv?Mint:Mint,151);
     Box(1018,25,393,758,Ink);
     Typeface(1038,42,TEXT("Umgebung"),31,Snow,350,false,1);
     Label(1039,89,TEXT("Objekt hinzufügen"),17,Soft,352);
@@ -276,7 +276,7 @@ void ASolarHUD::EnvironmentPanel(const ASolarPawn& Pawn)
     Box(1039,601,351,1,Edge);
     Label(1039,623,!OK?FString(TEXT("Eigenes Haus und Anlage freihalten.")):
         !Pawn.EnvNote.IsEmpty()?Pawn.EnvNote:Pick?FString(TEXT("Pfeiltasten   ·   25 cm verschieben")):
-        FString(TEXT("1 – 3   ·   Objekt hinzufügen")),18,!OK || !Pawn.EnvNote.IsEmpty()?Gold:Mint,351);
+        FString(TEXT("1 – 3   ·   Objekt hinzufügen")),18,!OK || !Pawn.EnvNote.IsEmpty()?Mint:Mint,351);
     Label(1039,657,Pick?TEXT("Umschalt   ·   5 cm   /   Tab   ·   Wechsel"):TEXT("Tab   ·   Nächstes Objekt wählen"),16,Soft,351);
     Key(envCancel,TEXT("Abbrechen"));
     if(OK) Key(envApply,TEXT("Übernehmen"),true);

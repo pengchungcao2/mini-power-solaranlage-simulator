@@ -169,7 +169,7 @@ void ASolarHUD::InvestmentPreview(const ASolarPawn& Pawn)
         const float OriginX=X+21+Column*Pitch;
         if(Column) Box(OriginX-14,Y+37,1,42,Edge);
         Label(OriginX,Y+34,Caption,17,Soft,Pitch-21);
-        Typeface(OriginX,Y+54,Reading,27,Strong?Gold:Snow,Pitch-22,false,1);
+        Typeface(OriginX,Y+54,Reading,27,Strong?Mint:Snow,Pitch-22,false,1);
     };
     Metric(0,TEXT("Investition"),Money(S.invested));
     Metric(1,TEXT("Erzeugung / Jahr"),Num(S.generated,0)+TEXT(" kWh"));
@@ -187,7 +187,7 @@ void ASolarHUD::InvestmentPanel(const ASolarPawn& Pawn)
     // The global message would cover this caption after exporting a PDF.
     // Reserve its own line in the header without moving the data cards.
     const bool WithNotice=Pawn.NoticeTime>0.f;
-    if(WithNotice) Label(660,184,Pawn.Notice,20,Gold,716);
+    if(WithNotice) Label(660,184,Pawn.Notice,20,Mint,716);
     Label(WithNotice?660.f:772.f,WithNotice?214.f:200.f,
         TEXT("Spielsimulation   ·   Beträge in Euro   ·   I zum Schließen"),18,Soft,598);
     if(!E || !E->Totals.valid){
@@ -211,7 +211,7 @@ void ASolarHUD::InvestmentPanel(const ASolarPawn& Pawn)
     Label(80,268,TEXT("Seit Simulationsbeginn"),22,Mint,579);
     Row(80,311,TEXT("Erstkauf"),Money(R.initial),Snow);
     Row(80,346,TEXT("Nachrüstungen abzüglich Gutschriften"),Money(R.upgrades),Snow);
-    Row(80,381,TEXT("Gesamtinvestition"),Money(R.invested),Gold);
+    Row(80,381,TEXT("Gesamtinvestition"),Money(R.invested),Mint);
     Row(80,416,TEXT("Stromkosten gespart"),Money(Saved),Mint);
     Row(80,451,TEXT("Strom aus dem Netz bezahlt"),Money(Pawn.Life.total.gridCost()),Snow);
     Box(80,489,600,1,Edge);
@@ -267,7 +267,7 @@ void ASolarHUD::UpgradeReturns(const ASolarPawn& Pawn)
     };
     Column(477,TEXT("Nettokosten"),Money(D.cost),Snow);
     Column(686,TEXT("Mehrersparnis/Jahr"),Money(D.annual,true),Tone);
-    Column(894,TEXT("Amortisation"),D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Gold);
+    Column(894,TEXT("Amortisation"),D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Mint);
     Box(390,633,595,1,Edge);
     Label(477,639,TEXT("Vorher gespart/Jahr"),18,Soft,190,true);
     Label(686,639,TEXT("Nachher gespart/Jahr"),18,Soft,190,true);
@@ -292,7 +292,7 @@ void ASolarHUD::OptimizerReturns(const ASolarPawn& Pawn,const solar::TigoOffer& 
     Label(985,460,TEXT("Mehrersparnis/Jahr"),19,Soft,189);
     Label(1280,458,Money(D.annual,true),23,D.annual<-.005?rgb(0xff9f73):Mint,191,true);
     Label(985,488,TEXT("Amortisation Tigo"),19,Soft,189);
-    Label(1280,486,D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),23,Gold,191,true);
+    Label(1280,486,D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),23,Mint,191,true);
 }
 
 void ASolarHUD::ApplianceReturns(const ASolarPawn& Pawn)
@@ -324,6 +324,6 @@ void ASolarHUD::ApplianceReturns(const ASolarPawn& Pawn)
     };
     Row(599,TEXT("Verbrauch"),(D.loadDelta>=.05?FString(TEXT("+")):FString())+Num(D.loadDelta,1)+TEXT(" kWh"),Snow);
     Row(623,TEXT("PV-Ersparnis"),Money(D.annual,true),Snow);
-    Row(647,TEXT("Stromrechnung"),Money(D.billDelta,true),D.billDelta>0.?Gold:Mint);
+    Row(647,TEXT("Stromrechnung"),Money(D.billDelta,true),D.billDelta>0.?Mint:Mint);
     Label(45,675,TEXT("Ohne Kaufpreis des Geräts"),15,Soft,245);
 }

@@ -53,7 +53,7 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     }
     Box(1098,99,5,18,Gold);
     Box(1108,99,5,18,Gold);
-    Label(1128,97,TEXT("Pausiert   ·   Kein Kauf"),22,Gold,262);
+    Label(1128,97,TEXT("Pausiert   ·   Kein Kauf"),22,Mint,262);
     const auto* E=Read(Pawn,Q);
     if(!E || !E->Change.valid)
     {
@@ -80,7 +80,7 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     };
     Summary(0,TEXT("Mehrinvestition netto"),Money(D.cost),Snow);
     Summary(1,TEXT("Mehrersparnis pro Jahr"),Money(D.annual,true),D.annual<-.005?Coral:Mint);
-    Summary(2,TEXT("Amortisation des Ausbaus"),D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Gold);
+    Summary(2,TEXT("Amortisation des Ausbaus"),D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Mint);
     Summary(3,TEXT("Änderung der Jahresrendite"),Valid?Signed(After-Before)+TEXT(" Prozentpunkte"):FString(TEXT("–")),
             After<Before-.005?Coral:Mint);
     Round(44,262,1352,406,14,Ink);
@@ -118,7 +118,7 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     Box(67,615,1304,1,Edge);
     Label(67,629,TEXT("Saldo des Ausbaus nach dem ersten Jahr"),21,Snow,555);
     Label(874,629,TEXT("Mehrersparnis minus Zusatzkosten"),20,Soft,342,true);
-    Label(1211,627,Money(D.net,true),25,D.net<0.?Gold:Mint,290,true);
+    Label(1211,627,Money(D.net,true),25,D.net<0.?Mint:Mint,290,true);
     Label(46,684,TEXT("Jahresrendite = jährliche Ersparnis ÷ Gesamtinvestition. Die Amortisation gilt hier nur für den Ausbau."),21,Snow,1341);
     const bool MoreStorage=!Optimizer && Q.Offer.afterWh>Q.Offer.beforeWh && G.settledPolicy!=solar::Policy::Direct;
     const int Reserve=G.settledPolicy==solar::Policy::Reserve?L.reservePercent:10;

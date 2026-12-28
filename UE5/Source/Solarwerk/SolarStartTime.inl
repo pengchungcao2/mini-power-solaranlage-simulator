@@ -121,11 +121,11 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
         if(!Trial)
         {
             Label(350,466,Pawn.Session.cfg.storage()>0.?TEXT("Der Hausspeicher startet leer."):
-                TEXT("Der bisherige Verlauf wird zurückgesetzt."),18,Gold,417);
+                TEXT("Der bisherige Verlauf wird zurückgesetzt."),18,Mint,417);
             Label(350,496,Pawn.Life.ev.cfg.enabled?TEXT("Für das Auto gilt die eingestellte Startladung."):
                 TEXT("Deine Spielstände bleiben unverändert."),17,Soft,417);
         }
-        else Label(350,480,TEXT("Die gewählten Geräte bleiben im Vergleich."),18,Gold,417);
+        else Label(350,480,TEXT("Die gewählten Geräte bleiben im Vergleich."),18,Mint,417);
         Button(startApply,Trial?TEXT("Test starten · Enter"):TEXT("Neu starten · Enter"),true);
         Button(startEdit,TEXT("Startzeit ändern"));
         return;

@@ -45,7 +45,7 @@ void ASolarHUD::ModulePanel(const ASolarPawn& Pawn)
         Label(R.x+11,Y,FString::Printf(TEXT("%02d"),I+1),17,Chosen?Mint:Snow,37);
         Label(R.x+Power,Y,FString::Printf(TEXT("%.0f W"),L.module[I]),17,Snow,76);
         Label(R.x+Total,Y,Num(L.total.module[I],1)+TEXT(" kWh"),17,Snow,108);
-        Label(R.x+Shade,Y,FString::Printf(TEXT("%.0f %%"),100.*Covered),17,Covered>.005?Gold:Soft,86);
+        Label(R.x+Shade,Y,FString::Printf(TEXT("%.0f %%"),100.*Covered),17,Covered>.005?Mint:Soft,86);
         Label(R.x+Kit,Y,B.optimized(I)?TEXT("Aktiv"):(Q.mask&(1ULL<<I))?TEXT("Plan"):TEXT("–"),16,B.optimized(I)?Mint:Soft,68);
     }
     Box(962,172,449,523,Ink);
@@ -67,7 +67,7 @@ void ASolarHUD::ModulePanel(const ASolarPawn& Pawn)
         Label(985,575,Euros(G.balanceCents)+TEXT(" frei"),17,Soft,199);
         Key(solarupgrade::catalog::optimizer,TEXT("Vergleichen   ·   V"));
         if(Q.ready()) Key(tigoBuy,TEXT("Tigo nachrüsten"),true);
-        else Label(985,629,FString::Printf(TEXT("Es fehlen   %s"),*Euros(Q.priceCents-G.balanceCents)),21,Gold,396);
+        else Label(985,629,FString::Printf(TEXT("Es fehlen   %s"),*Euros(Q.priceCents-G.balanceCents)),21,Mint,396);
     }
     else
     {
@@ -99,7 +99,7 @@ void ASolarHUD::ModulePanel(const ASolarPawn& Pawn)
     Label(412,310,FString::Printf(TEXT("Modul %02d    ·    %d × Tigo TS4-A-O 725 W"),Selected+1,Q.quantity),22,Snow,616);
     Label(412,349,Q.quantity>1?TEXT("Alle mit „Plan“ markierten Module im String erhalten einen Tigo."):
         TEXT("Der Optimierer wird am ausgewählten Modul montiert."),18,Soft,616);
-    Label(412,403,FString::Printf(TEXT("Gesamtpreis   %s"),*Euros(Q.priceCents)),24,Gold,616);
+    Label(412,403,FString::Printf(TEXT("Gesamtpreis   %s"),*Euros(Q.priceCents)),24,Mint,616);
     Label(412,446,FString::Printf(TEXT("Restbudget danach   %s"),*Euros(G.balanceCents-Q.priceCents)),19,Snow,615);
     Key(tigoBack,TEXT("Abbrechen"));
     Key(tigoPay,TEXT("Kaufen & montieren"),true);

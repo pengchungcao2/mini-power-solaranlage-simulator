@@ -23,7 +23,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         const float Height=R.w<=80?24.f:21.f;
         Box(R.x,R.y,R.w,R.h,Primary?Gold:Sub);
         Hover(R.x,R.y,R.w,R.h);
-        Typeface(R.center(),R.mid()-Height*.5f,Title,Height,Primary?Ink:Snow,R.w-14,true,1);
+        Typeface(R.center(),R.mid()-Height*.5f,Title,Height,Primary?OnAccent:Snow,R.w-14,true,1);
     };
     auto wh=[](int Wh) {return FString::Printf(TEXT("%d Wh"),Wh);};
     auto wp=[](int Watts) {return FString::Printf(TEXT("%d Wp"),Watts);};
@@ -97,9 +97,9 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
           S==Stage::Mail?TEXT("Neue E-Mail"):S<=Stage::Unpack?TEXT("Lieferung"):TEXT("Montage"),25,Snow,Shopping?253.f:480.f);
     Box(294,84,5,17,Gold);
     Box(304,84,5,17,Gold);
-    Label(322,82,TEXT("Pausiert   ·   Montagelicht"),20,Gold,225);
+    Label(322,82,TEXT("Pausiert   ·   Montagelicht"),20,Mint,225);
     Label(932,45,TEXT("Guthaben"),19,Soft,226,true);
-    Label(932,74,Euros(G.balanceCents),26,Gold,226,true);
+    Label(932,74,Euros(G.balanceCents),26,Mint,226,true);
     Box(30,173,324,527,Ink);
     Box(1022,173,388,527,Ink);
     if(Changing)
@@ -176,7 +176,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             Label(46,402,TEXT("Neue Module  ·  Tab"),20,Snow,292);
             for(int Index=0;Index<O.quantity;++Index)
                 option(planSlot(Index),true,FString::FromInt(Index+1),Index==Slot);
-            Label(46,542,TEXT("Gelb   ·   Aktuelles Modul"),17,Gold,292);
+            Label(46,542,TEXT("Gelb   ·   Aktuelles Modul"),17,Mint,292);
             Label(46,568,TEXT("Grün   ·   Weitere neue Module"),17,Mint,292);
             Label(46,598,TEXT("Modul wählen und auf die"),17,Soft,292);
             Label(46,622,TEXT("gewünschte Position klicken."),17,Soft,292);
@@ -287,7 +287,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
                   NeedsPV?TEXT("Gerät 3 benötigt ein drittes PV-Modul."):
                   NeedsSpace?TEXT("Für Gerät 3 fehlt der Platz."):
                   B.packs>0?TEXT("Alle Batterieplätze sind belegt."):
-                  TEXT("Für diese Anlage ist kein Ausbau verfügbar."),18,Gold,352);
+                  TEXT("Für diese Anlage ist kein Ausbau verfügbar."),18,Mint,352);
             if(B.paired()) Label(1040,302,UTF8_TO_TCHAR(solar::interconnects[B.dock].name),19,Soft,352);
             key(action,TEXT("Zurück zur Anlage"));
             return;
@@ -319,7 +319,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             Label(1040,189,device(Focus)+TEXT("  ·  ")+model(B.stationUnit(Focus)),24,Snow,352);
             right(260,TEXT("Kapazität"),wh(B.stationWh(Focus)),Mint);
             right(297,TEXT("Zusatzakkus"),FString::FromInt(B.stationPacks(Focus)),Snow);
-            Label(1040,368,TEXT("Hier passt kein weiterer Zusatzakku."),18,Gold,352);
+            Label(1040,368,TEXT("Hier passt kein weiterer Zusatzakku."),18,Mint,352);
             key(action,TEXT("Gesamtansicht  ·  Enter"),false);
             return;
         }
@@ -334,7 +334,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             Label(1040,402,TEXT("2   Halterung und Kabel berechnen"),19,Soft,352);
             Label(1040,444,TEXT("3   Wechselrichter und Preis prüfen"),19,Soft,352);
             Label(1040,542,FString(TEXT("Vorschlag   ·   "))+Sites[int(O.site)],17,Mint,352);
-            if(O.quantity==Capacity) Label(1040,572,Reason,17,Gold,352);
+            if(O.quantity==Capacity) Label(1040,572,Reason,17,Mint,352);
             key(action,TEXT("Standort planen  ·  Enter"));
             return;
         }
@@ -422,7 +422,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
                 right(406,TEXT("Kabel zusätzlich"),Euros(O.cableCents),Snow);
             }
         }
-        right(432,TEXT("Zu zahlen"),Euros(O.dueCents),Gold,true);
+        right(432,TEXT("Zu zahlen"),Euros(O.dueCents),Mint,true);
         right(462,Funds?TEXT("Restguthaben"):TEXT("Es fehlen"),Euros(std::abs(G.balanceCents-O.dueCents)),Funds?Snow:Coral);
         Box(1040,492,352,1,Edge);
         right(506,O.pallet()?TEXT("Spedition · Palette"):TEXT("Paketdienst"),weights(),Soft);
@@ -474,8 +474,8 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         Pack?(Added>1?TEXT("Batterien verbinden"):TEXT("Batterie verbinden")):PV?TEXT("Modul anschließen"):TEXT("Leitungen anschließen"),
         Trade || ACOnly?TEXT("Netzanschluss"):TEXT("Funktionstest"),TEXT("In Betrieb")};
     Label(46,191,FString::Printf(TEXT("Auftrag %d"),U.orders),25,Snow,175);
-    if(PV) Label(281,194,Multiple?FString::Printf(TEXT("%d Module"),O.quantity):FString(TEXT("1 Modul")),20,Gold,114,true);
-    else if(Pair || Pack) Label(281,194,Target,20,Gold,114,true);
+    if(PV) Label(281,194,Multiple?FString::Printf(TEXT("%d Module"),O.quantity):FString(TEXT("1 Modul")),20,Mint,114,true);
+    else if(Pair || Pack) Label(281,194,Target,20,Mint,114,true);
     Label(46,236,Pack && Added>1?Batteries:name(O),18,Mint,292);
     Label(46,264,Bundle?Bridge:Before+TEXT("   auf   ")+After,17,Soft,292);
     Label(46,292,FString(TEXT("Bezahlt    "))+Euros(O.dueCents),17,Soft,292);
@@ -499,7 +499,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         Round(1183,209,66,6,3,Ink);
         Label(1070,236,TEXT("Posteingang"),23,Snow,188);
         Round(1282,234,79,29,14,Gold);
-        Label(1321,240,TEXT("1 neu"),16,Ink,68,true);
+        Label(1321,240,TEXT("1 neu"),16,OnAccent,68,true);
         Box(1070,282,292,1,Edge);
         Round(1070,306,9,9,4.5f,Mint);
         Label(1090,300,TEXT("Mini Power"),19,Mint,259);
@@ -665,7 +665,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             if(S==Stage::Reconnect)
                 Detail=FString::Printf(TEXT("PV-Kabel   ·   Eingang %d"),B.lines[U.links].port+1);
             if(S>=Stage::Isolate && S<Stage::Done)
-                Label(1040,550,Walk?TEXT("W loslassen zum Anhalten"):TEXT("E oder Enter für diesen Schritt"),17,Gold,352);
+                Label(1040,550,Walk?TEXT("W loslassen zum Anhalten"):TEXT("E oder Enter für diesen Schritt"),17,Mint,352);
         }
         if(S==Stage::Delivery && O.valid() && solartruck::UpgradeLanding(B,O).pickup)
         {

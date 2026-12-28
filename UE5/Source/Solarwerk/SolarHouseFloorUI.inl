@@ -387,7 +387,7 @@ if(!Rooms && UnderMouse>=0)
 {
     const auto& A=Plan.apps[UnderMouse];
     Label(530,663,FString::Printf(TEXT("%s   ·   %.0f × %.0f cm   ·   Zum Verschieben ziehen"),
-        solarhome::names[A.kind],2.*A.dy(),2.*A.dx()),17,Gold,562);
+        solarhome::names[A.kind],2.*A.dy(),2.*A.dx()),17,Mint,562);
 }
 else Label(530,663,Hint,17,Invalid?Warn:Soft,562);
 if(Rooms)

@@ -39,7 +39,7 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
             Round(Tile.x,Tile.y,Tile.w,Tile.h,10,Current?Gold:Panel);
             Hover(Tile.x,Tile.y,Tile.w,Tile.h,10);
             if(I==P.LanguageFocus && !Current) Box(Tile.x,Tile.mid()-20,4,40,Mint);
-            DrawFace(Tile.center(),Tile.mid()-13,UTF8_TO_TCHAR(solartext::names[I]),26,Current?Ink:Snow,Tile.w-24,true,1);
+            DrawFace(Tile.center(),Tile.mid()-13,UTF8_TO_TCHAR(solartext::names[I]),26,Current?OnAccent:Snow,Tile.w-24,true,1);
         }
         Chip(done.x,done.y,done.w,done.h,TEXT("Zurück"),false,false);
         return;
