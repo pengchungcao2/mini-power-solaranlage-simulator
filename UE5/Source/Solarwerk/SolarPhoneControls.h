@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SolarModel.h"
+#include "SolarGridCharging.h"
 
 // The phone is a controller for the existing installation. No duplicate
 // copy of any setting, meter, service ticket or household clock lives here.
@@ -21,6 +22,7 @@ constexpr Area period(int i) { return {95.f+i*82,467,78,44}; }
 constexpr Area adjust(int dir) { return {dir<0?95.f:455.f,468,51,48}; }
 constexpr Area slider{154,468,293,48},pause{423,467,83,44},action{95,551,411,59};
 constexpr Area history{110,550,381,69};
+constexpr Area savings{305,545,201,79};
 constexpr int windowDays(int period) { return period==1?7:period==2?30:0; }
 constexpr float dayCenter(int i,int days) { return history.x+history.w*(1.f-(i+.5f)/days); }
 
@@ -94,12 +96,31 @@ struct State
 {
     int page=0,period=0;
     bool drag=false,scrub=false;
+    // This is a replay selection, never an operating policy in the archive.
+    bool compareGrid=false,editEnd=false;
+    int gridRow=0;
+    solar::gridcharge::Window interval{};
     Trend trend;
-    void open() { *this={}; }
+    void open()
+    {
+        const auto lastWindow=interval;
+        *this={};
+        interval=lastWindow;
+    }
+    bool canCompare(const solar::Game& g,const solar::Life* l) const
+    {
+        return page==1 && l && canAdjust(g,*l) && solar::gridcharge::device(g.cfg).supported;
+    }
+    void adjustHour(int dir)
+    {
+        int& endpoint=editEnd?interval.until:interval.from;
+        do { endpoint=(endpoint+dir+24)%24; } while(!interval.valid());
+        gridRow=1;
+    }
     void select(int p)
     {
         page=std::clamp(p,0,2);
-        drag=scrub=false;
+        drag=scrub=compareGrid=false;
         trend.close();
     }
     // Review is a preview until the user actually starts the live clock.
@@ -131,6 +152,11 @@ struct State
         {
             if(!l) return Destination::Start;
             if(canBackup(g,*l)) l->toggleBackup();
+            else if(canCompare(g,l))
+            {
+                compareGrid=!compareGrid;
+                drag=scrub=false;
+            }
         }
         return Destination::Stay;
     }
@@ -141,6 +167,7 @@ struct State
                         const ClockArea& clock,bool policyHit)
     {
         if(!held || click) drag=scrub=false;
+        if(compareGrid && !canCompare(g,l)) compareGrid=false;
         const int range=windowDays(period);
         const bool available=!page && range && l && !l->pendingConnection();
         if(!available || !held || click || trend.span!=range) trend.close();
@@ -158,6 +185,15 @@ struct State
             if(page==0 && policyHit && g.cfg.storage()>0.) { select(1); return Destination::Stay; }
             if(page==1)
             {
+                if(compareGrid)
+                {
+                    for(int i=0;i<3;++i) if(mode(i).hit(x,y)) gridRow=i;
+                    if(slider.hit(x,y)) editEnd=!editEnd;
+                    for(int dir:{-1,1}) if(adjust(dir).hit(x,y)) adjustHour(dir);
+                    if(action.hit(x,y)) return activate(g,l);
+                    return Destination::Stay;
+                }
+                if(savings.hit(x,y) && canCompare(g,l)) return activate(g,l);
                 for(int i=0;i<3;++i)
                     if(mode(i).hit(x,y)) { setMode(g,l,i); return Destination::Stay; }
                 if(l && canAdjust(g,*l))

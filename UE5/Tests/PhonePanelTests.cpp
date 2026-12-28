@@ -50,8 +50,10 @@ constexpr Rect answer(int i,bool park=false){return {95,(park?477.f:523.f)+55*i,
 }
 namespace solarui
 {
+struct FDarkSurface { ~FDarkSurface() {} };
 int rgb(int hex,float=1.f){return hex;}
 constexpr int Ink=0x071c2b,Teal=0x114443,Snow=0xf7fbff,Gold=0xffbf3f,Mint=0x67edc5;
+constexpr int OnAccent=Ink;
 constexpr const TCHAR* Months[]={L"Jan",L"Feb",L"Mär",L"Apr",L"Mai",L"Jun",L"Jul",L"Aug",L"Sep",L"Okt",L"Nov",L"Dez"};
 constexpr const TCHAR* Policies[]={L"Eigenverbrauch",L"Reserve",L"Direktversorgung"};
 constexpr const TCHAR* Faults[]={L"Schatten auf der Modulfläche",L"Gateway offline",L"Temperaturwarnung",L"Schutzabschaltung"};
@@ -152,6 +154,14 @@ namespace solarreturns
 // state deterministic here while using the production annual calculation.
 bool waiting=false;
 double annual=0.;
+const solar::gridcharge::Comparison* GridYear(const ASolarPawn& p)
+{
+    assert(p.PhoneUI.canCompare(p.Session,&p.Life));
+    if(waiting) return nullptr;
+    static solar::gridcharge::Comparison result;
+    result=solar::gridcharge::annual(p.Session.cfg,p.Life,p.PhoneUI.interval);
+    return &result;
+}
 FString PhoneSavings(const ASolarPawn& p)
 {
     assert(solarphone::canAdjust(p.Session,p.Life));
@@ -363,7 +373,20 @@ int main()
     click(nav(1));
     assert(h.button(slider) && h.has(L"10 bis 100 %") && h.has(L"Vorgabe  80 %"));
     const double own=solarreturns::annual;
-    assert(own>0 && h.has(L"Schätzung der Simulation") && h.has(solarui::Num(own,2).s));
+    assert(own>0 && h.has(L"Netzladen vergleichen") && h.has(solarui::Num(own,2).s) && h.button(savings));
+    const double chargeBefore=l.stored;
+    solarreturns::waiting=true;
+    click(savings);
+    assert(ui.compareGrid && h.has(L"Berechnung") && !h.has(L"€"));
+    solarreturns::waiting=false;
+    click(mode(2));
+    assert(h.has(L"Spotmarkt 2025") && h.has(L"Intelligent") && h.has(L"Δ Zyklen") && h.has(L"keine Ertragsgarantie"));
+    click(adjust(-1));
+    assert(h.has(L"11:00 – 15:00") && ui.gridRow==1);
+    click(slider); click(adjust(1));
+    assert(h.has(L"11:00 – 16:00") && h.has(L"Ende"));
+    click(action);
+    assert(!ui.compareGrid && l.stored==chargeBefore && l.reservePercent==80 && h.has(L"Vorgabe  80 %"));
     solarreturns::waiting=true;
     click(slider);
     assert(h.has(L"Berechnung") && !h.has(L"€"));

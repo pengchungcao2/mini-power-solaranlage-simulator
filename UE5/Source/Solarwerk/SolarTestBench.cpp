@@ -181,6 +181,9 @@ void ASolarPawn::UpdateLab(double Dt)
     // The three isolated views have no sky bounce to balance a strong fill;
     // above 1.10 the tiles and modules wash out.
     LabFill->SetIntensity((LabDevice?13000.f:17500.f-14500.f*Yard->DuskLevel())*FMath::Min(solarlook::Scene.SkyGain,1.10f));
+    // Diagnostic ablation on offscreen QA captures only.
+    if(CaptureGroup==6 && (CaptureLabel==TEXT("06-no-fill") || CaptureLabel==TEXT("06-neither")))
+        LabFill->SetIntensity(0.f);
     int Captures=0;
     int Sources[3]{-1,-1,-1};
     for(int I=0;I<(TestBench.upgradeView()?2:3);++I)
@@ -218,6 +221,11 @@ void ASolarPawn::UpdateLab(double Dt)
             Camera->ShowFlags.SetMotionBlur(false);
             Camera->ShowFlags.SetTemporalAA(false);
             Camera->ShowFlags.SetDepthOfField(false);
+            if(CaptureGroup==6 && (CaptureLabel==TEXT("06-no-fog") || CaptureLabel==TEXT("06-neither")))
+            {
+                Camera->ShowFlags.SetFog(false);
+                Camera->ShowFlags.SetVolumetricFog(false);
+            }
             auto& Post=Camera->PostProcessSettings;
             Post.bOverride_AutoExposureMinBrightness=true;
             Post.bOverride_AutoExposureMaxBrightness=true;
@@ -575,7 +583,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
     Frame(leave,KeyColor,20);
     Hover(leave.x,leave.y,leave.w,leave.h,20);
     Line(47,20,41,26,2,Snow); Line(41,26,47,32,2,Snow);
-    Typeface(78,10,Test.demo?TEXT("Freier Test"):Pair?TEXT("Ausbau vergleichen"):TEXT("Anlagentest"),30,Snow,Pair?310:173,false,1);
+    Typeface(78,10,Test.demo?TEXT("Freier Test"):Pair?TEXT("Optimierung vergleichen"):TEXT("Anlagentest"),30,Snow,Pair?310:173,false,1);
     if(Pair)
     {
         Label(395,16,FString::Printf(TEXT("%s   ·   %s   ·   Gleicher Haushalt   ·   Vorschau ohne Kauf"),

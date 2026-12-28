@@ -172,7 +172,7 @@ public:
             }else if(b.panelSite(i)==Site::Tile){
                 const double left=b.neighbor(i,-1)<0?4.:1.1,right=b.neighbor(i,1)<0?4.:1.1;
                 const int before=batches.end(i,b.count);
-                const bool shared=b.rowSize(i,before)>1;
+                const bool shared=b.sharedHooks(i,before);
                 for(int sign:{-1,1})
                     seats[seatCount++]={b.cableSeat(i,sign),b.upAxis(i),b.sideAxis(i),b.normal(i)};
                 for(double side:{-1.,1.}){
@@ -220,7 +220,7 @@ public:
                         const auto seat=roofhook::locate(b,i,row,b.hookPosition(i,side,end));
                         return std::abs(d.y-seat.trough)<=14.;
                     };
-                    if(blocked(-1) || (b.rowSize(i,end)==1 && blocked(1)))return false;
+                    if(blocked(-1) || (!b.sharedHooks(i,end) && blocked(1)))return false;
                 }
             }
         }

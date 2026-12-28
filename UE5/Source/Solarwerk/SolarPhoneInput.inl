@@ -21,6 +21,13 @@ inline Destination input(State& ui,solar::Game& g,solar::Life* l,APlayerControll
     else if(press(EKeys::Two)) ui.select(1);
     else if(press(EKeys::Three)) ui.select(2);
     else if(press(EKeys::Enter)) return ui.activate(g,l);
+    else if(ui.compareGrid)
+    {
+        if(press(EKeys::PageUp) || press(EKeys::PageDown)) ui.editEnd=!ui.editEnd;
+        const int dir=int(press(EKeys::Right))-int(press(EKeys::Left));
+        if(dir) ui.adjustHour(dir);
+        if(press(EKeys::K) && l) l->running=!l->running;
+    }
     else if(press(EKeys::C))
     {
         ui.select(1);

@@ -37,10 +37,11 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     }
     if(!Optimizer && Q.Offer.addAC() && Q.Offer.newPacks())
         Project+=FString::Printf(TEXT("   +   %d × BP7000"),Q.Offer.newPacks());
-    Box(0,0,1440,810,rgb(0xeef3f7));
+    Box(0,0,1440,810,Panel);
     const auto Back=solarupgrade::catalog::back;
-    Chip(Back.x,Back.y,Back.w,Back.h,TEXT("Zurück   ·   Esc"),false,true);
-    Typeface(281,38,TEXT("Ausbau vergleichen"),32,Snow,475,false,1);
+    const bool Checkout=Pawn.UpgradeConfirm || Pawn.TigoConfirm;
+    Chip(Back.x,Back.y,Back.w,Back.h,Checkout?TEXT("Angebot prüfen"):TEXT("Zurück   ·   Esc"),false,true);
+    Typeface(281,38,TEXT("Optimierung vergleichen"),32,Snow,475,false,1);
     Label(758,48,FString::Printf(TEXT("Modelljahr ab %02d.%02d.%04d"),L.day,L.month,L.year),21,Mint,312);
     const bool Branches=!Optimizer && Q.Offer.addPanel() && Q.Offer.yCents>0;
     Label(45,97,Project,22,Snow,Branches?465.f:980.f);
@@ -81,7 +82,7 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     };
     Summary(0,TEXT("Mehrinvestition netto"),Money(D.cost),Snow);
     Summary(1,TEXT("Mehrersparnis pro Jahr"),Money(D.annual,true),D.annual<-.005?Coral:Mint);
-    Summary(2,TEXT("Amortisation des Ausbaus"),D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Mint);
+    Summary(2,TEXT("Amortisation der Optimierung"),D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Mint);
     Summary(3,TEXT("Änderung der Jahresrendite"),Valid?Signed(After-Before)+TEXT(" Prozentpunkte"):FString(TEXT("–")),
             After<Before-.005?Coral:Mint);
     Round(44,262,1352,406,14,Ink);
@@ -119,7 +120,7 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     Box(67,615,1304,1,Edge);
     Label(67,629,TEXT("Saldo des Ausbaus nach dem ersten Jahr"),21,Snow,555);
     Label(874,629,TEXT("Mehrersparnis minus Zusatzkosten"),20,Soft,342,true);
-    Label(1211,627,Money(D.net,true),25,D.net<0.?Mint:Mint,290,true);
+    Label(1211,627,Money(D.net,true),25,D.net<-.005?Coral:Mint,290,true);
     Label(46,684,TEXT("Jahresrendite = jährliche Ersparnis ÷ Gesamtinvestition. Die Amortisation gilt hier nur für den Ausbau."),21,Snow,1341);
     const bool MoreStorage=!Optimizer && Q.Offer.afterWh>Q.Offer.beforeWh && G.settledPolicy!=solar::Policy::Direct;
     const int Reserve=G.settledPolicy==solar::Policy::Reserve?L.reservePercent:10;

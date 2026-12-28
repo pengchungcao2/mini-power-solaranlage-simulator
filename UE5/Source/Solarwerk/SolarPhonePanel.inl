@@ -2,6 +2,7 @@ namespace solarreturns
 {
 // SolarInvestment.inl owns the single asynchronous forecast worker.
 FString PhoneSavings(const ASolarPawn& Pawn);
+const solar::gridcharge::Comparison* GridYear(const ASolarPawn& Pawn);
 }
 
 namespace solarui
@@ -391,6 +392,52 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
         }
         else FlowPlot(PlayerView);
     }
+    else if(Page==1 && UI.compareGrid && UI.canCompare(G,&L))
+    {
+        const auto* Year=solarreturns::GridYear(PlayerView);
+        const bool Ready=Year && Year->valid && Year->count==3;
+        const auto& Window=UI.interval;
+        Round(95,145,411,94,16,White);
+        Typeface(110,153,TEXT("Netzladen · Spotmarkt 2025"),20,Deep,380,false,1);
+        if(Ready)
+        {
+            const auto& Row=Year->rows[UI.gridRow];
+            Label(110,181,TEXT("Bezug ")+Num(Row.importKWh,1)+TEXT(" kWh   ·   Kosten ")+
+                Num(Row.costEuro,2)+TEXT(" €"),16,Muted,380);
+            Label(110,206,TEXT("Netz → Akku ")+Num(Row.gridChargeKWh,1)+TEXT(" kWh   ·   ")+
+                Num(Row.cycles,1)+TEXT(" Zyklen"),16,Muted,380);
+        }
+        else Label(110,184,Year?TEXT("Nicht verfügbar"):TEXT("Berechnung …"),18,Muted,380);
+        for(int I=0;I<3;++I)
+        {
+            const auto R=solarphone::mode(I);
+            const bool Chosen=I==UI.gridRow;
+            Surface(R,Chosen?Pick:White);
+            const auto Title=I==0?TEXT("Nur Solarstrom"):I==1?TEXT("Zeitfenster"):TEXT("Intelligent · abends");
+            Typeface(110,R.y+7,Title,18,Chosen?White:Deep,185,false,1);
+            if(!Ready) continue;
+            const auto& Row=Year->rows[I];
+            const auto Difference=I?Num(Row.savedEuro,2)+TEXT(" € gespart"):FString(TEXT("Basis"));
+            Typeface(301,R.y+7,Difference,18,Chosen?White:Row.savedEuro<0.?Coral:Green,190,false,1);
+            const auto Change=I?TEXT("Δ Bezug ")+Num(Row.extraKWh,1)+TEXT(" kWh   ·   Δ Zyklen ")+
+                Num(Row.extraCycles,1):FString(TEXT("Kein Laden aus dem Netz"));
+            Label(110,R.y+33,Change,16,Chosen?PickSoft:Muted,380);
+        }
+        for(int Dir:{-1,1})
+        {
+            const auto Key=solarphone::adjust(Dir);
+            Surface(Key,White);
+            Typeface(Key.center(),Key.mid()-13,Dir<0?TEXT("−"):TEXT("+"),26,Green,40,true,1);
+        }
+        const auto Track=solarphone::slider;
+        Surface(Track,White);
+        const auto Schedule=FString::Printf(TEXT("%s   %02d:00 – %02d:00"),UI.editEnd?TEXT("Ende"):TEXT("Start"),
+            Window.from,Window.until);
+        Typeface(Track.center(),Track.mid()-10,Schedule,19,Deep,265,true,1);
+        Label(110,524,TEXT("Modellrechnung · keine Ertragsgarantie"),16,Muted,380);
+        Action(TEXT("Zurück zum Speicher"));
+        Label(110,614,TEXT("Bundesnetzagentur | SMARD.de · CC BY 4.0"),14,Muted,380);
+    }
     else if(Page==1)
     {
         if(!Battery)
@@ -480,10 +527,11 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
                     Typeface(195,551,Heading,17,Deep,184,true,1);
                     Typeface(195,573,Duration,22,TooHigh?Coral:Deep,184,true,1);
                     Label(195,601,Detail,16,Muted,184,true);
-                    Round(305,545,201,79,14,Leaf);
+                    const bool Compare=UI.canCompare(G,&L);
+                    Surface(solarphone::savings,Leaf,Compare,14);
                     Typeface(405,551,TEXT("Ersparnis pro Jahr"),17,Deep,184,true,1);
                     Typeface(405,573,solarreturns::PhoneSavings(PlayerView),22,Green,184,true,1);
-                    Label(405,601,TEXT("Schätzung der Simulation"),16,Muted,184,true);
+                    Label(405,601,Compare?TEXT("Netzladen vergleichen"):TEXT("Schätzung der Simulation"),16,Muted,184,true);
                 }
             }
             else if(Live)

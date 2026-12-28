@@ -56,7 +56,8 @@ struct HomeState
     bool store(const fs::path& p) const { return archive::save(p.wstring().c_str(),g,l,award); }
     bool open(const fs::path& p) { return archive::load(p.wstring().c_str(),g,l,award); }
     void start(Site site,int unit,int panels,bool freePlay=true,int panel=1,bool legacyDirect=false,
-               bool planned=false,bool custom=false,bool outlet=false,double acRouteCm=0.,bool shortMount=false)
+               bool planned=false,bool custom=false,bool outlet=false,double acRouteCm=0.,bool shortMount=false,
+               bool turnFirst=false)
     {
         g.cfg.assignJob(int(site));
         g.cfg.count=panels;
@@ -78,6 +79,7 @@ struct HomeState
             g.cfg.design.acY=-215.;
         }
         g.plan(freePlay);
+        if(turnFirst) assert(g.cfg.rotatePanel(0));
         if(custom)
         {
             auto& d=g.cfg.design;
@@ -434,6 +436,23 @@ void paidMove(const fs::path& dir)
         }
     }
     std::puts("PASS archive: paid Anker and Zendure position changes, zero duplicate charges");
+}
+
+void mixedOrientation(const fs::path& dir)
+{
+    HomeState created,restored;
+    created.start(Site::Garden,3,2,true,0,false,false,false,false,0.,false,true);
+    const auto slot=dir/"MixedOrientation.swa",copy=dir/"MixedOrientationCopy.swa";
+    assert(created.store(slot) && restored.open(slot));
+    const auto& b=restored.g.cfg;
+    assert(b.count==2 && b.transposed(0) && !b.transposed(1) && b.layoutOK());
+    for(int i=0;i<2;++i)
+    {
+        assert((b.center(i)-created.g.cfg.center(i)).size()<.001);
+        assert(b.angle(i)==created.g.cfg.angle(i) && b.angle(i)==0);
+    }
+    assert(restored.store(copy) && read(slot)==read(copy));
+    std::puts("PASS archive: mixed aspects retained, unchanged yaw and byte-identical resave");
 }
 
 void unavailableLead(const fs::path& dir)
@@ -2053,6 +2072,7 @@ int main(int argc,char** argv)
     relocatedOutlet(dir);
     historicLead(dir);
     paidMove(dir);
+    mixedOrientation(dir);
     unavailableLead(dir);
     pendingRelocation(dir);
     retainedConnection(dir);

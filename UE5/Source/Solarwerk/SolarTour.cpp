@@ -239,11 +239,16 @@ struct FSolarUpgradeTour
         }
         const int Time=Age-Start;
         Press(48,solarupgrade::action);
-        Expect(54,P.UpgradeConfirm && U.orders==Order,TEXT("upgrade-review"));
+        Expect(54,P.UpgradeComparing && P.UpgradeConfirm && U.orders==Order &&
+            G.balanceCents==StartBalance-Spent,TEXT("optimization-before-after"));
+        Press(58,solarupgrade::catalog::back);
+        Expect(62,!P.UpgradeComparing && P.UpgradeConfirm && U.orders==Order,TEXT("upgrade-review"));
         Press(66,solarupgrade::action);
         Expect(72,!P.UpgradeConfirm && U.orders==Order && G.balanceCents==StartBalance-Spent,TEXT("upgrade-cancel"));
         Press(84,solarupgrade::action);
-        Expect(92,P.UpgradeConfirm && P.UpgradeChoice==Choice,TEXT("upgrade-reconfirm"));
+        Expect(92,P.UpgradeComparing && P.UpgradeConfirm && P.UpgradeChoice==Choice,TEXT("upgrade-reconfirm"));
+        Press(96,solarupgrade::catalog::back);
+        Expect(101,!P.UpgradeComparing && P.UpgradeConfirm && U.orders==Order,TEXT("optimization-review"));
         Press(105,solarupgrade::pay);
         if(Time==113)
         {

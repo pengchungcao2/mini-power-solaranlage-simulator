@@ -95,7 +95,7 @@ void ASolarHUD::ModulePanel(const ASolarPawn& Pawn)
     if(!Pawn.TigoConfirm) return;
     Box(0,0,1440,810,Dim);
     Box(383,229,674,359,Ink);
-    Typeface(412,254,TEXT("Nachrüstung bestätigen"),30,Mint,616,false,1);
+    Typeface(412,254,TEXT("Optimierung bestätigen"),30,Mint,616,false,1);
     Label(412,310,FString::Printf(TEXT("Modul %02d    ·    %d × Tigo TS4-A-O 725 W"),Selected+1,Q.quantity),22,Snow,616);
     Label(412,349,Q.quantity>1?TEXT("Alle mit „Plan“ markierten Module im String erhalten einen Tigo."):
         TEXT("Der Optimierer wird am ausgewählten Modul montiert."),18,Soft,616);

@@ -1021,10 +1021,10 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     const bool Device=I==B.count && !G.landscaping;
     const auto Total=B.wireLength();
     const bool Ready=B.layoutOK();
-    const auto PVInputs=B.park()?solar::pvplan::Plan{}:solar::pvplan::plan(B);
+    const auto PVInputs=B.park()?solar::pvplan::Plan{}:G.inputPlan();
     const bool InputBlocked=PVInputs.unsafe();
     const bool ACReachable=B.park() || (G.stage!=solar::Stage::BuildPlan && !G.editedAC()) || B.acLeadsFit(B.outletAnchor());
-    const bool Valid=Ready && Total>=0. && ACReachable && !InputBlocked;
+    const bool Valid=Ready && Total>=0. && ACReachable && !InputBlocked && !G.studyMode();
     auto* PC=GetOwningPlayerController();
     if(!PC) return;
     auto Screen=[&](solar::V V)
@@ -1041,17 +1041,11 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         Box(X-W*.5f,Y-17,W,34,Active?(Valid?Gold:Warn):Ink);
         Label(X,Y-10,Name,19,Active?OnAccent:Snow,W-5,true);
     };
-    // A blocked pointer can pass over occupied rails. Show the requested
-    // footprint, but never move the actual module into an invalid position.
-    if(const auto* Motion=PlayerView.PanelMovement(); G.freePlay && Motion && Motion->panel==I &&
-       I>=0 && I<B.count && !G.landscaping && !G.wiring && !solar::Build::indoor(PlayerView.PlanningFace))
+    auto Footprint=[&](const solar::Build& Preview,int Index,auto Tone)
     {
-        auto Preview=B;
-        if(Motion->blocked) Preview.pose[I]=Motion->wanted;
-        const double H=B.height()*.5, W=B.width()*.5;
-        const auto Tone=Motion->blocked?Warn:Motion->snapped?Mint:Gold;
-        const FVector2D Corners[]={Screen(Preview.local(I,-H,-W,1.)),Screen(Preview.local(I,-H,W,1.)),
-            Screen(Preview.local(I,H,W,1.)),Screen(Preview.local(I,H,-W,1.))};
+        const double H=Preview.panelHeight(Index)*.5, W=Preview.panelWidth(Index)*.5;
+        const FVector2D Corners[]={Screen(Preview.local(Index,-H,-W,1.)),Screen(Preview.local(Index,-H,W,1.)),
+            Screen(Preview.local(Index,H,W,1.)),Screen(Preview.local(Index,H,-W,1.))};
         for(int K=0;K<4;++K)
         {
             const auto P=Corners[K],Q=Corners[(K+1)%4];
@@ -1059,6 +1053,28 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
             Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),4.f,OnAccent);
             Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),2.3f,Tone);
         }
+    };
+    // Show the rest of the full surface without adding unconnected
+    // modules to the quote, the wiring, the save or the energy model.
+    const auto& Filled=PlayerView.PlanCapacity;
+    if(Filled.count>B.count && !Device && !G.landscaping && !G.wiring)
+    {
+        auto Preview=B;
+        for(int K=B.count;K<Filled.count;++K)
+        {
+            const auto Place=Filled.slots[K];
+            Preview.locatePanel(0,Place.u,Place.v,Place.turned);
+            Footprint(Preview,0,Mint);
+        }
+    }
+    // A blocked pointer can pass over occupied rails. Show the requested
+    // footprint, but never move the actual module into an invalid position.
+    if(const auto* Motion=PlayerView.PanelMovement(); G.freePlay && Motion && Motion->panel==I &&
+       I>=0 && I<B.count && !G.landscaping && !G.wiring && !solar::Build::indoor(PlayerView.PlanningFace))
+    {
+        auto Preview=B;
+        if(Motion->blocked) Preview.pose[I]=Motion->wanted;
+        Footprint(Preview,I,Motion->blocked?Warn:Motion->snapped?Mint:Gold);
     }
     const auto WireOwner=G.wiring?solar::routing::downlead(B,I):I;
     if(G.wiring)
@@ -1152,7 +1168,8 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     Button(help,TEXT("Steuerung"),PlayerView.PlanHelp);
     Button(restore,TEXT("Rückgängig"));
     Button(toggleScene,B.emptyLot?TEXT("Umfeld anzeigen"):TEXT("Umfeld ausblenden"));
-    Button(rotateView,TEXT("Ansicht wechseln"));
+    const bool PanelPlan=Draft && !B.park() && Mode==0;
+    Button(rotateView,PanelPlan?(PlayerView.Plan2D?TEXT("3D-Ansicht"):TEXT("2D-Belegung")):TEXT("Ansicht wechseln"));
     if(Draft && !B.park() && !G.landscaping)
     {
         const auto AC=solar::houseui::outletPlan;
@@ -1250,8 +1267,9 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
             else if(Motion->snapped) Hint=TEXT("Eingerastet   ·   Umschalt zum Lösen");
             else if(Motion->fine) Hint=FString::Printf(TEXT("Frei   ·   %s / %s cm"),*Num(Height,1),*Num(B.across(I),1));
         }
-        Left=B.ballast()?TEXT("− 15° drehen"):TEXT("Links anlegen");
-        Right=B.ballast()?TEXT("+ 15° drehen"):TEXT("Rechts anlegen");
+        if(PanelPlan && Filled.count>0) Hint=FString::Printf(TEXT("Fläche: %d Module · Mit Gerät: %d"),Filled.count,B.count);
+        Left=PanelPlan?TEXT("90° drehen"):B.ballast()?TEXT("− 15° drehen"):TEXT("Links anlegen");
+        Right=PanelPlan?TEXT("Fläche füllen"):B.ballast()?TEXT("+ 15° drehen"):TEXT("Rechts anlegen");
     }
     FString Part=Device?DeviceName(B):FString(G.landscaping?TEXT("Objekt wählen"):Modules[B.panel]);
     if(!B.park() && !Device && !G.landscaping && I>=0 && I<B.count)
@@ -1262,6 +1280,11 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     }
     if(G.wiring && B.branchCount(G.leadPort(I))>1)
         Part=FString::Printf(TEXT("%s %d/3 · "),WireOwner==I?TEXT("Hauptleitung"):TEXT("Zum Y"),B.lines[I].bends)+Part;
+    if(G.canStudy() && I<2)
+    {
+        Name=G.studyMode()==1?TEXT("2S · In Reihe"):G.studyMode()==2?TEXT("2P · Parallel"):TEXT("1 × 1 · MPPT");
+        Hint=TEXT("J · Vorschau 1 / 2S / 2P");
+    }
     Label(57,330,Part,17,Soft,340);
     Button(minus,TEXT("")); Button(plus,TEXT(""));
     Arrow(minus.center(),minus.mid(),7.4f,Snow,true); Arrow(plus.center(),plus.mid(),7.4f,Snow);
@@ -1315,11 +1338,12 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         else if(Year || B.park()) Status+=TEXT("   ·   ca. ")+Num(Year?Year->generated:G.year(),0)+TEXT(" kWh/Jahr");
     }
     Box(56,550,341,1,Edge);
-    if(!Valid) Round(total.x,total.y,total.w,total.h,9,rgb(0x482d29));
+    if(!Valid) Round(total.x,total.y,total.w,total.h,9,Panel);
     Typeface(total.center(),total.mid()-11,Status,22,Valid?Mint:Warn,329,true,1);
     Round(order.x,order.y,order.w,order.h,10,Valid?Gold:Sub);
     if(Valid && !PlayerView.PlanHelp) Hover(order.x,order.y,order.w,order.h,10);
     const auto Action=InputBlocked?FString(TEXT("Anschluss nicht zulässig")):
+        G.studyMode()?FString(TEXT("J · Zurück zur Belegung")):
         FString(Draft?TEXT("Material prüfen"):TEXT("Änderungen übernehmen"));
     Typeface(order.x+15,order.mid()-12,Action,22,Valid?OnAccent:Soft,268,false,1);
     Arrow(order.x+order.w-25,order.mid(),8,Valid?OnAccent:Soft);
@@ -1334,7 +1358,8 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         Label(473,186,TEXT("Steuerung"),28,Snow,410);
         Label(473,232,G.freePlay && Mode==0?TEXT("Ziehen oder Pfeiltasten   ·   Kanten rasten ein"):
             TEXT("Ziehen oder Pfeiltasten zum Verschieben"),20,Mint,469);
-        Label(473,269,TEXT("Mausrad zum Zoomen, mittlere Taste zum Drehen"),18,Snow,470);
+        Label(473,269,PanelPlan?TEXT("T   90°     M   Fläche füllen     Y   2D / 3D"):
+            TEXT("Mausrad zum Zoomen, mittlere Taste zum Drehen"),18,Snow,470);
         Label(473,306,G.freePlay && Mode==0?TEXT("Tab   Weiter     Umschalt   Frei     Pos1   Zurücksetzen"):
             TEXT("Tab   Weiter     Umschalt   Fein     Pos1   Zurücksetzen"),18,Snow,470);
         Label(473,343,TEXT("U   Gerät     C   Kabel     N   Umgebung     H   Umfeld"),18,Snow,470);
@@ -1503,13 +1528,9 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
         Box(439,654,562,104,Ink);
         Hover(439,654,562,104,15);
         Round(462,674,64,64,16,Teal);
-        // Delivery van line icon.
-        Round(473,695,26,18,3,Mint);
-        Round(495,700,17,13,3,Mint);
-        Round(499,702,9,5,1.5,Teal);
-        for(float X:{480.f,505.f}) { Round(X-5,708,10,10,5,Teal); Round(X-3,710,6,6,3,Mint); }
-        Label(547,673,TEXT("Spedition"),18,Mint,397);
-        Label(548,702,TEXT("Deine Sendung ist bereit."),24,Snow,351);
+        Label(494,691,TEXT("X"),24,Mint,53,true);
+        Label(547,673,TEXT("Montage überspringen?"),18,Mint,351);
+        Label(548,702,TEXT("X: Direkt starten · M: Selbst montieren"),24,Snow,351);
         Round(921,687,53,37,8,Gold);
         Label(947,694,TEXT("M"),21,OnAccent,42,true);
         return;
@@ -1649,11 +1670,12 @@ void ASolarHUD::Celebrate(const ASolarPawn& PlayerView)
             Plant.watts()*Plant.count,Plant.count,Plant.count==1?TEXT("Modul"):TEXT("Module"),PlayerView.Session.score()),20,Mint,594,true,1);
         Typeface(CX,Y+32,Finale?TEXT("ALLE 6 AUFTRÄGE GESCHAFFT!"):TEXT("DEINE ANLAGE LÄUFT!"),70,Snow,581,true,2);
     }
-    for(int I=0;I<5;++I)
+    const bool Instant=PlayerView.Session.skippedInstallation;
+    for(int I=0;I<(Instant?1:5);++I)
     {
         const double Age=Seconds-I*.44;
         if(Age<0. || Age>1.7) continue;
-        const double X=I%2?614.:1410.,Y=154.+(I%3)*169.;
+        const double X=Instant?720.:I%2?614.:1410.,Y=154.+(I%3)*169.;
         for(int J=0;J<29;++J)
         {
             const double A=(J*360./29.+I*17.)*solar::rad;
@@ -2564,8 +2586,10 @@ void ASolarHUD::DrawHUD()
     else if(PlayerView->Session.phone) Phone(*PlayerView);
     else if(PlayerView->Session.finished()) TimePanel(*PlayerView);
     else Guide(*PlayerView);
-    if(PlayerView->Session.celebration>0. && !PlayerView->ParkDashboard() && !PlayerView->Session.editing && !PlayerView->Session.review.compare &&
-       !PlayerView->Life.active && PlayerView->ReviewPage==ASolarPawn::Report::Score)
+    const bool InstantShow=G.skippedInstallation &&
+        ((PlayerView->Life.active && PlayerView->AppView==0) || G.step==solar::Step::Manage);
+    if(G.celebration>0. && !G.editing && !G.review.compare && PlayerView->ReviewPage==ASolarPawn::Report::Score &&
+       (InstantShow || (!PlayerView->ParkDashboard() && !PlayerView->Life.active)))
         Celebrate(*PlayerView);
     const bool WiringBanner=G.linkView() && (G.cfg.groupedPV() || G.cfg.solarbankMax());
     if(!G.acView() && !PlayerView->Session.meterPending() && !PlayerView->Session.cablePending() &&

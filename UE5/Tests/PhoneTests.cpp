@@ -279,6 +279,20 @@ void rollingHistory()
            near(l.reading(0).pv,l.total.pv-before.pv) && near(l.reading(0).savings,l.total.euro()-before.euro()));
     assert(l.restart(b,Policy::Self,2029,1,1,0.) && !l.recent.count && !l.reading(1).pv && !l.reading(0).load);
 }
+void gridReplay()
+{
+    Play p; p.start(); p.click(nav(1));
+    assert(p.hit(EKeys::Enter)==Destination::Stay && p.ui.compareGrid);
+    p.hit(EKeys::Right); p.hit(EKeys::Right); p.hit(EKeys::Right);
+    assert(p.ui.interval.from==16 && p.ui.interval.until==15);
+    p.hit(EKeys::PageUp); p.hit(EKeys::Right);
+    assert(p.ui.interval.until==17 && p.l.reservePercent==80);
+    p.click(mode(2));
+    assert(p.ui.gridRow==2 && p.g.settledPolicy==Policy::Self);
+    p.click(nav(0)); assert(!p.ui.compareGrid);
+    Play bare(1); bare.start(); bare.click(nav(1)); bare.hit(EKeys::Enter);
+    assert(!bare.ui.compareGrid);
+}
 void payback()
 {
     Play p; p.start();
@@ -304,6 +318,7 @@ int main()
     dispatch();
     incidents();
     rollingHistory();
+    gridReplay();
     payback();
     std::puts("Phone OK: preview, touch and keys, reserve, storage, backup, pending service, shared bench and payback");
 }

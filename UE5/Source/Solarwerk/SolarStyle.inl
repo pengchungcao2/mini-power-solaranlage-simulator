@@ -1,5 +1,15 @@
 namespace solarlook
 {
+// The surroundings are scenery only. Command line first, then Game.ini
+// ([Solarwerk] Umgebung=Lindenallee or Streuobstwiese). No save writes.
+static void SelectSurroundings()
+{
+    FString Name;
+    if(!FParse::Value(FCommandLine::Get(),TEXT("-SolarUmgebung="),Name))
+        GConfig->GetString(TEXT("Solarwerk"),TEXT("Umgebung"),Name,GGameIni);
+    Scene.Surroundings=Name.Equals(TEXT("Lindenallee"),ESearchCase::IgnoreCase)?1:
+        Name.Equals(TEXT("Streuobstwiese"),ESearchCase::IgnoreCase)?2:0;
+}
 // Read once before spawning any light or building the HUD. No save/settings writes.
 static void SelectStyle()
 {

@@ -41,6 +41,9 @@ inline bool arrange(Game& g,View v)
     if(!g.editing) return false;
     b.mount=balcony?Anchor{Face::Facade,465.,152.5}:v==View::Roof?
         Anchor{Face::Roof,463.,103.}:Anchor{Face::Ground,-96.,-141.};
+    // The roof fixture's old outdoor socket is 15.758 m away. Use a
+    // real ground-floor connection without moving the rack or the lens.
+    if(v==View::Roof && !b.setOutlet({Face::EG,430.,260.})) return false;
     if(v!=View::Empty)
     {
         auto place=[&](Item type,double x,double y)

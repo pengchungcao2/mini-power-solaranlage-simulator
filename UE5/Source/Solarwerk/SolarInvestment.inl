@@ -1,4 +1,5 @@
 #include "SolarEconomics.h"
+#include "SolarGridCharging.h"
 #include "SolarPVStatus.h"
 #include "Async/Async.h"
 #include <cstddef>
@@ -13,7 +14,7 @@ namespace solarreturns
 using solar::economics::Cache;
 using solar::economics::Report;
 using solar::economics::Delta;
-enum class Kind { Plan, Household, Retrofit, Optimizer, Load };
+enum class Kind { Plan, Household, Retrofit, Optimizer, Load, GridCharging };
 struct Selection
 {
     explicit Selection(Kind K):Type(K) {}
@@ -23,6 +24,8 @@ struct Selection
     solar::Life::Appliance App{};
     int Slot=-1;
     bool Exact=false;
+    solar::gridcharge::Window Interval{};
+    bool Temperature=solar::storagecycle::temperatureEnabled();
 };
 struct Estimate
 {
@@ -31,14 +34,16 @@ struct Estimate
     solar::pvplan::Plan Inputs{};
     solar::energy::InputYear Loss{};
     bool CheckInputs=false;
+    solar::gridcharge::Comparison Charging{};
 
     // Run on the same worker as the household forecast. The selected
     // cable is not a cache key; selecting another panel reuses these totals.
-    void Check(const solar::Build& B,solar::Policy Policy)
+    void Check(const solar::Build& B,solar::Policy Policy,const solar::Game* Study=nullptr)
     {
         if(B.park()) return;
         CheckInputs=true;
-        const auto Spec=B.spec();
+        auto Spec=B.spec();
+        if(Study && Study->studyMode()) Spec.inputs=Study->inputPlan();
         Inputs=Spec.inputs;
         if(!Inputs.unsafe()) Loss=solar::energy::inputYear(Spec,B.column(Policy));
     }
@@ -75,7 +80,8 @@ struct Snapshot
            G.upgrade.spentCents!=Game.upgrade.spentCents || G.settledPolicy!=Game.settledPolicy ||
            std::memcmp(LayoutBytes,&Game.cfg,sizeof(LayoutBytes))!=0) return false;
         if(Q.Type==Kind::Plan)
-            return G.meter.policy==Game.meter.policy && solar::Life::samePlanLoads(G.cfg,Game.cfg);
+            return G.studyMode()==Game.studyMode() && G.meter.policy==Game.meter.policy && solar::Life::samePlanLoads(G.cfg,Game.cfg);
+        if(Q.Type==Kind::GridCharging && (Q.Interval!=In.Interval || Q.Temperature!=In.Temperature)) return false;
         if(Q.Type==Kind::Retrofit && !(Q.Offer==In.Offer)) return false;
         if(Q.Type==Kind::Optimizer && (Q.Tigo.mask!=In.Tigo.mask || Q.Tigo.priceCents!=In.Tigo.priceCents)) return false;
         if(Q.Type==Kind::Load && (Q.Slot!=In.Slot || !SameDevice(Q.App,In.App))) return false;
@@ -95,7 +101,7 @@ struct Snapshot
         switch(Q.Type)
         {
             case Kind::Plan:
-                E.Check(G.cfg,G.finished()?G.settledPolicy:G.meter.policy);
+                E.Check(G.cfg,G.finished()?G.settledPolicy:G.meter.policy,&G);
                 if(G.finished() || G.paid)
                     E.Totals=Model.projection(G.cfg,G.finished()?G.settledPolicy:solar::Policy::Self);
                 else
@@ -103,6 +109,7 @@ struct Snapshot
                         G.receipt:solar::quote(G.cfg,G.budgetCents));
                 break;
             case Kind::Household: E.Totals=Model.live(G,G.settledPolicy,L);break;
+            case Kind::GridCharging: E.Charging=solar::gridcharge::annual(G.cfg,L,Q.Interval);break;
             case Kind::Retrofit:
             {
                 solar::Build Next;
@@ -166,6 +173,13 @@ FString PhoneSavings(const ASolarPawn& Pawn)
     if(!E) return TEXT("Berechnung …");
     if(!E->Totals.valid) return TEXT("Nicht verfügbar");
     return Money(E->Totals.annual);
+}
+const solar::gridcharge::Comparison* GridYear(const ASolarPawn& Pawn)
+{
+    Selection Query(Kind::GridCharging);
+    Query.Interval=Pawn.PhoneUI.interval;
+    const auto* E=Read(Pawn,Query);
+    return E?&E->Charging:nullptr;
 }
 inline FString Duration(double Years)
 {

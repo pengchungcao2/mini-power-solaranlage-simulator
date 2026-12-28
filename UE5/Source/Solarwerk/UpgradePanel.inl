@@ -94,7 +94,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             Quoted?(Pawn.UpgradeConfirm?TEXT("Angebot  ·  Esc"):TEXT("Plan ändern  ·  Esc")):
             Changing?TEXT("Verwerfen   ·   Esc"):Planning || Pawn.UpgradeConfirm?TEXT("Zum Shop    ·    Esc"):TEXT("Zur Anlage    ·    Esc"),false);
     else Label(48,65,TEXT("Dauerbetrieb"),21,Mint,214);
-    Label(294,45,Changing?TEXT("Standort wählen"):Planning?TEXT("Standort planen"):Quoted?TEXT("Angebot prüfen"):Shopping?TEXT("Anlage erweitern"):S==Stage::Done?TEXT("Ausbau abgeschlossen"):
+    Label(294,45,Changing?TEXT("Standort wählen"):Planning?TEXT("Standort planen"):Quoted?TEXT("Angebot prüfen"):Shopping?TEXT("Optimieren"):S==Stage::Done?TEXT("Ausbau abgeschlossen"):
           S==Stage::Mail?TEXT("Neue E-Mail"):S<=Stage::Unpack?TEXT("Lieferung"):TEXT("Montage"),25,Snow,Shopping?253.f:480.f);
     Box(294,84,5,17,Gold);
     Box(304,84,5,17,Gold);

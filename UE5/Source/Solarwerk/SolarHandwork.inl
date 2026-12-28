@@ -534,14 +534,14 @@
             const FVector Center=PanelPose.GetLocation();
             const double Face=FVector::DotProduct(Eye-Center,Normal)<0.?-1.:1.;
             const double Edge=G.step==Step::Align && FVector::DotProduct(Eye-Center,U)<0.?-1.:1.;
-            const double Span=std::min(.28*B.width(),30.);
-            const double Limit=B.width()*.5-Span-7.;
+            const double Span=std::min(.28*B.panelWidth(G.index),30.);
+            const double Limit=B.panelWidth(G.index)*.5-Span-7.;
             const double Offset=G.step==Step::Carry?-5.:
                 std::clamp(FVector::DotProduct(Eye-Center,V),-Limit,Limit);
             const double Sign=FVector::DotProduct(V,Right)<0.?-1.:1.;
             for(double Side:{-1.,1.})
             {
-                const FVector C=Center+U*(Edge*.5*B.height())+V*(Offset+Sign*Side*Span);
+                const FVector C=Center+U*(Edge*.5*B.panelHeight(G.index))+V*(Offset+Sign*Side*Span);
                 const double Distance=(C-Eye).Size();
                 // The lift and the alignment camera may still be metres away.
                 // Reach out only when a real edge is within arm's length.
