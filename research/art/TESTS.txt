@@ -1,0 +1,62 @@
+Windows x64 / MSVC 14.44 / C++20 / assertions enabled
+Original archive implementation with delete-sharing backup reader (two independent launches)
+Assertion failed: loaded.store(path), file UE5\Tests\ArchiveTests.cpp, line 1841
+Assertion failed: loaded.store(path), file UE5\Tests\ArchiveTests.cpp, line 1841
+ArchiveTests --map-loop followed by ArchiveTests (exit 0)
+PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp
+PASS MAP0: 28 orders through wiring, commissioning, save/load, identical re-save and invalid power rejection
+PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp
+PASS MAP0: 28 orders through wiring, commissioning, save/load, identical re-save and invalid power rejection
+PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp
+PASS MAP0: 28 orders through wiring, commissioning, save/load, identical re-save and invalid power rejection
+PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp
+PASS MAP0: 28 orders through wiring, commissioning, save/load, identical re-save and invalid power rejection
+PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp
+PASS MAP0: 28 orders through wiring, commissioning, save/load, identical re-save and invalid power rejection
+PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp
+PASS MAP0: 28 orders through wiring, commissioning, save/load, identical re-save and invalid power rejection
+PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp
+PASS MAP0: 28 orders through wiring, commissioning, save/load, identical re-save and invalid power rejection
+PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp
+PASS MAP0: 28 orders through wiring, commissioning, save/load, identical re-save and invalid power rejection
+PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp
+PASS MAP0: 28 orders through wiring, commissioning, save/load, identical re-save and invalid power rejection
+PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp
+PASS MAP0: 28 orders through wiring, commissioning, save/load, identical re-save and invalid power rejection
+PASS archive: byte-exact round trip, 450 days continued, 8 incidents, 321 trips, 5 upgrades, room, outage, weather and EV
+PASS archive: date reset, leap day, installations, original save, first incident after reload
+PASS archive: 16 damaged files refused, no live-state changes, backup and failed writes, Tigo billing
+PASS archive: six surfaces, 4 to 5 expansion, four input groups, legacy two and three storage heads
+PASS archive: Solarbank 3, Pro 4, STREAM, single and dual HMS, Huawei with and without LUNA
+PASS archive: branch pairs, 8 to 9 panels, invalid count and duplicate charge refused
+PASS archive: V10 exchange, secondary battery, no repeat debit, tampered position and AC charge refused
+PASS archive: V12 batched packs, repeated reloads, single dock, V11 title, EV and earnings continuity
+PASS archive: phone reserve 10/40/90, legacy 80, unchanged ledgers, open cases and continuation
+PASS archive: V8 daily history, EV, outage, suspended Wi-Fi, rollover, corruption and date reset
+PASS archive: planned large roof and exclusion, 4 to 5 panels, API diagnosis, event toggle and restoration
+PASS archive: default roof compatibility, V9 roof sizes, shading, invalid records, park ledgers and readings
+PASS archive: independent V9 indoor AC outlet and invalid positions
+PASS archive: V4 offline migration, outage + service, hail, snow, 677-day continuation, invalid suspended cases rejected
+PASS archive: retired loads, day rollover, V3 migration, start minute 1337, first recovery day 586 minute 734, upgrade and reset
+PASS archive: V1-V5 preserve older room catalogues, original bytes and live positions
+PASS archive: independent finish choices and dining furniture without custom walls
+PASS archive: classic slot 24/25 boundary, 24 furniture types, 24 appliances and 48 furnishings
+PASS archive: room limits, matched shell, centimetres and independent live furniture on both floors
+PASS archive: independent V6 plan and live rooms, restored calendar, backup and 33 damaged designs refused
+PASS archive: stale primary, rename, late preview and changed backup leave the live household intact
+PASS archive: 10 named V11 slots, custom house and AC, equipment, PV, legacy bytes, rename, recovery and invalid names
+PASS archive: stale writes, busy slot, rollback, recovery and sole unknown or corrupt files protected
+PASS career: create only, exact replacement, stale and failed writes, no backup rotation
+PASS archive: 18 integrated systems, cabinet prices, expansions, MPPT caps and unsupported sizes.
+PASS MAX: 160 eligibility checks, 39 quotes, serial routes, meter, 8/20-panel orders, PV extension, 5 BP7000, archive and comparison
+PASS MAP0: commissioned 5K retained from 15 to 18 panels through upgrades, reload and trial, stops at 9 kWp
+PASS MAP0: 28 orders through wiring, commissioning, save/load, identical re-save and invalid power rejection
+PASS NEP BDM-600X: 160 combinations, career and free play through order, wiring, bench and save/load
+PASS archive: named and legacy smart meters, V14 replacement orders and unsupported combinations
+PASS archive: temporary weather keeps energy history and restores automatic readings
+JacketTests --manual-446 (cumulative totals by panel count)
+site=5 group=9 tried=81 accepted=81 layouts hit=0 legs hit=0/1458 main conductors hit=0/648 runs hit=0/0 disconnected=0/3564 missing fixtures=0 paid=565844.290 cm
+site=5 group=10 tried=181 accepted=181 layouts hit=0 legs hit=0/3458 main conductors hit=0/1448 runs hit=0/0 disconnected=0/8364 missing fixtures=0 paid=1280732.418 cm
+site=5 group=11 tried=302 accepted=302 layouts hit=0 legs hit=0/6120 main conductors hit=0/2416 runs hit=0/0 disconnected=0/14656 missing fixtures=0 paid=2137494.780 cm
+site=5 group=12 tried=446 accepted=446 layouts hit=0 legs hit=0/9576 main conductors hit=0/3568 runs hit=0/0 disconnected=0/22720 missing fixtures=0 paid=3163353.931 cm
+README.zh-CN.md relative links (checked against git ls-files): 22 broken occurrences / 21 distinct targets before, 0 broken / 10 remaining occurrences after.
