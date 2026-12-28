@@ -26,15 +26,16 @@ struct Meter
         const double extra=forecast.juneCaptureW[time]*k;
         const double cap = b.storage();
         load = energy::homeW(time);
-        const double floorWh = cap*(policy == Policy::Reserve ? .8 : .1);
         const bool active = cap > 0. && policy != Policy::Direct && hours>0. && !(faulted && fault==Fault::Trip);
         const double limit=std::min(b.acLimitW(),cap*.5);
         const auto& spec=forecast.spec;
         const double chargeLimit=spec.acChargeW>0.?spec.acChargeW:spec.dcChargeW>0.?spec.dcChargeW:limit;
-        const double leg=spec.batteryLeg;
-        charge = active ? std::max(0.,std::min({std::max(0.,ac-load)+extra, chargeLimit, (cap-stored)/(leg*hours)})) : 0.;
-        discharge = active && extra<=0. ? std::max(0.,std::min({load-ac, limit, b.acLimitW()-ac, leg*(stored-floorWh)/hours})) : 0.;
-        stored = std::clamp(stored+(charge*leg-discharge/leg)*hours,0.,cap);
+        const auto cycle=storagecycle::dispatch(spec.storage,forecast.juneCelsius[time],spec.batteryLeg,
+            chargeLimit,limit,std::max(0.,ac-load)+extra,extra<=0.?std::max(0.,std::min(load-ac,b.acLimitW()-ac)):0.);
+        const double floorWh=cap*std::max(policy==Policy::Reserve?.8:.1,cycle.floor);
+        charge=active?std::max(0.,std::min(cycle.chargeW,(cap-stored)/(cycle.inLeg*hours))):0.;
+        discharge=active?std::max(0.,std::min(cycle.dischargeW,cycle.outLeg*(stored-floorWh)/hours)):0.;
+        stored=std::clamp(stored+(charge*cycle.inLeg-discharge/cycle.outLeg)*hours,0.,cap);
         pv = ac-std::max(0.,charge-extra);
         const double net = pv+discharge-load;
         gridIn = std::max(0.,-net);

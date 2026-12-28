@@ -895,6 +895,7 @@ struct Build
                 values.acLimitW=std::min(acLimitW(),installedACW());
             }
         }
+        values.storage=storagecycle::forBuild(*this);
         return values;
     }
     int column(Policy mode) const

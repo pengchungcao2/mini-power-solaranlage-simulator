@@ -179,6 +179,7 @@ void ASolarPawn::StoreProgress()
 void ASolarPawn::BeginPlay()
 {
     Super::BeginPlay();
+    solar::storagecycle::setTemperatureEnabled(!FParse::Param(FCommandLine::Get(),TEXT("SolarNoBatteryTemperature")));
     solarlook::SelectStyle();
     ConfigureSolarLighting();
 #if !UE_BUILD_SHIPPING

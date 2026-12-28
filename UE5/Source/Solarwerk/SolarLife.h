@@ -450,7 +450,18 @@ struct Life
     // whole under overload, and can restart once demand is reduced.
     double gridBatteryW() const { return isolated?0.:std::min(spec.busLimitW(),spec.batteryLimitW>0.?spec.batteryLimitW:spec.storageWh*.5); }
     bool dedicatedBackup() const { return spec.storageWh>0. && spec.backupLimitW>0.; }
-    double backupW() const { return !isolated && dedicatedBackup()?spec.backupLimitW:gridBatteryW(); }
+    double batteryCelsius() const { return profile.celsius[std::clamp(int(hour),0,23)]; }
+    double ratedBackupW() const { return !isolated && dedicatedBackup()?spec.backupLimitW:gridBatteryW(); }
+    double backupW() const
+    {
+        const double limit=ratedBackupW();
+        return storagecycle::dispatch(spec.storage,batteryCelsius(),batteryLeg,0.,limit,0.,limit).dischargeW;
+    }
+    // Effective one-way factors for this instant, including any heater load.
+    // Transient cell-side diagnostics, excluded from persistent ledgers.
+    double acceptedWh=0.,withdrawnWh=0.;
+    double chargeEfficiency() const { return batteryPoint.inLeg; }
+    double dischargeEfficiency() const { return batteryPoint.outLeg; }
     // The MAX simulation places the active home loads on the backup
     // socket. EV charging stops on a cut, so exclude it from the preview.
     double backupLoad() const { return dedicatedBackup() && !outage()?std::max(0.,load-ev.watts):load; }
@@ -459,7 +470,8 @@ struct Life
     {
         const double demand=backupLoad();
         if(demand<=0. || overloaded() || backupW()<=0.) return 0.;
-        return std::max(0.,stored-.1*spec.storageWh)*batteryLeg*60./demand;
+        const auto backupCycle=storagecycle::dispatch(spec.storage,batteryCelsius(),batteryLeg,0.,ratedBackupW(),0.,demand);
+        return std::max(0.,stored-std::max(.1,backupCycle.floor)*spec.storageWh)*backupCycle.outLeg*60./demand;
     }
     bool trigger(Fault issue, Connection link=Connection::Wifi)
     {
@@ -619,9 +631,9 @@ private:
     // Unplaced comparison loads have no physical room slot or archive ID.
     // Keep them out of the installation and its fixed-size appliance meters.
     std::vector<Appliance> trialLoads;
-    // TestBench alone may substitute an AC storage-cycle assumption on its
-    // private copies. The installed home and archive always use the default.
+    // Backward-compatible fallback for uncalibrated comparison models.
     double batteryLeg=efficiency;
+    storagecycle::Point batteryPoint{0.,0.,efficiency,efficiency,0.};
     static double dailyWh(const Appliance& a)
     {
         if(a.mode<0) return 0.;
@@ -716,7 +728,7 @@ private:
             // surplus is available to an EV or to the grid after this point.
             if(charge>0. && (ev.cfg.enabled || spec.dcChargeW>0.))
                 boundary=std::min(boundary,hour+std::max(epsilon,
-                    (spec.storageWh-stored)/(charge*batteryLeg)));
+                    (spec.storageWh-stored)/(charge*batteryPoint.inLeg)));
             if(autoEvents && calendarFree()) boundary=std::min(boundary,nextFault-days*24.);
             const bool timedOutage=outage() && (called || repairMinutes>0.);
             if(timedOutage) boundary=std::min(boundary,hour+repairMinutes/60.);
@@ -1006,7 +1018,7 @@ private:
     }
     double reserveWh() const
     {
-        return spec.storageWh*(!outage() && policy==Policy::Reserve?reservePercent*.01:.1);
+        return spec.storageWh*std::max(batteryPoint.floor,!outage() && policy==Policy::Reserve?reservePercent*.01:.1);
     }
     void sample()
     {
@@ -1028,6 +1040,12 @@ private:
             if(coupled) extra+=row.capturePart[i]*factor;
         }
         charge=discharge=gridIn=gridOut=unmet=0.;
+        const double inLimit=coupled?spec.dcChargeW:spec.acChargeW>0. && !isolated?spec.acChargeW:gridBatteryW();
+        const double need=extra<=0.?std::max(0.,std::min(load-pv,spec.busLimitW()-pv)):0.;
+        // During an outage the independent socket supplies the entire load or
+        // trips. Its derated limit is checked by overloaded() below.
+        batteryPoint=storagecycle::dispatch(spec.storage,batteryCelsius(),batteryLeg,inLimit,outage()?ratedBackupW():gridBatteryW(),
+            std::max(0.,pv-load)+extra,outage()?load:need);
         if(outage())
         {
             ev.sample(year,month,day,days,hour,0.,true);
@@ -1038,8 +1056,7 @@ private:
         if(policy!=Policy::Direct)
         {
             if(stored<spec.storageWh-epsilon)
-                charge=std::min(std::max(0.,pv-load)+extra,coupled?spec.dcChargeW:
-                    spec.acChargeW>0. && !isolated?spec.acChargeW:gridBatteryW());
+                charge=batteryPoint.chargeW;
             if(charge>0. && extra>0.)
             {
                 const double taken=std::min(charge,extra);
@@ -1049,7 +1066,7 @@ private:
                     module[i]+=row.capturePart[i]*fraction*(faulted && fault==Fault::Shade && i==affected?.55:1.);
             }
             if(extra<=0. && pv<load && stored>reserveWh()+epsilon)
-                discharge=std::max(0.,std::min({load-pv,gridBatteryW(),spec.busLimitW()-pv}));
+                discharge=batteryPoint.dischargeW;
         }
         const double ac=pv-charge+discharge;
         gridIn=std::max(0.,load-ac);
@@ -1067,9 +1084,11 @@ private:
         // stops charging or the reserve is reached. The balance goes to the
         // grid, or to unmet demand during an outage. Start with an empty pack.
         const double before=total.euro();
-        const double input=std::min(charge*dt,std::max(0.,spec.storageWh-stored)/batteryLeg);
-        const double output=std::min(discharge*dt,std::max(0.,stored-reserveWh())*batteryLeg);
-        stored=std::clamp(stored+input*batteryLeg-output/batteryLeg,0.,spec.storageWh);
+        const double input=std::min(charge*dt,std::max(0.,spec.storageWh-stored)/batteryPoint.inLeg);
+        const double output=std::min(discharge*dt,std::max(0.,stored-reserveWh())*batteryPoint.outLeg);
+        acceptedWh+=input*batteryPoint.inLeg;
+        withdrawnWh+=output/batteryPoint.outLeg;
+        stored=std::clamp(stored+input*batteryPoint.inLeg-output/batteryPoint.outLeg,0.,spec.storageWh);
         const double demand=load*dt, generated=pv*dt;
         ev.book(dt,tariff);
         if(snow) snowWh+=generated*snowLoss()/(1.-snowLoss());
