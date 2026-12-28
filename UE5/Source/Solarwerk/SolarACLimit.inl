@@ -111,6 +111,8 @@ void ASolarHUD::ACLimitPanel(const ASolarPawn& PlayerView)
             TEXT("Die ursprüngliche Anlage bleibt unverändert."),19,Snow,624);
         if(Test.setup(Col).solarbankMaxACStore())
             Label(406,478,TEXT("Max AC   ·   Über 800 W nur am separaten Stromkreis."),18,Soft,624);
+        else if(Test.setup(Col).singleE2700())
+            Label(406,478,FString(TEXT("Nur Simulation   ·   E2700 Pro   ·   "))+Watts(MaxW),18,Soft,624);
         else if(Test.setup(Col).unit==16 && !Test.setup(Col).labModel())
             Label(406,478,TEXT("Spielregel   ·   3.000 W nur mit mindestens einem Zusatzakku."),18,Soft,624);
         else if(Test.signedAC(Col)) Label(406,478,TEXT("Für diese Variante liegt eine Spielfreigabe vor."),18,Soft,624);

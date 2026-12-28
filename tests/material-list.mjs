@@ -6,7 +6,7 @@ import {quote,pay} from '../src/purchase.js'
 import {retrofitAction,currentUpgradeQuote} from '../src/retrofit-ui.js'
 import {tigoAction} from '../src/tigo-ui.js'
 import {meterFor} from '../src/smart-meter.js'
-import {supplierLinks,materialActions,materialList,productLinks,quoteActions,installedActions} from '../src/material-list.js'
+import {homeQuote,supplierLinks,materialActions,materialList,productLinks,quoteActions,installedActions} from '../src/material-list.js'
 
 function fixture(dev='hms',cables=[2,1]){
  const plan={...defaultPlan('garden'),count:cables.length,budget:15000}
@@ -42,6 +42,8 @@ function read(g,q){
 }
 
 test('Outbound links are static, with no price, email body or referring page',()=>{
+ assert.deepEqual([...homeQuote.matchAll(/href="([^"]+)"/g)].map(m=>m[1]),
+  ['https://miniminipower.com/pages/angebotsanfrage#solarwerk'])
  assert.deepEqual([...supplierLinks.matchAll(/href="([^"]+)"/g)].map(m=>m[1]),
   ['https://miniminipower.com/','https://miniminipower.com/pages/angebotsanfrage#solarwerk'])
  assert.deepEqual([...materialActions.matchAll(/href="([^"]+)"/g)].map(m=>m[1]),
@@ -91,7 +93,10 @@ for(const [kind,dev,actions] of [
 test('A commissioned system exports its purchase history without suggesting an outstanding order',()=>{
  const g=fixture('solix')
  assert.match(installedActions(g),/data-do="installedList"/)
- assert.match(installedActions(g),/angebotsanfrage#solarwerk/)
+ assert.match(installedActions({...g,phase:'summary'}),/angebotsanfrage#solarwerk/)
+ const live=installedActions({...g,phase:'operation'})
+ assert.doesNotMatch(live,/href=/)
+ assert.match(live,/data-do="installedList"/)
  assert.equal(installedActions({...g,trial:true}),'')
  assert.equal(installedActions({...g,receipt:null}),'')
  for(const action of ['offer:pack-bp2700','packs:bp2700:2'])retrofitAction(g,'retrofit:'+action)

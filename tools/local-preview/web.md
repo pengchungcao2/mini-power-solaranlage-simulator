@@ -1,9 +1,9 @@
-# Mini Power 网页私人预览 1.005
+# Mini Power 网页私人预览 1.006
 
 在游戏工程目录，用已有 Node 环境和本机的实时面板生成一个离线 HTML。必须提供绝对输出路径。已有普通文件会被拒绝覆盖。
 
 ```powershell
-node tools/local-preview/web.mjs (Join-Path $PWD 'tmp/web-director-1005/MiniPower-Private.html')
+node tools/local-preview/web.mjs (Join-Path $PWD 'tmp/web-director-1006/MiniPower-Private.html')
 ```
 
 生成时从用户目录下的 `.codex/skills/live-controls/assets/director.js` 读取面板。生成的私用文件包含面板，仅留在本机。普通发行入口保持独立。

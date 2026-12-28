@@ -49,11 +49,7 @@ const solarfront::SiteLinks* ASolarPawn::VisibleSiteLinks() const
        ArrayReveal>0. || G.houseEdit.active || G.houseEdit.tools.outlet.active || PlanHelp ||
        G.acView() || G.meterPending() || G.cablePending() || AppView==8 || AppView==9) return nullptr;
     if(G.step==solar::Step::Select) return Front==Page::Home?&homeLinks:nullptr;
-    if(Life.active)
-    {
-        if(AppView==0) return &liveLinks;
-        return solarmaterials::available(*this)?&upgradeLinks:nullptr;
-    }
+    if(Life.active) return solarmaterials::available(*this)?&upgradeLinks:nullptr;
     if(!G.paid && G.editing && G.stage==solar::Stage::BuildPlan) return &planLinks;
     if(!G.paid && !G.editing && G.stage==solar::Stage::Order) return &orderLinks;
     if(G.finished() && G.phone && !G.editing && !G.review.compare && !ParkDashboard() &&

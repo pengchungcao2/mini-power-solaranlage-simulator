@@ -3,8 +3,78 @@
 #include "../Source/Solarwerk/SolarModel.h"
 #include "../Source/Solarwerk/SolarFreightRoute.h"
 
+static void checkPalletJack()
+{
+    using solartruck::PalletJack;
+    constexpr double eps=1.e-8;
+    double tightest=100.;
+    int skids=0;
+    for(double length:{120.,147.,188.,210.}) for(bool upgrade:{false,true})
+    {
+        if(!upgrade && length==120.) continue;
+        const bool panel=upgrade && length!=120.;
+        const PalletJack jack(length,upgrade,panel,0.,.5);
+        const double halfFork=jack.ForkWidth*.5;
+        // The narrow skid has runners at -46, 0, 46. The full skid uses
+        // -95, -3, 94. Check both sides, including the offset middle row.
+        const bool narrow=length==120.;
+        for(double runner:{narrow?-46.:-95.,narrow?0.:-3.,narrow?46.:94.})
+            for(double sign:{-1.,1.})
+                assert(std::abs(runner-sign*jack.Lane)>halfFork+(narrow?5.:jack.RunnerWidth*.5)+1.);
+        assert(jack.FootWidth<jack.RunnerWidth && jack.RunnerTop<jack.Underside);
+        assert(jack.Yoke-jack.BridgeFront>=length*.5+5.);
+        assert(jack.Lane-halfFork>=jack.BridgeHalfGap);
+        assert(jack.BridgeBottom>2.*jack.SteerRadius+2.);
+        // Even at full lock the swept tyre clears the heels and the load.
+        assert(std::hypot(8.+3.4,jack.SteerRadius)<std::min(jack.BridgeHalfGap,jack.Heel+2.)-1.);
+        for(int i=9300;i<=10000;++i)
+        {
+            const double t=i/10000.,withdraw=std::max(0.,(t-.95)/.05);
+            const PalletJack pose(length,upgrade,panel,withdraw,t);
+            assert(pose.Lift>=-eps && pose.BladeTop<=pose.Underside+eps);
+            if(pose.Lift>eps) assert(std::abs(pose.BladeTop-pose.Underside)<eps);
+            if(withdraw>0.) assert(pose.Lift<eps && pose.Underside-pose.BladeTop>.85);
+            assert(pose.BladeTop-pose.Cap>2.*pose.LoadRadius+.3);
+            if(i==10000) assert(pose.Tail-10.4>length*.5+5.);
+        }
+        // Straight crossing at the bottom of the lift. The pitched runner
+        // is lowest at the far edge of each tread, including the lip.
+        auto grade=[](double d){return -PalletJack::RibFall(d,1.)-.4*std::clamp((d-112.)/6.,0.,1.);};
+        for(double head=-30.;head<140.+length;head+=.1)
+        {
+            const double slope=(grade(head)-grade(head-length+6.))/(length-6.);
+            const double centerZ=grade(head)-jack.Yoke*slope+jack.Lift;
+            const double half=length*.5/std::sqrt(1.+slope*slope);
+            for(int rib=9;rib<=17;++rib)
+            {
+                const double edge=rib==17?113.5:7.*rib;
+                const double z=rib==17?-5.5:-jack.RibFall(edge-3.5,1.);
+                const double d=std::min(half,edge-head+jack.Yoke);
+                if(d>=-half) tightest=std::min(tightest,centerZ+d*slope-z);
+            }
+        }
+        ++skids;
+    }
+    assert(tightest>2.);
+    for(double radius:{PalletJack::LoadRadius,PalletJack::SteerRadius})
+        for(double d=60.;d<125.;d+=.05)
+        {
+            const double axle=PalletJack::WheelBase(d,radius,1.)+radius;
+            double nearest=axle+5.9;
+            for(int rib=9;rib<=17;++rib)
+            {
+                const double edge=rib==17?113.5:7.*rib;
+                const double z=rib==17?-5.5:-PalletJack::RibFall(edge-3.5,1.);
+                nearest=std::min(nearest,std::hypot(std::max(d-edge,0.),axle-z));
+            }
+            assert(std::abs(nearest-radius)<eps);
+        }
+    std::cout<<"Skids: "<<skids<<", minimum runner / tail lift clearance: "<<tightest<<" cm\n";
+}
+
 int main()
 {
+    checkPalletJack();
     using namespace solar;
     using solartruck::UpgradeLanding;
     int cases=0;

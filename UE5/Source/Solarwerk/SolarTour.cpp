@@ -1051,7 +1051,9 @@ void ASolarPawn::TickTour(APlayerController* PC)
            (Time>.83 && Visible!=0)) T.Failed=true;
         UE_LOG(LogTemp,Display,TEXT("SolarHook frame=%d t=%.4f hooks=%d pans=%d"),T.Frame,Time,G.movingHooks,Visible);
     }
-    const bool TestShot=T.Probe && (HookShot || (BranchTest && (A==18 || A==32)) ||
+    const bool TeamShot=T.Probe && G.crewLeft>0. && T.Frame%6==1;
+    if(TeamShot) UE_LOG(LogTemp,Display,TEXT("SolarTeam frame=%d t=%.4f part=%d"),T.Frame,1.-G.crewLeft,G.rigging()?int(G.rig.active().type):-1);
+    const bool TestShot=T.Probe && (HookShot || TeamShot || (BranchTest && (A==18 || A==32)) ||
         (T.CityTest && (A==11 || A==16 || A==193 || A==207 || A==237 || A==264 || A==281 ||
                         A==333 || A==352 || A==369 || A==381)) ||
         (T.LoadTest && (A==40 || A==49 || A==105 || A==121 || A==133 || A==148 || A==165 || A==206)) ||

@@ -291,9 +291,7 @@ h1 em{color:var(--gold)}
  #coords.form input{margin-top:0;font-size:14px}
 }
 
-/* Completed array before the cut to the inverter or storage unit. */
+/* Team assembly owns pointer input while the remaining parts are moving. */
 body[data-array-cut] #hotspots{visibility:hidden}
-#ui .arrayCut{position:fixed;inset:0;display:grid;place-items:end center;width:100%;height:100%;padding:0 0 max(4vh,env(safe-area-inset-bottom));border:0;background:transparent;pointer-events:auto;cursor:pointer;transition:background .19s}
-#ui .arrayCut span{padding:.68em 1.4em;background:#071e32ed;color:#c5f2ff;font:800 clamp(15px,2.1vmin,26px) Manrope,sans-serif;border-radius:.6em}
-body[data-array-cut="exit"] #ui .arrayCut{background:#071e32df}
-@media (prefers-reduced-motion:reduce){#ui .arrayCut{transition:none}}
+#ui .arrayCut{position:fixed;inset:0;display:grid;place-items:end center;padding:0 0 max(4vh,env(safe-area-inset-bottom));pointer-events:auto;cursor:progress}
+#ui .arrayCut span{padding:.68em 1.4em;background:#071e32ed;color:#c5f2ff;font:800 clamp(15px,2.1vmin,26px) Manrope,sans-serif;border-radius:.6em;font-variant-numeric:tabular-nums}

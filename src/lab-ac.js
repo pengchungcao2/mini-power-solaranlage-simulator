@@ -13,6 +13,17 @@ export function liveRating(p,r,catalog,v,approvedWatts){
  }
  const full=resolveScenario({...p,limit:500000},r,catalog)
  let pv=full.ac,discharge=full.dischargeLimit
+ // E2700 Pro: 1500 W is a single-unit game scenario, not a catalogue
+ // rating. Keep the Power Dock model and separate PV inverter unchanged.
+ if(full.b?.id==='sb3pro'&&!full.fleet){
+  const max=1500
+  if(full.integrated)pv=max
+  discharge=Math.min(max,r.discharge||max)
+  if(approvedWatts===p.limit&&approvedWatts>800){
+   if(full.integrated)v.ac=Math.min(p.limit,pv)
+   v.dischargeLimit=Math.min(p.limit,discharge)
+  }
+ }
  // Only the live game has this STREAM rule. Count identified modules, never
  // infer an expansion from a custom kWh entry or boost a separate PV inverter.
  if(full.b?.id==='stream5000'){

@@ -673,6 +673,12 @@ void crewChecks()
             assert(g.canFinishPanels() && g.batchable() && g.index==completed);
             Game team=g;
             const int remaining=team.cfg.count-completed;
+            assert(team.beginCrewMotion() && !team.beginCrewMotion() && !team.crew());
+            assert(!team.advanceCrewMotion(0.) && team.crewProgress(0,remaining)==0.);
+            assert(!team.advanceCrewMotion(.5) && team.crewProgress(0,remaining)>0.);
+            assert(team.crewProgress(remaining-1,remaining)<1. && team.index==completed);
+            assert(!team.advanceCrewMotion(.49) && !team.crew() && team.index==completed);
+            assert(team.advanceCrewMotion(.01) && !team.advanceCrewMotion(1.));
             assert(team.crew()==remaining && team.index==team.cfg.count && team.rig.finished());
             assert(team.step==(team.cfg.storage()>0.?Step::Battery:Step::Unit));
             assert(!team.driver && !team.carrying() && !team.detail && !team.fastener);

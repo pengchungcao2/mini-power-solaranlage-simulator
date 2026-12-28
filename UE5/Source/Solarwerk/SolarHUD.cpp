@@ -2426,6 +2426,16 @@ void ASolarHUD::DrawHUD()
         return;
     }
     const auto& G=PlayerView->Session;
+    if(G.crewLeft>0. && !PlayerView->Paused)
+    {
+        const TCHAR* TaskName=G.canFinishPanels()?TEXT("Module platzieren"):G.rigging()?PieceName(G.rig.active().type):
+            G.linkView()?TEXT("Kabel verlegen"):TEXT("Montage");
+        Round(430,707,580,59,12,Ink);
+        Label(720,717,TaskName,20,Mint,545,true);
+        Box(457,750,526,4,Teal);
+        Box(457,750,526.f*float(1.-G.crewLeft),4,Mint);
+        return;
+    }
     if(PlayerView->ArrayReveal>0. && !PlayerView->Paused)
     {
         const auto& B=G.cfg;

@@ -4,6 +4,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {V,PI,sin,cos,group,mat,soft,post,rod,box,shade,pack,iron,alu,rubber} from './art.js'
 import {porterHead} from './delivery-head.js'
+import {liftEdge,liftSurface} from './delivery-truck.js'
 const sides=[-1,1], cloth=mat(0xffffff,{vertexColors:true,roughness:.83})
 const dark=0x202c38,navy=0x314254,cuff=0x18202b,boot=0x222228,trim=0xd4e0d9,leather=0x574b3f
 const orange=0xf16a13,amber=0xf4af1d
@@ -227,7 +228,7 @@ function uniform(parent,second,carrying=false){
   return {s,hip,knee,shoulder,elbow,foot,hand}
  })
  const origin=V(),end=V()
- function stride(limb,phase,motion,length,crouch=0,sill=0,stance=.594,plant){
+ function stride(limb,phase,motion,length,crouch=0,sill=0,stance=.594,plant,groundAt){
   const {s,hip,knee,foot}=limb
   const f=T.MathUtils.euclideanModulo(phase+(s>0?.5:0),1),flight=Math.max(0,2*f-1)
   const step=f<.5?.25-f:-.25+flight*flight*(1.5-flight)
@@ -242,7 +243,8 @@ function uniform(parent,second,carrying=false){
    foot.position.set(body.position.x*(.53+.27*crouch)+motion*length*step+s*(.021+.044*crouch)-.087*sill,
     height+.074*motion*sin(PI*flight)**2,s*(.103+.082*crouch+.035*sill))
    foot.rotation.set(0,-s*(.057+.167*crouch),r,'YXZ')
-   foot.userData.ground=0
+   foot.userData.ground=groundAt?.(foot.position.x,foot.position.z)??0
+   foot.position.y+=foot.userData.ground
   }
   origin.copy(body.position);origin.z+=s*.102
   reach(hip,knee,origin,foot.position,.442,.429,1,0,s*(.09+stance*crouch+.54*sill))
@@ -305,7 +307,7 @@ export function parcelPorter(parent){
 }
 function porter(parent,second){
  const {root,body,aim,limbs,stride,hold}=uniform(parent,second)
- return function walk(t,d,motion,x,y,steer,pump){
+ return function walk(t,d,motion,x,y,steer,pump,groundAt){
   const length=1.18,phase=d/length+(second?.262:.034),wave=phase*PI*2
   const bob=-.021*motion*cos(2*wave)+.002*sin(t*1.73)-.028*pump
   const lean=.035+motion*.064+.009*motion*sin(wave)+.074*pump
@@ -313,29 +315,33 @@ function porter(parent,second){
   body.rotation.set(.018*motion*sin(wave),.026*motion*cos(wave)+.092*steer,-lean,'YXZ')
   aim(body,t,steer,pump,wave,motion)
   for(const limb of limbs){
-   stride(limb,phase,motion,length)
+   stride(limb,phase,motion,length,0,0,.594,null,groundAt)
    hold(limb,x,y,limb.s*.181,0,true)
   }
   return root
  }
 }
-export function palletJack(parent,length,second){
+export function palletJack(parent,length,second,ceiling=.112){
  const jack=group(parent),forks=group(jack),head=group(jack),wheel=group(jack)
  const shaft=group(jack,0,.263,0),grip=group(shaft,0,.862,0)
  const liftColor=second?0xd14f1b:0xec9814
+ const offset=-length/2-.133,axle=offset-.027,roller=offset+length-.175
+ forks.name='Gabelzinken';head.name='Hydraulikblock'
+ jack.position.x=offset
  for(const s of sides){
-  const z=s*.255,front=length-.139
+  const z=s*.232,front=length-.139
   soft(forks,length*.5+.03,.073,z,length-.046,.05,.152,liftColor)
-  box(forks,length*.5,.051,z,length-.242,.012,.142,iron)
-  for(const i of [0,.072])rod(jack,V(front-i,.036,z-.059),V(front-i,.036,z+.059),.036,rubber)
+  box(forks,length*.5,.048,z,length-.242,.018,.142,iron)
+  for(const i of [0,.072])rod(jack,V(front-i,.037,z-.059),V(front-i,.037,z+.059),.036,rubber)
+  for(const side of sides)box(jack,front-.036,.066,z+side*.065,.149,.066,.009,iron)
   for(const j of [0,.083])rod(wheel,V(-.027,.088,s*.127),V(-.027,.088,s*.064),j?.048:.086,j?iron:rubber)
   soft(head,.008,.205,z*.74,.235,.266,.091,liftColor)
   rod(shaft,V(0,.667,0),V(0,.713,s*.151),.021,rubber)
   rod(shaft,V(0,.713,s*.151),V(0,.862,s*.223),.021,rubber)
  }
- soft(head,.059,.213,0,.247,.251,.384,liftColor)
- soft(head,.063,.33,0,.231,.109,.374,rubber)
- box(head,.063,.378,0,.147,.024,.308,iron)
+ soft(head,.029,.213,0,.187,.251,.384,liftColor)
+ soft(head,.034,.33,0,.173,.109,.374,rubber)
+ box(head,.034,.378,0,.147,.024,.308,iron)
  post(head,-.067,.229,0,.064,.221,iron)
  post(head,-.067,.298,0,.047,.154,alu)
  post(shaft,0,.365,0,.027,.69,rubber)
@@ -346,15 +352,34 @@ export function palletJack(parent,length,second){
  pack(forks);pack(wheel);pack(head);pack(shaft)
  const walk=porter(jack,second)
  const contact=shade(jack,-.399,.007,0,1.56,1.1)
- return function pose(t,d,motion,lift,pump,steer){
-  jack.position.x=-length/2-.133
+ return function pose(t,d,motion,lift,pump,steer,rig,truckX,height){
+  // Both wheel sets share one rigid chassis. The operator steps off the
+  // lift later, so sample each boot independently in that tilted frame.
+  const forward=cos(rig.rotation.y),side=sin(rig.rotation.y),x=rig.position.x-truckX+parent.position.x*forward
+  const rear=liftSurface(x+axle*forward-.15*side,height)
+  const incline=at=>(liftSurface(x+at*forward-.3*side,height)-rear)/(at-axle)
+  const slope=Math.max(incline(roller-.036),incline(roller+.036)),base=rear-axle*slope
+  rig.rotation.z=Math.asin(slope)
+  rig.position.y+=base
   const tilt=.075+.126*motion+.176*pump
   wheel.rotation.y=-steer
   shaft.rotation.z=tilt
-  forks.position.y=lift+.014*Math.min(1,lift/.011)
+  // Take up the free space in the fork pockets before moving the wood.
+  const gap=ceiling-.098
+  forks.position.y=lift*(.044+gap)
   const hand=.451+.045*motion
-  const worker=walk(t,d,motion,hand,.263+.862*cos(tilt),steer,pump)
-  worker.position.x=-hand-.862*sin(tilt)
+  const workerX=-hand-.862*sin(tilt)
+  function groundAt(dx,dz){
+   const at=offset+workerX+dx
+   const heel=at-.104,toe=at+.206,start=x+(dz-.061)*side
+   const sole=px=>liftSurface(start+px*forward,height)-base-px*slope
+   // The edge can also support the middle of a boot straddling the lip.
+   const edge=(liftEdge-start)/forward
+   return heel<edge&&edge<toe?sole(edge):Math.max(sole(heel),sole(toe))
+  }
+  const worker=walk(t,d,motion,hand,.263+.862*cos(tilt),steer,pump,groundAt)
+  worker.position.x=workerX
   contact.position.x=worker.position.x
+  return Math.max(0,forks.position.y-gap)
  }
 }

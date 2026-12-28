@@ -139,7 +139,7 @@ export function createLiveCompare(source,catalog,game=null,useVariants=false,upg
  const bases=projects.map(p=>structuredClone(p.rigs[0]))
  // An existing installation keeps its commissioned rating. Limits from
  // another study or a re-edited comparison cannot import an NPC signature.
- if(!upgrade)for(const p of projects)if(p.limit>800&&(useVariants||!game||p.origin!=='Spiel'||p.rigs[0].study?.limit||p.acStorage==='sbmaxac')){
+ if(!upgrade)for(const p of projects)if(p.limit>800&&(useVariants||!game||p.origin!=='Spiel'||p.rigs[0].study?.limit||p.acStorage==='sbmaxac'||p.rigs[0].bat==='sb3pro')){
   p.limit=800
   p.rigs[0].study={...p.rigs[0].study,limit:p.limit}
  }

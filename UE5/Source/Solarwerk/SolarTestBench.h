@@ -182,6 +182,7 @@ struct TestBench
         // does not multiply the number of grid connections.
         if(b.solarbankMaxACStore()) return b.nep()?int(b.installedACW()):maxACDedicatedW;
         if(const auto* model=b.labModel();model && model->coupling!=1) return model->ac;
+        if(b.singleE2700()) return 1500; // In-game scenario only, with or without a BP2700.
         switch(b.unit)
         {
             case 1: return 1600;

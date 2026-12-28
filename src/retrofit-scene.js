@@ -490,7 +490,7 @@ function freight(parent,order,unit,print,pallet){
  const vehicle=group(root)
  vehicle.name='Lieferfahrzeug';carrier.name='Zusteller'
  const truck=pallet?lorry(vehicle,print):null
- const move=pallet?palletJack(jack,1.2,false):null
+ const move=pallet?palletJack(jack,1.2,false,.111-.017/2):null
  const bus=pallet?null:van(vehicle,print),person=pallet?null:parcelPorter(carrier)
  const {w,h,d,y}=boxInfo
  const upright=order.dev==='eco5'||order.acStorage==='streamac5000'
@@ -540,13 +540,14 @@ function freight(parent,order,unit,print,pallet){
   const distance=total*run,a=clamp((distance-straight)/bend)*PI/2
   const cx=x+1.947-2.95*(1-load)+min(straight,distance)+turn*sin(a)
   const cz=z-turn*(1-cos(a))-max(0,distance-straight-bend)
-  const lift=step(t,.292,.326)*(1-step(t,.888,.914)),ground=mix(bed,deck,lower)*(1-step(distance,.56,1.88))
-  cart.position.set(cx,ground,cz);cart.rotation.y=a
-  payload.rotation.y=-PI/2;payload.position.y=.044*lift
+  const lift=step(t,.292,.326)*(1-step(t,.888,.914))
+  cart.position.set(cx,0,cz);cart.rotation.y=a
+  payload.rotation.y=-PI/2
   const out=step(t,.914,1)
   jack.position.x=-2.51*out
   const pump=sin(PI*step(t,.292,.327))+sin(PI*step(t,.885,.915))
-  move(t*24,distance+2.95*load-2.51*out,max(sin(PI*load),sin(PI*run),sin(PI*out)),.044*lift,pump,sin(2*a)*.69)
+  payload.position.y=move(t*24,distance+2.95*load-2.51*out,max(sin(PI*load),sin(PI*run),sin(PI*out)),
+   lift,pump,sin(2*a)*.69,cart,x,mix(bed,deck,lower))
   carrier.visible=false
   if(t<.2)return shot([x-10.81,2.52,23.04],[x-3.85,1.54,17.5])
   if(t<.563)return shot([-.736,2.809-lower*.722,13.933],[-6.729+load*.972,1.846-.799*lower,17.48])

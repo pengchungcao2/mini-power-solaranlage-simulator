@@ -508,6 +508,7 @@ struct Build
         return huawei()?15000.:stringInverter()?ac[(unit-8)%4]:800.;
     }
     double acLimitW() const { return comparisonAC.watts?comparisonAC.watts:installedACW(); }
+    bool singleE2700() const { return unit==2 && !paired() && !labModel(); }
     double pvLimitW() const
     {
         if(const auto* model=labModel();model && model->coupling!=1) return model->pv;
@@ -793,6 +794,13 @@ struct Build
         }
         // Same DC routes as the comparison catalogue. Independent heads
         // add charging hardware. Passive expansion packs only add Wh.
+        if(singleE2700() && comparisonAC.watts>800)
+        {
+            // Only a signed comparison can exceed the installed AC rating.
+            // Bypass the generic 0.5 C estimate (1344 W without a BP2700).
+            values.batteryLimitW=comparisonAC.watts;
+            values.backupLimitW=1200.; // Separate off-grid socket.
+        }
         for(int s=0;s<stationCount();++s)
         {
             const int id=stationUnit(s);

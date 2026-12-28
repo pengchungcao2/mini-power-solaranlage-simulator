@@ -15,9 +15,10 @@ export const shopLinks='<nav class="mp-supplier mp-sales" aria-label="Mini Power
 export function installedActions(g){
  if(!g.receipt?.items?.length||g.demo||g.trial||g.plan?.id==='park')return ''
  return '<nav class="mp-supplier mp-sales" aria-label="Mini Power">'+
-  '<button type="button" data-do="installedList">Materialliste als PDF</button>'+inquiry+'</nav>'
+  '<button type="button" data-do="installedList">Materialliste als PDF</button>'+(g.phase==='operation'?'':inquiry)+'</nav>'
 }
 export const supplierLinks='<nav class="mp-supplier" aria-label="Mini Power">'+home+inquiry+'</nav>'
+export const homeQuote='<nav class="mp-supplier" aria-label="Mini Power">'+inquiry+'</nav>'
 export const materialActions='<aside class="mp-materials" aria-label="Materialliste und Anfrage">'+
  '<button type="button" data-do="materials">Materialliste als PDF</button>'+
  '<div>'+inquiry+'<a href="mailto:'+contact+'" referrerpolicy="no-referrer">E-Mail-Entwurf</a></div>'+

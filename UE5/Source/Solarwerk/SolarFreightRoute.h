@@ -13,6 +13,49 @@ struct Landing
     bool pickup=false,offsite=false;
 };
 
+// Local centimetres, positive along the pull direction. The fork top
+// carries the slats until the runners land. Only then can it disengage.
+struct PalletJack
+{
+    static constexpr double TravelLift=8.,ForkDrop=.9,ForkWidth=15.,Cap=.96;
+    static constexpr double Heel=14.,BridgeFront=9.,BridgeHalfGap=19.,BridgeBottom=20.;
+    static constexpr double LoadRadius=3.6,SteerRadius=8.6;
+    static constexpr double RunnerWidth=13.,FootWidth=11.6,RunnerTop=2.2,BoardTop=12.;
+    double Lane,Underside,Yoke,Tail,Lift,BladeTop;
+    PalletJack(double Length,bool Upgrade,bool Panel,double Retreat,double T)
+    {
+        auto Ease=[](double U){ U=std::clamp(U,0.,1.); return U*U*(3.-2.*U); };
+        Lane=Upgrade && !Panel?27.:48.;
+        Underside=Upgrade?(Panel?9.6:9.8):9.4;
+        Yoke=Length*.5+Heel+Retreat*(Length-4.);
+        Tail=Yoke-Length+6.;
+        Lift=TravelLift*(1.-Ease((T-.936)/.011));
+        BladeTop=Underside-ForkDrop*Ease((T-.947)/.003);
+    }
+
+    static double RibFall(double Depth,double Drop)
+    {
+        return 5.5*Drop*std::clamp((Depth-64.)/48.,0.,1.);
+    }
+    // The seven outer 7 cm ribs are steps, not a continuous plane.
+    // Roll over each leading edge until the next tread takes the load.
+    static double WheelBase(double Depth,double Radius,double Drop)
+    {
+        if(Depth<=63. || !Drop) return 0.;
+        double Height=-5.9*Drop;
+        if(Depth>113.5+Radius) return Height;
+        auto OverEdge=[&](double End,double Top)
+        {
+            const double Gap=std::max(0.,Depth-End);
+            if(Gap<Radius) Height=std::max(Height,Top+std::sqrt(Radius*Radius-Gap*Gap)-Radius);
+        };
+        OverEdge(63.,0.);
+        for(int I=10;I<=16;++I) OverEdge(I*7.,-RibFall(I*7.-3.5,Drop));
+        OverEdge(113.5,-5.5*Drop);
+        return Height;
+    }
+};
+
 inline Landing UpgradeLanding(const solar::Build& B,bool Panels,bool Van=false)
 {
     // One bounded list for the entire sweep. Neither small props nor the

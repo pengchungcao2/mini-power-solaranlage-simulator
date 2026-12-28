@@ -798,7 +798,7 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
                 continue;
             }
             const double L=FMath::Min(End,7.),D=End-L*.5;
-            const double Fall=5.5*Drop*FMath::Clamp((D-64.)/48.,0.,1.);
+            const double Fall=solartruck::PalletJack::RibFall(D,Drop);
             Cb(0.,-247.-D,Floor-2.9-.5*Fall,237.,L-.06,5.8-Fall,Zinc);
             for(int S:{-1,1}) Cb(S*115.,-247.-D,Floor-Fall,6.,L-.06,.45,Gold);
         }
@@ -817,15 +817,14 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
     if(!Cargo)return;
     const auto F=Track.Forward(),R=FVector(-F.Y,F.X,0.);
     const FQuat Flat(Up,Track.Angle);
-    const double Release=Ease(T,.936,.949);
     const double Len=StorageOrder && !PanelOrder?120.:solartruck::PackLength(B);
     const double Wide=B.flex()?111.:120.;
-    const double Yoke=Len*.5+14.+Track.Retreat*(Len-4.);
-    const double Tail=Yoke-Len+6.;
+    const solartruck::PalletJack Jack(Len,StorageOrder!=nullptr,PanelOrder,Track.Retreat,T);
+    const double Yoke=Jack.Yoke,Tail=Jack.Tail;
     const double HingeH=Ground(Track.Center+F*Yoke);
     const double Slope=(HingeH-Ground(Track.Center+F*Tail))/(Yoke-Tail);
     const FQuat Rot=Flat*FQuat(FVector::ForwardVector,-FMath::Atan(Slope));
-    const double Lowered=5.1*(1.-Release);
+    const double Lowered=Jack.Lift;
     const auto Origin=Track.Center+Up*(HingeH-Yoke*Slope+Lowered);
     auto Pkg=[&](double A,double D,double C){return Origin+Rot.RotateVector(FVector(A,-D,C));};
     auto Cart=[&](double A,double D,double C,double W,double L,double H,int Color){
@@ -837,13 +836,16 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
         UpgradeSkid(Origin,Rot);
         UpgradeCarton(Pkg(0.,0.,12.),Rot*FQuat(Up,-.5*UE_PI),*StorageOrder,0.);
     }else{
-    // Stringers leave unobstructed roller lanes. The fork lowers below the deck before backing out.
+    // Recess the blocks from the skids. Each tier ends exactly where the
+    // next one starts, with no overlapping side faces at the joints.
     for(double A:{-95.,-3.,94.}){
-        Cart(A,0.,1.1,13.,Len,2.2,0xa5734c);
-        for(double D:{-.44,0.,.44})Cart(A,D*Len,5.8,13.,Len*.116,7.2,Timber);
+        Cart(A,0.,Jack.RunnerTop*.5,Jack.RunnerWidth,Len,Jack.RunnerTop,0xa5734c);
+        for(double D:{-.44,0.,.44}) Cart(A,D*Len,(Jack.RunnerTop+Jack.Underside)*.5,
+            Jack.FootWidth,Len*.112,Jack.Underside-Jack.RunnerTop,Timber);
     }
     for(int I=0;I<10;I++){
-        Cart(-1.,(I-4.5)*(Len-13.)/9.,10.7,204.,13.,2.6,I%3?0xb58a60:0xa5734c);
+        Cart(-1.,(I-4.5)*(Len-13.)/9.,(Jack.Underside+Jack.BoardTop)*.5,
+            204.,13.,Jack.BoardTop-Jack.Underside,I%3?0xb58a60:0xa5734c);
         for(double A:{-95.,-3.,94.}) Cart(A,(I-4.5)*(Len-13.)/9.,12.05,.8,.8,.22,Iron);
     }
     const solartruck::PanelStack Sheets(B);
@@ -1059,36 +1061,43 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
     const auto Axle=FQuat(Up,.74*Steer).RotateVector(R);
     const FQuat BarTurn(Up,.435*Steer+.017*Roll);
     const auto Tow=BarTurn.RotateVector(F),AcrossBar=BarTurn.RotateVector(R);
-    // The three skid patterns have different board thicknesses. Match
-    // their underside on the way in, then lower clear before withdrawing.
-    const double BladeTop=(StorageOrder?(PanelOrder?9.6:9.8):9.4)-.62*Ease(T,.947,.950);
+    auto WheelHeight=[&](const FVector& Hub,double Radius,double SpanY){
+        if(Hub.X>=-1000.) return Ground(Hub);
+        return Floor+Jack.WheelBase(Y-247.-Hub.Y-SpanY,Radius,Drop);
+    };
+    const double BladeTop=Jack.BladeTop;
     for(int S:{-1,1}){
-        const double Lane=(StorageOrder && !PanelOrder?27.:48.)*S;
-        const double Start=Tail+8.8,End=Yoke-9.;
-        Cart(Lane,(Start+End)*.5,BladeTop-2.3,15.,End-Start,4.6,Gold);
-        Cart(Lane,Tail,BladeTop-.48,15.,17.6,.96,Gold);
+        const double Lane=Jack.Lane*S;
+        const double Start=Tail+8.8,End=Yoke-Jack.BridgeFront;
+        Cart(Lane,(Start+End)*.5,BladeTop-2.3,Jack.ForkWidth,End-Start,4.6,Gold);
+        Cart(Lane,Tail,BladeTop-Jack.Cap*.5,Jack.ForkWidth-2.8,17.6,Jack.Cap,Gold);
         Cart(Lane,Tail-9.6,BladeTop-1.6,14.7,1.6,3.2,Gold);
         for(double Side:{-6.8,6.8})
             Cart(Lane+Side,Tail,BladeTop-1.84,1.4,17.6,3.68,Gold);
         for(double K:{-1.,1.}){
             const auto Hub=Track.Center+F*(Tail+4.4*K)+R*Lane;
-            const auto Roller=Hub+Up*(Ground(Hub)+3.6);
-            Beam(Roller-R*5.9,Roller+R*5.9,7.2,Rubber,true);
+            const auto Roller=Hub+Up*(WheelHeight(Hub,Jack.LoadRadius,5.9*FMath::Abs(R.Y))+Jack.LoadRadius);
+            Beam(Roller-R*5.9,Roller+R*5.9,Jack.LoadRadius*2.,Rubber,true);
             Beam(Roller-R*7.1,Roller+R*7.1,3.8,Alloy,true);
             for(double Side:{-6.68,6.68})
                 Beam(Roller+R*Side,Pkg(Lane+Side,Tail+2.9,BladeTop-2.17),1.39,Iron,true);
         }
         const auto HubXY=Pivot+Axle*(S*8.)+F*2.;
-        const auto Wheel=HubXY+Up*(8.6+Ground(HubXY)-HingeH);
-        Beam(Wheel-Axle*3.4,Wheel+Axle*3.4,17.2,Ink,true);
+        const auto Wheel=HubXY+Up*(Jack.SteerRadius+WheelHeight(HubXY,Jack.SteerRadius,3.4*FMath::Abs(Axle.Y))-HingeH);
+        Beam(Wheel-Axle*3.4,Wheel+Axle*3.4,2.*Jack.SteerRadius,Ink,true);
         Beam(Wheel-Axle*3.7,Wheel+Axle*3.7,10.6,Zinc,true);
         Beam(Wheel-Axle*4.,Wheel+Axle*4.,5.4,Dark,true);
-        Beam(Wheel,JackAt(S*7.,-4.,24.+Lowered),4.,Iron,true);
-        Beam(JackAt(S*43.,-8.,10.+Lowered),JackAt(S*12.,-7.,22.+Lowered),5.2,Gold);
+        Beam(Wheel-Axle*(S*4.),JackAt(0.,2.,Jack.SteerRadius),4.,Iron,true);
+        // Two fork heels outside the wheel sweep, joined by a raised arch.
+        // The small storage skid uses a narrower pair of heels.
+        const double Outer=Jack.Lane+8.;
+        Cart(S*(Outer+Jack.BridgeHalfGap)*.5,Yoke-Jack.BridgeFront*.5,10.,
+            Outer-Jack.BridgeHalfGap,Jack.BridgeFront,11.,Gold);
+        Beam(Pkg(S*(Jack.Lane-3.),Yoke-4.5,12.),Pkg(S*13.,Yoke-4.5,Jack.BridgeBottom+3.),5.2,Gold);
     }
-    Cart(0,Yoke-6.,10.,112.,12.,11.,Gold);
-    Cart(0,Yoke-5.,17.,31.,16.,12.,Gold);
-    Beam(JackAt(0.,0.,16.),JackAt(0.,0.,31.),10.,Ink,true);
+    Cart(0,Yoke-3.,Jack.BridgeBottom+3.,31.,12.,6.,Gold);
+    Beam(JackAt(0.,2.,Jack.SteerRadius),JackAt(0.,0.,20.),5.,Iron,true);
+    Beam(JackAt(0.,0.,19.),JackAt(0.,0.,31.),10.,Ink,true);
     Beam(JackAt(0.,0.,28.),JackAt(0.,0.,36.+Lowered),6.,Alloy,true);
     const double Brake=Ease(T,.917,.948)*(1.-Ease(T,.95,.967));
     const double PushOff=Ease(T,.304,.323)*(1.-Ease(T,.327,.352))+
@@ -1137,7 +1146,7 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
     bool Dressed=true;
     for(int Id=70;Id<=86;++Id) if(!HasModel(Id)){ Dressed=false; break; }
     constexpr int Cloth=0x203147, KneePad=0x131e2c, Skin=0xbf8766, Hair=0x47372e;
-    const double Lead=Len*.5+14.+72.;
+    const double Lead=Len*.5+Jack.Heel+72.;
     auto BodyAt=[&](const solartruck::Track& Key){
         return Key.Center+Key.Forward()*(Lead+Key.Retreat*(Len-4.));
     };

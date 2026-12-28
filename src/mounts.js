@@ -186,6 +186,7 @@ function rackAssembly(site, w, h, angle, t, options, parts) {
     if (only) {
       if (only.kind !== kind || only.index !== index) return;
     } else if (progress && index >= (progress[kind] ?? 0)) return;
+    if (index < (options.skipProgress?.[kind] ?? 0)) return;
     if (pitch && options.hookStage) {
       if ((kind === 'hooks') !== (options.hookStage === 'hooks')) return;
       if (kind === 'hooks' && index < options.skipHooks) return;

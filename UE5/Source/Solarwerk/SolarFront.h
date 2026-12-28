@@ -155,11 +155,10 @@ constexpr Rect orderPDF{335,88,166,45},upgradePDF{46,712,174,49};
 // These share their hit rectangles with the HUD. Leave the planner's canvas
 // clear and keep the live buttons above the draggable yard (y > 180).
 struct SiteLinks { Rect website, quote; };
-inline constexpr SiteLinks homeLinks{{809,660,175,60},{996,660,240,60}};
+inline constexpr SiteLinks homeLinks{{},{809,660,240,60}};
 inline constexpr SiteLinks planLinks{{},{350,37,235,43}};
 inline constexpr SiteLinks orderLinks{{970,37,174,45},{1155,37,236,45}};
 inline constexpr SiteLinks scoreLinks{{522,713,174,48},{707,713,236,48}};
-inline constexpr SiteLinks liveLinks{{520,148,154,32},{685,148,239,32}};
 inline constexpr SiteLinks upgradeLinks{{1081,30,124,44},{1213,30,197,44}};
 #endif
 // The results, generation inspector and simulated app have mutually

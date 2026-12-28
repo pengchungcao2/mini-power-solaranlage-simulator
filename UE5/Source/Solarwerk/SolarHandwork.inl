@@ -6,6 +6,11 @@
         using solar::Step;
         if(G.stage!=solar::Stage::Work || G.editing || G.phone) return;
         const auto& B=G.cfg;
+        if(G.crewLeft>0. && !G.linkView())
+        {
+            TeamAssembly(G);
+            return;
+        }
         if(!G.detail && G.rigging() && !G.holdingStone)
         {
             LooseRack(G);
@@ -277,6 +282,19 @@
             using namespace solarpaint;
             // The board-side plugs are animated by the harness. Only the
             // common output is seated by hand at the equipment.
+            if(G.crewLeft>0.)
+            {
+                int N=0;
+                for(int I=0;I<B.count;++I)
+                {
+                    if(G.linked(I)) continue;
+                    const double T=G.crewProgress(N++,B.count-G.links);
+                    const bool Split=B.branchCount(G.leadPort(I))>1;
+                    if(!Split && I!=G.lead && T<=0.)continue;
+                    Harness(B,I,T<.97,false,Split?solar::routing::BranchPair::travel*(1.-T):18.,
+                            false,false,!G.branchView(),false,I==G.lead?G.branchPole:0);
+                }
+            }
             if(G.branchView())return;
             const int Selected=G.socketLead();
             if(Selected<0) return;

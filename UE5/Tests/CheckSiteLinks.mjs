@@ -101,7 +101,10 @@ int main(int argc,char**){
             pc.x=r.x+r.w;miss();pc.x=r.center();
         }
     };
+    assert(!homeLinks.website.w && homeLinks.quote.x==809 && homeLinks.quote.y==archiveQuick.y);
     row(homeLinks,{entry(2),parkLaunch,archiveQuick,loadFromHome,quitHome,{809,735,275,48},{968,91,436,522}});
+    pc.x=1116;pc.y=homeLinks.quote.mid();miss(); // Former quote center is now empty.
+    pc.x=homeLinks.quote.center();
     p.RadioList=true;miss();p.RadioList=false;
     p.Front=ASolarPawn::Page::Other;miss();p.Front=ASolarPawn::Page::Home;
     p.AppView=9;miss();p.AppView=8;miss();p.AppView=0;
@@ -120,8 +123,8 @@ int main(int argc,char**){
     p.ReviewPage=ASolarPawn::Report::Months;miss();p.ReviewPage=ASolarPawn::Report::App;miss();
     p.ReviewPage=ASolarPawn::Report::Score;g.phone=false;miss();
     assert(g.beginUpgrade());p.Life.begin(g.cfg,g.settledPolicy,2027,1,1,9.);
-    row(liveLinks,{reportLive(true),reportOpen,reportLive(false),dashboard,upgradeLive,investmentLive,
-                   garageLive,weatherLive,weatherTrial,lensLive,eventsAuto,{446,180,994,461},{964,35,265,48}});
+    assert(!p.VisibleSiteLinks());
+    pc.y=164;pc.x=597;miss();pc.x=805;miss(); // Former live-view outbound links.
     p.StartTime.open=true;miss();p.StartTime.open=false;
     p.AppView=1;miss();p.AppView=6;
     for(p.UpgradeChoice=0;p.UpgradeChoice<g.upgradeCount() && !p.VisibleSiteLinks();++p.UpgradeChoice){}

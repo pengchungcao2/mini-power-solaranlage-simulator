@@ -28,5 +28,5 @@ function landing(){
   B('career',label('Herausforderung'),'Trophy','start alt')+
   B('labor',label('Freier Test'),'ChartNoAxesColumn','start alt')+
   saveMenu('Copy')+B('shop','Münzen einlösen'+money(profile.wallet),'Store','start alt shopEntry')+'</div>'+
-  '<div class="mp-home-links">'+supplierLinks+'<button type="button" class="mp-about" data-settings-info>Impressum &amp; Datenschutz</button></div></section>'
+  '<div class="mp-home-links">'+homeQuote+'<button type="button" class="mp-about" data-settings-info>Impressum &amp; Datenschutz</button></div></section>'
 }

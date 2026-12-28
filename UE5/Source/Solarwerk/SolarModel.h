@@ -317,6 +317,7 @@ struct Game
     unsigned seatedPorts=0;
     double plugTime=0.;
     double wallTravel=0., placement=0.;
+    double crewLeft=0.; // One second, no saved progress until the parts have landed.
     int movingHooks=1; // Transient only. The rig cursor is the saved state.
     Build original{}, undoPose{};
     bool undoReady=false;
@@ -844,7 +845,7 @@ struct Game
     // A new button press is required to begin the next fastener.
     Result use(bool inFocus, double seconds, bool fresh, int pickedPole=0)
     {
-        if (meterPending() || plugging() || stage!=Stage::Work || editing || wallTravel>0. || live() || step==Step::Select || step==Step::Climb || step==Step::Rising) return Result::Inactive;
+        if (crewLeft>0. || meterPending() || plugging() || stage!=Stage::Work || editing || wallTravel>0. || live() || step==Step::Select || step==Step::Climb || step==Step::Rising) return Result::Inactive;
         if(cablePending())
         {
             const auto response=bench.advance(receipt.schedule.runs,seconds,fresh);
@@ -965,9 +966,35 @@ struct Game
     }
     bool batchable() const
     {
+        if(crewLeft>0.) return false;
         if(canFinishPanels()) return true;
         if(!paid || stage!=Stage::Work || editing || phone || live() || wallTravel>0.) return false;
         return rigging() || (fastening() && fastener>0) || (step==Step::Link && links<cfg.count);
+    }
+    bool beginCrewMotion()
+    {
+        if(!batchable()) return false;
+        // Roof hooks have their own longer tile / fitting / replacement sequence.
+        if(rigging() && !rig.finished() && rig.active().type==Part::RoofHook) return false;
+        driver=detail=holdingStone=false;
+        torque=placement=0.;
+        crewLeft=1.;
+        return true;
+    }
+    bool advanceCrewMotion(double dt)
+    {
+        if(crewLeft<=0. || dt<=0.) return false;
+        crewLeft=std::max(0.,crewLeft-dt);
+        if(crewLeft>1.e-8) return false;
+        crewLeft=0.;
+        return true;
+    }
+    double crewProgress(int ordinal,int count) const
+    {
+        // Start in order, settle every group on the same one-second clock.
+        const double offset=count>1?.36*ordinal/(count-1):0.;
+        const double t=std::clamp((1.-crewLeft-offset)/(count>1?.60:.95),0.,1.);
+        return t*t*(3.-2.*t);
     }
     // Repeat the current task during training. Once the first module is
     // installed, a single request completes all remaining mechanical work.

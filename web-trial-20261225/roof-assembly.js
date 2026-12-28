@@ -35,7 +35,7 @@ export function roofAssembly(c,T,{rail,stage,stageCode,game,fx},camera){
  const panels=fx?.retrofit?.panels
  const upgrade=stageCode==='operation'&&game.retrofit?.order?.phase==='place'&&panels?.frames[panels.first]?.hooks
  const installing=stageCode==='install'&&game.plan.id==='pitch'
- if(!installing&&!upgrade&&!(stageCode==='arrayShot'&&fx?.arrivals?.length))return false
+ if(!installing&&!upgrade&&!(stageCode==='arrayShot'&&game.plan.id==='pitch'&&fx?.arrivals?.length))return false
  const batch=rail?.residence?.getObjectByName(hookLayer)
  if(!batch)return false
  if(!roofs.has(batch))roofs.set(batch,roofLayer(T,batch))

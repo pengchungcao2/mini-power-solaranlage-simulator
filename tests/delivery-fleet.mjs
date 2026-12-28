@@ -18,7 +18,7 @@ const {cordCurve}=await import('../src/retrofit-hardware.js')
 const {deliveryLane}=await import('../src/delivery-lane.js')
 const {lorry,bed,deck,braking}=await import('../src/delivery-truck.js')
 const {laneHeight}=await import('../src/retrofit-shadow.js')
-const {moveLoad}=await import('../src/delivery.js')
+const {moveLoad,makeDelivery}=await import('../src/delivery.js')
 const {mat,clean,box,scenery}=await import('../src/art.js')
 hooks.deregister()
 const near=(a,b)=>assert.ok(Math.abs(a-b)<.00001,a+' / '+b)
@@ -77,6 +77,50 @@ function labels(t){
  globalThis.document={createElement:()=>({getContext:()=>ctx})}
  t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document})
 }
+test('Jack clears the runners, lifts at the underside and rolls down the tail lift with its load',t=>{
+ labels(t)
+ for(const retrofit of [false,true]){
+  const stage=new Group(),order={phase:'delivery',from:'hms',kind:'swap',dev:'eco5',kg:51}
+  const g={dev:'hms',plan:defaultPlan('garden'),retrofit:{order,history:[]}}
+  const scene=retrofit?makeRetrofitScene(stage,g):makeDelivery(stage,g)
+  function pose(time){
+   if(retrofit){order.progress=.799*time;scene.update(g)}
+   else scene.pose(time/26)
+   stage.updateMatrixWorld(true)
+  }
+  pose(retrofit?.5:11.72)
+  const lift=stage.getObjectByName('Ladebordwand')
+  const loads=retrofit?[stage.getObjectByName('Sendung').parent]:
+   ['Modulpalette','Zubehör'].map(name=>stage.getObjectByName(name).children.find(n=>n.userData.width))
+  for(const load of loads){
+   const rig=load.parent,head=new Box3().setFromObject(rig.getObjectByName('Hydraulikblock'))
+   const forks=new Box3().setFromObject(rig.getObjectByName('Gabelzinken'))
+   const centre=load.getWorldPosition(vec())
+   assert.ok(head.max.x<centre.x-(retrofit?.6:load.userData.length/2))
+   assert.ok(forks.max.z-centre.z<(retrofit?.3295:load.userData.width/2-.152))
+   const ray=new Raycaster(new Vector3(centre.x,0,centre.z+.232),new Vector3(0,1,0))
+   near(ray.intersectObject(load)[0].point.y,forks.max.y)
+  }
+  const pitched=new Set(),down=new Raycaster(vec(),new Vector3(0,-1,0))
+  for(let i=0;i<=80;i++){
+   pose(retrofit?.565+.16*i/80:11.72+5*i/80)
+   for(const load of loads){
+    if(load.parent.rotation.z<-.01)pitched.add(load)
+    const half=retrofit?.6:load.userData.length/2,side=retrofit?.39:load.userData.width/2-.078
+    for(const z of [-side,side])for(const x of [-half,0,half]){
+     const point=load.localToWorld(new Vector3(x,0,z))
+     down.ray.origin.set(point.x,1,point.z)
+     const y=down.intersectObject(lift)[0]?.point.y??0
+     assert.ok(point.y>y,'wood penetrates the lift at '+i)
+    }
+   }
+  }
+  assert.equal(pitched.size,loads.length)
+  pose(retrofit?.5:11.72)
+  for(const load of loads)near(load.parent.rotation.z,0)
+  scene.dispose()
+ }
+})
 test('A17E2 never inherits a wall-mounted PV pose in the lab. Keep surveyed floor positions and avoid cables',()=>{
  const high={x:2,y:4,z:.06,w:.33,h:.18,d:.04,face:'wall'}
  const floor={x:-3.23,y:bayFloor,z:3.54,w:.72,h:.356,d:.335,face:'ground',yaw:0,tilt:0}

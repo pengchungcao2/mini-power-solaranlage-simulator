@@ -6,7 +6,7 @@ import './studio.css'
 import './house-editor.css'
 import './economics.css'
 import './material-list.css'
-import {supplierLinks,saveMaterialList,installedActions} from './material-list.js'
+import {homeQuote,saveMaterialList,installedActions} from './material-list.js'
 import {studio} from './studio.js'
 import {setHouse,HOUSE_TYPES,canMount,houseAt} from './house-types.js'
 import {copyShape,changeShape,canUndoShape,undoShape,updateShape,syncShape} from './house-editor.js'
@@ -48,10 +48,10 @@ import {makeMonitor} from './monitor.js'
 import {wireRoomEditor} from './home-editor.js'
 import {enterHome} from './room-plan.js'
 import {ensure,problems,addPanel,attachNearest,position,totals,pinned,rotatable,fitModel,regular} from './layout.js'
-import {ballast,preparation,pendingRoofHooks} from './construction.js'
-import {hookPose,hookSeat,hookSeconds,hookIntro} from './roof-hooks.js'
+import {ballast,preparation} from './construction.js'
+import {hookPose,hookSeat,hookSeconds} from './roof-hooks.js'
 import {placementDuration} from './retrofit-pv-scene.js'
-import {canFinishArray,finishArray,arrayShortcut} from './array-completion.js'
+import {canFinishArray,finishArray,arrayShortcut,arrayPreview,arraySeconds} from './array-completion.js'
 import {batch,partName,isFix,byBack,byBand,kindName,description,tally,restoreBalconyFix} from './assembly.js'
 import {fasteningMotion} from './hardware.js'
 import './phone.css'
@@ -168,7 +168,7 @@ function landing(){
  return '<header>'+brand+languagePicker()+toolbar()+'</header><section class="landing"><h1 class="gameTitle"><span class="gameSub"><i></i>Mini Power</span>Solaranlage<br><em>Simulator 2027</em></h1><div class="gameMenu">'+
  B('free','<b>Freies Spiel</b><small>Planen und bauen</small>','Compass','start')+B('career','<b>Karriere</b><small>'+flyer()+'</small>','ArrowRight','start alt')+
  B('labor','Freier Test','ChartNoAxesColumn','start alt')+saveMenu('Copy')+B('demo','Sonnenlauf ansehen','SunMedium','previewSun')+
- '<div class="shopbar">'+B('shop','Shop','Store','bare')+B('medals','Erfolge','Trophy','bare')+money(profile.wallet)+'</div></div><small class="mp-motto">Mini Power · <span>Solarstrom für dein Zuhause</span></small>'+supplierLinks+'</section>'+
+ '<div class="shopbar">'+B('shop','Shop','Store','bare')+B('medals','Erfolge','Trophy','bare')+money(profile.wallet)+'</div></div><small class="mp-motto">Mini Power · <span>Solarstrom für dein Zuhause</span></small>'+homeQuote+'</section>'+
  '<div class="panorama">'+ico('prev','ChevronLeft','Voriger Schauplatz')+'<div><span>'+I('MapPin')+city(p)+' &nbsp;·&nbsp; '+indexText(preview+1)+'</span><strong>'+projects[preview]+'</strong></div>'+ico('next','ChevronRight','Nächster Schauplatz')+'</div>'+
  '<div class="footer">'+I('Rotate3d')+' Ziehen zum Umsehen</div>'
 }
@@ -530,8 +530,8 @@ function storeDesign(){
  if(!g.trial||!g.dev&&!g.moveFrom)return
  g.plan.design=g.moveFrom||snapshotDevice(g)
 }
-function useDesign(reveal=false){
- if(g.receipt)return takeFromPlan(reveal)
+function useDesign(){
+ if(g.receipt)return takeFromPlan()
  const b=g.plan.design,d=b&&device(b.dev)
  if(!supports(g.plan,d))return false
  g.dev=b.dev;g.loc=b.loc;g.custom=b.custom&&{...b.custom}
@@ -544,7 +544,7 @@ function useDesign(reveal=false){
  }
  if(b.cables.length===g.plan.count)attachInfo(g,saveWires(b))
  resetIncompatibleInputs(g)
- phase(g.loc==null?'place':'wire',true,reveal)
+ phase(g.loc==null?'place':'wire',true)
  return true
 }
 function startTrial(){
@@ -661,8 +661,7 @@ function render(){
   if(g===arrayCut.owner&&screen==='play'&&g.phase===arrayCut.phase){
    document.body.dataset.phase='arrayShot'
    document.body.dataset.arrayCut='on'
-   ui.innerHTML='<button class="arrayCut" data-do="endArrayCut"><span>'+g.built.length+
-    ' Module · '+num(power())+' Wp</span></button>'
+   ui.innerHTML='<div class="arrayCut" role="status"><span>Montage · <b id="arrayProgress">0 %</b></span></div>'
    return
   }
   arrayCut=null
@@ -977,40 +976,28 @@ function app(){
  phase('phone')
  phone=mountPhone(display,{...config(g),...g.settings,fault:'none'},{close:()=>{killPhone();phase('summary')},change:x=>{g.settings={...g.settings,...x};checkpoint()},fault:id=>{if(!faults[id])return;killPhone();g.fault=id;g.inspected=false;phase('fault')}})
 }
-// The preview is a camera cut, never a saved installation step. Reopening
-// a checkpoint during the shot resumes directly at the equipment.
+// Both animation loops drive the same shot. Keep the saved game at the
+// last manual step until the animation has actually run to completion.
 let arrayCut=null
-// The standalone build and the web trial run different animation loops.
 function tickArrayCut(dt){
  if(!arrayCut)return
  arrayCut.time+=Math.max(0,Math.min(.1,dt))
- const extra=arrayCut.hooks?hookIntro:0
- if(extra&&arrayCut.time<extra+.11)w.update(Math.min(1,arrayCut.time/extra))
- if(arrayCut.time>=extra+1.55)endArrayCut()
- else if(arrayCut.time>extra+1.31)document.body.dataset.arrayCut='exit'
-}
-function endArrayCut(){
- if(!arrayCut)return
- const {owner,phase:next}=arrayCut
+ const {owner,phase:from,time,duration}=arrayCut
+ const progress=Math.min(1,time/duration)
+ w.update(progress)
+ const label=$('arrayProgress')
+ if(label)label.textContent=Math.floor(progress*100)+' %'
+ if(time<duration+.18)return
  arrayCut=null
  delete document.body.dataset.arrayCut
- if(g===owner&&screen==='play'&&g.phase===next){
-  document.body.dataset.phase=next
-  w.setPhase(g,'play',true)
-  render()
+ if(g===owner&&screen==='play'&&g.phase===from&&finishArray(g)){
+  sound('lock')
+  if(!useDesign())phase('device',true)
  }
 }
-function phase(ph,snap=false,reveal=false){
+function phase(ph,snap=false){
  if(g.phase==='day'&&ph!=='day')sunView.stop()
  stop();g.phase=ph
- if(reveal&&screen==='play'){
-  const hooks=reveal.hooks
-  arrayCut={owner:g,phase:ph,time:0,hooks}
-  w.setPhase({...g,phase:'arrayShot',dev:null,loc:null,pendingHooks:hooks},'play',true)
-  checkpoint()
-  render()
-  return
- }
  document.body.dataset.phase=ph
  if(ph==='operation')w.onGardenConflict?.(tell)
  w.setPhase(g,screen==='plan'&&ph==='plan'?'plan':'play',snap);render();checkpoint()
@@ -1365,14 +1352,14 @@ function shipTick(dt,renderDue=true){
  if((t<1&&g.arrival>=1)||(opening<n&&g.opening>=n)){render();checkpoint()}
  else if(Math.floor(g.arrival*8)!==Math.floor(t*8))checkpoint()
 }
-function takeFromPlan(reveal=false){
+function takeFromPlan(){
  const b=g.plan.design
  if(!b||g.receipt?.model!==b.dev)return false
  g.dev=b.dev
  g.loc=b.loc;g.custom=b.custom&&{...b.custom};g.assemblyDevice=true
  attachInfo(g,saveWires(b))
  g.cables=Array(g.plan.count).fill(null);g.readyAC=false;g.loosePort=null;g.branchPort=null
- phase('unitFix',true,reveal);return true
+ phase('unitFix',true);return true
 }
 function advanceBench(action){
  if(!doBench(g,action))return
@@ -1468,7 +1455,7 @@ function runUpgrade(dt){
  checkpoint()
 }
 function route(a){
- if(arrayCut)return endArrayCut()
+ if(arrayCut)return
  let [k,v]=a.split(':'),p=g.plan
  if(k==='materials'||k==='installedList'){
   if(screen!=='play'||menuPage||labIsOpen())return
@@ -1543,10 +1530,10 @@ function route(a){
  if(k==='finishArray'){
   if(screen!=='play'||menuPage||!canFinishArray(g))return
   stop()
-  const reveal={hooks:pendingRoofHooks(g)}
-  finishArray(g)
-  sound('lock')
-  if(!useDesign(reveal))phase('device',true,reveal)
+  const preview=arrayPreview(g)
+  arrayCut={owner:g,phase:g.phase,time:0,duration:arraySeconds(preview)}
+  w.setPhase(preview,'play',true)
+  render()
   return
  }
  if(hold&&k!=='pause'&&k!=='home'&&k!=='help')return
@@ -1878,10 +1865,7 @@ addEventListener('blur',()=>{clearMovement();stop()})
 addEventListener('keydown',e=>{
  if(e.target.closest?.('[data-settings-open]')&&['Space','Enter','NumpadEnter'].includes(e.code))return
  if(arrayCut){
-  if(['KeyX','Space','KeyE','Enter','Escape'].includes(e.code)){
-   e.preventDefault()
-   if(!e.repeat)endArrayCut()
-  }
+  if(['KeyX','Space','KeyE','Enter','Escape'].includes(e.code))e.preventDefault()
   return
  }
  if(e.target.classList?.contains('slotName')&&!e.isComposing){

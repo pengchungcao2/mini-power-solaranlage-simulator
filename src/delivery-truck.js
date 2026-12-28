@@ -145,6 +145,11 @@ function cab(frame,plate,lamps){
 }
 // Poseable hydraulic tail lift. Both piston rods stay attached as the deck travels.
 export const bed=.906,deck=.051,rampLength=3.045
+const hinge=.057,lipLength=.51
+export const liftEdge=hinge+rampLength
+export function liftSurface(x,height){
+ return height*(1-T.MathUtils.clamp((x-liftEdge)/lipLength,0,1))
+}
 // The shutter follows a quarter-circle track below the roof. Only the
 // individual slats move, their height and the handle stay constant.
 const shutterStock=new T.BoxGeometry()
@@ -236,10 +241,10 @@ export function lorry(root,print){
  }
  shade(truck,-3.773,.003,0,9.043,3.41,false,true)
  shade(truck,-3.773,.004,0,8.92,2.894)
- const lift=group(truck,.057,bed,0)
+ const lift=group(truck,hinge,bed,0)
  lift.name='Ladebordwand'
  box(lift,rampLength/2,-.019,0,rampLength,.038,2.49,alu)
- for(let i=0;i<34;i++)box(lift,.063+i*.088,.001,0,.006,.003,2.481,iron)
+ for(let i=0;i<34;i++)box(lift,.063+i*.088,-.001,0,.006,.003,2.481,iron)
  for(const s of sides){
   box(lift,rampLength/2,.006,1.182*s,rampLength,.008,.075,orange)
   box(lift,rampLength/2,-.019,1.25*s,rampLength,.062,.013,warning)
@@ -250,15 +255,26 @@ export function lorry(root,print){
  box(lift,.356,-.044,0,.534,.123,.009,plate).rotation.set(0,PI/2,-PI/2,'ZYX')
  const shadow=shade(truck,1.541,.005,0,3.684,3.163,false,true)
  pack(frame);pack(lift);pack(lamps)
+ // The thin sliding toe bridges the last 51 mm down to the road. Keep it
+ // separate from the static batches so it can retract before folding.
+ const profile=new T.Shape()
+ profile.moveTo(0,0);profile.lineTo(lipLength,-deck);profile.lineTo(0,-.038);profile.closePath()
+ const toe=new T.Mesh(new T.ExtrudeGeometry(profile,{depth:2.49,bevelEnabled:false}),alu)
+ toe.geometry.userData.transient=true
+ toe.position.set(rampLength,0,-1.245)
+ toe.castShadow=toe.receiveShadow=true
+ lift.add(toe)
  return function pose(x,opening,door,lower,seconds=0){
   truck.position.set(x,0,17.5)
   lamps.visible=seconds>1.45&&Math.floor(seconds*3)%2===0
   for(const w of wheels)w.rotation.z=-x/.402
   lift.rotation.z=(1-opening)*PI/2
   lift.position.y=bed-(bed-deck)*lower
+  toe.scale.x=T.MathUtils.smoothstep(lower,.91,1)
+  toe.visible=toe.scale.x>0
   shutter(door)
   const reach=cos(lift.rotation.z)
-  shadow.scale.x=reach*3.65;shadow.position.x=.057+reach*rampLength/2
+  shadow.scale.x=reach*3.65;shadow.position.x=hinge+reach*rampLength/2
   for(const {a,tube,shaft} of links){
    const end=V(.044,-.028,a.z).applyQuaternion(lift.quaternion).add(lift.position),v=end.clone().sub(a)
    const angle=Math.atan2(-v.x,v.y)

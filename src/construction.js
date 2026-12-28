@@ -35,11 +35,10 @@ export function preparation(g){
          step,total:all.length,index,count:group.length,remainingHooks:q.kind==='hooks'?group.slice(index):null}
 }
 
-// Keep the already mounted hooks fixed during the skippable "Rest montieren"
+// Keep the already mounted hooks fixed during the "Rest montieren"
 // shot. This transient list never becomes part of a save.
-export function pendingRoofHooks(g){
+export function pendingRoofHooks(g,active=g.phase==='install'&&g.prep?preparation(g):null){
  if(g.plan.id!=='pitch')return null
- const active=g.phase==='install'&&g.prep?preparation(g):null
  const pending={}
  for(const [i,panel] of g.built.entries()){
   if(panel||g.railReady?.[i])continue

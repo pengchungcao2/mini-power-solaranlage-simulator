@@ -2086,8 +2086,14 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
             Message(*FString::Printf(TEXT("Team   ·   %d Arbeitsschritte erledigt"),Jobs));
         return;
     }
+    const bool Finishing=G.crewLeft>0.;
+    if(Finishing)
+    {
+        G.tick(Dt);
+        if(!G.advanceCrewMotion(Dt)) return;
+    }
     const bool FinishPanels=G.canFinishPanels();
-    const bool CrewRequested=G.batchable() && Press(EKeys::X);
+    const bool CrewRequested=Finishing || (G.batchable() && Press(EKeys::X));
     // Let the hook reach the frame before switching to the other side of it.
     // The crew lifts the panel as one piece before the alignment controls open.
     if(!(FinishPanels && CrewRequested) && G.cfg.balcony() && ((G.rigging() && G.placement>.10) ||
@@ -2099,6 +2105,12 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
     if(CrewRequested)
     {
         const bool HookBatch=G.rigging() && !G.rig.finished() && G.rig.active().type==solar::Part::RoofHook;
+        if(!Finishing && G.beginCrewMotion())
+        {
+            Inspect=false;
+            NoticeTime=0.f;
+            return;
+        }
         const int Jobs=G.crew();
         if(Jobs && HookBatch) { G.movingHooks=Jobs; G.placement=1.; }
         if(Jobs)
@@ -2499,6 +2511,7 @@ void ASolarPawn::Tick(float DeltaSeconds)
     const bool HadLadder=Session.holdingLadder,WasSet=Session.ladderSet;
     const double TravelBefore=Session.wallTravel;
     const bool LandingBefore=Session.placement>0.;
+    const bool CrewBefore=Session.crewLeft>0.;
     const bool BalconyLanding=Session.cfg.balcony() && Session.rigging() && Session.placement>.10;
     if(CityChoice>=0) CityInput(PC);
     else if(StartTime.open) StartTimeInput(PC);
@@ -2608,7 +2621,7 @@ void ASolarPawn::Tick(float DeltaSeconds)
     if(!bArchiveRebuilt && Session.stage!=solar::Stage::Order && Session.step!=solar::Step::Select && StepBefore!=solar::Step::Select &&
        (Session.step!=StepBefore || Session.cablePending()!=BenchBefore || Session.fastener!=FastenerBefore || Session.links!=LinksBefore ||
         Session.lead!=LeadBefore || Session.branchPole!=BranchPoleBefore || Session.editing!=EditingBefore || Session.wallTravel!=TravelBefore ||
-        (LandingBefore && Session.placement<=0.) || Session.holdingLadder!=HadLadder ||
+        CrewBefore!=(Session.crewLeft>0.) || (LandingBefore && Session.placement<=0.) || Session.holdingLadder!=HadLadder ||
         Session.farm.groups!=GroupsBefore || Session.farm.cabinets!=CabinetsBefore ||
         Session.farm.containers!=ContainersBefore || Session.rig.cursor!=PieceBefore || Session.holdingStone!=HoldingBefore))
         Installed->Installation(Session);
@@ -2857,7 +2870,8 @@ void ASolarPawn::Animate()
         SetActorLocationAndRotation(Eye,Look);
         return;
     }
-    if(ShowingArray())
+    const bool CrewView=G.crewLeft>0. && (G.canFinishPanels() || (G.rigging() && !B.balcony()));
+    if(ShowingArray() || CrewView)
     {
         // Project the four true corners of every installed slot. A long row,
         // two roofs and a vertical balcony each get their own framing.
@@ -2866,7 +2880,7 @@ void ASolarPawn::Animate()
             for(double U:{-.5,.5}) for(double V:{-.5,.5})
                 Bounds+=WorldPoint(B.local(I,U*B.panelHeight(I),V*B.panelWidth(I),0.));
         const FVector Aim=Bounds.GetCenter();
-        const double Ease=solartruck::Blend(.45,1.60,ArrayReveal);
+        const double Ease=CrewView?solartruck::Blend(0.,1.,1.-G.crewLeft):solartruck::Blend(.45,1.60,ArrayReveal);
         const double Pitch=B.vertical()?14.:B.tile()?38.:55.;
         Look=FRotator(-Pitch-4.*Ease,-4.+9.*Ease,0.);
         int32 W=0,H=0;
@@ -2882,8 +2896,10 @@ void ASolarPawn::Animate()
             }
         Eye=Aim-Look.Vector()*(Distance*(1.-.10*Ease));
         ArrayFocus=float((Aim-Eye).Size());
-        for(auto* Group:{Moving.Get(),Lift.Get(),Tool.Get(),DetailView.Get(),WorkerHands.Get()})
+        for(auto* Group:{Moving.Get(),Lift.Get(),Tool.Get(),DetailView.Get()})
             Group->SetActorHiddenInGame(true);
+        WorkerHands->SetActorHiddenInGame(!CrewView);
+        if(CrewView) WorkerHands->Hands(G,Eye,Look,Phase,FTransform::Identity,FTransform::Identity);
         SetActorLocationAndRotation(Eye,Look);
         return;
     }
@@ -3225,7 +3241,7 @@ void ASolarPawn::Animate()
     Tool->SetActorHiddenInGame(!ShowRatchet);
     // Hide/show invalidates every glove component's render state. Keep the
     // same proxies and their previous transforms through a continuous action.
-    const bool ShowHands=G.linkView() || (!Planning && !Panorama && !G.phone &&
+    const bool ShowHands=G.crewLeft>0. || G.linkView() || (!Planning && !Panorama && !G.phone &&
         (G.detail || G.step==Step::Climb || G.carrying() || (G.step==Step::Ladder && G.ladderSet) || G.step==Step::Receive ||
          G.step==Step::Assembly || G.placement>0.));
     WorkerHands->SetActorHiddenInGame(!ShowHands);
@@ -3296,7 +3312,7 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
     if(WorkView.mode!=solar::InstallView::Mode::Off)
         OutResult.FOV=float(WorkView.fov(OutResult.FOV));
     // Match-cut instead of interpolating through roof tiles and walls.
-    if(ShowingArray()) OutResult.FOV=52.f;
+    if(ShowingArray() || (Session.crewLeft>0. && (Session.canFinishPanels() || (Session.rigging() && !Session.cfg.balcony())))) OutResult.FOV=52.f;
     else if(ArrayReveal>0.) OutResult.FOV+=float(8.*solartruck::Blend(0.,.28,ArrayReveal));
     if(CaptureIndex>=0) OutResult.FOV=CaptureFov;
     if(Session.delivering() && !Arrival && !HideFrameHud())

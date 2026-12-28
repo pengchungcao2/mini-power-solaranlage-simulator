@@ -68,6 +68,81 @@
         else Guide(P(Piece.point(B)));
     }
 
+    // The static installation keeps all finished parts. This batch draws only
+    // the remaining hardware and disappears when the real step is committed.
+    void TeamAssembly(const solar::Game& G)
+    {
+        using namespace solarpaint;
+        using Kind=solar::Part;
+        using solar::Step;
+        const auto& B=G.cfg;
+        auto Screw=[&](const solar::Build& Frame,int I,int J,Step Phase,double T)
+        {
+            solarwork::FStroke Stroke;
+            Stroke.Head=(1.-T)*3.2;
+            Stroke.Spin=540.*T;
+            Fastener(Frame,I,J,Phase,T>=.98,FVector::ZeroVector,Stroke);
+        };
+        if(G.canFinishPanels())
+        {
+            for(int I=G.index;I<B.count;++I)
+            {
+                const double T=G.crewProgress(I-G.index,B.count-G.index);
+                const auto Axis=P(B.normal(I));
+                const bool Placed=I==G.index && G.seated() && !B.wall();
+                if(B.wall() || B.balcony())
+                    Mount(B,I,true,nullptr,nullptr,false,Axis*(12.*(1.-solarwork::Ramp(T,0.,.40))));
+                if(!Placed)
+                    Panel(B,P(B.center(I))+Axis*(29.*(1.-solarwork::Ramp(T,.025,.79))),PoseOf(B,I),I);
+                if(T<.76)continue;
+                for(int J=Placed?G.fastener:0;J<B.joints(I,Step::Clamp);++J)
+                    Screw(B,I,J,Step::Clamp,solarwork::Ramp(T,.76,1.));
+                if(B.wall())
+                    for(auto Which:{Step::WallAnchor,Step::Brace})
+                        for(int J=0;J<B.joints(I,Which);++J)
+                            Screw(B,I,J,Which,solarwork::Ramp(T,.76,1.));
+            }
+            return;
+        }
+        if(!G.rigging())
+        {
+            const auto Frame=G.working(G.index);
+            for(int J=G.fastener;J<G.jointCount();++J)
+                Screw(Frame,G.index,J,G.step,G.crewProgress(J-G.fastener,G.jointCount()-G.fastener));
+            return;
+        }
+        const auto& Rig=G.rig;
+        const auto Type=Rig.active().type;
+        int End=Rig.cursor;
+        while(End<Rig.size && Rig.pieces[End].type==Type)++End;
+        const auto Staged=G.working(G.index);
+        for(int K=Rig.cursor;K<End;++K)
+        {
+            const auto& Piece=Rig.pieces[K];
+            const int I=Piece.panel;
+            const auto& Frame=I==G.index?Staged:B;
+            const double T=G.crewProgress(K-Rig.cursor,End-Rig.cursor);
+            if(Type==Kind::Bolt)
+            {
+                Screw(Frame,I,Piece.slot,Step::Bolts,T);
+                continue;
+            }
+            if(Type==Kind::Stone)
+            {
+                Stone(P(B.ballastBlock(I,Piece.slot))+FVector::UpVector*(15.*(1.-T)),FRotator(0.,B.angle(I),0.).Quaternion());
+                continue;
+            }
+            const auto Direction=Type==Kind::HandrailHook || Type==Kind::Arm?-P(Frame.normal(I)):
+                Type==Kind::ShortRail?-FVector::ForwardVector:
+                Frame.panelSite(I)==solar::Site::Tile?P(Frame.normal(I)):FVector::UpVector;
+            const double Lift=Type==Kind::Rail || Type==Kind::Carrier?26.:
+                Type==Kind::Clip?3.:Type==Kind::Join?6.:Type==Kind::Cable?9.:17.;
+            const FVector Offset=Direction*(Lift*(1.-T));
+            Mount(Frame,I,true,nullptr,&Piece,true,Offset);
+            if(Piece.partner>=0)Mount(Frame,Piece.partner,true,nullptr,&Piece,true,Offset);
+        }
+    }
+
     // Compact cordless tool. All dimensions below are in the tool's local
     // frame. The first point on its axis is always the working end of the bit.
     inline static const FVector DriverCrown{-15.8,0.,-1.6};

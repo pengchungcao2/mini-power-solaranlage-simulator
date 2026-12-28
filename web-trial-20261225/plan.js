@@ -868,11 +868,14 @@ export function drawPlan(c,T,state,camera){
   c.stroke();c.restore()
  }
  const panes=connecting?upgrade.frames:sunlight?.panes??diagramPanels(r,p,slot,draft?.slots)
+ const assembly=phase==='arrayShot'?new Map(fx.arrivals.map(f=>[f.pending.index,f.pending.panel])):null
  for(const [i,f] of panes.entries()){
+  const arriving=assembly?.get(i)
+  if(arriving&&!arriving.visible)continue
   const piece=p.layout[i],proposed=draft&&i>=p.count
   const active=proposed?draft.selected===i-p.count:i===focusPanel||i===g.pick,edit=i===g.edit&&phase==='layout'
   const ink=edit||active?gold:mint
-  let at=(x,y)=>f.at(x,y,.035)
+  let at=arriving?(x,y)=>f.at(x,y,.035).add(arriving.position):(x,y)=>f.at(x,y,.035)
   if(active&&phase==='align'){
    rect(at,f.w,f.h,'#548d8d77',mint,2.4)
    at=fx?.hooks?(x,y)=>fx.m.localToWorld(V(x,y,.046)):(x,y)=>f.at(x+g.dx,y+g.dy,.046)

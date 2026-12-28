@@ -34,15 +34,14 @@ export function moveLoad(parent,load,index){
   const a=clamp((d-line)/arc)*PI/2
   const X=startX+(x-parked)-loadOut*(1-boarding.fraction)+min(line,d)+R*sin(a)+roller*(1-cos(a))
   const Z=z-R*(1-cos(a))+roller*sin(a)-max(0,d-line-arc)
-  const ground=height*(1-ramp(d,.33,1.9))+.015*ramp(d,line+arc-.45,line+arc+.8)
+  const ground=.015*ramp(d,line+arc-.45,line+arc+.8)
   const raise=ramp(t,5.91,6.49)*(1-ramp(t,stop+.08,stop+.53))
   rig.position.set(X,ground,Z);rig.rotation.y=a
-  cargo.position.y=.044*raise
   fork.position.x=-back
   const pulse=sin(PI*ramp(t,5.9,6.49))+sin(PI*ramp(t,stop+.04,stop+.53))
   const steer=ramp(d,line-.4,line+.4)*(1-ramp(d,line+arc-.4,line+arc+.4))
   const gait=loadOut*boarding.fraction+d-back+a*(Math.hypot(R,length+.46)-R)
-  jack(t,gait,max(boarding.motion,motion,pull.motion),.044*raise,pulse,.73*steer)
+  cargo.position.y=jack(t,gait,max(boarding.motion,motion,pull.motion),raise,pulse,.73*steer,rig,x,height)
   return rig.position
  }
 }

@@ -1820,18 +1820,22 @@ public:
                     if(Progress->pieces[K].panel==I && Progress->pieces[K].slot==Slot)return false;
             return OnlyLoose?Moving:!Moving && (!Progress || Progress->done(Type,I,Slot));
         };
-        if(B.panelSite(I)!=solar::Site::Wall && Has(PieceType::Cable))
+        const bool ShowCable=Has(PieceType::Cable);
+        if(B.panelSite(I)!=solar::Site::Wall && (ShowCable || (OnlyLoose && Loose && Loose->type==PieceType::Clip)))
         {
             const auto A=P(B.cableSeat(I,-1))+Shift,Z=P(B.cableSeat(I,1))+Shift;
             const auto Normal=(B.panelSite(I)==solar::Site::Tile)?P(B.normal(I)):FVector::UpVector;
-            if(B.microPV()){
-                for(int Pole:{-1,1})
-                    Beam(A+HMSPair(Pole),Z+HMSPair(Pole),.62,Pole>0?0x982e23:Rubber,true);
-            }else Beam(A-Lateral*2.,Z+Lateral*2.,1.02,Rubber,true);
+            if(ShowCable)
+            {
+                if(B.microPV()){
+                    for(int Pole:{-1,1})
+                        Beam(A+HMSPair(Pole),Z+HMSPair(Pole),.62,Pole>0?0x982e23:Rubber,true);
+                }else Beam(A-Lateral*2.,Z+Lateral*2.,1.02,Rubber,true);
+            }
             for(int Slot=0;Slot<2;++Slot)
             {
                 const auto Seat=Slot==0?A:Z;
-                if(!B.microPV())Beam(Seat-Lateral*1.76,Seat+Lateral*1.76,1.12,Shadow,true);
+                if(ShowCable && !B.microPV())Beam(Seat-Lateral*1.76,Seat+Lateral*1.76,1.12,Shadow,true);
                 if(!Has(PieceType::Clip,Slot)) continue;
                 Beam(Seat-Lateral*.65,Seat+Lateral*.65,1.65,Iron,true);
                 Beam(Seat-Normal*.54,Seat-Normal*1.36,1.16,Iron);
@@ -2279,6 +2283,7 @@ public:
             const bool Fixed=All || ((!Rigging || Terrace) && I<G.index);
             const bool Prepared=B.panelSite(I)!=solar::Site::Wall && B.panelSite(I)!=solar::Site::Fence &&
                 (!Terrace || I==G.index) && (Rigging || G.step>=Step::Call);
+            if(G.crewLeft>0. && G.canFinishPanels() && I>=G.index && (B.balcony() || B.wall()))continue;
             const bool OnFrame=Fixed || Prepared || (I==G.index && G.framed());
             const bool Positioned=Fixed || (I==G.index && G.seated());
             if(OnFrame)
@@ -2311,7 +2316,7 @@ public:
                 for(int J=0;J<Work.joints(I,Step::Bolts,BatchEnd);++J)
                 {
                     const bool Done=!Rigging || G.rig.done(solar::Part::Bolt,I,J);
-                    if(Done || (G.step==Step::Bolts && I==G.index && J==G.fastener))
+                    if(Done || (G.crewLeft<=0. && G.step==Step::Bolts && I==G.index && J==G.fastener))
                         Fastener(Work,I,J,Step::Bolts,Done,FVector::ZeroVector,{},BatchEnd);
                 }
             }
@@ -2319,18 +2324,23 @@ public:
             {
                 Module(Work,I);
                 for(int J=0;J<Work.joints(I,Step::Clamp);++J)
-                    Fastener(Work,I,J,Step::Clamp,Fixed || G.step>Step::Clamp || J<G.fastener);
+                    if(G.crewLeft<=0. || Fixed || G.step>Step::Clamp || J<G.fastener)
+                        Fastener(Work,I,J,Step::Clamp,Fixed || G.step>Step::Clamp || J<G.fastener);
                 if(Work.panelSite(I)==solar::Site::Wall)
                 {
                     if(Fixed || (G.step>=Step::WallAnchor && G.wallTravel<=0.))
-                        for(int J=0;J<4;++J) Fastener(Work,I,J,Step::WallAnchor,Fixed || G.step>Step::WallAnchor || J<G.fastener);
+                        for(int J=0;J<4;++J)
+                            if(G.crewLeft<=0. || Fixed || G.step>Step::WallAnchor || J<G.fastener)
+                                Fastener(Work,I,J,Step::WallAnchor,Fixed || G.step>Step::WallAnchor || J<G.fastener);
                     if(Fixed || G.step>=Step::Brace)
-                        for(int J=0;J<2;++J) Fastener(Work,I,J,Step::Brace,Fixed || J<G.fastener);
+                        for(int J=0;J<2;++J)
+                            if(G.crewLeft<=0. || Fixed || J<G.fastener)
+                                Fastener(Work,I,J,Step::Brace,Fixed || J<G.fastener);
                 }
             }
             const bool Outline=G.editing?!G.landscaping && I==G.selected:I==G.index &&
                 (G.step==Step::Frame || G.step==Step::Carry || G.step==Step::Align);
-            if(Outline)
+            if(Outline && G.crewLeft<=0.)
             {
                 const int Color=G.editing && !B.layoutOK()?0xff543e:Mint;
                 for(double S:{-1.,1.})
@@ -2343,6 +2353,7 @@ public:
                     }
             }
             if(Replacing || HidePVLeads) continue; // the upgrade layer owns these leads
+            if(G.crewLeft>0. && G.linkView() && !G.linked(I))continue;
             if(G.linkView() && B.branchCount(G.leadPort(I))>1){
                 const bool Selected=!G.linked(I) && G.lead==I;
                 const bool ShowLeg=G.linked(I) || Selected;
@@ -2356,7 +2367,7 @@ public:
                 Harness(B,I,(G.editing && G.wiring && I==G.selected) ||
                     (!G.editing && !G.linked(I) && G.step==Step::Link && I==G.lead),G.editing);
         }
-        if(G.step==Step::Assembly && !All)
+        if(G.step==Step::Assembly && !All && G.crewLeft<=0.)
         {
             // Four small corner markers describe the current loose part only.
             // They never imply a point to be pierced in the laminate.

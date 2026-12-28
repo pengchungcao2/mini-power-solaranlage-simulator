@@ -45,6 +45,47 @@ for(const mode of ['standalone','operating'])test('AC changes replay only the se
  assert.deepEqual({p,game},original)
 })
 
+for(const origin of ['Labor','Spiel'])test('E2700 Pro · one signed 1500 W comparison without BP2700 · '+origin,()=>{
+ const p={...source(),origin,dev:'solix',limit:1500,storageMode:'auto',rigs:[rig('sb3pro')]}
+ p.panels.length=8
+ const game={operation:{calendar:'civil',year:2027,month:5,date:21,minute:0,stored:2.688}}
+ const l=createLiveCompare(p,catalog,game),[a,b,c]=l.lanes
+ assert.equal(c.acMax,1500)
+ assert.equal(c.acWatts,800)
+ assert.equal(l.ac.request(2,1501),null)
+ const draft=l.ac.request(2,1500)
+ assert.equal(l.ac.apply(2,1500,draft),false)
+ assert.equal(c.run.rig.dischargeLimit,800)
+ assert.ok(l.ac.apply(2,1500,l.ac.sign(draft)))
+ assert.ok(l.ac.apply(1,1200,sign(l,1,1200)))
+ assert.deepEqual(l.lanes.map(x=>x.run.rig.ac),[800,1200,1500])
+ assert.deepEqual(l.lanes.map(x=>x.frame.trace.out),[800,1200,1500])
+ l.tick(.5)
+ assert.ok(a.euros<b.euros&&b.euros<c.euros&&c.frame.grid<b.frame.grid)
+ l.setStart(2027,6,21,720)
+ assert.ok(a.frame.trace.pvAC<b.frame.trace.pvAC&&b.frame.trace.pvAC<c.frame.trace.pvAC)
+ assert.equal(c.run.rig.b.acOut,800)
+ assert.equal(c.run.rig.b.dcDischarge,1200)
+ assert.equal(c.run.rig.chargeLimit,1800)
+ assert.ok(l.change(2,'pack','bp2700:1'))
+ assert.equal(l.ac.current(2),undefined)
+ assert.equal(c.acWatts,800)
+ assert.equal(c.acMax,1500)
+ assert.ok(l.ac.apply(2,1500,sign(l,2,1500)))
+ assert.equal(c.run.rig.dischargeLimit,1500)
+})
+
+test('E2700 Pro · a separate PV inverter and custom discharge setting keep their own limits',()=>{
+ const p={...source(),rigs:[{...rig('sb3pro'),route:'ac'},{...rig('sb3pro'),discharge:600}]}
+ const l=createLiveCompare(p,catalog,null,true),[ac,dc]=l.lanes
+ for(const i of [0,1])assert.ok(l.ac.apply(i,1500,sign(l,i,1500)))
+ assert.equal(ac.run.rig.ac,800)
+ assert.equal(ac.run.rig.acMeterLimit,1500)
+ assert.equal(ac.run.rig.dischargeLimit,1500)
+ assert.equal(dc.run.rig.ac,1500)
+ assert.equal(dc.run.rig.dischargeLimit,600)
+})
+
 test('Only an exact, current, NPC-signed game file can authorize a new value above 800 W',()=>{
  const l=createLiveCompare(source(),catalog)
  const [a,b]=l.lanes

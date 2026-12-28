@@ -43,7 +43,8 @@ import {MOUNTS,createMount} from './mounts.js'
 import {mod,device,byID,defaultPlan,retrofitCapacity} from './rules.js'
 import {ensure,position,problems,pinned,rotatable,plane,footprint,bounds} from './layout.js'
 import {ballast,preparation} from './construction.js'
-import {hookMotion,animateHooks,roofWorkshop,roofHookPoints,hookView,roofDescent} from './roof-hooks.js'
+import {hookMotion,animateHooks,roofWorkshop,roofHookPoints,hookView,hookSeconds,hookIntro} from './roof-hooks.js'
+import {animateArray,arraySeconds} from './array-completion.js'
 import {mounting,clips,batch,isFix,partName,byBack,installationPlan} from './assembly.js'
 import {makeFastener} from './hardware.js'
 import {driverContact,landingGuide} from './installation-visual.js'
@@ -297,22 +298,28 @@ export function makeWorld(canvas){
   return mountedPanel(parent,f,portrait,game.built,index)
  }
  function build(shot,i,model,pan=true,view=game.plan){
-  const done=game.pendingHooks?.[i]
-  const f=slot(i,model,done!=null?{hookStage:'frame'}:{},view)
-  if(done!=null){
-   if(done){
-    const fixed=slot(i,model,{progress:{hooks:done}}).b
+  const task=game.pendingPanels?.[i],done=game.pendingHooks?.[i]
+  const parts=task?.frame?{hookStage:'frame',skipProgress:task.fixed}:{}
+  const f=slot(i,model,parts,view)
+  if(task){
+   f.pending={index:i,panel:group(shot)}
+   if(task.frame)f.pending.frame=group(shot)
+   if(task.fixed){
+    const fixed=slot(i,model,{progress:task.fixed},view).b
     fixed.position.copy(f.place);shot.add(fixed)
    }
-   const next=slot(i,model,{hookStage:'hooks',skipHooks:done}).b
-   next.position.copy(f.place);shot.add(next)
-   const motion=hookMotion(next,f.normal)
-   const pin=V(...roofHookPoints(next)[0]).applyQuaternion(next.quaternion).add(f.place)
-   shot=group(shot)
-   f.pending={motion,pin,shot}
+   if(done!=null){
+    const next=slot(i,model,{hookStage:'hooks',skipHooks:done},view).b
+    next.position.copy(f.place);shot.add(next)
+    f.pending.motion=hookMotion(next,f.normal)
+    f.pending.pin=V(...roofHookPoints(next)[0]).applyQuaternion(next.quaternion).add(f.place)
+   }
   }
-  f.b.position.copy(f.place);shot.add(f.b)
+  f.b.position.copy(f.place)
+  const frameRoot=f.pending?.frame||shot
+  frameRoot.add(f.b)
   if(pan){
+   if(f.pending)shot=f.pending.panel
    mountPanel(shot,f,i)
    const frame=surface(shot,f)
    const face=f.face||view,local=f.local??i
@@ -1306,7 +1313,8 @@ export function makeWorld(canvas){
    // Fit the completed surfaces as one group, including rotated slots.
    const shot=runShot('panels',glazing,r.wx,{width,height,fov:camera.fov,left:0,right:width,top:0,bottom:height})
    if(shot)setCam(...shot)
-   fx={kind:'arrayShot',age:0,arrivals:glazing.filter(f=>f.pending)}
+   const arrivals=glazing.filter(f=>f.pending)
+   fx={kind:'arrayShot',age:0,arrivals,focus:arrivals.find(f=>f.pending.motion)}
   }else if((ph==='unitFix'||ph==='cableBench')&&m){
    atelier.closeUnit(m,2.1)
   }else if(ph==='photo'){
@@ -1534,13 +1542,10 @@ export function makeWorld(canvas){
   // Aim along the same turn; never reset the user's pan, zoom or orbit here.
   if(t>0&&travelView&&tr>.12)tr=.12
   if(fx.kind==='arrayShot'&&fx.arrivals.length){
-   for(const {normal,pending:{motion,shot}} of fx.arrivals){
-    motion.pose(min(t/.81,1))
-    shot.visible=t>.81
-    roofDescent(shot.position,normal,.25*(1-T.MathUtils.smoothstep(t,.81,1)))
-   }
-   if(!reducedMotion.matches){
-    const {pending:{pin},normal}=fx.arrivals[0],pull=T.MathUtils.smoothstep(t,.75,1)
+   const elapsed=t*arraySeconds(game)
+   animateArray(fx.arrivals,elapsed,game.pendingHooks,reducedMotion.matches)
+   if(fx.focus&&!reducedMotion.matches){
+    const {pending:{pin},normal}=fx.focus,pull=T.MathUtils.smoothstep(elapsed,hookSeconds,hookIntro)
     look.copy(pin).addScaledVector(normal,.15).addScaledVector(rail.up,.13)
     fx.hookDirection??=hookView(normal,look,atelier.props,fit(1.48))
     camPos.copy(look).addScaledVector(fx.hookDirection,fit(1.48)).lerp(pose,pull)
