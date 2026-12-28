@@ -424,7 +424,9 @@ return lerp(1.,(.52+.86*saturate(1.-1.48*dot(fromLamp,fromLamp)))*(.61+.39*borde
                               ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
                 mix = pair("Add", mul(mask(wide, "g"), expr("Constant", r=.6)),
                            mul(mask(tall, "g"), expr("Constant", r=.4)))
-                drift = mul(pair("Subtract", mix, expr("Constant", r=.5)), param("Patina", .55))
+                # Pale render hides an even stain, so the two wall surfaces get more.
+                strength = 1.3 if name in ("M_Stucco", "M_Plaster") else .55
+                drift = mul(pair("Subtract", mix, expr("Constant", r=.5)), param("Patina", strength))
                 base = mul(base, pair("Add", expr("Constant", r=1.), drift))
             tint = mul(tint, base)
             if with_normal:

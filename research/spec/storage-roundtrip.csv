@@ -1,108 +1,108 @@
-id,brand,name,kind,roundtrip_typical_pct,basis,roundtrip_lowload_pct,lowload_basis,sources
-sb1,Anker SOLIX,Anker SOLIX Solarbank E1600 (A17C03A2),dc,,"DC-Pfad, offen",,,
-sb2pro,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Pro (A17C1),integrated,80.9,Markenmittel,64.0,abgeleitet,5 gemessene Anker-Geräte
-sb2plus,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Plus (A17C3),integrated,80.9,Markenmittel,64.0,abgeleitet,5 gemessene Anker-Geräte
-sb2ac,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 AC (A17C2),integrated,78.4,gemessen,61.4,abgeleitet,SMARTzone
-sb3pro,Anker SOLIX,Anker SOLIX Solarbank 3 E2700 Pro (A17C5),integrated,81.3,gemessen,64.3,abgeleitet,"EnergieMagazin, Energienerds, SMARTzone"
-sb4pro,Anker SOLIX,Anker SOLIX Solarbank 4 E5000 Pro (AE103),integrated,77.0,gemessen,60.1,abgeleitet,"CHIP, SMARTzone"
-sbmax,Anker SOLIX,Anker SOLIX Solarbank Max (AE111),integrated,84.2,gemessen,67.3,abgeleitet,COMPUTER BILD
-sbmaxac,Anker SOLIX,Anker SOLIX Solarbank Max AC (A17E2),ac,83.8,gemessen,61.0,gemessen,"COMPUTER BILD, Energienerds, Tweakers"
-stream5000,EcoFlow,EcoFlow STREAM 5000,integrated,65.1,gemessen,48.2,abgeleitet,CHIP
-streamac5000,EcoFlow,EcoFlow STREAM AC 5000,ac,78.1,gemessen,55.8,gemessen,"COMPUTER BILD, Energienerds, Tweakers"
-sf800plus,Zendure,Zendure SolarFlow 800 Plus (ZDSF800PLS),integrated,84.1,gemessen,71.3,abgeleitet,"Energienerds, SMARTzone"
-sf1600acplus,Zendure,Zendure SolarFlow 1600 AC+,ac,86.5,gemessen,73.8,abgeleitet,"Energienerds, Techtest.org"
-sf2400ac,Zendure,Zendure SolarFlow 2400 AC + 1 × AB3000X,ac,84.0,gemessen,71.2,abgeleitet,Energienerds
-sf2400acplus,Zendure,Zendure SolarFlow 2400 AC+ (ZDSF2400AC+),ac,86.4,gemessen,71.2,gemessen,"Energienerds, Techtest.org, Tweakers"
-sf2400pro,Zendure,Zendure SolarFlow 2400 Pro (ZDSF2400P),integrated,84.9,gemessen,71.0,gemessen,"CHIP, Energienerds, SMARTzone"
-sf3000mixacplus,Zendure,Zendure SolarFlow 3000 Mix AC+ (ZDA2601),ac,85.4,gemessen,70.3,gemessen,"Energienerds, Olaf Marzocchi, Tweakers"
-sf4000mixacplus,Zendure,Zendure SolarFlow 4000 Mix AC+ (ZDA2502),ac,86.8,gemessen,74.0,abgeleitet,Energienerds
-sf4000mixpro,Zendure,Zendure SolarFlow 4000 Mix Pro (ZDA2501),integrated,85.8,gemessen,78.8,gemessen,"Energienerds, SMARTzone"
-hb4020x,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),integrated,82.6,gemessen,50.3,gemessen,"SMARTzone, Tweakers"
-hb4020ac,Hoymiles,Hoymiles HiBattery 4020 AC (HB-4020-AC),ac,83.8,Markenmittel,66.8,abgeleitet,2 gemessene Hoymiles-Geräte
-hb1920ac,Hoymiles,Hoymiles HiBattery 1920 AC (HB-1920-AC-SV),ac,85.0,gemessen,68.0,abgeleitet,"Energienerds, SMARTzone"
-streamacpro,EcoFlow,EcoFlow STREAM AC Pro,ac,74.3,Markenmittel,57.3,abgeleitet,4 gemessene EcoFlow-Geräte
-streamultra,EcoFlow,EcoFlow STREAM Ultra,integrated,73.9,gemessen,57.0,abgeleitet,CHIP
-streamultrax,EcoFlow,EcoFlow STREAM Ultra X,integrated,80.0,gemessen,63.1,abgeleitet,"Energienerds, SMARTzone"
-sf800,Zendure,Zendure SolarFlow 800 + 1 × AB2000X,integrated,85.2,Markenmittel,72.4,abgeleitet,9 gemessene Zendure-Geräte
-sf800pro,Zendure,Zendure SolarFlow 800 Pro (ZDSF800P),integrated,82.8,gemessen,70.0,abgeleitet,SMARTzone
-sf800pro2,Zendure,Zendure SolarFlow 800 Pro 2 (ZDA2503),integrated,85.2,Markenmittel,72.4,abgeleitet,9 gemessene Zendure-Geräte
-hyper2000,Zendure,Zendure Hyper 2000 + 1 × AB2000X,integrated,85.2,Markenmittel,72.4,abgeleitet,9 gemessene Zendure-Geräte
-aio2400,Zendure,Zendure AIO 2400,dc,,"DC-Pfad, offen",,,
-sxt500,SunEnergyXT,SunEnergyXT 500,integrated,82.0,Klassenmittel,65.1,abgeleitet,23 gemessene Steckerspeicher
-sxt500pro,SunEnergyXT,SunEnergyXT 500 PRO,integrated,82.0,Klassenmittel,65.1,abgeleitet,23 gemessene Steckerspeicher
-aura5000,Growatt,Growatt AURA 5000 AC,ac,82.0,Klassenmittel,65.1,abgeleitet,23 gemessene Steckerspeicher
-msa2,Hoymiles,Hoymiles MicroStorage MS-A2,ac,83.8,Markenmittel,88.9,gemessen,2 gemessene Hoymiles-Geräte
-b2500d,Marstek,Marstek SATURN B2500-D,dc,,"DC-Pfad, offen",,,
-jupiterc,Marstek,Marstek JUPITER C,integrated,83.7,Markenmittel,66.7,abgeleitet,3 gemessene Marstek-Geräte
-jupitere,Marstek,Marstek JUPITER E,integrated,83.7,Markenmittel,66.7,abgeleitet,3 gemessene Marstek-Geräte
-jupitercplus,Marstek,Marstek JUPITER C Plus (MST-HIE2.5-0800),integrated,83.7,Markenmittel,66.7,abgeleitet,3 gemessene Marstek-Geräte
-venusa,Marstek,Marstek VENUS A,integrated,84.0,gemessen,67.1,abgeleitet,Energienerds
-venusc,Marstek,Marstek VENUS C,ac,83.7,Markenmittel,66.7,abgeleitet,3 gemessene Marstek-Geräte
-venuse2,Marstek,Marstek VENUS E 2.0,ac,83.7,Markenmittel,66.7,abgeleitet,3 gemessene Marstek-Geräte
-venuse3,Marstek,Marstek VENUS E 3.0,ac,84.0,gemessen,77.1,gemessen,"Energienerds, SMARTzone, Techtest.org, Tweakers"
-bp1600,Anker SOLIX,Anker SOLIX BP1600 (A17C13Z1-85),expansion,,wie Hauptgerät,,,
-bp2700,Anker SOLIX,Anker SOLIX BP2700 (A17C53Z1-85),expansion,,wie Hauptgerät,,,
-bp5000,Anker SOLIX,Anker SOLIX BP5000 (AE1033Z1-85),expansion,,wie Hauptgerät,,,
-bp7000,Anker SOLIX,Anker SOLIX BP7000 (A17E23Z1-80),expansion,,wie Hauptgerät,,,
-stream5000ext,EcoFlow,EcoFlow STREAM Erweiterungsbatterie 5000,expansion,,wie Hauptgerät,,,
-ab2000x,Zendure,Zendure AB2000X (ZDAB2000X),expansion,,wie Hauptgerät,,,
-ab2000l,Zendure,Zendure AB2000L,expansion,,wie Hauptgerät,,,
-ab3000x,Zendure,Zendure AB3000X,expansion,,wie Hauptgerät,,,
-ab3000l,Zendure,Zendure AB3000L (ZDB2503),expansion,,wie Hauptgerät,,,
-hb4020s,Hoymiles,Hoymiles HiBattery 4020 S (HB-4020-S),expansion,,wie Hauptgerät,,,
-sxtb500,SunEnergyXT,SunEnergyXT B500,expansion,,wie Hauptgerät,,,
-jupitercplusext,Marstek,Marstek JUPITER C Plus Zusatzakku (MST-E2.5ST),expansion,,wie Hauptgerät,,,
-lb16dg3,Hoymiles,Hoymiles LB-16D-G3,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-lb15dg3,Hoymiles,Hoymiles LB-15D-G3,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-lb6dg3,Hoymiles,Hoymiles LB-6D-G3,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-hione8bg3,Hoymiles,Hoymiles HiOne-8B-G3,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-luna1071s11,Huawei,Huawei LUNA2000-107-1S11,ac,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-luna1612s11,Huawei,Huawei LUNA2000-161-2S11,ac,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-luna2152s10,Huawei,Huawei LUNA2000-215-2S10,ac,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-luna5s0,Huawei,Huawei LUNA2000-5-S0,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-luna7s1,Huawei,Huawei LUNA2000-7-S1,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-luna10s0,Huawei,Huawei LUNA2000-10-S0,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-luna14s1,Huawei,Huawei LUNA2000-14-S1,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-luna15s0,Huawei,Huawei LUNA2000-15-S0,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-luna21s1,Huawei,Huawei LUNA2000-21-S1,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-luna5e0,Huawei,Huawei LUNA2000-5-E0,expansion,,wie Hauptgerät,,,
-luna7e1,Huawei,Huawei LUNA2000-7-E1,expansion,,wie Hauptgerät,,,
-luna5e1,Huawei,Huawei LUNA2000-5-E1,expansion,,wie Hauptgerät,,,
-fla48206wg1eu,Felicity,Felicity FLA48206WG1-EU,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-flb48230wg1h,Felicity,Felicity FLB48230WG1-H,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-flb48100wg1h,Felicity,Felicity FLB48100WG1-H,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-fla48230eu,Felicity,Felicity FLA48230-EU,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-fla48280tg2eu,Felicity,Felicity FLA48280TG2-EU,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-fla48460tg2eu,Felicity,Felicity FLA48460TG2-EU,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-flb48314tg1h,Felicity,Felicity FLB48314TG1-H,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-fla48280eu,Felicity,Felicity FLA48280-EU,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-flb48314tg1,Felicity,Felicity FLB48314TG1,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-luxe48100lg04,Felicity,Felicity LUX-E-48100LG04,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-us3000c,Pylontech,Pylontech US3000C,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-us2000c,Pylontech,Pylontech US2000C,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-us5000c,Pylontech,Pylontech US5000C,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-sef5proc,Deye,Deye SE-F5 Pro-C,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-seg51prob,Deye,Deye SE-G5.1 Pro-B,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-bosg51pro,Deye,Deye BOS-G Pack 5.1 Pro,expansion,,wie Hauptgerät,,,
-sbr096,Sungrow,Sungrow SBR096,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-tbat58v2,SolaX,SolaX T-BAT H 5.8 V2 Master,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-hv11550v2,SolaX,SolaX HV11550 V2 Slave,expansion,,wie Hauptgerät,,,
-tbhs51,SolaX,SolaX TB-HS51,expansion,,wie Hauptgerät,,,
-axe50l,Growatt,Growatt AXE 5.0L,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-apx5p,Growatt,Growatt APX 5.0P mit 98034-P2,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-apx10p,Growatt,Growatt APX 10.0P mit 98034-P2,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-apx15p,Growatt,Growatt APX 15.0P mit 98034-P2,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-apx50pb1,Growatt,Growatt APX 5.0P-B1 · Einzelmodul,expansion,,wie Hauptgerät,,,
-hbp80,Haier,Haier Smart Cube HBP-8.0,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-hbp50,Haier,Haier Smart Cube HBP-5.0,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,
-venusd,Marstek,Marstek VENUS D (MST-HI-2200),integrated,82.9,gemessen,66.0,abgeleitet,"Energienerds, SMARTzone"
-venusdext,Marstek,Marstek VENUS D MST-E2.5ST-D,expansion,,wie Hauptgerät,,,
-ab1000,Zendure,Zendure SolarFlow AB1000 (ZDAB1000),expansion,,wie Hauptgerät,,,
-ab2000,Zendure,Zendure SolarFlow AB2000 (ZDAB2000),expansion,,wie Hauptgerät,,,
-ab2000s,Zendure,Zendure SolarFlow AB2000S (ZDAB2000S),expansion,,wie Hauptgerät,,,
-pvhub1200,Zendure,Zendure SolarFlow PVHub 1200 + AB1000,dc,,"DC-Pfad, offen",,,
-pvhub1200ab2000,Zendure,Zendure SolarFlow PVHub 1200 + AB2000,dc,,"DC-Pfad, offen",,,
-pvhub2000ab1000,Zendure,Zendure SolarFlow PVHub 2000 + AB1000,dc,,"DC-Pfad, offen",,,
-pvhub2000,Zendure,Zendure SolarFlow PVHub 2000 + AB2000,dc,,"DC-Pfad, offen",,,
-pvhub2000s,Zendure,Zendure SolarFlow PVHub 2000 + 2 × AB2000S,dc,,"DC-Pfad, offen",,,
-venusaext,Marstek,Marstek VENUS A MST-E2.0ST,expansion,,wie Hauptgerät,,,
+id,brand,name,kind,ac_roundtrip_typical_pct,ac_basis,ac_roundtrip_lowload_pct,ac_lowload_basis,pv_path_typical_pct,pv_path_basis,sources
+sb1,Anker SOLIX,Anker SOLIX Solarbank E1600 (A17C03A2),dc,,"DC-Pfad, offen",,,,,
+sb2pro,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Pro (A17C1),integrated,80.9,Markenmittel,64.0,abgeleitet,88.2,abgeleitet,5 gemessene Anker-Geräte
+sb2plus,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Plus (A17C3),integrated,80.9,Markenmittel,64.0,abgeleitet,88.2,abgeleitet,5 gemessene Anker-Geräte
+sb2ac,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 AC (A17C2),integrated,78.4,gemessen,61.4,abgeleitet,85.7,abgeleitet,SMARTzone
+sb3pro,Anker SOLIX,Anker SOLIX Solarbank 3 E2700 Pro (A17C5),integrated,81.3,gemessen,64.3,abgeleitet,83.5,gemessen,"EnergieMagazin, Energienerds, SMARTzone"
+sb4pro,Anker SOLIX,Anker SOLIX Solarbank 4 E5000 Pro (AE103),integrated,77.0,gemessen,60.1,abgeleitet,84.3,gemessen,"CHIP, SMARTzone"
+sbmax,Anker SOLIX,Anker SOLIX Solarbank Max (AE111),integrated,84.2,gemessen,67.3,abgeleitet,91.5,abgeleitet,COMPUTER BILD
+sbmaxac,Anker SOLIX,Anker SOLIX Solarbank Max AC (A17E2),ac,83.8,gemessen,61.0,gemessen,,,"COMPUTER BILD, Energienerds, Tweakers"
+stream5000,EcoFlow,EcoFlow STREAM 5000,integrated,65.1,gemessen,48.2,abgeleitet,79.9,gemessen,CHIP
+streamac5000,EcoFlow,EcoFlow STREAM AC 5000,ac,78.1,gemessen,55.8,gemessen,,,"COMPUTER BILD, Energienerds, Tweakers"
+sf800plus,Zendure,Zendure SolarFlow 800 Plus (ZDSF800PLS),integrated,84.1,gemessen,71.3,abgeleitet,91.4,abgeleitet,"Energienerds, SMARTzone"
+sf1600acplus,Zendure,Zendure SolarFlow 1600 AC+,ac,86.5,gemessen,73.8,abgeleitet,,,"Energienerds, Techtest.org"
+sf2400ac,Zendure,Zendure SolarFlow 2400 AC + 1 × AB3000X,ac,84.0,gemessen,71.2,abgeleitet,,,Energienerds
+sf2400acplus,Zendure,Zendure SolarFlow 2400 AC+ (ZDSF2400AC+),ac,86.4,gemessen,71.2,gemessen,,,"Energienerds, Techtest.org, Tweakers"
+sf2400pro,Zendure,Zendure SolarFlow 2400 Pro (ZDSF2400P),integrated,84.9,gemessen,71.0,gemessen,88.2,gemessen,"CHIP, Energienerds, SMARTzone"
+sf3000mixacplus,Zendure,Zendure SolarFlow 3000 Mix AC+ (ZDA2601),ac,85.4,gemessen,70.3,gemessen,,,"Energienerds, Olaf Marzocchi, Tweakers"
+sf4000mixacplus,Zendure,Zendure SolarFlow 4000 Mix AC+ (ZDA2502),ac,86.8,gemessen,74.0,abgeleitet,,,Energienerds
+sf4000mixpro,Zendure,Zendure SolarFlow 4000 Mix Pro (ZDA2501),integrated,85.8,gemessen,78.8,gemessen,92.0,abgeleitet,"Energienerds, SMARTzone"
+hb4020x,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),integrated,82.6,gemessen,50.3,gemessen,89.9,abgeleitet,"SMARTzone, Tweakers"
+hb4020ac,Hoymiles,Hoymiles HiBattery 4020 AC (HB-4020-AC),ac,83.8,Markenmittel,66.8,abgeleitet,,,2 gemessene Hoymiles-Geräte
+hb1920ac,Hoymiles,Hoymiles HiBattery 1920 AC (HB-1920-AC-SV),ac,85.0,gemessen,68.0,abgeleitet,,,"Energienerds, SMARTzone"
+streamacpro,EcoFlow,EcoFlow STREAM AC Pro,ac,74.3,Markenmittel,57.3,abgeleitet,,,4 gemessene EcoFlow-Geräte
+streamultra,EcoFlow,EcoFlow STREAM Ultra,integrated,73.9,gemessen,57.0,abgeleitet,82.6,gemessen,CHIP
+streamultrax,EcoFlow,EcoFlow STREAM Ultra X,integrated,80.0,gemessen,63.1,abgeleitet,87.3,abgeleitet,"Energienerds, SMARTzone"
+sf800,Zendure,Zendure SolarFlow 800 + 1 × AB2000X,integrated,85.2,Markenmittel,72.4,abgeleitet,92.0,abgeleitet,9 gemessene Zendure-Geräte
+sf800pro,Zendure,Zendure SolarFlow 800 Pro (ZDSF800P),integrated,82.8,gemessen,70.0,abgeleitet,90.1,abgeleitet,SMARTzone
+sf800pro2,Zendure,Zendure SolarFlow 800 Pro 2 (ZDA2503),integrated,85.2,Markenmittel,72.4,abgeleitet,92.0,abgeleitet,9 gemessene Zendure-Geräte
+hyper2000,Zendure,Zendure Hyper 2000 + 1 × AB2000X,integrated,85.2,Markenmittel,72.4,abgeleitet,92.0,abgeleitet,9 gemessene Zendure-Geräte
+aio2400,Zendure,Zendure AIO 2400,dc,,"DC-Pfad, offen",,,,,
+sxt500,SunEnergyXT,SunEnergyXT 500,integrated,82.0,Klassenmittel,65.1,abgeleitet,89.3,abgeleitet,23 gemessene Steckerspeicher
+sxt500pro,SunEnergyXT,SunEnergyXT 500 PRO,integrated,82.0,Klassenmittel,65.1,abgeleitet,89.3,abgeleitet,23 gemessene Steckerspeicher
+aura5000,Growatt,Growatt AURA 5000 AC,ac,82.0,Klassenmittel,65.1,abgeleitet,,,23 gemessene Steckerspeicher
+msa2,Hoymiles,Hoymiles MicroStorage MS-A2,ac,83.8,Markenmittel,88.9,gemessen,,,2 gemessene Hoymiles-Geräte
+b2500d,Marstek,Marstek SATURN B2500-D,dc,,"DC-Pfad, offen",,,,,
+jupiterc,Marstek,Marstek JUPITER C,integrated,83.7,Markenmittel,66.7,abgeleitet,91.0,abgeleitet,3 gemessene Marstek-Geräte
+jupitere,Marstek,Marstek JUPITER E,integrated,83.7,Markenmittel,66.7,abgeleitet,91.0,abgeleitet,3 gemessene Marstek-Geräte
+jupitercplus,Marstek,Marstek JUPITER C Plus (MST-HIE2.5-0800),integrated,83.7,Markenmittel,66.7,abgeleitet,91.0,abgeleitet,3 gemessene Marstek-Geräte
+venusa,Marstek,Marstek VENUS A,integrated,84.0,gemessen,67.1,abgeleitet,91.3,abgeleitet,Energienerds
+venusc,Marstek,Marstek VENUS C,ac,83.7,Markenmittel,66.7,abgeleitet,,,3 gemessene Marstek-Geräte
+venuse2,Marstek,Marstek VENUS E 2.0,ac,83.7,Markenmittel,66.7,abgeleitet,,,3 gemessene Marstek-Geräte
+venuse3,Marstek,Marstek VENUS E 3.0,ac,84.0,gemessen,77.1,gemessen,,,"Energienerds, SMARTzone, Techtest.org, Tweakers"
+bp1600,Anker SOLIX,Anker SOLIX BP1600 (A17C13Z1-85),expansion,,wie Hauptgerät,,,,,
+bp2700,Anker SOLIX,Anker SOLIX BP2700 (A17C53Z1-85),expansion,,wie Hauptgerät,,,,,
+bp5000,Anker SOLIX,Anker SOLIX BP5000 (AE1033Z1-85),expansion,,wie Hauptgerät,,,,,
+bp7000,Anker SOLIX,Anker SOLIX BP7000 (A17E23Z1-80),expansion,,wie Hauptgerät,,,,,
+stream5000ext,EcoFlow,EcoFlow STREAM Erweiterungsbatterie 5000,expansion,,wie Hauptgerät,,,,,
+ab2000x,Zendure,Zendure AB2000X (ZDAB2000X),expansion,,wie Hauptgerät,,,,,
+ab2000l,Zendure,Zendure AB2000L,expansion,,wie Hauptgerät,,,,,
+ab3000x,Zendure,Zendure AB3000X,expansion,,wie Hauptgerät,,,,,
+ab3000l,Zendure,Zendure AB3000L (ZDB2503),expansion,,wie Hauptgerät,,,,,
+hb4020s,Hoymiles,Hoymiles HiBattery 4020 S (HB-4020-S),expansion,,wie Hauptgerät,,,,,
+sxtb500,SunEnergyXT,SunEnergyXT B500,expansion,,wie Hauptgerät,,,,,
+jupitercplusext,Marstek,Marstek JUPITER C Plus Zusatzakku (MST-E2.5ST),expansion,,wie Hauptgerät,,,,,
+lb16dg3,Hoymiles,Hoymiles LB-16D-G3,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+lb15dg3,Hoymiles,Hoymiles LB-15D-G3,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+lb6dg3,Hoymiles,Hoymiles LB-6D-G3,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+hione8bg3,Hoymiles,Hoymiles HiOne-8B-G3,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+luna1071s11,Huawei,Huawei LUNA2000-107-1S11,ac,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+luna1612s11,Huawei,Huawei LUNA2000-161-2S11,ac,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+luna2152s10,Huawei,Huawei LUNA2000-215-2S10,ac,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+luna5s0,Huawei,Huawei LUNA2000-5-S0,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+luna7s1,Huawei,Huawei LUNA2000-7-S1,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+luna10s0,Huawei,Huawei LUNA2000-10-S0,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+luna14s1,Huawei,Huawei LUNA2000-14-S1,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+luna15s0,Huawei,Huawei LUNA2000-15-S0,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+luna21s1,Huawei,Huawei LUNA2000-21-S1,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+luna5e0,Huawei,Huawei LUNA2000-5-E0,expansion,,wie Hauptgerät,,,,,
+luna7e1,Huawei,Huawei LUNA2000-7-E1,expansion,,wie Hauptgerät,,,,,
+luna5e1,Huawei,Huawei LUNA2000-5-E1,expansion,,wie Hauptgerät,,,,,
+fla48206wg1eu,Felicity,Felicity FLA48206WG1-EU,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+flb48230wg1h,Felicity,Felicity FLB48230WG1-H,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+flb48100wg1h,Felicity,Felicity FLB48100WG1-H,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+fla48230eu,Felicity,Felicity FLA48230-EU,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+fla48280tg2eu,Felicity,Felicity FLA48280TG2-EU,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+fla48460tg2eu,Felicity,Felicity FLA48460TG2-EU,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+flb48314tg1h,Felicity,Felicity FLB48314TG1-H,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+fla48280eu,Felicity,Felicity FLA48280-EU,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+flb48314tg1,Felicity,Felicity FLB48314TG1,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+luxe48100lg04,Felicity,Felicity LUX-E-48100LG04,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+us3000c,Pylontech,Pylontech US3000C,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+us2000c,Pylontech,Pylontech US2000C,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+us5000c,Pylontech,Pylontech US5000C,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+sef5proc,Deye,Deye SE-F5 Pro-C,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+seg51prob,Deye,Deye SE-G5.1 Pro-B,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+bosg51pro,Deye,Deye BOS-G Pack 5.1 Pro,expansion,,wie Hauptgerät,,,,,
+sbr096,Sungrow,Sungrow SBR096,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+tbat58v2,SolaX,SolaX T-BAT H 5.8 V2 Master,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+hv11550v2,SolaX,SolaX HV11550 V2 Slave,expansion,,wie Hauptgerät,,,,,
+tbhs51,SolaX,SolaX TB-HS51,expansion,,wie Hauptgerät,,,,,
+axe50l,Growatt,Growatt AXE 5.0L,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+apx5p,Growatt,Growatt APX 5.0P mit 98034-P2,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+apx10p,Growatt,Growatt APX 10.0P mit 98034-P2,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+apx15p,Growatt,Growatt APX 15.0P mit 98034-P2,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+apx50pb1,Growatt,Growatt APX 5.0P-B1 · Einzelmodul,expansion,,wie Hauptgerät,,,,,
+hbp80,Haier,Haier Smart Cube HBP-8.0,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+hbp50,Haier,Haier Smart Cube HBP-5.0,rack,,"Hochvolt, keine Messung, Modellwert 90,25",,,,,
+venusd,Marstek,Marstek VENUS D (MST-HI-2200),integrated,82.9,gemessen,66.0,abgeleitet,90.2,abgeleitet,"Energienerds, SMARTzone"
+venusdext,Marstek,Marstek VENUS D MST-E2.5ST-D,expansion,,wie Hauptgerät,,,,,
+ab1000,Zendure,Zendure SolarFlow AB1000 (ZDAB1000),expansion,,wie Hauptgerät,,,,,
+ab2000,Zendure,Zendure SolarFlow AB2000 (ZDAB2000),expansion,,wie Hauptgerät,,,,,
+ab2000s,Zendure,Zendure SolarFlow AB2000S (ZDAB2000S),expansion,,wie Hauptgerät,,,,,
+pvhub1200,Zendure,Zendure SolarFlow PVHub 1200 + AB1000,dc,,"DC-Pfad, offen",,,,,
+pvhub1200ab2000,Zendure,Zendure SolarFlow PVHub 1200 + AB2000,dc,,"DC-Pfad, offen",,,,,
+pvhub2000ab1000,Zendure,Zendure SolarFlow PVHub 2000 + AB1000,dc,,"DC-Pfad, offen",,,,,
+pvhub2000,Zendure,Zendure SolarFlow PVHub 2000 + AB2000,dc,,"DC-Pfad, offen",,,,,
+pvhub2000s,Zendure,Zendure SolarFlow PVHub 2000 + 2 × AB2000S,dc,,"DC-Pfad, offen",,,,,
+venusaext,Marstek,Marstek VENUS A MST-E2.0ST,expansion,,wie Hauptgerät,,,,,
