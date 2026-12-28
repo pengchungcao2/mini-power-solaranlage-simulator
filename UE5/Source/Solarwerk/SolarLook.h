@@ -49,6 +49,12 @@ struct FProfile
             Post.bOverride_LocalExposureShadowContrastScale=true;
             Post.LocalExposureShadowContrastScale*=ShadowLocal;
         }
+        // Hold sunlit plaster below clipping without lowering the whole frame.
+        if(HighlightLocal!=1.f)
+        {
+            Post.bOverride_LocalExposureHighlightContrastScale=true;
+            Post.LocalExposureHighlightContrastScale*=HighlightLocal;
+        }
         if(BloomGain!=1.f) { Post.bOverride_BloomIntensity=true; Post.BloomIntensity*=BloomGain; }
         if(VignetteGain!=1.f) { Post.bOverride_VignetteIntensity=true; Post.VignetteIntensity*=VignetteGain; }
         if(AoGain!=1.f)
