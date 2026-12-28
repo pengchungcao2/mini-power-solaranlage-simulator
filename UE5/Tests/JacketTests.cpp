@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdio>
 #include <vector>
+#include <string_view>
 
 using namespace solar;
 namespace {
@@ -395,7 +396,38 @@ void checkSpacing() {
     }
 }
 }
-int main(){
+// Upgrade regression matrix from the 1.008 tile survey. Keep unchanged
+// destinations too, since they exercise the original seating geometry.
+int manualTilePorts(){
+    Totals totals;
+    for(int count=9;count<=12;++count){
+        Game game;
+        auto& base=game.cfg;
+        base.assignJob(int(Site::Tile));
+        base.panel=0;
+        base.count=count;
+        base.unit=4;
+        base.configureStations();
+        game.plan(true);
+        assert(base.placeUnit(Face::EG));
+        base.optimize(false);
+        for(int panel=0;panel<count;++panel)for(int by=0;by<count;++by){
+            auto b=base;
+            b.switchPort(panel,by);
+            assert(b.layoutOK() && b.unitOK() && quote(b,baseBudget).valid());
+            const int hits=totals.withHits;
+            examine(totals,b);
+            if(totals.withHits!=hits)
+                std::printf("FAIL unit=4 n=%d switchPort(%d,%d)\n",count,panel,by);
+        }
+        totals.report(int(Site::Tile),count);
+        std::fflush(stdout);
+    }
+    return totals.tried!=446 || totals.accepted!=446 || totals.withHits || totals.gaps || totals.missing;
+}
+
+int main(int argc,char** argv){
+    if(argc==2 && std::string_view(argv[1])=="--manual-446") return manualTilePorts();
     checkSpacing();
     checkExtension();
     checkTileJunction();

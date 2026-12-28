@@ -4,6 +4,11 @@
 #include "../Source/Solarwerk/SolarEconomics.h"
 #include "../Source/Solarwerk/SolarTestBench.h"
 #include <cassert>
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#include <crtdbg.h>
+#endif
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -1810,10 +1815,40 @@ void temporaryWeather(const fs::path& dir)
 }
 }
 
-int main()
+int main(int argc,char** argv)
 {
     const auto unique=std::chrono::steady_clock::now().time_since_epoch().count();
     const auto dir=fs::temp_directory_path()/("SolarArchiveTests-"+std::to_string(unique))/"saves";
+#ifdef _WIN32
+    if(argc==2 && std::strcmp(argv[1],"--map-loop")==0)
+    {
+        _set_error_mode(_OUT_TO_STDERR);
+        _CrtSetReportMode(_CRT_ASSERT,_CRTDBG_MODE_FILE);
+        _CrtSetReportFile(_CRT_ASSERT,_CRTDBG_FILE_STDERR);
+        assert(fs::create_directories(dir));
+        for(int pass=0;pass<10;++pass)
+        {
+            mapStorage(dir);
+            const auto path=dir/"Huawei.swa",backup=dir/"Huawei.swa.bak";
+            // Hold a compatible background reader across load and re-save.
+            auto reader=CreateFileW(backup.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+                                    nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+            assert(reader!=INVALID_HANDLE_VALUE);
+            HomeState loaded;
+            assert(loaded.open(path));
+            const auto prior=read(path);
+            loaded.start(Site::Tile,26,12,true,0);
+            assert(loaded.store(path));
+            assert(read(backup)==prior);
+            assert(CloseHandle(reader));
+        }
+        fs::remove_all(dir.parent_path());
+        return 0;
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif
     household(dir);
     protect(dir);
     layouts(dir);
