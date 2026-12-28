@@ -154,6 +154,8 @@ def surface(name, source=None, size=220., with_normal=False):
             "Lower": cloud_field("return float3(-Ray.y, Ray.x, 0.62*Ray.z);", .31),
             "Cover": param("WeatherCover", 0.),
             "SkyGain": param("SkyGain", 4250.),
+            "LowSunStyle": param("LowSunStyle", 0.),
+            "SolarWest": param("SolarWest", 0.),
         }
         sky = expr("Custom", description="Solarwerk daylight and layered clouds",
                    code=(Path(__file__).with_name("WeatherSky.ush")).read_text(encoding="utf-8-sig"),

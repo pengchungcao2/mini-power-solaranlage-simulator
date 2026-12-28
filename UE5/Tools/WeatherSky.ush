@@ -40,4 +40,34 @@ float dusk = smoothstep(-0.175,-0.052,up)*(1.-smoothstep(-0.052,0.045,up));
 float3 night = lerp(float3(0.062,0.135,0.30),float3(0.43,0.65,0.96),horizon);
 night *= (4.8+19.2*dusk) * (1.10-0.42*detail-0.16*veil);
 night += float3(12.,4.7,1.9)*dusk*horizon*pow(facing,5.)*(1.-veil);
+// The afterglow follows the setting sun across the sky. No foreground
+// colour correction is needed. Leave the historical skies entirely intact.
+if (LowSunStyle > 0. && up < .49)
+{
+    float west = smoothstep(0., .4, SolarWest);
+    float clearSky = (1.-veil)*LowSunStyle;
+    float nearWest = saturate(.5+.5*dot(Beam.xy,Ray.xy));
+    float rim = exp2(-210.*(h-.018)*(h-.018));
+    float amber = clearSky*west*rim*pow(nearWest,2.);
+    lit += float3(1.,.28,.051)*amber*SkyGain*noon*(1.-smoothstep(.27,.49,up));
+    float3 blueSky = lerp(float3(3.,10.,32.),float3(12.,37.,79.),exp2(-17.*h));
+    blueSky = lerp(blueSky, float3(166.,43.,4.), saturate(amber*1.12));
+    night = lerp(night,blueSky*(1.1-.41*detail),clearSky*dusk);
+
+    // World-space cells on the unit sphere have no panorama seam. Fade out
+    // near the horizon and use a soft point spread to limit temporal shimmer.
+    float stars = clearSky*(1.-smoothstep(-.23,-.095,up))*smoothstep(.008,.066,h);
+    if (stars > 0.)
+    {
+        float3 p = Ray.xyz*65.;
+        float3 q = frac(floor(p)*float3(.1031,.1030,.0973));
+        q += dot(q,q.yxz+33.33);
+        float3 jitter = frac((q.xxy+q.yxx)*q.zyx);
+        float magnitude = frac(dot(jitter,float3(23.61,81.33,46.19)));
+        float3 d = frac(p)-(.15+.7*jitter);
+        float3 spread = d-Ray.xyz*dot(d,Ray.xyz);
+        float starCore = exp2(-870.*dot(spread,spread))*saturate(1.-10.*dot(d,d));
+        night += float3(.82,.92,1.)*stars*starCore*(12.+640.*pow(magnitude,18.))*smoothstep(.75,.95,magnitude);
+    }
+}
 return max(lit*smoothstep(-0.105,0.005,up),night*(1.-noon));
