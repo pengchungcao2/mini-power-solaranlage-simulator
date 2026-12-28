@@ -623,8 +623,11 @@ public:
                     }
                     if(Textured && FCString::Strcmp(ParentName,TEXT("M_Clay"))==0)
                     {
-                        const float Variation=Tint==Brick?1.f:Tint==0xb05d43?1.09f:Tint==0x94452e?.93f:.82f;
-                        SurfaceColor=FLinearColor(.68f,.44f,.38f)*Variation;
+                        // Fired batches differ in hue as well as value: a bleached
+                        // orange, the common red, a browner red and a sooty old pan.
+                        SurfaceColor=Tint==Brick?FLinearColor(.68f,.44f,.38f):
+                            Tint==0xb05d43?FLinearColor(.80f,.51f,.40f):
+                            Tint==0x94452e?FLinearColor(.59f,.37f,.335f):FLinearColor(.46f,.34f,.32f);
                         if(Tint==Slate) SurfaceColor=FLinearColor(.115f,.32f,.74f);
                     }
                     // The source scans are coloured, especially the dark
@@ -1023,8 +1026,13 @@ public:
                         const double U=(I+.5)*Depth;
                         const double Lift=Rng.FRandRange(-.13f,.12f);
                         const int Batch=(Roof==Brick || CustomRoof)?Rng.RandRange(0,39):0;
-                        const int Tone=CustomRoof?solar::exterior::tint(Roof,Batch<5?-8:Batch>=36?6:0):Roof!=Brick?Roof:
-                            Batch<(I==0?4:1)?0x894834:Batch<11?0x94452e:Batch>=36?0xb05d43:Brick;
+                        // No roof ages evenly. A slow drift across the slope moves
+                        // whole patches towards the darker or the bleached batch,
+                        // on top of the tile-by-tile scatter.
+                        const double Drift=std::sin(I*.61+J*.173+Y*.011)+std::sin(J*.437-I*.293+1.7);
+                        const int Aged=Batch+int(Drift*4.5);
+                        const int Tone=CustomRoof?solar::exterior::tint(Roof,Aged<2?-14:Aged<9?-8:Aged>=34?6:0):Roof!=Brick?Roof:
+                            Aged<(I==0?6:2)?0x894834:Aged<14?0x94452e:Aged>=33?0xb05d43:Brick;
                         if(Exterior && Side<0. && Y==0.)
                         {
                             ClayPan(At(U,V,0.),Pitch,Depth,Spacing,Lift,Tone,(I<<16)|J);
