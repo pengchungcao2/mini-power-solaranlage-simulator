@@ -554,7 +554,6 @@ void ASolarPawn::ArchiveInput(APlayerController* PC)
 
 void ASolarHUD::ArchivePanel(const ASolarPawn& P)
 {
-    const solarui::FDarkSurface DarkSurface;
     using namespace solarfront;
     using namespace solarui;
     const bool Active=P.Life.active;
@@ -562,7 +561,7 @@ void ASolarHUD::ArchivePanel(const ASolarPawn& P)
     const bool Editing=Action==3;
     auto Btn=[&](solarfront::Rect R,const TCHAR* Caption,bool Main=false)
     { Chip(R.x,R.y,R.w,R.h,Caption,Main); };
-    Box(0,0,1440,810,rgb(0x071a28));
+    Box(0,0,1440,810,rgb(0xeef3f7));
     if(P.ArchiveRecovery)
     {
         const auto& Pending=*P.ArchiveRecovery;
@@ -622,7 +621,7 @@ void ASolarHUD::ArchivePanel(const ASolarPawn& P)
     {
         const auto R=archiveTitle;
         Box(R.x,R.y,R.w,R.h,P.SlotSelected?Teal:Sub);
-        Box(R.x,R.y+R.h-3,R.w,3,P.SlotInvalid?rgb(0xff9f73):Mint);
+        Box(R.x,R.y+R.h-3,R.w,3,P.SlotInvalid?rgb(0xc9501c):Mint);
         const auto Value=P.SlotSelected?P.SlotDraft:
             P.SlotDraft.Left(P.SlotCaret)+TEXT("|")+P.SlotDraft.Mid(P.SlotCaret);
         DrawFace(R.x+14,R.y+12,Value,22,Snow,R.w-103,false,1);

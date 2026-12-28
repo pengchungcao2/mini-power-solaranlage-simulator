@@ -695,11 +695,11 @@ FString solarcity::name(int location)
 
 void ASolarHUD::CityPanel(const ASolarPawn& P)
 {
-    const solarui::FDarkSurface DarkSurface;
     using namespace solarui;
     const int Selected=P.AppView==8?P.TestBench.city():P.Session.cfg.city;
-    Box(0,0,1440,810,rgb(0x091d2c));
-    Box(0,0,1440,95,Panel);
+    Box(0,0,1440,810,rgb(0xeef3f7));
+    Box(0,0,1440,95,rgb(0xffffff));
+    Box(0,94,1440,1,Edge);
     Typeface(52,26,TEXT("Standort wählen"),35,Snow,394,false,1);
     const auto Back=solarcity::cancel;
     Chip(Back.x,Back.y,Back.w,Back.h,TEXT("Abbrechen"));
@@ -743,7 +743,7 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
             Label(76,549,TEXT("Entfernung"),21,Soft,302);
             Label(554,543,Num(Coords.distance,1)+TEXT(" km"),27,Snow,342,true);
         }
-        else if(Coords.outside) Label(76,444,TEXT("Für diesen Ort fehlen Wetterdaten. Bitte wähle eine Stadt."),21,rgb(0xffc15e),650);
+        else if(Coords.outside) Label(76,444,TEXT("Für diesen Ort fehlen Wetterdaten. Bitte wähle eine Stadt."),21,Warn,650);
         else Label(76,444,TEXT("Breite von −90 bis 90, Länge von −180 bis 180."),21,Soft,650);
         if constexpr(solar::weather::cityCount>solarcity::presets)
             Label(76,591,TEXT("Bis 5 km gilt der Stadtwert, sonst der regionale Wetterwert."),18,Soft,655);
@@ -1435,19 +1435,19 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
     }
     if(PlayerView.Arrival==2)
     {
-        const solarui::FDarkSurface DarkSurface;
+        // Same light screen as the Solar-App: dark bezel, pale display.
         Round(62,191,360,509,40,rgb(0x020910,.16f));
         Round(58,180,360,509,40,rgb(0x6a808e));
         Round(60,182,356,505,38,rgb(0x07121b));
-        Round(66,188,344,493,33,rgb(0x0b2538));
+        Round(66,188,344,493,33,rgb(0xf0f6f7));
         Round(193,196,90,17,8.5f,rgb(0x020811));
         Label(91,201,TEXT("08:45"),15,Snow);
         Label(357,201,TEXT("5G"),15,Snow);
         Label(89,263,TEXT("BESTELLUNG BESTÄTIGT"),15.5f,Mint);
         Label(89,287,TEXT("Neue Nachricht"),29,Snow,302);
-        Round(86,343,304,151,15,rgb(0xe4faf4));
+        Round(86,343,304,151,15,rgb(0xffffff));
         Typeface(101,354,TEXT("Spedition"),19,OnAccent,206,false,1);
-        Label(323,356,TEXT("Heute"),15,Teal,58);
+        Label(323,356,TEXT("Heute"),15,Mint,58);
         Label(101,389,TEXT("Wir liefern deine Solaranlage"),18.5f,OnAccent,273);
         Label(101,416,TEXT("heute per Lkw. Bitte halte die"),18.5f,OnAccent,273);
         Label(101,443,TEXT("Einfahrt frei."),18.5f,OnAccent,273);

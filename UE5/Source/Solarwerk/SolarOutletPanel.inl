@@ -47,16 +47,16 @@ Label(556,126,FString(ACLevel==solar::Face::EG?TEXT("EG     "):TEXT("OG     "))+
     TEXT(" × ")+Num(ACPlan.roomDepth*.01,2)+TEXT(" m"),19,Snow,269);
 Label(832,128,TEXT("Klicken oder ziehen"),17,Mint,229);
 Round(ACL-4,ACT-4,ACR-ACL+8,ACD-ACT+8,4,Soft);
-Box(ACL,ACT,ACR-ACL,ACD-ACT,rgb(0x1e3746));
+Box(ACL,ACT,ACR-ACL,ACD-ACT,rgb(0xf4f7fa));
 for(int J=1;J*100<ACPlan.roomWidth;++J)
 {
     const float U=ACMap.px(-ACPlan.half()+100.*J);
-    Line(U,ACT,U,ACD,1,rgb(0x36505e));
+    Line(U,ACT,U,ACD,1,rgb(0xcfdae3));
 }
 for(int J=1;J*100<ACPlan.roomDepth;++J)
 {
     const float V=ACMap.py(solar::apartment::front+100.*J);
-    Line(ACL,V,ACR,V,1,rgb(0x36505e));
+    Line(ACL,V,ACR,V,1,rgb(0xcfdae3));
 }
 auto ACRect=[&](solar::Furniture Rect,const auto& Tone)
 {
@@ -74,7 +74,7 @@ if(solar::twoStoreys(B))
         Line(ACMap.px(Stairs.lo),V,ACMap.px(Stairs.hi),V,1.4f,Soft);
     }
 }
-const auto ACFurnish=rgb(0x466579);
+const auto ACFurnish=rgb(0xb7c6d1);
 if(ACPlan.custom)
 {
     for(const auto& Item:ACPlan.apps) if(Item.floor==ACLevel)

@@ -3,7 +3,6 @@
 #include "SolarBranchText.inl"
 void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
 {
-    const solarui::FDarkSurface DarkSurface;
     using namespace solarui;
     using namespace solarreturns;
     const auto& G=Pawn.Session;
@@ -38,7 +37,7 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     }
     if(!Optimizer && Q.Offer.addAC() && Q.Offer.newPacks())
         Project+=FString::Printf(TEXT("   +   %d × BP7000"),Q.Offer.newPacks());
-    Box(0,0,1440,810,rgb(0x071723));
+    Box(0,0,1440,810,rgb(0xeef3f7));
     const auto Back=solarupgrade::catalog::back;
     Chip(Back.x,Back.y,Back.w,Back.h,TEXT("Zurück   ·   Esc"),false,true);
     Typeface(281,38,TEXT("Ausbau vergleichen"),32,Snow,475,false,1);

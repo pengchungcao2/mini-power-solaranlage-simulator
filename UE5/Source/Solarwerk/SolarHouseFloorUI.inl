@@ -3,7 +3,7 @@
 const solar::FloorDrawing PlanMap(Plan,Editor.view);
 const float L=PlanMap.left,R=PlanMap.px(Plan.half()),T=PlanMap.top,D=PlanMap.py(solar::apartment::front);
 const float Metre=float(100.*PlanMap.scale);
-const auto Outline=rgb(0x0d2937),Faint=rgb(0xd1e4ec,.19f);
+const auto Outline=rgb(0x0d2937),Faint=rgb(0x16242e,.12f);
 const int GroundColour=solar::interior::floorTones[Plan.floorStyle[Storey]];
 const auto WallColour=rgb(solar::interior::wallTones[Plan.wallStyle[Storey]]);
 const bool Hovering=PlanMap.inside(HotX,HotY) && !Editor.drawing && Editor.grip==solar::HouseTools::Grip::None;
@@ -35,7 +35,8 @@ auto PlanLine=[&](float U,float V,float EndU,float EndV,float Pen,const auto& In
 PlanBox(L-6,T-6,R-L+12,D-T+12,WallColour);
 PlanBox(L-2,T-2,R-L+4,D-T+4,Outline);
 PlanBox(L,T,R-L,D-T,rgb(GroundColour));
-PlanBox(L,T,R-L,D-T,rgb(0x0d2535,.65f));
+// A pale wash keeps the chosen floor tone readable under dark lines and labels.
+PlanBox(L,T,R-L,D-T,rgb(0xffffff,.45f));
 // Rulers stay in the margins when the plan is zoomed. Translucent fills
 // keep even a dense grid behind the walls and the furniture.
 const float FrameLeft=std::max(L,PlanMap.L),FrameRight=std::min(R,PlanMap.R);
@@ -47,7 +48,7 @@ for(int I=0;I<=Plan.roomWidth*Divisions/100;++I)
     const float X=L+I*Metre/Divisions;
     if(X<FrameLeft || X>FrameRight) continue;
     const bool Whole=I%Divisions==0;
-    if(I && Editor.showGrid) PlanBox(X-.5f,FrameTop,1.f,FrameBottom-FrameTop,Whole?Faint:rgb(0xd1e4ec,.075f));
+    if(I && Editor.showGrid) PlanBox(X-.5f,FrameTop,1.f,FrameBottom-FrameTop,Whole?Faint:rgb(0x16242e,.06f));
     if(!Whole) continue;
     Line(X,FrameTop-5,X,FrameTop-9,1.f,Soft);
     if(!(I/Divisions%LabelEvery) && (!ShowMeasures || std::abs(X-Guides.horizontal.center())>55.f))
@@ -58,7 +59,7 @@ for(int I=0;I<=Plan.roomDepth*Divisions/100;++I)
     const float Y=D-I*Metre/Divisions;
     if(Y<FrameTop || Y>FrameBottom) continue;
     const bool Whole=I%Divisions==0;
-    if(I && Editor.showGrid) PlanBox(FrameLeft,Y-.5f,FrameRight-FrameLeft,1.f,Whole?Faint:rgb(0xd1e4ec,.075f));
+    if(I && Editor.showGrid) PlanBox(FrameLeft,Y-.5f,FrameRight-FrameLeft,1.f,Whole?Faint:rgb(0x16242e,.06f));
     if(!Whole) continue;
     Line(FrameLeft-5,Y,FrameLeft-10,Y,1.f,Soft);
     if(!(I/Divisions%LabelEvery) && (!ShowMeasures || std::abs(Y-Guides.vertical.mid())>22.f))
@@ -131,13 +132,13 @@ auto DrawWall=[&](const solar::Partition& W,int Id,bool Live)
         const float Half=float(HalfOpening*PlanMap.scale);
         if(W.alongX)
         {
-            PlanBox(DX-Half,DY-Half,2*Half,2*Half,rgb(0x9fe0cd,.13f));
+            PlanBox(DX-Half,DY-Half,2*Half,2*Half,rgb(0x00a8ea,.14f));
             PlanLine(DX,DY-Half,DX,DY+Half,1.f,Soft);
             for(int K:{-1,1}) PlanLine(DX-6,DY+K*Half,DX+6,DY+K*Half,3.f,Tint);
         }
         else
         {
-            PlanBox(DX-Half,DY-Half,2*Half,2*Half,rgb(0x9fe0cd,.13f));
+            PlanBox(DX-Half,DY-Half,2*Half,2*Half,rgb(0x00a8ea,.14f));
             PlanLine(DX-Half,DY,DX+Half,DY,1.f,Soft);
             for(int K:{-1,1}) PlanLine(DX+K*Half,DY-6,DX+K*Half,DY+6,3.f,Tint);
         }

@@ -88,7 +88,6 @@ void ASolarPawn::StartTimeInput(APlayerController* PC)
 
 void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
 {
-    const solarui::FDarkSurface DarkSurface;
     using namespace solarui;
     using namespace solarfront;
     using Form=solar::StartTimeDraft;
@@ -103,8 +102,8 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
         Chip(R.x,R.y,R.w,R.h,Caption,Main,false);
     };
     Box(0,0,1440,810,Dim);
-    Round(307,139,826,539,22,rgb(0x020e19,.45f));
-    Round(307,131,826,539,22,rgb(0x0b2434));
+    Round(307,139,826,539,22,rgb(0x1e3c5a,.14f));
+    Round(307,131,826,539,22,rgb(0xffffff));
     Label(350,164,Trial?TEXT("TESTSTAND    /    PAUSIERT"):TEXT("DAUERBETRIEB    /    PAUSIERT"),16,Mint,440);
     Typeface(349,196,F.confirm?(Trial?TEXT("Vergleich neu starten?"):TEXT("Wieder bei Tag 1 starten?")):
         TEXT("Startzeit festlegen"),34,Snow,738,false,1);
@@ -174,7 +173,7 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
     }
     if(!Trial)
     {
-        Round(307,680,826,107,17,rgb(0x0b2434));
+        Round(307,680,826,107,17,rgb(0xffffff));
         Label(350,693,TEXT("Ab der aktuellen Uhrzeit weiterrechnen   ·   Zähler behalten"),18,Mint,737);
         const TCHAR* Steps[]={TEXT("+1 Stunde"),TEXT("+1 Tag"),TEXT("+1 Monat · O"),TEXT("+90 Tage")};
         for(int I=0;I<4;++I) Button(advance(I),Steps[I]);
