@@ -2,7 +2,7 @@
 
 **Bundesnetzagentur | SMARD.de** · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · 2026-12-28 从 [SMARD 下载中心](https://www.smard.de/home/downloadcenter/download-marktdaten/?downloadAttributes=%7B%22superCategoryId%22:3,%22subcategoryId%22:8,%22regionId%22:%22DE-LU%22,%22resolution%22:%22hour%22,%22fileType%22:%22CSV%22,%22from%22:1735686000000,%22to%22:1767221999999%7D) 下载。选择 Markt → Großhandelspreise → DE/LU，01.01.2025 至 31.12.2025，Stunde，CSV。按 [SMARD 数据使用说明](https://www.smard.de/home/datennutzung) 署名。该页另有 HEDWIG 正在审查批发电价许可问题的提示，正式随游戏分发前应重新核对并保留署名、来源、许可和修改说明。
 
-[smard-de-lu-2025.csv](smard-de-lu-2025.csv) 是供后续年度模拟使用的离线数据。本次没有接入程序或打包配置。
+[smard-de-lu-2025.csv](smard-de-lu-2025.csv) 已编入 UE5 的[网充年度比较](grid-charging.md)。
 
 | 字段 | 说明 |
 |---|---|
@@ -32,4 +32,3 @@
 
 - 官方原始 CSV 的 SHA-256 为 `4c214e5d0cd566f5d65d9086cd88a2b05cb16f544148b5e444d3dda3f10e6485`。
 - 离线 CSV 的 SHA-256 为 `eb042d9efd7cbcf4b741c8cc19bf679aafb0175ee9660428171b58ac144c6148`，按 UTF-8 无 BOM、LF 行尾计算。
-
