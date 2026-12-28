@@ -50,7 +50,7 @@ def runtime(out, build, engine):
     for name in ['SolarDirector.inl','SolarTuning.inl']:
         shutil.copyfile(HERE / name, out / name)
     changes = [
-        ('const solarlook::FProfile solarlook::Scene{};', 'const solarlook::FProfile solarlook::Scene=solarlook::FProfile::Reference();'),
+        ('solarlook::FProfile solarlook::Scene{};', 'solarlook::FProfile solarlook::Scene=solarlook::FProfile::Reference();'),
         ('#include "SolarPhoneInput.inl"', '#include "SolarPhoneInput.inl"\n#include "SolarDirector.inl"'),
         ('    Super::Tick(DeltaSeconds);', '''    Super::Tick(DeltaSeconds);
     Live::Sync();
