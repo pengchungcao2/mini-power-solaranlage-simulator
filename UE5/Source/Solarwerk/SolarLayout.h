@@ -1447,7 +1447,10 @@ struct Build
     V ballastBlock(int i,int slot) const
     {
         const int row=slot<2?-1:1, side=slot%2?1:-1;
-        return foot(i,row,side)-run(i)*(row*20.)+V{0.,0.,4.14};
+        // The front stone sits 29 cm behind its shoe. At 20 cm its top
+        // stood 2.5 cm inside the low rim of a neighbouring module when
+        // parallel racks close the side gap (free play).
+        return foot(i,row,side)+run(i)*(row<0?29.:-20.)+V{0.,0.,4.14};
     }
     V stoneDepot(int i,int slot) const
     {

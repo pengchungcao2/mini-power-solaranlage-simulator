@@ -498,5 +498,20 @@ int main(int argc,char** argv){
         assert(turns.accepted==(s==Site::Flat?97:96));
         failed+=turns.withHits;
     }
+    // Free play closes the side gap between parallel racks, so each rack
+    // has a neighbour's stones under its own low rim. No jacket may reach
+    // the laminate there, with the inverter on the ground or on the wall.
+    Totals compact{};
+    for(int unit:{0,1,2,4,6,17})for(int count:{2,3,4})for(Face face:{Face::EG,Face::Facade}){
+        Build b{Site::Flat,0,unit,count};
+        b.compactRows=true;
+        b.resetPose();
+        if(b.unit!=unit || b.count!=count || !b.placeUnit(face))continue;
+        for(int i=1;i<b.count;++i)assert(b.across(i)-b.across(i-1)<b.panelWidth(i)+3.);
+        examine(compact,b);
+    }
+    compact.report(int(Site::Flat),3);
+    assert(compact.accepted>=12);
+    failed+=compact.withHits+compact.gaps;
     return failed?1:0;
 }

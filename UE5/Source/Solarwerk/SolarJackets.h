@@ -159,10 +159,11 @@ public:
                 for(int j=0;j<4;++j){
                     const auto block=b.ballastBlock(i,j);
                     parts[count++]={block,u,v,{0.,0.,1.},13.75,11.50,true,false,j>=2};
-                    // Each stone is 20 cm inboard of its shoe. Cover the
-                    // angled strip and rear stop, leaving the heel clip free.
+                    // The front stone is 29 cm and the rear one 20 cm inboard
+                    // of its shoe. Cover the angled strip and rear stop,
+                    // leaving the heel clip free.
                     const double side=j<2?-1.:1.;
-                    feet[footCount++]={block+u*(side*(j<2?23.:24.2)),u,v,{0.,0.,1.},j<2?4.7:5.9,5.5};
+                    feet[footCount++]={block+u*(side*(j<2?32.:24.2)),u,v,{0.,0.,1.},j<2?4.7:5.9,5.5};
                 }
                 // Centre of the 34 cm low-edge strip, 8 cm above deck.
                 const V centre=b.center(i);
@@ -227,6 +228,22 @@ public:
         return true;
     }
     bool freeSeat(V p,V turn) const {
+        // The inlet tails end up to 18 cm from the centre along the body
+        // and 8 cm to either side. Keep them out of the bypass around a
+        // rack upright, where the drawn jacket would stop short of its plug.
+        const V reach=turn-p;
+        const double length=reach.size();
+        if(length>1.e-6)
+            for(int i=0;i<footCount;++i){
+                const auto& f=feet[i];
+                if(f.n.z!=1. || std::abs(p.z-f.origin.z)>16.)continue;
+                const V axis=reach*(1./length);
+                V d=f.origin-p;
+                d.z=0.;
+                const double along=d.dot(axis);
+                const double keep=std::max(f.x,f.y);
+                if(std::abs(along)<21.+keep && (d-axis*along).size()<11.+keep)return false;
+            }
         for(int i=0;i<count;++i){
             const auto& r=parts[i];
             if(std::abs(p.z-r.origin.z)>6.5)continue;
@@ -411,8 +428,13 @@ private:
                 const double d=p.x+r.x;
                 const double margin=std::max(std::abs(p.x)-r.x,std::abs(p.y)-r.y);
                 const double blend=std::clamp((9.-margin)/7.7,0.,1.);
+                // A framed module leaves 1.4 cm for a 12.6 mm jacket between
+                // the flange line and its backsheet. A flexible panel has
+                // no frame: its sheet lies about as far above that line.
+                // With 2.8 cm the pair came up through the flexible sheet
+                // where it crossed a neighbour's stone.
                 const double limit=3.42+std::max(0.,d)*.364+
-                    std::clamp(std::min(r.y-std::abs(p.y)-4.8,(d-4.8)*.35),0.,2.8);
+                    std::clamp(std::min(r.y-std::abs(p.y)-4.8,(d-4.8)*.35),0.,1.4);
                 const double drop=std::max(0.,8.+p.z-limit)*blend;
                 result.z-=drop;
                 result=result+r.v*(std::min(drop,9.)*std::clamp((52.-std::abs(p.y))/9.,0.,1.));

@@ -251,6 +251,7 @@ struct Recorder {
         const auto& b=g.cfg;
         Equipment(g,true);
         if(!g.acProfessional()) {role="cable-ac";ACEquipmentLead(b);}
+        CrossLeads(b);
         for(int i=0;i<b.count;++i){
             role="cable-pv"+std::to_string(i+1);
             Harness(b,i,false,false);
@@ -297,6 +298,26 @@ bool seated(const Shape& a,const Shape& b){
     if(std::abs(dot(a.q.k,b.q.k))<.978) return false;
     const auto d=b.c-a.c;
     return (d-a.q.k*dot(d,a.q.k)).Size()<=.45;
+}
+bool holds(const Shape& s,FVector p){
+    const auto d=p-s.c;
+    const double x=dot(d,s.q.i)/s.h.X,y=dot(d,s.q.j)/s.h.Y,z=dot(d,s.q.k)/s.h.Z;
+    if(s.type==0) return std::abs(x)<=1. && std::abs(y)<=1. && std::abs(z)<=1.;
+    if(s.type==1) return std::abs(z)<=1. && x*x+y*y<=1.;
+    return x*x+y*y+z*z<=1.;
+}
+// An internal lead has to enter its device somewhere. Also "seated":
+// - the last piece of such a lead ends inside the part it plugs into
+//   (one end in, one end out, at most 1.5 cm deep), and
+// - the lead passes through a thin round collar or grommet on its way
+//   (a disc up to 1 cm thick and 3.2 cm across).
+// A lead that crosses a housing with both ends outside stays "review".
+bool entered(const Shape& part,const Shape& lead,double depth){
+    if(lead.group!="cable-internal" || lead.type!=1) return false;
+    const auto reach=lead.q.k*lead.h.Z;
+    const bool first=holds(part,lead.c-reach),last=holds(part,lead.c+reach);
+    if(first!=last) return depth<=1.5;
+    return !first && part.type==1 && part.h.Z<=.5 && part.h.X<=1.6 && part.h.Y<=1.6;
 }
 bool isProduct(const std::string& k){
     return k.starts_with("unit") || k.starts_with("pack") || k.starts_with("HIT") || k.starts_with("LUNA") ||
@@ -374,7 +395,7 @@ bool scan(solar::Game& g,Case c){
         p.matches+=std::to_string(i)+"/"+std::to_string(j);
         if(p.hit.depth>=hit.depth)continue;
         p.hit=hit;
-        p.kind=seated(a,other)?"seated":"review";
+        p.kind=seated(a,other) || entered(a,other,hit.upper)?"seated":"review";
         const auto [low,high]=bounds.at(a.group);
         const auto midpoint=(low+high)*.5;
         const auto q=solarpaint::Tilt(b.unitInclination());
