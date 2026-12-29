@@ -114,8 +114,12 @@ void ChoosePicture(int32 Kind);
 // Tilt-shift focus of the Miniatur style. The sensor width follows the
 // focus distance, so the blur away from the focus plane is the same share
 // of the frame from a close-up to the view of the whole house.
+// The owner does not want the soft foreground: the share is zero and the
+// whole picture stays sharp. A value above zero brings the focus back.
+inline constexpr float MiniatureFocusShare=0.f;
 inline void Miniature(FPostProcessSettings& Post,float FocusCm,float FovDeg,float Blur)
 {
+    Blur*=MiniatureFocusShare;
     if(Picture!=1 || FocusCm<=1.f || Blur<=0.f) return;
     const float HalfTan=FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(FovDeg,20.f,115.f))*.5f);
     const float Lens=.5f/HalfTan;

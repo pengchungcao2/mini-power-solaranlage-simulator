@@ -250,8 +250,21 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     }
     // Bind the existing 826 x 17 footer text and T only on the main settings
     // sheet. A session switch never edits a save or the preferences schema.
+    if(SettingsDrag<0 && !ReportWrite)
+    {
+        bool* const ModelSwitch[3]={&solar::TestBench::smartTariffOn,&solar::TestBench::storageAgingOn,&solar::TestBench::moduleAgingOn};
+        for(int ModelSlot=0;ModelSlot<3;++ModelSlot)
+            if(Hit(model(ModelSlot)))
+            {
+                *ModelSwitch[ModelSlot]=!*ModelSwitch[ModelSlot];
+                // Results in hand were computed with the other setting.
+                ++ForecastRevision;
+                if(AppView==8) TestBench.refreshStorageTemperature();
+                return true;
+            }
+    }
     const bool ToggleBattery=SettingsDrag<0 && (Press(EKeys::T) ||
-        Hit(footer));
+        Hit(model(3)));
     if((ToggleBattery || Reset) && !ReportWrite)
     {
         const bool ThermalOn=solar::storagecycle::temperatureEnabled();

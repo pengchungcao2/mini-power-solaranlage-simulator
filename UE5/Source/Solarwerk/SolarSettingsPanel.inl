@@ -27,8 +27,8 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     DrawRect(Dim,0,0,float(Canvas->SizeX),float(Canvas->SizeY));
     // Sheet in the card language of the art direction: round corners, a
     // soft shadow, the title in the display face, framed options.
-    Round(248,70,944,682,30,rgb(0x1e3c5a,.14f));
-    Round(248,64,944,680,28,rgb(0xffffff,.97f));
+    Round(248,70,944,724,30,rgb(0x1e3c5a,.14f));
+    Round(248,64,944,722,28,rgb(0xffffff,.97f));
     Box(285,161,869,1,Edge);
     DrawFace(285,93,Local(P.LanguageOpen?TEXT("Sprache auswählen"):P.InfoOpen?TEXT("Spielhinweise"):TEXT("Einstellungen")),
         44,Snow,P.LanguageOpen?656:365,false,3);
@@ -155,13 +155,17 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     Caps(285,633,TEXT("Bildstil"),15.5f,106);
     Option(picture(0),TEXT("Wohnlicht"),S.look==0);
     Option(picture(1),TEXT("Miniatur"),S.look==1);
-    Label(picture(1).x+picture(1).w+16,631,TEXT("Kräftige Farben, scharf nur am Blickpunkt"),17,Soft,370);
+    Label(picture(1).x+picture(1).w+16,631,TEXT("Kräftige Farben wie im Modellbau"),17,Soft,370);
     Option(reset,TEXT("Standardwerte"),P.SettingsRow==7);
     LanguageChip(languageButton,S.language,P.SettingsRow==8);
     Chip(done.x,done.y,done.w,done.h,TEXT("Fertig"),true,P.SettingsRow==9);
-    const TCHAR* ThermalHint=P.ReportWrite?TEXT("Akku-Temperaturmodell nach PDF-Ausgabe ändern"):
-        solar::storagecycle::temperatureEnabled()?TEXT("[T/Klick] Akku-Temperaturmodell an (Sitzung)"):
-                                                 TEXT("[T/Klick] Akku-Temperaturmodell aus (Sitzung)");
+    // What the calculation takes into account. Blue is on.
+    Caps(285,735,TEXT("Rechnung"),15.5f,106);
+    Option(model(0),TEXT("Smart-Tarif"),solar::TestBench::smartTariffOn);
+    Option(model(1),TEXT("Akku-Alterung"),solar::TestBench::storageAgingOn);
+    Option(model(2),TEXT("Modul-Alterung"),solar::TestBench::moduleAgingOn);
+    Option(model(3),TEXT("Akku-Temperatur"),solar::storagecycle::temperatureEnabled());
+    const TCHAR* ThermalHint=P.ReportWrite?TEXT("Rechnung nach PDF-Ausgabe ändern"):TEXT("Rechnung: gilt für diese Sitzung");
     const TCHAR* FooterHint=P.SettingsWriteFailed?TEXT("Speichern fehlgeschlagen"):
         S.quality==4 && !S.scale?TEXT("3D dynamisch · Menüs in voller Auflösung"):TEXT("Menüs bleiben in voller Auflösung.");
     Label(footer.center(),footer.y,FString(FooterHint)+TEXT(" · ")+ThermalHint,

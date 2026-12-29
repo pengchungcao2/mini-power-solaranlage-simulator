@@ -77,6 +77,9 @@ struct TestBench
     Result columns[3]{};
     // New columns age unless a caller needs the installation's exact trace.
     static inline bool agingDefault=true;
+    // Switches in the settings, for this session: either part of the
+    // ageing and the saving from charging by price can be left out.
+    static inline bool storageAgingOn=true,moduleAgingOn=true,smartTariffOn=true;
     static constexpr int speeds[]={60,600,3600,21600,86400,360000,604800,2592000,10800000};
     static constexpr int speedCount=int(sizeof(speeds)/sizeof(speeds[0]));
     int days=30, previousView=0, speed=3600;
@@ -627,8 +630,8 @@ private:
             out.unmet=sum.unmet;
             const auto wear=worn(t,target);
             out.cycles=wear.cycles;
-            out.health=t.aging && wear.storage.known?wear.storage.share:-1.;
-            out.modules=t.aging?wear.modules:1.;
+            out.health=t.aging && storageAgingOn && wear.storage.known?wear.storage.share:-1.;
+            out.modules=t.aging && moduleAgingOn?wear.modules:1.;
         }
     }
     void restoreSetup(int col)
@@ -868,8 +871,8 @@ private:
         const auto wear=worn(t,hours);
         // Steps of a tenth and a twentieth of a percent: the month's solar
         // profile is rebuilt only when a share has moved by one step.
-        sim.capacityShare=wear.storage.known?std::round(wear.storage.share*1000.)/1000.:1.;
-        sim.moduleShare=std::round(wear.modules*2000.)/2000.;
+        sim.capacityShare=storageAgingOn && wear.storage.known?std::round(wear.storage.share*1000.)/1000.:1.;
+        sim.moduleShare=moduleAgingOn?std::round(wear.modules*2000.)/2000.:1.;
     }
 
     Build base{};

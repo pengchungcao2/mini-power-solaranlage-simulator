@@ -1237,7 +1237,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         // by price among the four tariffs, in cents, for this column and for
         // the reference A.
         int PriceGain=0,PriceOffer=-1,PriceGainA=0;
-        if(Year)
+        if(Year && solar::TestBench::smartTariffOn)
             for(int Side=0;Side<(Col?2:1);++Side)
                 if(const auto* Sheet=LabTariffs(PlayerView,Side?0:Col))
                     for(int I=0;I<solar::tariff::planCount;++I)

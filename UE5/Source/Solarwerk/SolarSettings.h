@@ -57,7 +57,9 @@ constexpr Rect scale(int I){ return {397.f+126.f*I,520,118,42}; }
 constexpr Rect resolution(int I){ return {397.f+126.f*I,574,118,42}; }
 // Picture style, one row below the window sizes.
 constexpr Rect picture(int I){ return {397.f+190.f*I,622,180,38}; }
-constexpr Rect footer{307,724,826,17};
+// Four switches of the calculation, in one row under the buttons.
+constexpr Rect model(int I){ return {397.f+190.f*I,724,180,34}; }
+constexpr Rect footer{307,766,826,17};
 constexpr Rect homeInfo{319,33,241,43},info{664,96,268,50};
 constexpr Rect homeLanguage{809,735,275,48},languageButton{544,668,361,50};
 constexpr Rect languageTile(int I){ return {285.f+294*(I%3),199.f+106*(I/3),281,86}; }
