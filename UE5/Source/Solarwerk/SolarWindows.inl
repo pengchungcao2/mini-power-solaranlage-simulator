@@ -100,7 +100,10 @@
         }
         else Border(4.,W+10.,H+10.,ClearW,ClearH,Frame);
 
-        const int GlassTone=(Bay+int(Z/276.)+(Back?1:0))%3==0?WindowLit:WindowCool;
+        // One room in six keeps its light on overnight, two go dark late in
+        // the evening and three early. See ASolarSet::Interior.
+        const int Habit=((Bay*5+int(Z/276.)*3+(Back?2:0)+Room)%6+6)%6;
+        const int GlassTone=Habit==0?WindowLit:Habit<3?WindowLate:WindowCool;
         // A single rear surface retains the selected room's dusk response.
         // The transparent sheet is added at SashGlass in FinishJoinery.
         if(Recessed) Block(Inset-RoomBack-.5,0.,0.,1.,W+10.,H+10.,GlassTone);
@@ -120,7 +123,7 @@
                 Pane(-ClearH*.5,Lower);
                 Pane(Upper,ClearH*.5);
                 Solid(5.31,V,Cross,PaneWidth,8.4,Rubber);
-                Block(5.97,V,Cross,1.56,PaneWidth,5.3,Frame);
+                Block(5.97,V,Cross,1.56,PaneWidth-.4,5.3,Frame);
             }
             else Pane(-ClearH*.5,ClearH*.5);
         }

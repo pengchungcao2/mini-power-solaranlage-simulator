@@ -45,7 +45,7 @@ constexpr int Alloy=0xafbdc4, Dark=0x29343a, Iron=0x59666c, Rubber=0x18272a,
               Blue=0x12607a, Brick=0x9f4f34, Timber=0x825c43, Shadow=0x0d1523,
               Klinker=0x955747, Bark=0x635042, Slate=0x454954, Zinc=0x808689,
               LeafA=0x608044, LeafB=0x496b36, FirA=0x485f39, FirB=0x536d46,
-              WindowLit=0x2d4354, WindowCool=0x203446, Opal=0xf1eddc, Shutter=0x354f48,
+              WindowLit=0x2d4354, WindowCool=0x203446, WindowLate=0x263b4c, Opal=0xf1eddc, Shutter=0x354f48,
               Wheat=0xa1894e, Lea=0x677a49, Foothill=0x536e62, Upland=0x4b6269,
               Graphite=0x12171c, Rim=0x171d22, Encapsulant=0x0c1218,
               Cell=0x131f2b, CellDeep=0x111b26, CellSoft=0x15212d, FineGrid=0x243241, PanelLip=0x354352;
@@ -76,7 +76,7 @@ const TCHAR* Finish(int Rgb)
     {
         case 0x6a854e: case 0x8b925a: case 0x727d47: case 0x788851: return TEXT("M_Meadow");
         case Wheat: case Lea: case Foothill: case Upland: return TEXT("M_Meadow");
-        case WindowLit: case WindowCool: case Opal: case Cell: case CellDeep: case CellSoft:
+        case WindowLit: case WindowCool: case WindowLate: case Opal: case Cell: case CellDeep: case CellSoft:
         case PanelLip: case 0x121c25: case 0x101a22: return TEXT("M_Pane");
         case Klinker: return TEXT("M_Brick");
         case Bark: return TEXT("M_Bark");
@@ -312,13 +312,27 @@ void ASolarSet::Interior(float Twilight,float Blue)
     WindowLevel=Twilight;
     if(LitWindows) LitWindows->SetScalarParameterValue(TEXT("Night"),Twilight*(Graded?72.f+103.f*Blue:22.f));
     if(LampDiffuser) LampDiffuser->SetScalarParameterValue(TEXT("Night"),Twilight*(235.f+380.f*Blue));
-    // Alternate bays already have separate glazing batches. Leave only the
-    // occupied rooms on overnight, including in the neighbouring houses.
+    // Three groups of rooms have separate glazing batches, also in the
+    // neighbouring houses. Half of them go dark between half past seven and
+    // nine in the evening, a third between half past nine and eleven, and one
+    // in six stays on overnight. In the morning the first two groups come
+    // back from a quarter to six, while it is still dark.
     if(Graded)
+    {
+        const float Hour=solarlook::FDayGrade::Hour;
+        auto Awake=[Hour](float Down,float Up)
+        {
+            return Hour<12.f?FMath::SmoothStep(Up,Up+1.f,Hour):1.f-FMath::SmoothStep(Down,Down+1.5f,Hour);
+        };
+        const float Early=108.f*Twilight*Awake(19.5f,6.25f),Late=108.f*Twilight*Awake(21.5f,5.75f);
         for(const auto& Pair:Batches)
-            if((Pair.Key&0xffffff)==solarpaint::WindowCool && Pair.Value)
+        {
+            const int32 Tint=Pair.Key&0xffffff;
+            if((Tint==solarpaint::WindowCool || Tint==solarpaint::WindowLate) && Pair.Value)
                 if(auto* Glass=Cast<UMaterialInstanceDynamic>(Pair.Value->GetMaterial(0)))
-                    Glass->SetScalarParameterValue(TEXT("Night"),108.f*Twilight*Blue);
+                    Glass->SetScalarParameterValue(TEXT("Night"),Tint==solarpaint::WindowCool?Early:Late);
+        }
+    }
 }
 
 void ASolarSet::SeeThrough(bool Open)
@@ -414,6 +428,7 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     const double Lat=FMath::DegreesToRadians(solar::weather::latitudes[FMath::Clamp(G.cfg.city,0,solar::weather::cityCount-1)]);
     const double Tilt=FMath::Asin(FMath::Clamp(FMath::Sin(Lat)*Solar.up-FMath::Cos(Lat)*Solar.south,-1.,1.));
     solarlook::FDayGrade::Noon=float(FMath::Cos(Lat-Tilt));
+    solarlook::FDayGrade::Hour=float(Life && Life->active?Life->hour:G.review.hour);
     const float Season=solarlook::FDayGrade::Season();
     const float Day=FMath::SmoothStep(-.085f,.285f,Up);
     const float Twilight=1.f-FMath::SmoothStep(-.072f,.165f,Up);
@@ -670,7 +685,7 @@ public:
                     const FColor Srgb{uint8(Tint>>16),uint8(Tint>>8),uint8(Tint),255};
                     const FLinearColor Ink=FLinearColor::FromSRGBColor(Srgb);
                     const bool Metal=Tint==Alloy || Tint==Iron || Tint==Dark || Tint==Graphite || Tint==Rim || Tint==PanelLip || Tint==Zinc;
-                    const bool Pane=Tint==WindowLit || Tint==WindowCool;
+                    const bool Pane=Tint==WindowLit || Tint==WindowCool || Tint==WindowLate;
                     const bool Polished=Pane || Tint==Glass || Tint==0x101a22 || Tint==0x121c25 || Tint==Encapsulant || Tint==FineGrid || Tint==Cell || Tint==CellDeep || Tint==CellSoft || Tint==0x405766;
                     FLinearColor SurfaceColor=Textured ? FLinearColor(.72f,.72f,.72f)+Ink*.44f : Ink;
                     // The source photographs have different average reflectance.
@@ -964,7 +979,7 @@ public:
             Box(X+S*4.65,Y,H-2.35,5.4,W-9.16,4.7,Jamb);
             Box(X+S*6.14,Y,H-5.06,1.1,W-11.,.69,Rubber);
             Box(X+S*6.23,Y,11.44,.68,W-12.,4.,Iron);
-            Box(X+S*9.39,Y,9.52,5.9,W-9.,.42,Alloy);
+            Box(X+S*9.39,Y,9.52,5.9,W-9.4,.42,Alloy);
         }
         Box(X+S*8.,Y,8.,9.,W-9.,3.,Zinc);
         if(!Entry)
@@ -972,7 +987,7 @@ public:
             Box(X+S*6.8,Y+W*.196,H*.5,2.9,4.2,H-9.,Jamb);
             Box(X+S*6.5,Y+W*.32,H*.52,1.4,W*.22,H*.78,Iron);
             Box(X+S*7.3,Y+W*.32,H*.52,.5,W*.19,H*.75,Close?WindowCool:0x405766);
-            for(double K:{.32,.52,.72}) Box(X+S*7.9,Y+W*.32,H*K,1.1,W*.19,2.6,Dark);
+            for(double K:{.32,.52,.72}) Box(X+S*7.9,Y+W*.32,H*K,1.1,W*.19-.4,2.6,Dark);
         }
         Beam(FVector(X+S*6.,Y-41.,101.),FVector(X+S*7.6,Y-41.,101.),5.6,Zinc,true);
         Box(X+S*7.7,Y-41.,101.,.5,.7,2.6,Rubber);
@@ -1026,7 +1041,7 @@ public:
         }
         else Part(FVector(X+S*31.,Y,H+14.),FVector(65.9,W+27.,2.55),Iron,Tilt(-S*2.35));
         Box(X+S*62.,Y,H+12.47,4.,W+28.,4.7,Zinc);
-        Box(X+S*2.,Y,H+16.,5.,W+27.,9.,Dark);
+        Box(X+S*2.,Y,H+16.,5.,W+26.6,9.,Dark);
         for(double V:{-1.,1.})
         {
             const double At=Y+V*W*.44;
@@ -1169,7 +1184,7 @@ public:
             for(double End:{-1.,1.})
             {
                 Part(At(Span*.5,End*Width*.5,-12.),FVector(Span+4.,3.,24.),Fascia,Pitch);
-                Part(At(Span*.5,End*(Width*.5+1.6),-5.),FVector(Span+4.,1.,3.4),Dark,Pitch);
+                Part(At(Span*.5,End*(Width*.5+1.6),-5.),FVector(Span+3.2,1.,3.4),Dark,Pitch);
                 if(Close && End!=SharedEnd)
                 {
                     // Individual verge pieces wrap over the exposed bargeboard.
@@ -1177,10 +1192,12 @@ public:
                     for(int I=0;I<Rows;++I)
                     {
                         const int Tone=I%5!=1?Roof:CustomRoof?solar::exterior::tint(Roof,-8):Roof==Brick?0x94452e:Roof;
-                        Part(At((I+.5)*Depth,End*(Width*.5+.5),-1.6),FVector(Depth+.76,6.,6.1),Tone,Pan);
+                        // Alternate courses differ slightly in width. Equal ones
+                        // overlapped with their outer faces in one plane.
+                        Part(At((I+.5)*Depth,End*(Width*.5+.5),-1.6),FVector(Depth+.76,6.+.4*(I%2),6.1),Tone,Pan);
                     }
                 }
-                else Part(At(Span*.5,End*(Width*.5+.5),-.7),FVector(Span+4.,6.,6.),Roof,Pitch);
+                else Part(At(Span*.5,End*(Width*.5+.5),-.7),FVector(Span+3.6,6.,6.),Roof,Pitch);
             }
             // The triangular wall infill terminates inside the roof build-up.
             // From outside the edge profile is continuous at any roof pitch.
@@ -1206,7 +1223,8 @@ public:
                 Box(H.ridge(),Y+Side*H.halfWidth,H.edgeZ-2.,H.back-H.front,4.,5.,Dark);
             }
             Box(Edge.X-Side*5.,Y,H.edgeZ-17.,12.,Width-3.,18.,Fascia);
-            Box(Edge.X-Side*1.5,Y,H.edgeZ-24.,5.8,Width-3.,2.8,Iron);
+            // Shorter than the fascia, whose end faces it shared at all four corners.
+            Box(Edge.X-Side*1.5,Y,H.edgeZ-24.,5.8,Width-3.4,2.8,Iron);
             const FVector Trough(Edge.X+Side*6.,Y,H.edgeZ-13.);
             if(Close)
             {
@@ -1219,7 +1237,7 @@ public:
                     Part(Seat,FVector(3.32,Width,.49),Zinc,Tilt(Side*Bend));
                 }
                 Box(Trough.X+Side*6.02,Y,Trough.Z+2.42,.51,Width,5.18,Zinc);
-                Box(Trough.X-Side*6.02,Y,Trough.Z+2.68,.54,Width,5.72,Iron);
+                Box(Trough.X-Side*6.02,Y,Trough.Z+2.68,.54,Width-.6,5.72,Iron);
                 const FVector Lip=Trough+FVector(Side*6.1,0.,5.14);
                 Beam(Lip-FVector(0.,Width*.5,0.),Lip+FVector(0.,Width*.5,0.),1.74,Zinc,true);
                 for(double End:{-1.,1.})
@@ -1232,7 +1250,7 @@ public:
                 if(Reach>11.)
                 {
                     Box(Edge.X-Side*(Reach+10.)*.5,Y,H.edgeZ-24.65,Reach-10.,Width-5.,2.1,Fascia);
-                    Box(Edge.X-Side*(Reach-1.68),Y,H.edgeZ-25.91,3.25,Width-5.,.96,Iron);
+                    Box(Edge.X-Side*(Reach-1.68),Y,H.edgeZ-25.91,3.25,Width-5.4,.96,Iron);
                 }
             }
             else
