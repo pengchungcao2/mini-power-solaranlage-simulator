@@ -1201,7 +1201,9 @@ public:
             {
                 // The first half's verge already closes the party line.
                 if(Trim>0. && End<0.) continue;
-                Part(At(Span*.5,End*Width*.5,-12.),FVector(Span+4.,3.,24.),Fascia,Pitch);
+                // Under the one-piece verge the bargeboard stops below the cap.
+                // On a resized neighbour both tops could meet in one plane.
+                Part(At(Span*.5,End*Width*.5,Close?-12.:-15.),FVector(Span+4.,3.,Close?24.:18.),Fascia,Pitch);
                 Part(At(Span*.5,End*(Width*.5+1.6),-5.),FVector(Span+3.2,1.,3.4),Dark,Pitch);
                 if(Close && End!=SharedEnd)
                 {
@@ -1215,7 +1217,7 @@ public:
                         Part(At((I+.5)*Depth,End*(Width*.5+.5),-1.6),FVector(Depth+.9,6.+.4*(I%2),6.1),Tone,Pan);
                     }
                 }
-                else Part(At(Span*.5,End*(Width*.5+.5),-.7),FVector(Span+3.2,6.,6.),Roof,Pitch);
+                else Part(At(Span*.5,End*(Width*.5+.5),-.7),FVector(Span+2.6,6.,6.),Roof,Pitch);
             }
             // The triangular wall infill terminates inside the roof build-up.
             // From outside the edge profile is continuous at any roof pitch.
@@ -1231,14 +1233,23 @@ public:
             if(Boarding)
             {
                 // Vertical timber cladding follows the rake beneath the bargeboard.
+                // The gable window stands on the eaves line. Boards behind it
+                // start above its head, and the base band stops at its frame
+                // instead of running through the sill and both jambs.
+                const bool Glazed=Peak-H.edgeZ>=150. && Side!=SharedEnd;
                 for(int I=-24;I<=24;++I)
                 {
                     const double U=I*15.;
-                    const double Tall=Peak-H.edgeZ-21.-(std::abs(U)+7.5)*std::tan(Angle);
-                    if(Tall>1.) Box(H.ridge()+U,Y+Side*(H.halfWidth+.43),H.edgeZ+Tall*.5,
-                                   14.5,1.5,Tall,Timber);
+                    const double Foot=Glazed && std::abs(U)<46.?116.:0.;
+                    const double Tall=Peak-H.edgeZ-21.-(std::abs(U)+7.5)*std::tan(Angle)-Foot;
+                    // The back is seated deeper than the window frame's.
+                    if(Tall>1.) Box(H.ridge()+U,Y+Side*(H.halfWidth-.06),H.edgeZ+Foot+Tall*.5,
+                                   14.5,2.48,Tall,Timber);
                 }
-                Box(H.ridge(),Y+Side*H.halfWidth,H.edgeZ-2.,H.back-H.front-.8,4.,5.,Dark);
+                const double Band=H.back-H.front-.8;
+                if(Glazed) for(double End:{-1.,1.})
+                    Box(H.ridge()+End*(Band*.25+28.25),Y+Side*H.halfWidth,H.edgeZ-2.,Band*.5-56.5,4.,5.,Dark);
+                else Box(H.ridge(),Y+Side*H.halfWidth,H.edgeZ-2.,Band,4.,5.,Dark);
             }
             // Eave parts of the second half of a pair start on the party line.
             const double EaveY=Y+Off;
@@ -1322,12 +1333,21 @@ public:
             }
             else if(Close)
             {
+                // The offset used to start at the outlet and cut through the
+                // fascia, its drip and the soffit. It now drops clear of them first.
                 const FVector Outlet(Trough.X,DownY,Trough.Z-5.5);
+                const FVector Knee(Trough.X,DownY,H.edgeZ-33.);
                 Beam(Outlet,Outlet-FVector(0.,0.,5.),11.5,Zinc,true);
-                Beam(Outlet-FVector(0.,0.,4.),FVector(DownX,DownY,Z),9.2,Zinc,true);
+                Beam(Outlet-FVector(0.,0.,4.),Knee-FVector(0.,0.,1.5),9.2,Zinc,true);
+                Beam(Knee,FVector(DownX,DownY,Z),9.2,Zinc,true);
                 Beam(FVector(DownX,DownY,Z-4.1),FVector(DownX,DownY,Z+1.7),10.18,Zinc,true);
             }
-            else Beam(FVector(Trough.X,DownY,Trough.Z-3.),FVector(DownX,DownY,Z),9.2,Zinc,true);
+            else
+            {
+                const FVector Knee(Trough.X,DownY,H.edgeZ-33.);
+                Beam(FVector(Trough.X,DownY,Trough.Z-3.),Knee-FVector(0.,0.,1.5),9.2,Zinc,true);
+                Beam(Knee,FVector(DownX,DownY,Z),9.2,Zinc,true);
+            }
             Beam(FVector(DownX,DownY,11.),FVector(DownX,DownY,Z+1.),9.2,Zinc,true);
             for(double K=44.;K<Z;K+=155.)
             {
@@ -1401,12 +1421,20 @@ public:
         const int DoorTone=Wall==Klinker?Dark:Traditional?Shutter:Floors==1?0xa5734c:Timber;
         const int Address=(Main?14:24)+int(std::round(Y/890.))*2+(Reverse?1:0);
         // A soldier course over each opening, with pale vertical mortar joints.
+        // Underside of the boarded eaves on the close houses, less a joint.
+        // The other half of a pair keeps its window heads and lintels below it
+        // when the house is built lower. The player's own openings stay put.
+        const double Soffit=Main?H-27.5:1e9;
+        const double Head=Exterior?1e9:Soffit-82.;
         auto Lintel=[&](double V,double Z,double Wide)
         {
-            Box(Front+S*1.1,V,Z,3.,Wide,16.,Klinker);
+            const double Top=std::min(Z+8.,Soffit),Tall=Top-(Z-8.);
+            if(Tall<5.) return;
+            const double Mid=Top-Tall*.5;
+            Box(Front+S*1.1,V,Mid,3.,Wide,Tall,Klinker);
             const int Count=int(Wide/8.);
             for(int I=1;I<Count;++I)
-                Box(Front+S*2.7,V+Wide*(double(I)/Count-.5),Z,.36,.91,15.5,0xa59f93);
+                Box(Front+S*2.8,V+Wide*(double(I)/Count-.5),Mid,.5,.91,Tall-.5,0xa59f93);
         };
         for(int Floor=0;Floor<Floors;++Floor)
             for(int J=-1;J<=1;++J)
@@ -1418,7 +1446,7 @@ public:
                 }
                 else
                 {
-                    const double V=Y+J*Bay,Z=164.+284.*Floor;
+                    const double V=Y+J*Bay,Z=std::min(164.+284.*Floor,Head);
                     Window(Front,V,Z,131.,152.,Reverse,Pale,false,Pale || (Main && !Floor),Main,Exterior);
                     if(Wall==Klinker) Lintel(V,Z+90.,151.);
                     else if(Traditional)
@@ -1430,11 +1458,11 @@ public:
                             Box(Front+S*7.5,Leaf,Z-23.,1.6,50.,91.,0x446255);
                             for(int K=0;K<6;++K)
                                 Box(Front+S*7.7,Leaf,Z+31.+K*7.3,1.8,51.,6.1,0x446255);
-                            for(double D:{-61.,61.}) Box(Front+S*9.,Leaf-Side*12.,Z+D,2.,35.,4.,Dark);
+                            for(double D:{-60.3,60.3}) Box(Front+S*9.,Leaf-Side*12.,Z+D,2.,35.,4.,Dark);
                         }
                     }
                 }
-                Window(Rear,Y+J*Bay,164.+284.*Floor,143.,152.,!Reverse,Pale,false,Pale,Main,Exterior);
+                Window(Rear,Y+J*Bay,std::min(164.+284.*Floor,Head),143.,152.,!Reverse,Pale,false,Pale,Main,Exterior);
             }
         Gable(Frame,Y,Wall,Roof,Main,SharedEnd,Exterior);
     }
