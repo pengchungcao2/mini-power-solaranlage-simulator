@@ -2276,6 +2276,19 @@ void ASolarHUD::Chip(float X,float Y,float W,float H,const FString& Title,bool P
     DrawFace(X+Room*.5f+H*.06f,Y+(H-TextHeight)*.5f,Name,TextHeight,Tint,Room-14,true,Face);
 }
 
+// "1837 kWh" -> figure and unit. False when there is no trailing unit.
+static bool SolarSplitReading(const FString& Text,FString& Digits,FString& Tail)
+{
+    int32 Cut=INDEX_NONE;
+    for(int32 K=Text.Len()-1;K>0;--K)
+        if(Text[K]==TEXT(' ') || Text[K]==TCHAR(0x00a0)) { Cut=K; break; }
+    if(Cut<=0 || Cut>=Text.Len()-1) return false;
+    for(int32 K=Cut+1;K<Text.Len();++K) if(FChar::IsDigit(Text[K])) return false;
+    Digits=Text.Left(Cut).TrimEnd();
+    Tail=Text.Mid(Cut+1);
+    return !Digits.IsEmpty();
+}
+
 void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
 {
     using namespace solarui;
@@ -2303,13 +2316,8 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     const auto Figure=[&](float X,float Y,const FString& Reading,float Height,const FLinearColor& Tint,float Width)
     {
         const FString Text=Local(Reading);
-        int32 Cut=INDEX_NONE;
-        for(int32 K=Text.Len()-1;K>0;--K)
-            if(Text[K]==TEXT(' ') || Text[K]==TCHAR(0x00a0)) { Cut=K; break; }
-        bool Plain=Cut<=0 || Cut>=Text.Len()-1;
-        for(int32 K=Cut+1;!Plain && K<Text.Len();++K) Plain=FChar::IsDigit(Text[K]);
-        if(Plain) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
-        const FString Digits=Text.Left(Cut).TrimEnd(),Tail=Text.Mid(Cut+1);
+        FString Digits,Tail;
+        if(!SolarSplitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
         const float TailHeight=Height*.58f,Gap=Height*.2f;
         const float Need=FaceWidth(Digits,Height,3)+Gap+FaceWidth(Tail,TailHeight,1);
         const float Fit=Need>Width && Need>0.f?Width/Need:1.f;
@@ -2443,26 +2451,46 @@ void ASolarHUD::TimePanel(const ASolarPawn& PlayerView)
     const auto& Curve=R.curves[R.model];
     auto Button=[&](solarfront::Rect Rct,const FString& Title,bool Main=false,bool Green=false)
     { Chip(Rct.x,Rct.y,Rct.w,Rct.h,Title,Main,Green); };
+    // Same card language as the score card: tracked caps, display figures.
+    const auto Caps=[&](float X,float Y,const FString& Text,float Height,const FLinearColor& Tint,float Width)
+    {
+        FaceTracking=95;
+        DrawFace(X,Y,Local(Text).ToUpper(),Height,Tint,Width,false,1);
+        FaceTracking=0;
+    };
+    const auto Figure=[&](float X,float Y,const FString& Reading,float Height,const FLinearColor& Tint,float Width)
+    {
+        const FString Text=Local(Reading);
+        FString Digits,Tail;
+        if(!SolarSplitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
+        const float TailHeight=Height*.62f,Gap=Height*.2f;
+        const float Need=FaceWidth(Digits,Height,3)+Gap+FaceWidth(Tail,TailHeight,1);
+        const float Fit=Need>Width && Need>0.f?Width/Need:1.f;
+        const float DigitsWidth=FaceWidth(Digits,Height,3)*Fit;
+        DrawFace(X,Y,Digits,Height,Tint,DigitsWidth,false,3);
+        DrawFace(X+DigitsWidth+Gap*Fit,Y+Height*.30f,Tail,TailHeight,Soft,FaceWidth(Tail,TailHeight,1)*Fit,false,1);
+    };
     Box(48,33,455,741,Ink);
     Round(done.x,done.y,done.w,done.h,23,Sub);
+    Hover(done.x,done.y,done.w,done.h,23);
     Arrow(done.center(),done.mid(),8,Snow,true);
-    Label(134,64,TEXT("Sonnenlauf"),25,Snow,166);
+    DrawFace(134,63,Local(TEXT("Sonnenlauf")),27,Snow,166,false,3);
     Button(compare,TEXT("Vergleich"),false,true);
     Round(playClock.x,playClock.y,playClock.w,playClock.h,26,Gold);
     if(R.running)
         for(float X:{92.f,103.f}) Box(X,137,6,20,Ink);
     else
         for(int I=0;I<16;++I) Box(94+I,136+I*.67f,1.2f,22-I*1.34f,Ink);
-    Label(141,120,solarui::Time(R.hour),43,Snow,180);
+    DrawFace(141,118,solarui::Time(R.hour),45,Snow,180,false,3);
         const TCHAR* Rates[]={TEXT("28 s/h"),TEXT("7 s/h"),TEXT("2 s/h"),TEXT("0,5 s/h"),TEXT("10.800×"),TEXT("36.000×"),TEXT("108.000×")};
     static_assert(UE_ARRAY_COUNT(Rates)==solar::Review::rateCount);
     Button(speed,Rates[R.rate]);
-    Label(75,195,TEXT("AC jetzt"),16,Soft,105);
-    Label(202,195,TEXT("PV gesamt"),16,Soft,122);
-    Label(354,195,TEXT("Ersparnis"),16,Soft,122);
-    Label(75,219,FString::Printf(TEXT("%.0f W"),R.now[R.model]),23,Mint,118);
-    Label(202,219,Num(R.today().ac+R.today().captured,2)+TEXT(" kWh"),23,Snow,140);
-    Label(354,219,Num(R.today().used*solar::euroPerKWh,2)+TEXT(" €"),23,Mint,120);
+    Caps(75,197,TEXT("AC jetzt"),13.5f,Soft,105);
+    Caps(202,197,TEXT("PV gesamt"),13.5f,Soft,122);
+    Caps(354,197,TEXT("Ersparnis"),13.5f,Soft,122);
+    Figure(74,217,FString::Printf(TEXT("%.0f W"),R.now[R.model]),26,Mint,118);
+    Figure(201,217,Num(R.today().ac+R.today().captured,2)+TEXT(" kWh"),26,Snow,140);
+    Figure(353,217,Num(R.today().used*solar::euroPerKWh,2)+TEXT(" €"),26,Mint,120);
     const auto SunHours=solarui::Time(Curve.dawn)+TEXT(" – ")+solarui::Time(Curve.dawn+Curve.steps*Curve.spacing);
     Label(75,269,TEXT("Tageslicht   ")+SunHours,16,Soft,220);
     Label(303,269,Num(R.today().used,2)+TEXT(" kWh genutzt"),16,Mint,174);
@@ -2495,8 +2523,11 @@ void ASolarHUD::TimePanel(const ASolarPawn& PlayerView)
         if(M>=B.count) break;
         const float Y=490.f+I*33.f;
         Label(75,Y,FString::Printf(TEXT("Modul %d"),M+1),17,Soft,88);
-        Box(165,Y+6,91,7,Teal);
-        Box(165,Y+6,91.f*float(FMath::Clamp(R.module[M]/B.watts(),0.,1.)),7,Mint);
+        Round(165,Y+6,91,7,3.5f,Teal);
+        {
+            const float Part=91.f*float(FMath::Clamp(R.module[M]/B.watts(),0.,1.));
+            if(Part>0.f) Round(165,Y+6,Part,7,FMath::Min(3.5f,Part*.5f),Mint);
+        }
         Label(271,Y,Num(R.module[M],0)+TEXT(" W"),17,Snow,77);
         Label(356,Y,Num(R.moduleWh[M]*.001,2)+TEXT(" kWh"),17,Snow,121);
     }
@@ -2536,22 +2567,24 @@ void ASolarHUD::Compare(const ASolarPawn& PlayerView)
     const TCHAR* Names[]={TEXT("Jolywood JW-HD108N-R2"),TEXT("AIKO A480-MCE54Db"),TEXT("Ulica UL-450M-108BDGN"),TEXT("RENEPV RFMM10NH6-250")};
     const FLinearColor Tones[]={rgb(0x54b8ff),Mint,Gold,rgb(0xd0aafc)};
     Box(66,39,1308,727,Ink);
-    Label(99,64,TEXT("Module im Vergleich"),35,Snow,570);
+    DrawFace(99,62,Local(TEXT("Module im Vergleich")),37,Snow,570,false,3);
     Label(709,73,Period(R)+TEXT("     /     ")+Months[R.month]+TEXT("     /     ")+solarui::Time(R.hour),22,Mint,613);
     Label(100,119,FString::Printf(TEXT("%s   /   %d Module   /   %.0f°   /   gleiche Ausrichtung je Platz   /   Limit %.0f W   /   %s   /   %s"),
         *solarcity::name(B.city),B.count,B.tilt(),B.acLimitW(),*DeviceName(B),Policies[B.storage()>0.?int(G.meter.policy):2]),18,Soft,1231);
     const TCHAR* Heads[]={TEXT("Modell"),TEXT("Wp je Modul"),TEXT("AC jetzt · W"),TEXT("AC · kWh"),TEXT("PV/Jahr · kWh"),
                           TEXT("kWh / kWp"),TEXT("Eigen · kWh/a"),TEXT("Wert · €/a")};
     const float Cols[]={100,405,551,682,812,954,1090,1241,1355};
-    for(int I=0;I<8;++I) Label(Cols[I],166,Heads[I],17,Soft,Cols[I+1]-15);
+    // Units stay in their own case, so the heads are not set in capitals.
+    for(int I=0;I<8;++I) DrawFace(Cols[I],167,Local(Heads[I]),15.5f,Soft,Cols[I+1]-Cols[I]-12,false,1);
+    Box(96,193,1246,1,Edge);
     for(int I=0;I<4;++I)
     {
         const float Y=201.f+I*50.f;
-        if(I==R.model) Box(88,Y-10,1262,43,Teal);
+        if(I==R.model) Round(88,Y-11,1262,43,12,Teal);
         const auto& Curve=R.estimate[I];
         const double Vals[]={double(R.nameplate[I]),R.now[I],R.windowWh[I]*.001,Curve.generated(Q),
             Curve.generated(Q)*1000./(B.count*R.nameplate[I]),Curve.usedKWh[Q],Curve.usedKWh[Q]*solar::euroPerKWh};
-        Box(96,Y,5,21,Tones[I]);
+        Round(96,Y,5,21,2.5f,Tones[I]);
         Label(111,Y,Names[I],19,Snow,282);
         for(int J=0;J<7;++J) Label(Cols[J+1],Y,Num(Vals[J],J==2 || J==6?2:0),20,I==R.model?Mint:Snow,Cols[J+2]-18);
     }
