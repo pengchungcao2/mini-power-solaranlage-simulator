@@ -42,6 +42,17 @@ constexpr Rect packType(int Col,int Pack)
 constexpr Rect packCount(int Col,int Number,int Limit)
 { return {left(Col)+402.f-46.f*(Limit-Number),554,42,37}; }
 constexpr Rect mode(int Col){return {left(Col)+12,598,432,35};}
+// Technik: data sheet pager in the head line of each column's table.
+constexpr Rect sheetStep(int Col,int Dir){return {left(Col)+(Dir<0?352.f:420.f),556,28,26};}
+constexpr float sheetLine(int Line){return 589.f+23.5f*Line;}
+// Bilanz: tariff table of a column. One line per charging strategy, the
+// middle one with steppers for its daily window; below the chart the
+// ageing line of the column.
+constexpr float tariffLine(int Strategy){return 578.f+21.f*Strategy;}
+constexpr Rect tariffRow(int Col,int Strategy){return {left(Col)+8,tariffLine(Strategy),440,20};}
+constexpr Rect windowStep(int Col,int Dir){return {left(Col)+(Dir<0?10.f:104.f),tariffLine(1),20,20};}
+constexpr float tariffColumn(int Col,int Plan){return left(Col)+172.f+80.f*Plan;}
+constexpr Rect agingKey(int Col){return {left(Col)+17,417,422,22};}
 
 // Leave at least four logical pixels around neighbouring inputs. The per-lane
 // reset is an overlay on the preview and takes precedence over its orbit drag.
@@ -62,4 +73,11 @@ static_assert(above(view(0),control(0,-1,0)) && above(control(0,1,0),station(0))
               before(packType(0,1),packType(0,2)) && before(packType(0,2),control(0,1,1)) &&
               above(control(0,1,1),packCount(0,5,5)) && packCount(0,0,5).x-left(0)>=170.f &&
               above(packCount(0,0,5),mode(0)) && before(view(0),view(1)) && before(pairView(0),pairView(1)));
+static_assert(above(control(0,1,1),sheetStep(0,1)) && before(sheetStep(0,-1),sheetStep(0,1)) &&
+              sheetStep(0,1).x+sheetStep(0,1).w<=left(0)+452.f && sheetLine(7)+20.f<=779.f &&
+              sheetStep(0,1).y+sheetStep(0,1).h<=sheetLine(0) &&
+              above(control(0,1,1),tariffRow(0,0)) && tariffRow(0,2).y+tariffRow(0,2).h<=642.f &&
+              tariffRow(0,0).y+tariffRow(0,0).h<=tariffRow(0,1).y && before(windowStep(0,-1),windowStep(0,1)) &&
+              tariffColumn(0,3)+40.f<=left(0)+456.f && agingKey(0).y+agingKey(0).h<=455.f &&
+              above(agingKey(0),control(0,-1,0)));
 }

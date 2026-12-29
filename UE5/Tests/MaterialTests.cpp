@@ -301,6 +301,8 @@ void huawei()
 }
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     assert(report::paper::quoteComment("A")=="%MPQUOTE1:QQ==\n");
     assert(report::paper::quoteComment("AB")=="%MPQUOTE1:QUI=\n");
     assert(report::paper::quoteComment("€")=="%MPQUOTE1:4oKs\n");

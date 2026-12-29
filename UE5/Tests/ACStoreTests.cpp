@@ -278,6 +278,8 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
 
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     using namespace solar;
     const auto dir=fs::temp_directory_path()/("SolarAC-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     assert(fs::create_directory(dir));

@@ -4,6 +4,8 @@
 
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     using namespace solar;
     Build bare{Site::Garden,0,1,4};
     bare.resetPose();

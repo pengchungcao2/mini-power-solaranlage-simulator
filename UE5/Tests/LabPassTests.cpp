@@ -267,6 +267,8 @@ static void acTrialHosts()
 
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     wallet(); menus(); products(1); products(2); acTrialHosts();
     std::puts("Lab passes, legacy credits and private equipment trials passed.");
 }

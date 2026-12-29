@@ -313,6 +313,8 @@ void payback()
 }
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     review();
     firstTrial();
     dispatch();

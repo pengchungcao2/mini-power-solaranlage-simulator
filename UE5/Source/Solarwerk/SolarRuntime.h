@@ -317,6 +317,10 @@ public:
     void CloseLab();
     int LabStation[3]{},LabDirty=7,LabDrag=-1,LabLight=-999;
     bool LabDevice=false,LabStats=false,LabAdvanced=false,LabSetup=false,LabJumped=false;
+    // Comparison only, never saved: data sheet page, charging strategy of
+    // each column (0 solar, 1 daily window, 2 planned by price) and the window.
+    int LabSheetPage=0,LabStrategy[3]{2,2,2};
+    int LabWindowFrom=12,LabWindowUntil=15;
     double LabPrice=-1.;
     double LabYaw=0.,LabPitch=0.,LabZoom=1.,LabWait=0.;
     FVector2D LabPointer{0.,0.};

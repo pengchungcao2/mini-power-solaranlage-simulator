@@ -1,6 +1,8 @@
 #include "SolarReport.h"
 #include "SolarModel.h"
 #include "SolarEconomics.h"
+#include "SolarLabSpecs.h"
+#include "SolarTariffPlan.h"
 #include "SolarPdf.inl"
 
 namespace solar::report
@@ -460,6 +462,7 @@ struct Book
     void interiors();
     void cabling();
     void outlook();
+    void basis();
     void alternatives();
     struct CostRow { Text description,quantity,unit,total; bool group=false; };
     void purchases(const UpgradeOffer* pending=nullptr,const TigoOffer* optimizer=nullptr,const Build* target=nullptr)
@@ -771,6 +774,7 @@ struct Book
 
 #include "SolarReportPlans.inl"
 #include "SolarReportOptions.inl"
+#include "SolarReportBasis.inl"
 #include "SolarReportHouse.inl"
 }
 
@@ -789,6 +793,7 @@ std::string pdf(const Game& game,const Life& home)
     book.purchases();
     book.household();
     book.outlook();
+    book.basis();
     book.alternatives();
     return paper::assemble(book.pages);
 }

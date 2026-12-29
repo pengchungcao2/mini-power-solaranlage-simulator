@@ -320,6 +320,8 @@ void berlinExpansion(bool thermal)
 
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     dcCapture();
     solar::storagecycle::setTemperatureEnabled(true);
     movedStorage();

@@ -1,0 +1,15 @@
+cap=2419.2000 W=1200.00 busW=800.00 outW=800.00 pv=1800.00 temp=1 indoor=0
+Normal-base cost 501.422930 bought 1461.7648 ACin 0.0000 ACout 0.0000 ACbuy 0.0000 ACvalue 0.0000 ct 0.000->0.000 pvIn 555.902 pvOut 455.838 cycles 187.29 over 0 active 0 multi 0 soc 0.00 0.00
+Normal-pv cost 497.106759 bought 1463.3356 ACin 0.0000 ACout 0.0000 ACbuy 0.0000 ACvalue 0.0000 ct 0.000->0.000 pvIn 554.174 pvOut 454.267 cycles 186.71 over 0 active 0 multi 0 soc 0.00 0.00
+Normal-grid cost 499.386898 bought 1481.7246 ACin 63.6680 ACout 47.8616 ACbuy 15.8088 ACvalue 19.3538 ct 24.830->40.437 pvIn 550.824 pvOut 451.684 cycles 206.53 over 15 active 85 multi 2 soc 0.00 0.00
+Normal-both cost 495.532533 bought 1480.5371 ACin 55.9470 ACout 42.6054 ACbuy 13.0953 ACvalue 15.9927 ct 23.407->37.537 pvIn 549.464 pvOut 450.407 cycles 203.57 over 10 active 82 multi 0 soc 0.00 0.00
+Normal gains smartPV 4.316171 +grid-alone 2.036031 both 5.890397 incremental vs smartPV 1.574226
+Normal24 cost 495.435197 bought 1479.9932 ACin 56.3518 ACout 42.8817 ACbuy 13.2436 ACvalue 16.2197 ct 23.502->37.824 pvIn 550.281 pvOut 451.079 cycles 203.98 over 11 active 81 multi 0 soc 0.00 0.00
+Normal48 cost 495.482341 bought 1480.3820 ACin 55.2376 ACout 42.0438 ACbuy 12.9410 ACvalue 15.7813 ct 23.428->37.535 pvIn 549.473 pvOut 450.414 cycles 203.34 over 9 active 81 multi 0 soc 0.00 0.00
+Modul3-base cost 512.853390 bought 1461.7648 ACin 0.0000 ACout 0.0000 ACbuy 0.0000 ACvalue 0.0000 ct 0.000->0.000 pvIn 555.902 pvOut 455.838 cycles 187.29 over 0 active 0 multi 0 soc 0.00 0.00
+Modul3-pv cost 507.938552 bought 1463.4856 ACin 0.0000 ACout 0.0000 ACbuy 0.0000 ACvalue 0.0000 ct 0.000->0.000 pvIn 553.942 pvOut 454.117 cycles 186.63 over 0 active 0 multi 0 soc 0.00 0.00
+Modul3-grid cost 501.317618 bought 1541.1803 ACin 218.1598 ACout 157.7946 ACbuy 45.4008 ACvalue 64.7953 ct 20.811->41.063 pvIn 532.772 pvOut 436.787 cycles 249.84 over 19 active 169 multi 18 soc 0.00 0.00
+Modul3-both cost 497.545256 bought 1534.9727 ACin 199.7551 ACout 144.0458 ACbuy 40.5709 ACvalue 57.0410 ct 20.310->39.599 pvIn 534.768 pvOut 438.339 cycles 244.51 over 13 active 165 multi 19 soc 0.00 0.00
+Modul3 gains smartPV 4.914838 +grid-alone 11.535771 both 15.308134 incremental vs smartPV 10.393296
+Modul324 cost 497.431541 bought 1534.4500 ACin 199.9792 ACout 144.0597 ACbuy 40.6221 ACvalue 57.2061 ct 20.313->39.710 pvIn 535.667 pvOut 439.072 cycles 244.88 over 12 active 165 multi 16 soc 0.00 0.00
+Modul348 cost 497.541935 bought 1534.9630 ACin 199.7293 ACout 144.0297 ACbuy 40.5656 ACvalue 57.0390 ct 20.310->39.602 pvIn 534.768 pvOut 438.339 cycles 244.50 over 13 active 165 multi 19 soc 0.00 0.00
