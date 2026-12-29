@@ -1655,7 +1655,15 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     Arrow(minus.center(),minus.mid(),7.4f,Snow,true); Arrow(plus.center(),plus.mid(),7.4f,Snow);
     Typeface(226,360,Name,27,Snow,239,true,1);
     Label(226,399,Hint,17.5f,Soft,335,true);
-    Button(adjust(0),Left); Button(adjust(1),Right);
+    if(PanelPlan)
+    {
+        // Rotate and fill are the two things people look for here: real
+        // buttons with their keys, the fill in the accent tint.
+        const auto Turn=adjust(0),Fill=adjust(1);
+        Chip(Turn.x,Turn.y,Turn.w,Turn.h,Local(Left)+TEXT("  ·  T"),false,false);
+        Chip(Fill.x,Fill.y,Fill.w,Fill.h,Local(Right)+TEXT("  ·  M"),false,true);
+    }
+    else { Button(adjust(0),Left); Button(adjust(1),Right); }
     if(B.needsMeter())
     {
         Round(meter.x,meter.y,meter.w,meter.h,9,Draft?Teal:Sub);
