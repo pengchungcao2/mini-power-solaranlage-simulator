@@ -1799,7 +1799,7 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
     {
         const FString Amount=Local(Euros(G.balanceCents));
         FString Digits,Tail;
-        if(SolarSplitReading(Amount,Digits,Tail))
+        if(solarui::splitReading(Amount,Digits,Tail))
         {
             const float Wide=FMath::Min(250.f,FaceWidth(Digits,30,3));
             DrawFace(53,65,Digits,30,Snow,Wide,false,3);
@@ -1963,7 +1963,7 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
     {
         const FString Text=this->Local(Reading);
         FString Digits,Tail;
-        if(!SolarSplitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
+        if(!solarui::splitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
         const float TailHeight=Height*.56f,Gap=Height*.18f;
         const float Need=FaceWidth(Digits,Height,3)+Gap+FaceWidth(Tail,TailHeight,1);
         const float Fit=Need>Width && Need>0.f?Width/Need:1.f;
@@ -2340,19 +2340,6 @@ void ASolarHUD::Chip(float X,float Y,float W,float H,const FString& Title,bool P
     DrawFace(X+Room*.5f+H*.06f,Y+(H-TextHeight)*.5f,Name,TextHeight,Tint,Room-14,true,Face);
 }
 
-// "1837 kWh" -> figure and unit. False when there is no trailing unit.
-static bool SolarSplitReading(const FString& Text,FString& Digits,FString& Tail)
-{
-    int32 Cut=INDEX_NONE;
-    for(int32 K=Text.Len()-1;K>0;--K)
-        if(Text[K]==TEXT(' ') || Text[K]==TCHAR(0x00a0)) { Cut=K; break; }
-    if(Cut<=0 || Cut>=Text.Len()-1) return false;
-    for(int32 K=Cut+1;K<Text.Len();++K) if(FChar::IsDigit(Text[K])) return false;
-    Digits=Text.Left(Cut).TrimEnd();
-    Tail=Text.Mid(Cut+1);
-    return !Digits.IsEmpty();
-}
-
 void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
 {
     using namespace solarui;
@@ -2381,7 +2368,7 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     {
         const FString Text=Local(Reading);
         FString Digits,Tail;
-        if(!SolarSplitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
+        if(!solarui::splitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
         const float TailHeight=Height*.58f,Gap=Height*.2f;
         const float Need=FaceWidth(Digits,Height,3)+Gap+FaceWidth(Tail,TailHeight,1);
         const float Fit=Need>Width && Need>0.f?Width/Need:1.f;
@@ -2526,7 +2513,7 @@ void ASolarHUD::TimePanel(const ASolarPawn& PlayerView)
     {
         const FString Text=Local(Reading);
         FString Digits,Tail;
-        if(!SolarSplitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
+        if(!solarui::splitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
         const float TailHeight=Height*.62f,Gap=Height*.2f;
         const float Need=FaceWidth(Digits,Height,3)+Gap+FaceWidth(Tail,TailHeight,1);
         const float Fit=Need>Width && Need>0.f?Width/Need:1.f;
