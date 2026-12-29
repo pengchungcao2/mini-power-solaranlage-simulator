@@ -1042,7 +1042,11 @@
         }
 
         // A second lane serves the gardens facing away from the through road.
-        const double Lane=B.fence()?2130.:2050.;
+        // A house lengthened to the rear reached the lane, at 21 m it stood
+        // on it. The lane keeps 45 cm off the rear wall and moves out as far
+        // as the houses behind it allow.
+        const double LaneBase=B.fence()?2130.:2050.;
+        const double Lane=FMath::Clamp(B.house().right+212.,LaneBase,FMath::Max(LaneBase,2312.));
         Box(Lane,0.,-1.,324.,9130.,2.8,0x6a6b69);
         for(double Side:{-1.,1.})
             Box(Lane+Side*157.,0.,-.8,10.,9130.,3.2,0x8c9493);
@@ -1607,7 +1611,8 @@
             // the lane so the root plates stay off its kerb. The two nearest
             // stand beside the player's house, never behind its roof, and are
             // kept lower.
-            const double Lane=B.fence()?2130.:2050.;
+            const double RowBase=B.fence()?2130.:2050.;
+            const double Lane=FMath::Clamp(B.house().right+212.,RowBase,FMath::Max(RowBase,2312.));
             for(double At=-4050.;At<=4050.;At+=900.)
             {
                 const double Y=At+R.FRandRange(-40.f,40.f);
