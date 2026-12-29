@@ -529,6 +529,14 @@ struct Game
         lead=i;
         return true;
     }
+    // Seats every open lead that ends in a Y pair. Returns how many.
+    int seatBranchLeads()
+    {
+        int n=0;
+        for(int i=0;i<cfg.count;++i)
+            if(!linked(i) && cfg.branchCount(leadPort(i))>1) { linkedMask|=1ULL<<i; ++n; }
+        return n;
+    }
     bool canMateBranch(int i,int pole) const
     {
         return branchView() && (pole==-1 || pole==1) && i>=0 && i<cfg.count && !linked(i) &&
@@ -971,7 +979,8 @@ struct Game
             case Step::Link:
                 if(links<cfg.count)
                 {
-                    if(branchView())
+                    const bool branch=branchView();
+                    if(branch)
                     {
                         const int pole=pickedPole?pickedPole:branchPole?-branchPole:1;
                         if(!canMateBranch(lead,pole)) return Result::Inactive;
@@ -980,6 +989,10 @@ struct Game
                     }
                     linkedMask|=1ULL<<lead;
                     ++links;
+                    // The player seats one complete Y pair by hand, plus and
+                    // minus. The crew repeats it on every other branch lead,
+                    // so only the leads that go straight to an input remain.
+                    if(branch) links+=seatBranchLeads();
                     for(int i=0;i<cfg.count;++i) if(!linked(i)) { lead=i; break; }
                 }
                 else

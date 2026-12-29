@@ -41,7 +41,7 @@ void MC4Half(FVector Face,FVector Out,FVector Key,bool Male,bool Stout,double Sc
     if(Band) Ring(-L+1.69,-L+1.9,Body+.15,Band);
     if(Polarity){
         // Raised plus or minus on both flanks, clear of the spring arms.
-        const double Mid=Male?-(L-1.58+Lip)*.5-.02:-(L-1.58+1.38)*.5-.14;
+        const double Mid=Male?-(L-1.58+Lip)*.5-.02:-(L-1.58+1.38)*.5+.14;
         for(double Flank:{-1.,1.}){
             const auto Spot=At(Mid)+S*(Flank*(Body*.5-.02)*Scale);
             Part(Spot,FVector(.1,.07,.34)*Scale,Mark,Q);
@@ -57,9 +57,11 @@ void MC4Half(FVector Face,FVector Out,FVector Key,bool Male,bool Stout,double Sc
         Ring(1.405,1.435,.44,Bore);
         Ring(.12,.28,1.,Seal);
         for(double Sign:{-1.,1.}){
-            Slab((Reach-.41)*.5,Arm,Reach+.41,.14,.5,Resin,Sign);
-            Slab(Reach-.12,Arm+.05,.24,.24,.5,Ridge,Sign);
-            Slab(-.24,Arm-.03,.34,.2,.56,Cap,Sign);
+            // The barb is a little wider and deeper than its arm and ends
+            // past it, so none of their faces lie in one plane.
+            Slab((Reach-.44)*.5,Arm,Reach+.38,.14,.5,Resin,Sign);
+            Slab(Reach-.12,Arm+.045,.24,.25,.52,Ridge,Sign);
+            Slab(-.24,Arm-.06,.34,.2,.56,Cap,Sign);
         }
     }else{
         const double Hood=Stout?1.6:1.52;
