@@ -2673,8 +2673,18 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
     if(G.holdingLadder && PickupAge<.54) return;
     if(!Active && !Fresh) { G.torque=0.; return; }
     if(G.live()) return;
-    const auto Feedback=G.use(InFocus,Dt,Fresh);
+    auto Feedback=G.use(InFocus,Dt,Fresh);
     if(!Fresh) return;
+    // One press is enough. Within reach, E or the click turns the view onto
+    // the mark first and then acts, so nobody has to hunt for the frame.
+    if(Feedback==Result::OutOfReach && G.distance()<=G.range() && !G.detail && !G.mountView() && !TeamLift)
+    {
+        ViewOrigin=Eye; ViewRotation=Look;
+        Focus();
+        const FVector Ahead=FRotator(Elevation,Heading,0.).Vector();
+        InFocus=G.onTarget({Ahead.X,Ahead.Y,Ahead.Z});
+        if(InFocus) Feedback=G.use(true,Dt,true);
+    }
     if(Feedback==Result::OutOfReach)
         Message(G.distance()>G.range() ? TEXT("Näher an die Markierung gehen.") : TEXT("Auf den Punkt zielen. F richtet den Blick aus."));
     else if(Feedback==Result::Adjust) Message(TEXT("Versatz und Winkel in den grünen Bereich bringen."));
