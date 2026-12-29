@@ -2449,10 +2449,10 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     DrawFace(426,90,FString::FromInt(Score),41,Snow,72,true,3);
     Label(427,133,TEXT("von 100"),15,Soft,61,true);
     Box(78,186,398,1,Edge);
-    auto Stat=[&](float X,float Y,const TCHAR* Caption,const FString& Reading,bool Accent=false)
+    auto Stat=[&](float X,float Y,const TCHAR* Caption,const FString& Reading,bool Highlight=false)
     {
         Caps(X,Y+2,Caption,13.5f,Soft,184);
-        Figure(X-1,Y+21,Reading,32,Accent?Mint:Snow,184);
+        Figure(X-1,Y+21,Reading,32,Highlight?Mint:Snow,184);
     };
     Stat(78,213,B.park()?TEXT("Ertrag je Feld / Jahr"):TEXT("Erzeugung / Jahr"),Value(Generated,TEXT(" kWh")));
     Stat(287,213,TEXT("Selbst genutzt"),Value(Used,TEXT(" kWh")));
