@@ -1356,7 +1356,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
     for(int I=0;I<4;++I) Control(liveTab(I),MenuText[I],I<3 && I+1==Page);
     if(L.incident() && Page!=3) Round(liveTab(2).x+liveTab(2).w-17,liveTab(2).y+3,12,12,6,Gold);
     Control(moduleLive,TEXT("Module  ·  T"),Page==4);
-    Tray(729,717,282,69);
+    Tray(729,717,258,69);
     Control(pauseLive,L.running?TEXT("Pause"):TEXT("Start"),false,true);
     Round(slowerLive.x,slowerLive.y,slowerLive.w,slowerLive.h,14,Sub);
     Hover(slowerLive.x,slowerLive.y,slowerLive.w,slowerLive.h,14);
@@ -1396,9 +1396,9 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             Round(MarkX+9.5f+I*8.f,MarkY+30.5f-Tall,5.f,Tall,1.6f,I==1?Mint:rgb(0x16242e,.70f));
         }
         const float TextX=MarkX+Mark+10.f,Room=R.x+R.w-TextX-12.f;
-        Typeface(TextX,R.y+13.f,TEXT("Testen & vergleichen"),16.5f,OnAccent,Room,false,1);
+        Typeface(TextX,R.y+12.f,TEXT("Testen & vergleichen"),16.f,OnAccent,Room,false,1);
         const float Cap=19.f,CapX=R.x+R.w-12.f-Cap,CapY=R.y+38.f;
-        DrawFace(TextX,R.y+40.f,Local(TEXT("Varianten"))+TEXT("  A · B · C"),13.f,rgb(0x04121c,.80f),CapX-TextX-8.f,false,0);
+        DrawFace(TextX,R.y+39.f,Local(TEXT("Varianten"))+TEXT("  A · B · C"),13.5f,rgb(0x04121c,.82f),CapX-TextX-8.f,false,0);
         Round(CapX,CapY,Cap,Cap,5.f,rgb(0x04121c,.62f));
         Round(CapX+1.3f,CapY+1.3f,Cap-2.6f,Cap-2.6f,3.7f,Gold);
         DrawFace(CapX+Cap*.5f,CapY+3.f,TEXT("L"),12.5f,OnAccent,Cap-4.f,true,1);

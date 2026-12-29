@@ -320,9 +320,9 @@ constexpr Rect envZoom(int Dir) { return {Dir<0?374.f:428.f,719,46,46}; }
 constexpr Rect tigoRow(int I,bool Wide=false) { return {49.f+444*(I/10),264.f+40*(I%10),Wide?877.f:433.f,37}; }
 constexpr Rect tigoPage(int Dir) { return {Dir<0?706.f:878.f,185,48,41}; }
 constexpr Rect tigoBuy{985,615,396,53},tigoPay{766,504,264,55},tigoBack{412,504,238,55};
-constexpr Rect pauseLive{731,726,100,51},slowerLive{840,726,37,51},rateLive{882,726,120,51};
+constexpr Rect pauseLive{731,726,92,51},slowerLive{832,726,37,51},rateLive{874,726,104,51};
 // The system test has its own tile in the bar, as tall as the trays.
-constexpr Rect leaveLive{1248,726,156,51},labLive{1019,717,221,69};
+constexpr Rect leaveLive{1264,726,140,51},labLive{995,717,261,69};
 // The tile draws attention until the test has been opened once in this run.
 inline bool labVisited=false;
 constexpr Rect advance(int Index) { return {350.f+187.f*Index,726,176,45}; }
