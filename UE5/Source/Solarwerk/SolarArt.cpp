@@ -2598,6 +2598,11 @@ public:
         auto CableSegment=[&](FVector Start,FVector End){
             const solar::V A{Start.X,Start.Y,Start.Z},Z{End.X,End.Y,End.Z};
             if(!Split && !Micro){JacketBeam(Clearance,A,Z,Diameter,Color);return;}
+            // A finished pair is one dark run of 14 mm. Seen in the engine:
+            // the two 6 mm leads, one of them red, broke up into flickering
+            // dashes on the tiles and the wall from the operation camera.
+            // The lead in hand and the planning view keep both poles.
+            if(!Plan && !Active){JacketBeam(Clearance,A,Z,1.4,Line.valid?Rubber:Color);return;}
             const auto Offset=Split?YOffset(1):HMSPair(1);
             const double Width=Plan && Active?Diameter*.67:Split?.78:.62;
             for(int Pole:{-1,1}){
