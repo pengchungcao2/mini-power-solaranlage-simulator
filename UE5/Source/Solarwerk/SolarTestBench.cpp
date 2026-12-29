@@ -1198,7 +1198,22 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         const FString CapacityText=C.wh?Num(Live.stored*.001,2)+TEXT(" / ")+Kwh(C.wh*.001):FString(TEXT("Ohne Speicher"));
         const FString Power=Num(Live.pv,0)+TEXT(" W");
         const auto SavingLabel=Year?TEXT("Ersparnis/Jahr"):TEXT("Ersparnis");
-        const FString Compared=Col?(Delta>0?FString(TEXT("+")):FString())+Euros(Delta):Duration;
+        // After a full year the saving carries the best result of charging
+        // by price among the four tariffs, in cents, for this column and for
+        // the reference A.
+        int PriceGain=0,PriceOffer=-1,PriceGainA=0;
+        if(Year)
+            for(int Side=0;Side<(Col?2:1);++Side)
+                if(const auto* Sheet=LabTariffs(PlayerView,Side?0:Col))
+                    for(int I=0;I<solar::tariff::planCount;++I)
+                    {
+                        const auto& Offer=Sheet->Plan[I];
+                        const int Gain=Offer.valid && Offer.supported?int32(FMath::RoundToInt(Offer.rows[2].energy.savedEuro*100.)):0;
+                        if(Side) PriceGainA=FMath::Max(PriceGainA,Gain);
+                        else if(Gain>PriceGain) { PriceGain=Gain; PriceOffer=I; }
+                    }
+        const int DeltaSmart=Delta+PriceGain-PriceGainA;
+        const FString Compared=Col?(DeltaSmart>0?FString(TEXT("+")):FString())+Euros(DeltaSmart):Duration;
         if(Expanded)
         {
             if(Model && Model->coupling==1)
@@ -1420,8 +1435,15 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         }
         const float Divider=Expanded?710.f:698.f;
         Box(X+1,Divider,454,1,Border);
-        Label(X+15,Divider+(Expanded?11:17),SavingLabel,19,Soft,157);
-        Typeface(X+337,Divider+5,Euros(Saved),Expanded?32:37,Accent,207,true,1);
+        Label(X+15,Divider+(Expanded?7:13),SavingLabel,19,Soft,157);
+        Typeface(X+337,Divider+5,Euros(Saved+PriceGain),Expanded?32:37,Accent,207,true,1);
+        if(PriceGain>0)
+        {
+            // Which tariff the best result of price-led charging comes from.
+            constexpr const TCHAR* OfferNames[]={TEXT("aWATTar"),TEXT("Rheine"),TEXT("aWATTar *"),TEXT("Rheine *")};
+            DrawFace(X+15,Divider+(Expanded?27:35),Local(TEXT("Intelligent"))+TEXT("  ·  ")+OfferNames[PriceOffer]+TEXT("  +")+Euros(PriceGain),
+                14.f,LocalBar,230,false,1);
+        }
         Label(X+15,751,Col?TEXT("Gegenüber A"):TEXT("Referenz A"),18,Soft,170);
         Typeface(X+360,750,Compared,19,Snow,164,true,1);
     }

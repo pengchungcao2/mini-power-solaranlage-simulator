@@ -723,9 +723,10 @@ public:
                         // The return is emitted, so it does not fade with the
                         // daylight. Keep it faint on the glass and off on the
                         // anodised frame, whose thin lips glowed at dusk.
-                        // Seen in the engine: at .32 the array still carried a pale
-                        // blue sheen that read as glare. Down to a trace.
-                        Mat->SetScalarParameterValue(TEXT("SkyReturn"),Tint==PanelLip?0.f:Tint==CellDeep?.10f:.12f);
+                        // Seen in the engine: at .32 the array carried a pale blue
+                        // sheen that read as glare, and at .12 the side walls of the
+                        // cells still lit up as dots. Off.
+                        Mat->SetScalarParameterValue(TEXT("SkyReturn"),0.f);
                     }
                     if(Pane && Textured)
                     {
@@ -1881,19 +1882,21 @@ public:
         const double Border=Flexible?2.45:1.45;
         const double DH=(H-2.*Border)/Rows,DW=(W-2.*Border)/Cols;
         {
-            // One sheet in one tone for the whole cell field. Seen in the
-            // engine: with 108 separate wafers the gaps of a fraction of a
-            // millimetre, far below a pixel, still came through as pale
-            // dots scattered over the glass in the live view. The flexible
-            // panel keeps its wider, visible joints.
+            // Jolywood shows its 108 half cells; AIKO and Ulica are all-black
+            // laminates without a visible cell joint and get one sheet. Seen
+            // in the engine: pale dots scattered over the glass in the live
+            // view. They sat on the side walls of the wafers, which carried
+            // the emitted sky return at a grazing angle; that return is now
+            // off for every cell tone.
             const int Tone=Flexible?0x101a22:B.panel==1?CellDeep:Cell;
-            if(!Flexible) Plate(0.,0.,Front-Deep*.5,Rows*DH,Cols*DW,Deep,Tone);
+            if(!Flexible && B.panel!=0) Plate(0.,0.,Front-Deep*.5,Rows*DH,Cols*DW,Deep,Tone);
             else
                 for(int R=0;R<Rows;++R)
                     for(int C=0;C<Cols;++C)
                     {
                         const double U=(R+.5-Rows*.5)*DH,V=(C+.5-Cols*.5)*DW;
-                        Plate(U,V,Front-Deep*.5,DH-.16,DW-.16,Deep,Tone);
+                        const double Gap=Flexible?.16:.069;
+                        Plate(U,V,Front-Deep*.5,DH-Gap,DW-Gap,Deep,Tone);
                     }
         }
         // Dark encapsulant between cells. No bright centre ribbon or silver
