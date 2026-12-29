@@ -933,6 +933,8 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
     const auto& Coords=P.CityCoordinates;
     const auto Switch=solarcity::toggle;
     Chip(Switch.x,Switch.y,Switch.w,Switch.h,Coords.entering?TEXT("Städte"):TEXT("Koordinaten"));
+    const auto Atlas=solarcity::mapSwitch;
+    Chip(Atlas.x,Atlas.y,Atlas.w,Atlas.h,Coords.map?TEXT("Städte"):TEXT("Karte"),false,Coords.map);
     Box(52,756,1336,1,Edge);
     Label(52,769,TEXT("Wetterdaten · NASA POWER 2021–2025"),20,Soft,488);
     Label(559,770,TEXT("Typische Tage für München, Berlin und Hamburg · DWD 2005–2024"),18,Soft,829);
@@ -942,8 +944,130 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
         return FString::Printf(TEXT("%.4f° %s    %.4f° %s"),std::abs(Lat),Lat<0.?TEXT("S"):TEXT("N"),
             std::abs(Lon),Lon<0.?TEXT("W"):TEXT("E")).Replace(TEXT("."),TEXT(","));
     };
-    Typeface(664,17,solarcity::name(Selected),24,Mint,405,true,1);
-    Label(664,51,Position(Selected),18,Soft,405,true);
+    Typeface(598,17,solarcity::name(Selected),24,Mint,286,true,1);
+    Label(598,51,Position(Selected),18,Soft,286,true);
+    if(Coords.map)
+    {
+        // Europe on the one-degree weather grid. A click on a land cell or
+        // the arrow keys move the cursor; the two fields on the right take
+        // typed coordinates and follow the cursor.
+        using namespace solarcity;
+        const auto Area=mapArea;
+        const auto Sea=rgb(0xcfe2f0),Ground=rgb(0xfbfaf5),Mesh=rgb(0x16242e,.07f),Mark=rgb(0x16242e,.16f);
+        Round(Area.x-8,Area.y-8,Area.w+16,Area.h+16,14,rgb(0xffffff));
+        Round(Area.x,Area.y,Area.w,Area.h,0,Sea);
+        for(int Row=0;Row<europe::rows;++Row)
+            for(int Col=0;Col<europe::columns;)
+            {
+                if(!europe::isLand(Col,Row)) { ++Col; continue; }
+                int End=Col;
+                while(End<europe::columns && europe::isLand(End,Row)) ++End;
+                const auto From=mapCell(Col,Row);
+                Round(From.x,From.y,(End-Col)*mapCellW,mapCellH,0,Ground);
+                Col=End;
+            }
+        // Graticule: every degree faint, every tenth degree marked and named.
+        for(int Col=1;Col<europe::columns;++Col)
+        {
+            const bool Tenth=(europe::west+Col)%10==0;
+            Round(Area.x+Col*mapCellW-(Tenth?.6f:.4f),Area.y,Tenth?1.2f:.8f,Area.h,0,Tenth?Mark:Mesh);
+        }
+        for(int Row=1;Row<europe::rows;++Row)
+        {
+            const bool Tenth=(europe::north-Row)%10==0;
+            Round(Area.x,Area.y+Row*mapCellH-(Tenth?.6f:.4f),Area.w,Tenth?1.2f:.8f,0,Tenth?Mark:Mesh);
+        }
+        for(int Lon=-10;Lon<=30;Lon+=10)
+            DrawFace(Area.x+(Lon-europe::west)*mapCellW+4,Area.y+Area.h-19,
+                FString::Printf(TEXT("%d° %s"),FMath::Abs(Lon),Lon<0?TEXT("W"):Lon>0?TEXT("E"):TEXT("")).TrimEnd(),13,Soft,60,false,0);
+        for(int Lat=40;Lat<=70;Lat+=10)
+            DrawFace(Area.x+4,Area.y+(europe::north-Lat)*mapCellH+3,FString::Printf(TEXT("%d° N"),Lat),13,Soft,60,false,0);
+        // The location in use, when it is a grid cell.
+        if(Selected>=presets && Selected<presets+europe::cells)
+        {
+            const auto Now=mapCell((Selected-presets)%europe::columns,(Selected-presets)/europe::columns);
+            Round(Now.x-2,Now.y-2,Now.w+4,Now.h+4,3,Mint);
+            Round(Now.x,Now.y,Now.w,Now.h,1,Ground);
+        }
+        int OverCol=-1,OverRow=-1;
+        if(mapAt(HotX,HotY,OverCol,OverRow) && europe::isLand(OverCol,OverRow))
+        {
+            const auto Over=mapCell(OverCol,OverRow);
+            Round(Over.x,Over.y,Over.w,Over.h,2,rgb(0x00a8ea,.30f));
+        }
+        if(Coords.col>=0)
+        {
+            const auto Pick=mapCell(Coords.col,Coords.row);
+            Round(Pick.x-3,Pick.y-3,Pick.w+6,Pick.h+6,4,rgb(0xffffff));
+            Round(Pick.x-1,Pick.y-1,Pick.w+2,Pick.h+2,3,Gold);
+        }
+        // Named cities of the catalogue that lie on the map.
+        for(int I=0;I<presets;++I)
+        {
+            const double Lat=solar::weather::latitudes[I],Lon=solar::weather::longitudes[I];
+            if(Lon<europe::west || Lon>europe::east || Lat<europe::south || Lat>europe::north) continue;
+            const float X=Area.x+float(Lon-europe::west)*mapCellW,Y=Area.y+float(europe::north-Lat)*mapCellH;
+            Round(X-4.5f,Y-4.5f,9,9,4.5f,rgb(0xffffff));
+            Round(X-3,Y-3,6,6,3,I==Selected?Mint:Snow);
+        }
+        const auto Card=mapCard;
+        Round(Card.x,Card.y,Card.w,Card.h,18,rgb(0xffffff));
+        Label(806,126,TEXT("Feld an Land anklicken oder Koordinaten eingeben."),18,Soft,558);
+        for(int I=0;I<2;++I)
+        {
+            const auto R=mapInput(I);
+            const bool Focused=Coords.field==I;
+            Label(R.x,R.y-27,I?TEXT("Längengrad"):TEXT("Breitengrad"),18,Focused?Mint:Snow,R.w);
+            Round(R.x,R.y,R.w,R.h,8,Focused?Mint:Edge);
+            Round(R.x+2,R.y+2,R.w-4,R.h-4,6,Sub);
+            Hover(R.x,R.y,R.w,R.h,8);
+            FString Value(UTF8_TO_TCHAR(Coords.values[I].c_str()));
+            Value.ReplaceInline(TEXT("."),TEXT(","));
+            if(Focused && Value.IsEmpty()) Value=TEXT("|");
+            Typeface(R.x+16,R.y+13,Value,28,Snow,R.w-56,false,1);
+            Label(R.x+R.w-30,R.y+13,TEXT("°"),27,Soft,26);
+        }
+        Label(806,258,TEXT("Westen und Süden mit Minuszeichen eingeben."),16,Soft,558);
+        Box(806,294,558,1,Edge);
+        const bool Valid=Coords.station>=0;
+        if(Valid)
+        {
+            Label(806,312,TEXT("Wetterstandort"),18,Soft,558);
+            Typeface(806,338,solarcity::name(Coords.station),32,Mint,558,false,1);
+            Label(806,382,Position(Coords.station),18,Soft,558);
+            // The nearest named city as a reference for an unnamed cell.
+            double Lat=0.,Lon=0.,Km=0.;
+            if(Coordinates::read(Coords.values[0],90.,Lat) && Coordinates::read(Coords.values[1],180.,Lon))
+            {
+                const int Near=europe::nearest(Lat,Lon,solar::weather::latitudes,solar::weather::longitudes,presets,Km);
+                Label(806,430,TEXT("Nächste Stadt"),18,Soft,300);
+                Typeface(806,456,solarcity::name(Near),27,Snow,340,false,1);
+                Label(1264,459,Num(Km,1)+TEXT(" km"),24,Snow,196,true);
+            }
+        }
+        else if(Coords.outside) Label(806,330,TEXT("Für diesen Ort fehlen Wetterdaten. Bitte wähle eine Stadt."),19,Warn,558);
+        else Label(806,330,TEXT("Breite von −90 bis 90, Länge von −180 bis 180."),19,Soft,558);
+        Box(806,520,558,1,Edge);
+        // Legend in the colours of the map.
+        Round(806,541,18,18,3,Edge); Round(807.5f,542.5f,15,15,2,Ground);
+        Label(832,539,TEXT("Land"),17,Soft,120);
+        Round(986,541,18,18,3,Sea);
+        Label(1012,539,TEXT("Meer"),17,Soft,120);
+        Round(1170,544,12,12,6,Snow);
+        Label(1190,539,TEXT("Städte"),17,Soft,160);
+        Label(806,586,TEXT("Pfeiltasten   ·   Feld wählen"),16,Soft,275);
+        Label(1089,586,TEXT("Tab   ·   Eingabefeld"),16,Soft,275);
+        if constexpr(solar::weather::cityCount>solarcity::presets)
+            Label(806,612,TEXT("Bis 5 km gilt der Stadtwert, sonst der regionale Wetterwert."),16,Soft,558);
+        const auto Apply=mapApply;
+        if(Valid) Chip(Apply.x,Apply.y,Apply.w,Apply.h,TEXT("Übernehmen"),true);
+        else
+        {
+            Round(Apply.x,Apply.y,Apply.w,Apply.h,8,Sub);
+            Label(Apply.center(),Apply.mid()-11,TEXT("Übernehmen"),22,Soft,Apply.w-20,true);
+        }
+        return;
+    }
     if(Coords.entering)
     {
         Label(76,111,TEXT("Westen und Süden mit Minuszeichen eingeben."),20,Soft,1295);

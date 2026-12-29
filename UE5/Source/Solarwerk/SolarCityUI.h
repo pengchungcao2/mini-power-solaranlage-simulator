@@ -2,6 +2,7 @@
 
 #include "SolarFront.h"
 #include "SolarClimate.h"
+#include "SolarEuropeMap.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -18,6 +19,21 @@ constexpr Rect toggle{886,27,268,50},apply{76,633,655,62};
 constexpr Rect input(int axis) { return {76,200.f+127*axis,655,61}; }
 constexpr Rect key(int i) { return {807.f+192.f*(i%3),200.f+99.f*(i/3),180,86}; }
 constexpr Rect erase{807,596,276,83},clear{1095,596,276,83};
+// Map view: the one-degree grid of SolarEuropeMap.h on the left, the two
+// coordinate fields and the matched weather location on the right.
+constexpr Rect mapSwitch{748,27,128,50};
+constexpr Rect mapArea{60,114,690,629},mapCard{782,106,606,643},mapApply{806,672,558,58};
+constexpr float mapCellW=mapArea.w/europe::columns,mapCellH=mapArea.h/europe::rows;
+constexpr Rect mapCell(int col,int row) { return {mapArea.x+col*mapCellW,mapArea.y+row*mapCellH,mapCellW,mapCellH}; }
+constexpr Rect mapInput(int axis) { return {806.f+283.f*axis,190,275,56}; }
+// Cell under a pointer in frame units.
+inline bool mapAt(float x,float y,int& col,int& row)
+{
+    if(x<mapArea.x || y<mapArea.y || x>=mapArea.x+mapArea.w || y>=mapArea.y+mapArea.h) return false;
+    col=std::min(europe::columns-1,int((x-mapArea.x)/mapCellW));
+    row=std::min(europe::rows-1,int((y-mapArea.y)/mapCellH));
+    return true;
+}
 constexpr char keys[]="123456789-0.";
 constexpr Rect tile(int slot)
 {
@@ -49,12 +65,18 @@ constexpr bool coversCatalogue()
 }
 static_assert(european==20 && solar::weather::cityCount>=presets && coversCatalogue() && tile(total-1).y+tile(total-1).h<=740.f);
 static_assert(input(0).x+input(0).w<key(0).x && key(11).y+key(11).h<erase.y && clear.x+clear.w<1440);
+static_assert(mapSwitch.x+mapSwitch.w<toggle.x && mapArea.x+mapArea.w<mapCard.x && mapArea.y+mapArea.h<756.f &&
+              mapInput(1).x+mapInput(1).w<=mapApply.x+mapApply.w && mapApply.y+mapApply.h<mapCard.y+mapCard.h);
 
 // Keep only the matched weather ID when the picker closes. Decimal parsing is
 // locale independent and permits both keyboard separators, including numpad.
 struct Coordinates
 {
     bool entering=false,outside=false;
+    // Map view and its cursor cell. No cell while the typed position lies
+    // outside the grid or is incomplete.
+    bool map=false;
+    int col=-1,row=-1;
     int field=0,station=-1;
     std::string values[2];
     double distance=0.;
@@ -85,6 +107,7 @@ struct Coordinates
     // another centre happens to be closer on the sphere.
     static constexpr int west=-11,east=35,north=71,south=34;
     static constexpr int gridColumns=east-west,gridRows=north-south,regionStart=presets+gridColumns*gridRows;
+    static_assert(west==europe::west && east==europe::east && north==europe::north && south==europe::south);
     static int grid(double lat,double lon)
     {
         if(lon<west || lon>east || lat<south || lat>north) return -1;
@@ -141,6 +164,41 @@ struct Coordinates
         }
         distance=2.*earthKm*std::asin(std::sqrt(std::clamp(closest,0.,1.)));
     }
+    // Move the map cursor to the typed position.
+    void follow()
+    {
+        double lat=0.,lon=0.;
+        if(!read(values[0],90.,lat) || !read(values[1],180.,lon) || !europe::locate(lat,lon,col,row)) col=row=-1;
+    }
+    // Put the cursor on a cell and take its centre into both fields.
+    void pick(int c,int r)
+    {
+        if(!europe::inside(c,r)) return;
+        values[0]=europe::text(europe::latitude(r));
+        values[1]=europe::text(europe::longitude(c));
+        match();
+        col=c; row=r;
+    }
+    // Open the map on the typed position, otherwise on the given location.
+    void openMap(int current)
+    {
+        map=true;
+        entering=false;
+        double lat=0.,lon=0.;
+        // A complete typed position stays, also beyond the map.
+        if(read(values[0],90.,lat) && read(values[1],180.,lon)) { follow(); return; }
+        const int at=current>=0 && current<solar::weather::cityCount?current:0;
+        int c=0,r=0;
+        if(!europe::locate(solar::weather::latitudes[at],solar::weather::longitudes[at],c,r))
+            europe::locate(solar::weather::latitudes[0],solar::weather::longitudes[0],c,r);
+        pick(c,r);
+    }
+    // Arrow keys. Without a cursor the first step starts in the middle.
+    void step(int dx,int dy)
+    {
+        if(col<0) pick(europe::columns/2,europe::rows/2);
+        else pick(europe::stepColumn(col,dx),europe::stepRow(row,dy));
+    }
     void type(char c)
     {
         auto& value=values[field];
@@ -160,6 +218,7 @@ struct Coordinates
         else if(c>='0' && c<='9' && value.size()<14) value+=c;
         else return;
         match();
+        if(map) follow();
     }
 };
 FString name(int location);
