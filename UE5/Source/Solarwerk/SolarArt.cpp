@@ -975,7 +975,7 @@ public:
             Box(X+S*4.65,Y,H-2.35,5.4,W-9.16,4.7,Jamb);
             Box(X+S*6.14,Y,H-5.06,1.1,W-11.,.69,Rubber);
             Box(X+S*6.23,Y,11.44,.68,W-12.,4.,Iron);
-            Box(X+S*9.39,Y,9.52,5.9,W-9.3,.42,Alloy);
+            Box(X+S*9.39,Y,9.52,5.9,W-9.4,.42,Alloy);
         }
         Box(X+S*8.,Y,8.,9.,W-9.,3.,Zinc);
         if(!Entry)
@@ -983,7 +983,7 @@ public:
             Box(X+S*6.8,Y+W*.196,H*.5,2.9,4.2,H-9.,Jamb);
             Box(X+S*6.5,Y+W*.32,H*.52,1.4,W*.22,H*.78,Iron);
             Box(X+S*7.3,Y+W*.32,H*.52,.5,W*.19,H*.75,Close?WindowCool:0x405766);
-            for(double K:{.32,.52,.72}) Box(X+S*7.9,Y+W*.32,H*K,1.1,W*.19-.3,2.6,Dark);
+            for(double K:{.32,.52,.72}) Box(X+S*7.9,Y+W*.32,H*K,1.1,W*.19-.4,2.6,Dark);
         }
         Beam(FVector(X+S*6.,Y-41.,101.),FVector(X+S*7.6,Y-41.,101.),5.6,Zinc,true);
         Box(X+S*7.7,Y-41.,101.,.5,.7,2.6,Rubber);
@@ -1190,7 +1190,7 @@ public:
                         const int Tone=I%5!=1?Roof:CustomRoof?solar::exterior::tint(Roof,-8):Roof==Brick?0x94452e:Roof;
                         // Alternate courses differ slightly in width. Equal ones
                         // overlapped with their outer faces in one plane.
-                        Part(At((I+.5)*Depth,End*(Width*.5+.5),-1.6),FVector(Depth+.76,6.+.16*(I%2),6.1),Tone,Pan);
+                        Part(At((I+.5)*Depth,End*(Width*.5+.5),-1.6),FVector(Depth+.76,6.+.4*(I%2),6.1),Tone,Pan);
                     }
                 }
                 else Part(At(Span*.5,End*(Width*.5+.5),-.7),FVector(Span+3.6,6.,6.),Roof,Pitch);

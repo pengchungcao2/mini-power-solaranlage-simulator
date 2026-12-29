@@ -123,7 +123,7 @@
                 Pane(-ClearH*.5,Lower);
                 Pane(Upper,ClearH*.5);
                 Solid(5.31,V,Cross,PaneWidth,8.4,Rubber);
-                Block(5.97,V,Cross,1.56,PaneWidth-.3,5.3,Frame);
+                Block(5.97,V,Cross,1.56,PaneWidth-.4,5.3,Frame);
             }
             else Pane(-ClearH*.5,ClearH*.5);
         }
