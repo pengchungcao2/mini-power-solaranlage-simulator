@@ -287,7 +287,17 @@ struct Pair {
     int total=0,preview=0;
     FVector eye,aim;
     std::string matches;
+    // "seated" when the deepest pair is two coaxial round parts, such as a
+    // plug in its socket or the two halves of a coupler. Anything else
+    // stays "review". The pair list itself is unchanged.
+    std::string kind="review";
 };
+bool seated(const Shape& a,const Shape& b){
+    if(a.type!=1 || b.type!=1) return false;
+    if(std::abs(dot(a.q.k,b.q.k))<.978) return false;
+    const auto d=b.c-a.c;
+    return (d-a.q.k*dot(d,a.q.k)).Size()<=.45;
+}
 bool isProduct(const std::string& k){
     return k.starts_with("unit") || k.starts_with("pack") || k.starts_with("HIT") || k.starts_with("LUNA") ||
            k=="ac-unit" || k.starts_with("trial-ac-");
@@ -364,6 +374,7 @@ bool scan(solar::Game& g,Case c){
         p.matches+=std::to_string(i)+"/"+std::to_string(j);
         if(p.hit.depth>=hit.depth)continue;
         p.hit=hit;
+        p.kind=seated(a,other)?"seated":"review";
         const auto [low,high]=bounds.at(a.group);
         const auto midpoint=(low+high)*.5;
         const auto q=solarpaint::Tilt(b.unitInclination());
@@ -489,6 +500,16 @@ int main(){
     std::stable_sort(results.begin(),results.end(),[](auto& a,auto& b){
         return std::round(a.hit.depth*1000.)>std::round(b.hit.depth*1000.);
     });
+    {
+        std::ofstream kinds("overlap-kinds.csv");
+        kinds<<head<<"subject,obstacle,upper_mm,kind\n"<<std::fixed<<std::setprecision(5);
+        int open=0;
+        for(const auto& p:results){
+            kinds<<p.fixture<<','<<p.subject<<','<<p.obstacle<<','<<p.hit.upper*10.<<','<<p.kind<<'\n';
+            open+=p.kind=="review";
+        }
+        std::cout<<"seated "<<results.size()-open<<" review "<<open<<std::endl;
+    }
     std::cout<<"checked "<<checked<<" missing "<<missing<<" pairs "<<results.size()<<std::endl;
     std::ofstream shots("overlap-close.csv"),out("ueberschneidung.csv");
     shots<<"unit,lab,pack,packs,ac,house,mount,aim_x,aim_y,aim_z,eye_x,eye_y,eye_z,depth_mm,map0,product,subject,obstacle,contact_x,contact_y,contact_z\n"<<std::fixed<<std::setprecision(5);

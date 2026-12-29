@@ -1218,7 +1218,8 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         Case(1.9,0.,33.,16.,51.6,45.64,2.75,Ink);
         for(double Edge:{-1.,1.}){
             for(int J=0;J<19;++J)Block(5.3,Edge*25.94,15.+J*1.96,9.42,.55,.49,0x44484a);
-            if(!InCarton)Block(12.4,Edge*17.,36.,7.14,3.7,4.2,Zinc);
+            // The lug ends flush with the front of the rack bar (X 15.2).
+            if(!InCarton)Block(12.015,Edge*17.,36.,6.37,3.7,4.2,Zinc);
         }
         Cap(-9.45,0.,33.,6.9,54.6,46.,3.47,Shell);
         Cap(-12.9,0.,33.,.47,52.6,44.1,2.95,0xf1f0eb);
@@ -1242,7 +1243,12 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
                 const auto Bend=At(12.1,Y+Pole*.62,10.);
                 Cord(At(X,Y,6.7),At(X,Y,Zlow),At(X+2.,Y+Pole*.62,Zlow),Turn,.54);
                 Cord(Turn,At(12.1,Y+Pole*.62,Zlow),At(12.1,Y+Pole*.62,8.),Bend,.54);
-                Cord(Bend,At(12.1,Y+Pole*.62,39.),At(12.1,Socket(J)+Pole,60.),
+                // Change lanes behind the housing and clear its rounded top
+                // edge (Z 55.8) before turning forward to the rail socket.
+                // The single curve used to cut 12 mm through that edge.
+                const auto Above=At(12.1,Socket(J)+Pole,57.);
+                Cord(Bend,At(12.1,Y+Pole*.62,30.),At(12.1,Socket(J)+Pole,40.),Above,.54);
+                Cord(Above,At(12.1,Socket(J)+Pole,61.8),At(8.,Socket(J)+Pole,63.4),
                     At(1.,Socket(J)+Pole*.45,62.6),.54);
             }
         }

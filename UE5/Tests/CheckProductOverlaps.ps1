@@ -115,5 +115,5 @@ try {
     if($LASTEXITCODE){throw 'Compile failed. Run in an x64 Developer PowerShell for Visual Studio.'}
     & ./ProductOverlaps.exe
     if($LASTEXITCODE){throw 'Scene checks failed'}
-    Copy-Item ueberschneidung.csv,overlap-close.csv,overlap-coverage.csv,luna-clearance.csv,trial-ac-clearance.csv -Destination $Out -Force
+    Copy-Item ueberschneidung.csv,overlap-close.csv,overlap-coverage.csv,luna-clearance.csv,trial-ac-clearance.csv,overlap-kinds.csv -Destination $Out -Force
 } finally { Pop-Location }
