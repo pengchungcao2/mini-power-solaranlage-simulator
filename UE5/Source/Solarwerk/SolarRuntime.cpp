@@ -2526,7 +2526,10 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
         if((!Click && Press(EKeys::E)) || AtButton || AtSocket)
         {
             NoticeTime=0.f;
+            const int Seated=G.links;
             G.use(true,Dt,true,PickedPole);
+            // One Y pair by hand is enough. The crew has seated the others.
+            if(G.links>Seated+1) Message(TEXT("Y-Paar sitzt   ·   Die übrigen Abzweige steckt das Team"));
         }
         else if(Click) Message(G.branchView() && G.branchPole?
             (G.branchPole>0?TEXT("Am selben Modul fehlt noch Minus (−)"):TEXT("Am selben Modul fehlt noch Plus (+)")):
