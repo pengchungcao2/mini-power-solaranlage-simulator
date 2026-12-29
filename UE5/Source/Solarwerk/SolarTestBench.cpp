@@ -1,4 +1,5 @@
 #include "SolarTestBench.h"
+#include "SolarTrialAC.h"
 #include "Components/DirectionalLightComponent.h"
 #include "SolarRuntime.h"
 #include "SolarLook.h"
@@ -294,6 +295,14 @@ void ASolarPawn::UpdateLab(double Dt)
                 const double Tray=Model->coupling==1?(B.unit==6?3.5:18.):8.;
                 Center=Point(B.unitAt(Model->wh?0.:15.-Model->depth*.5,0.,Model->wh?Tray+Model->height*.5:44.));
                 Distance=Model->wh?FMath::Max(104.,Model->height*2.85):73.;
+                if(solar::trialac::connected(B))
+                {
+                    // Keep the PV host and its separate AC cabinet in frame.
+                    const double Cabinet=solar::trialac::offset(B);
+                    const double Left=std::min({0.,Bank,Cabinet}),Right=std::max({0.,Bank,Cabinet});
+                    Center=Point(B.unitAt(0.,(Left+Right)*.5,Height*.49));
+                    Distance=FMath::Max(Distance,(Right-Left+102.)*1.19);
+                }
             }
         }
         else

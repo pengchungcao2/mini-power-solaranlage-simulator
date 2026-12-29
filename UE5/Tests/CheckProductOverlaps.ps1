@@ -65,8 +65,14 @@ $device=AddPartScope $device 'SolarMaxUnit(Bottom,Rot,false,' 'role="unit0";'
 $device=AddPartScope $device 'const double RailTop=Plinth-' 'role="rack";'
 $device=AddPartScope $device 'UpgradeModule(At(UpgradePackX' '{Scope pack(*this,"pack"+std::to_string(I+1));'
 $device=AddPartScope $device 'Shift=Lift;' '}'
-$device=AddPartScope $device 'if(const auto* TrialModel=B.labModel()' 'role="unit"+std::to_string(MountedStation);'
-$device=AddPartScope $device 'for(double J:{-24.,24.})' 'Scope bankRack(*this,"rack");'
+$device=AddPartScope $device 'if(const auto* TrialModel=B.labModel()' 'role=TrialCabinet?std::string("trial-ac-")+B.labModel()->key:"unit"+std::to_string(MountedStation);'
+$lead=AddPartScope $lead 'const bool SidePort=FCStringAnsi::Strcmp(Model.key,"msa2")' 'Scope acWire(*this,"cable-ac-trial");'
+$device=AddPartScope $device 'for(double J:{-24.,24.})' 'Scope bankRack(*this,"rack-luna");'
+# The foot is part of the LUNA wall mount. Test it separately against
+# the inverter mount and the entire wiring run, including the BAT duct.
+$device=AddPartScope $device 'Block(3.5,Bank+J,-1.2,37.,2.6,2.4,Zinc);' '{Scope foot(*this,"rack-luna-arm");'
+$device=AddPartScope $device 'for(double Z:{LidZ*.5,LidZ-4.5})' '}'
+$device=AddPartScope $device 'const double StartY=SunPort(' 'Scope batteryLead(*this,"cable-bat");'
 $device=AddPartScope $device 'const double Z=21.+J*36.;' 'Scope bankPiece(*this,"LUNA"+std::to_string(J+1));'
 $device=AddPartScope $device 'Case(-1.5,Bank,LidZ,' 'Scope controller(*this,"LUNA-C1");'
 $device=AddPartScope $device 'const double Z=17.1+J*24.1;' 'Scope bankPiece(*this,"HIT-pack"+std::to_string(J+1));'
@@ -109,5 +115,5 @@ try {
     if($LASTEXITCODE){throw 'Compile failed. Run in an x64 Developer PowerShell for Visual Studio.'}
     & ./ProductOverlaps.exe
     if($LASTEXITCODE){throw 'Scene checks failed'}
-    Copy-Item ueberschneidung.csv,overlap-close.csv,overlap-coverage.csv -Destination $Out -Force
+    Copy-Item ueberschneidung.csv,overlap-close.csv,overlap-coverage.csv,luna-clearance.csv,trial-ac-clearance.csv -Destination $Out -Force
 } finally { Pop-Location }

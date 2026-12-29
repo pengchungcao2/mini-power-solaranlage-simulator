@@ -198,6 +198,10 @@ void ASolarPawn::SetCaptureFrame()
         Preset==31?solar::photo::View::Balcony:Preset>=0?solar::photo::View::House:static_cast<solar::photo::View>(ShotIndex);
     CareerMode=false;
     if(!solar::photo::arrange(Session,View)) { StopCapture(TEXT("Preset failed layout validation.")); return; }
+    // Keep the same tile roof, equipment and camera as the single-house
+    // reference, changing only the dwelling for the paired-house test.
+    const bool DuplexShot=CaptureGroup==1 && FParse::Param(FCommandLine::Get(),TEXT("SolarDuplex"));
+    if(DuplexShot) Session.cfg.homeStyle=2;
     if(Preset>=24)
     {
         // Use the real neighbourhood here, including its whole street,
@@ -327,7 +331,8 @@ void ASolarPawn::SetCaptureFrame()
         CareerMode=Shot==14;
         if(!CareerMode)
         {
-            B.dwelling(Shot==11?0:Shot==13?2:Shot-8);
+            B.dwelling(DuplexShot?2:Shot==11?0:Shot==13?2:Shot-8);
+            if(DuplexShot) B.site=solar::Site::Tile;
             if(Shot==11) B.site=solar::Site::Wall;
             if(Shot==13) B.site=solar::Site::Tile;
             B.count=B.roof()?4:2;
@@ -483,8 +488,8 @@ void ASolarPawn::SetCaptureFrame()
             if(Name==FName(TEXT("SM_Work_106"))) Linden+=N;
             if(Name==FName(TEXT("SM_Work_108"))) Apples+=N;
         }
-        UE_LOG(LogTemp,Display,TEXT("QASet %s instances=%d linden=%d apples=%d custom=%d"),
-            *CaptureLabel,Total,Linden,Apples,int(Session.cfg.customEnvironment));
+        UE_LOG(LogTemp,Display,TEXT("QASet %s instances=%d linden=%d apples=%d custom=%d style=%d"),
+            *CaptureLabel,Total,Linden,Apples,int(Session.cfg.customEnvironment),int(Session.cfg.homeStyle));
     }
     if(CaptureGroup==3)
     {

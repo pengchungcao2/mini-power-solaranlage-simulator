@@ -1,4 +1,5 @@
 #include "../Source/Solarwerk/SolarTestBench.h"
+#include "../Source/Solarwerk/SolarTrialAC.h"
 #include "../Source/Solarwerk/SolarEconomics.h"
 #include <cassert>
 #include <cstdio>
@@ -208,8 +209,64 @@ static void products(int panels)
     assert(t->restore(1) && !t->setup(1).labModel() && t->renderSource(1)==0);
 }
 
+static void acTrialHosts()
+{
+    auto bench=std::make_unique<TestBench>();
+    auto home=std::make_unique<Life>();
+    Career profile;
+    profile.restoreEquipment((1<<Career::brandPass)|(1<<Career::hallPass),-1);
+    bench->setLabPasses(profile);
+    int total=0;
+    for(int id=0;id<deviceCount;++id)
+    {
+        Build original{Site::Garden};
+        original.unit=id;
+        if(!original.microPV())
+        {
+            for(const auto& model:labModels)if(model.coupling==1)
+                assert(!TestBench::fitsLabModel(original,model));
+            continue;
+        }
+        original.panel=original.nep()?3:0;
+        original.count=original.inputs();
+        original.resetPose();
+        assert(!trialac::connected(original) && !trialac::offset(original));
+        bench->open(original,Policy::Self,*home,false,0,original.count,0,1);
+        int seen=0;
+        for(int i=1;i<bench->choices();++i)
+        {
+            assert(bench->cycle(0,1));
+            const auto& b=bench->setup(0);
+            const auto* trial=b.labModel();
+            if(!trial || trial->coupling!=1){assert(!trialac::connected(b));continue;}
+            assert(!trial->inputs && b.unit==id && trialac::connected(b));
+            const int side=trialac::offset(b);
+            assert(std::abs(side)>=acrack::pitch && trialac::clear(b,side));
+            if(b.dualHMS())assert(std::abs(side-b.stationOffset(1))>=98.);
+            for(int j=0;j<b.count;++j)
+            {
+                const int port=b.lines[j].port;
+                assert(port==original.lines[j].port);
+                const auto jack=routing::hmsTail(b,port);
+                const auto source=routing::hmsTail(original,port);
+                for(int pole:{-1,1})
+                    assert((jack.at(b,pole)-source.at(original,pole)).size()<1.e-6);
+            }
+            auto portrait=b;
+            portrait.count=0;
+            assert(!trialac::connected(portrait) && trialac::offset(portrait)==0);
+            ++seen;
+        }
+        assert(seen==std::count_if(std::begin(labModels),std::end(labModels),
+            [](const LabModel& m){return m.coupling==1;}));
+        total+=seen;
+    }
+    assert(total>=14);
+    std::printf("PASS %d AC trial cabinets retain original microinverters and PV terminals\n",total);
+}
+
 int main()
 {
-    wallet(); menus(); products(1); products(2);
+    wallet(); menus(); products(1); products(2); acTrialHosts();
     std::puts("Lab passes, legacy credits and private equipment trials passed.");
 }

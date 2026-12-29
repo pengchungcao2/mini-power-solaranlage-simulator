@@ -459,18 +459,24 @@ void Equipment(const solar::Game& G,bool Preview,const FUpgradeSample* Sample=nu
     const bool ServicingAC=G.upgrade.offer.extendAC() && Stage>=solar::UpgradePhase::Isolate && Stage<solar::UpgradePhase::Done;
     if(!Sample && G.cfg.hasACStore() && !ServicingAC) ACStoreInstalled(G.cfg,Preview || G.live());
 }
-void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FUpgradeSample* Sample,int MountedStation=0)
+void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FUpgradeSample* Sample,
+                int MountedStation=0,bool TrialSource=false)
 {
     using namespace solarpaint;
     const int Id=Sample?Sample->Unit:B.stationUnit(MountedStation);
-    // A trial shows one cabinet even when the underlying AC source is a pair.
-    if(!Sample && !MountedStation && B.dualHMS() && !B.labModel()) DeviceBody(B,G,Preview,nullptr,1);
+    // Preserve the original microinverter model and HMSTail coordinates.
+    // Only the AC cabinet moves. A zero-panel product portrait stays bare.
+    const bool TrialCabinet=!Sample && !TrialSource && solar::trialac::connected(B);
+    if(TrialCabinet)DeviceBody(B,G,Preview,nullptr,0,true);
+    if(!Sample && !MountedStation && B.dualHMS() && (!B.labModel() || TrialSource))
+        DeviceBody(B,G,Preview,nullptr,1,TrialSource);
     const auto Face=B.unitAnchor().face;
     const FQuat Rot=Sample?Sample->Rotation:Tilt(B.unitInclination());
     const bool InCarton=Sample && Sample->InCarton;
     const bool Mounted=Face==solar::Face::Facade;
     // An AC retrofit leaves the original microinverter and its bracket intact.
-    const bool HasPack=Sample?Id>=0 && Id<solar::deviceCount && solar::batteryWh[Id]>0:!B.hasACStore() && B.storage()>0.;
+    const bool HasPack=Sample?Id>=0 && Id<solar::deviceCount && solar::batteryWh[Id]>0:
+        !TrialSource && !B.hasACStore() && B.storage()>0.;
     const bool Map0=solar::mapSeries::has(Id);
     const bool Sun=Id==20 || Id==21 || Map0;
     const bool NEP=Id==solar::bdm600x;
@@ -534,7 +540,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
     const int RailStation=Sample?Sample->Station:MountedStation;
     const bool RemoteRack=B.multiPV() && RailStation>0 && !InCarton;
     const double Lift=(!Sample || RemoteRack) && HasPack && !Hybrid && ShowPack?UpgradeStack(B,RailStation):0.;
-    const double Offset=RemoteRack || MountedStation?B.stationOffset(RailStation):0.;
+    const double Offset=TrialCabinet?solar::trialac::offset(B):RemoteRack || MountedStation?B.stationOffset(RailStation):0.;
     bool DrawingRail=false;
     double Shift=0.;
     auto At=[&](double X,double Y,double Z){
@@ -760,7 +766,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         }
         DrawingRail=false;
     }
-    if(const auto* TrialModel=B.labModel();TrialModel && !Sample)
+    if(const auto* TrialModel=B.labModel();TrialModel && !Sample && !TrialSource)
     {
         // The stand and cable routes stay with the home. Only the test
         // enclosure changes, using the physical dimensions of the variant.
@@ -798,6 +804,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             Part(At(X,Y,Z),{.23,Width,Height*std::hypot(1.,Slope)},Tone,
                 Rot*FQuat(FVector::RightVector,FMath::Atan(Slope)));
         };
+        if(TrialCabinet && Ready)TrialACLead(B,*TrialModel,Plinth,Offset);
         #include "SolarLabCabinets.inl"
         if(IsTrial("indevolt3000pro"))
         {
@@ -1049,8 +1056,13 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
                 for(double J:{-24.,24.}){
                     Block(-1.5,Bank+J,1.42,27.,4.,2.84,Rubber);
                     if(Mounted){
-                        Block(22.,Bank+J,(LidZ+4.5)*.5,4.,4.,LidZ+3.5,Iron);
-                        for(double Z:{2.,LidZ*.5,LidZ-4.5})Block(11.,Bank+J,Z,22.,2.6,2.4,Zinc);
+                        // Wall posts behind the tower. The foot rests on a
+                        // bracket arm below the rubber pad; the two ties stop
+                        // at the rear panel (X = 11.25) instead of running
+                        // through the E1 modules and the C1.
+                        Block(22.,Bank+J,(LidZ+1.6)*.5,4.,4.,LidZ+6.4,Iron);
+                        Block(3.5,Bank+J,-1.2,37.,2.6,2.4,Zinc);
+                        for(double Z:{LidZ*.5,LidZ-4.5})Block(15.625,Bank+J,Z,8.75,2.6,2.4,Zinc);
                     }
                 }
                 Block(-1.5,Bank,2.81,26.,58.,.38,Steel);

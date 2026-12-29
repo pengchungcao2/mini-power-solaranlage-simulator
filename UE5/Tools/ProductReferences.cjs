@@ -1,4 +1,5 @@
 // node UE5/Tools/ProductReferences.cjs <produkte directory> [--verify]
+// Verify the original PNGs or the published JPGs listed in masse.csv.
 // Read references from this checkout only. Never substitute reference numbers
 // for the instance measurements written by the Unreal capture pass.
 const fs = require('node:fs');
@@ -161,15 +162,27 @@ fs.mkdirSync(out,{recursive:true});
 fs.writeFileSync(path.join(out,'handbuch.csv'),'\ufeff'+csv+'\r\n');
 console.log(items.length+' products, '+refs.size+' reference entries. The reference table is not an engine measurement.');
 if(process.argv.includes('--verify')){
-  const actual=fs.readFileSync(path.join(out,'masse.csv'),'utf8').trim().split(/\r?\n/).slice(1);
+  const [header,...actual]=fs.readFileSync(path.join(out,'masse.csv'),'utf8').trim().split(/\r?\n/);
+  const baseHeader='nr,key,modell,breite_mm,tiefe_mm,hoehe_mm,instanzen,mittag,abend';
+  const withShell=header===baseHeader+',gehaeuse_breite_mm,gehaeuse_tiefe_mm,gehaeuse_hoehe_mm';
+  assert(withShell || header===baseHeader,'Unexpected measurement columns');
   assert.equal(actual.length,items.length,'Incomplete dimension capture');
+  const counts={png:0,jpg:0};
   for(const [i,row] of actual.entries()){
-    const [nr,key,,w,d,h,parts,day,evening]=row.split(',');
+    const [nr,key,,w,d,h,parts,day,evening,...shell]=row.split(',');
     assert(+nr===i+1 && key===items[i].key && [w,d,h,parts].every(n=>+n>0),'Invalid row '+row);
-    for(const image of [day,evening]){
-      const png=fs.readFileSync(path.join(out,image));
-      assert(png.length>45 && png.readUInt32BE(0)===0x89504e47 && png.toString('ascii',png.length-8,png.length-4)==='IEND','Incomplete PNG '+image);
+    assert(shell.length===(withShell?3:0) && shell.every((v,k)=>+v>0 && +v<=+[w,d,h][k]),'Invalid shell '+key);
+    for(const [image,hour] of [[day,'1300'],[evening,'1930']]){
+      const stem=nr.padStart(2,'0')+'-'+key+'-'+hour;
+      assert(image===stem+'.png' || image===stem+'.jpg','Unexpected image for '+stem+': '+image);
+      const data=fs.readFileSync(path.join(out,image));
+      const ext=path.extname(image).slice(1);
+      const complete=data.length>45 && (ext==='png'
+        ? data.toString('hex',0,8)==='89504e470d0a1a0a' && data.toString('ascii',data.length-8,data.length-4)==='IEND'
+        : data.readUInt16BE(0)===0xffd8 && data[2]===0xff && data.readUInt16BE(data.length-2)===0xffd9);
+      assert(complete,'Incomplete '+ext.toUpperCase()+' '+image);
+      counts[ext]++;
     }
   }
-  console.log('Verified '+actual.length+' dimensions and '+actual.length*2+' PNG files.');
+  console.log('Verified '+actual.length+(withShell?' product and shell':' product')+' dimensions and '+(counts.png+counts.jpg)+' files ('+counts.png+' PNG, '+counts.jpg+' JPG).');
 }

@@ -5,8 +5,9 @@ struct FPortraitItem { int Source,Id,Variant; const char *Key,*Name; };
 static constexpr FPortraitItem Portraits[]={
 #include "SolarProductList.inl"
 };
-CaptureLimit=2*int32(UE_ARRAY_COUNT(Portraits));
-const int32 ProductIndex=CaptureIndex/2;
+const bool ShadeCheck=FParse::Param(FCommandLine::Get(),TEXT("SolarPortraitCheck"));
+CaptureLimit=ShadeCheck?4:2*int32(UE_ARRAY_COUNT(Portraits));
+const int32 ProductIndex=ShadeCheck?(CaptureIndex<2?4:39):CaptureIndex/2;
 const bool LateSun=(CaptureIndex%2)!=0;
 const auto& Product=Portraits[ProductIndex];
 CaptureLabel=FString::Printf(TEXT("%02d-%s-%s"),ProductIndex+1,UTF8_TO_TCHAR(Product.Key),
@@ -58,12 +59,12 @@ if(!ProductBox.IsValid || !PieceCount) { StopCapture(TEXT("Empty product.")); re
 const FVector ProductSize=ProductBox.GetSize()*10.;
 if(!LateSun)
 {
-    FString Csv=ProductIndex?TEXT(""):TEXT("nr,key,modell,breite_mm,tiefe_mm,hoehe_mm,instanzen,mittag,abend\n");
+    FString Csv=CaptureIndex?TEXT(""):TEXT("nr,key,modell,breite_mm,tiefe_mm,hoehe_mm,instanzen,mittag,abend\n");
     Csv+=FString::Printf(TEXT("%d,%s,\"%s\",%.2f,%.2f,%.2f,%d,%s.png,%02d-%s-1930.png\n"),
         ProductIndex+1,UTF8_TO_TCHAR(Product.Key),UTF8_TO_TCHAR(Product.Name),ProductSize.Y,ProductSize.X,
         ProductSize.Z,PieceCount,*CaptureLabel,ProductIndex+1,UTF8_TO_TCHAR(Product.Key));
     if(!FFileHelper::SaveStringToFile(Csv,*FPaths::Combine(CaptureFolder,TEXT("masse.csv")),
-        FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),ProductIndex?FILEWRITE_Append:0))
+        FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),CaptureIndex?FILEWRITE_Append:0))
     { StopCapture(TEXT("Cannot write masse.csv.")); return; }
 }
 // Width or height (whichever limits framing) spans half the corresponding

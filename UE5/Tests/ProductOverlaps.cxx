@@ -1,6 +1,7 @@
 // Native audit. CheckProductOverlaps.ps1 extracts the actual installed
 // geometry code. This adapter captures its primitives before batching.
 #include "ProductOverlapCases.h"
+#include "SolarTrialAC.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -288,10 +289,13 @@ struct Pair {
     std::string matches;
 };
 bool isProduct(const std::string& k){
-    return k.starts_with("unit") || k.starts_with("pack") || k.starts_with("HIT") || k.starts_with("LUNA") || k=="ac-unit";
+    return k.starts_with("unit") || k.starts_with("pack") || k.starts_with("HIT") || k.starts_with("LUNA") ||
+           k=="ac-unit" || k.starts_with("trial-ac-");
 }
 std::vector<Pair> results;
 std::ofstream coverage("overlap-coverage.csv");
+std::ofstream footClearance("luna-clearance.csv");
+std::ofstream trialClearance("trial-ac-clearance.csv");
 std::ostream& operator<<(std::ostream& out,const FVector& p){return out<<p.X<<','<<p.Y<<','<<p.Z;}
 std::ostream& operator<<(std::ostream& out,const Case& c){
     return out<<c.name()<<','<<c.unit<<','<<c.map<<','<<c.lab<<','<<c.ac<<','<<c.packName()<<','<<c.packs
@@ -319,6 +323,32 @@ bool scan(solar::Game& g,Case c){
             lo={std::min(lo.X,a.c.X-h.X),std::min(lo.Y,a.c.Y-h.Y),std::min(lo.Z,a.c.Z-h.Z)};
             hi={std::max(hi.X,a.c.X+h.X),std::max(hi.Y,a.c.Y+h.Y),std::max(hi.Z,a.c.Z+h.Z)};
         }else others.push_back(a.number);
+    }
+    // Both feet and the inverter supports belong to the context, so
+    // the product/context pass below would never compare these pairs.
+    // A positive world-AABB gap bounds the true distance from below.
+    // Never interpret touching envelopes as a proven clear result.
+    if(c.mount==1 && (c.unit==21 || (c.map>=0 && c.unit>26))){
+        int arms=0;
+        for(int i:others) if(r.solids[i].group=="rack-luna-arm"){
+            ++arms;
+            std::map<std::string,double> gaps;
+            for(int j:others){
+                const auto& group=r.solids[j].group;
+                if(group!="rack" && !group.starts_with("cable-") && group!="wall-front-envelope")continue;
+                const auto d=r.solids[i].c-r.solids[j].c;
+                const auto h=ext[i]+ext[j];
+                const FVector gap{std::max(0.,std::abs(d.X)-h.X),std::max(0.,std::abs(d.Y)-h.Y),
+                                  std::max(0.,std::abs(d.Z)-h.Z)};
+                auto& best=gaps.try_emplace(group,gap.Size()).first->second;
+                best=std::min(best,gap.Size());
+            }
+            if(!gaps.contains("rack") || !gaps.contains("cable-bat"))
+                throw std::runtime_error("Missing LUNA mount or wiring");
+            for(const auto& [group,gap]:gaps)
+                footClearance<<c<<','<<i<<','<<group<<','<<gap*10.<<','<<(gap>1e-6?"clear":"review")<<'\n';
+        }
+        if(arms!=2)throw std::runtime_error("Missing LUNA support arms");
     }
     std::map<std::pair<std::string,std::string>,Pair> pairs;
     for(int i:subjects)for(int j:others){
@@ -360,6 +390,55 @@ bool scan(solar::Game& g,Case c){
     }
     if(!bounds.contains("unit0") || (c.ac>=0 && !bounds.contains("ac-unit")))
         throw std::runtime_error("Missing primary device");
+    if(solar::trialac::connected(b)){
+        const auto key=std::string("trial-ac-")+b.labModel()->key;
+        if(!bounds.contains(key) || !std::any_of(others.begin(),others.end(),
+                [&](int i){return r.solids[i].group=="cable-ac-trial";}))
+            throw std::runtime_error("Missing AC cabinet or AC lead");
+        for(const auto& [id,p]:pairs) if(p.subject==key && p.obstacle.starts_with("cable-pv"))
+            throw std::runtime_error("PV harness reaches a trial AC cabinet");
+        // Report positive lower bounds even when there is no collision row.
+        // The retained microinverter and its MC4 sockets are a separate part.
+        const auto& [lo,hi]=bounds.at(key);
+        const auto& [hostLo,hostHi]=bounds.at("unit0");
+        std::map<std::string,double> gaps,separation;
+        for(int j:others){
+            const auto& part=r.solids[j];
+            if(!part.group.starts_with("cable-pv"))continue;
+            const auto a=lo-(part.c+ext[j]),d=part.c-ext[j]-hi;
+            const FVector gap{std::max({0.,a.X,d.X}),std::max({0.,a.Y,d.Y}),std::max({0.,a.Z,d.Z})};
+            auto& best=gaps.try_emplace(part.group,gap.Size()).first->second;
+            best=std::min(best,gap.Size());
+            // A pitched stand and a long cable can have intersecting world
+            // boxes. Resolve the lower bound on each actual primitive pair.
+            // A strictly positive support-plane gap proves separation even
+            // for cylinders; failure to find an axis does not prove a hit.
+            for(int i:subjects){
+                const auto& body=r.solids[i];
+                if(body.group!=key)continue;
+                double lower=gap.Size();
+                auto test=[&](FVector direction){
+                    const auto n=direction.GetSafeNormal();
+                    if(n.SizeSquared()<.5)return;
+                    lower=std::max({lower,dot(n,part.support(-n)-body.support(n)),
+                                          dot(n,body.support(-n)-part.support(n))});
+                };
+                test(body.c-part.c);
+                for(auto axis:{body.q.i,body.q.j,body.q.k}){
+                    test(axis);
+                    for(auto other:{part.q.i,part.q.j,part.q.k})test(cross(axis,other));
+                }
+                for(auto axis:{part.q.i,part.q.j,part.q.k})test(axis);
+                auto& distance=separation.try_emplace(part.group,lower).first->second;
+                distance=std::min(distance,lower);
+            }
+        }
+        if(int(gaps.size())!=b.count)throw std::runtime_error("Missing PV harness");
+        for(const auto& [group,gap]:gaps)
+            trialClearance<<c<<','<<key<<','<<group<<','<<gap*10.<<','<<separation.at(group)*10.
+                          <<','<<(separation.at(group)>1e-6?"clear":"review")
+                          <<','<<lo<<','<<hi<<','<<hostLo<<','<<hostHi<<'\n';
+    }
     for(int k=1;k<=c.packs;++k) if(!bounds.contains("pack"+std::to_string(k)))
         throw std::runtime_error("Missing installed expansion module");
     for(auto& [key,p]:pairs)results.push_back(p);
@@ -383,6 +462,10 @@ int main(){
     controls();
     auto g=std::make_unique<solar::Game>();
     constexpr auto head="product,unit,map0,lab,ac,pack,packs,house,mount,";
+    footClearance<<head<<"arm_part,obstacle,aabb_gap_lower_mm,status\n"<<std::fixed<<std::setprecision(5);
+    trialClearance<<head<<"subject,obstacle,aabb_gap_lower_mm,separation_lower_mm,status,cab_lo_x_cm,cab_lo_y_cm,cab_lo_z_cm,"
+                         "cab_hi_x_cm,cab_hi_y_cm,cab_hi_z_cm,host_lo_x_cm,host_lo_y_cm,host_lo_z_cm,"
+                         "host_hi_x_cm,host_hi_y_cm,host_hi_z_cm\n"<<std::fixed<<std::setprecision(5);
     coverage<<head<<"status,anchor_u_cm,anchor_v_cm,device_parts,context_parts,pairs,panel_count\n";
     int missing=0,checked=0;
     auto variants=[&](int unit,int lab=-1,int ac=-1){

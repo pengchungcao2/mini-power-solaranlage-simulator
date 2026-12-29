@@ -1,0 +1,5 @@
+view,engine,width,height,camera_x_cm,camera_y_cm,camera_z_cm,pitch,yaw,hfov,items,wire_m,warmup_frames,sun_elevation_deg,sun_yaw_deg,missing_materials
+ueberschneidung-01,5.9.0-61469031+++UE5+Release-5.9,1920,1080,13.40,-441.90,152.60,-26.670,-111.122,36.00,0,68.715,32,64.746,172.854,
+ueberschneidung-02,5.9.0-61469031+++UE5+Release-5.9,1920,1080,12.00,-554.94,200.60,-10.912,113.688,36.00,0,68.715,34,64.746,172.854,
+ueberschneidung-03,5.9.0-61469031+++UE5+Release-5.9,1920,1080,704.87,-210.00,386.30,-17.784,58.109,36.00,0,18.536,37,64.746,172.854,
+ueberschneidung-04,5.9.0-61469031+++UE5+Release-5.9,1920,1080,680.10,-80.12,789.09,-0.744,-53.955,36.00,0,18.633,42,64.746,172.854,
