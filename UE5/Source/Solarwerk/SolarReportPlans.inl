@@ -135,7 +135,7 @@ Text material(const Build& b,Site site)
         for(int i=0;i<b.count;++i) if(b.panelSite(i)==site)
         {
             hooks+=b.joints(i,Step::Bolts);
-            if(b.adjacentCount(i,-1)%2==0) rails+=2;
+            if(b.railStart(i)) rails+=2;
             if(b.sleeve(i)) joins+=2;
             for(int j=0;j<b.clampCount(i);++j)
             {
