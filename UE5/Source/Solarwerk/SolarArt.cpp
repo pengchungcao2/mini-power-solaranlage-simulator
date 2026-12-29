@@ -960,7 +960,7 @@ public:
             Box(X+S*4.65,Y,H-2.35,5.4,W-9.16,4.7,Jamb);
             Box(X+S*6.14,Y,H-5.06,1.1,W-11.,.69,Rubber);
             Box(X+S*6.23,Y,11.44,.68,W-12.,4.,Iron);
-            Box(X+S*9.39,Y,9.52,5.9,W-9.,.42,Alloy);
+            Box(X+S*9.39,Y,9.52,5.9,W-9.3,.42,Alloy);
         }
         Box(X+S*8.,Y,8.,9.,W-9.,3.,Zinc);
         if(!Entry)
@@ -968,7 +968,7 @@ public:
             Box(X+S*6.8,Y+W*.196,H*.5,2.9,4.2,H-9.,Jamb);
             Box(X+S*6.5,Y+W*.32,H*.52,1.4,W*.22,H*.78,Iron);
             Box(X+S*7.3,Y+W*.32,H*.52,.5,W*.19,H*.75,Close?WindowCool:0x405766);
-            for(double K:{.32,.52,.72}) Box(X+S*7.9,Y+W*.32,H*K,1.1,W*.19,2.6,Dark);
+            for(double K:{.32,.52,.72}) Box(X+S*7.9,Y+W*.32,H*K,1.1,W*.19-.3,2.6,Dark);
         }
         Beam(FVector(X+S*6.,Y-41.,101.),FVector(X+S*7.6,Y-41.,101.),5.6,Zinc,true);
         Box(X+S*7.7,Y-41.,101.,.5,.7,2.6,Rubber);
@@ -1022,7 +1022,7 @@ public:
         }
         else Part(FVector(X+S*31.,Y,H+14.),FVector(65.9,W+27.,2.55),Iron,Tilt(-S*2.35));
         Box(X+S*62.,Y,H+12.47,4.,W+28.,4.7,Zinc);
-        Box(X+S*2.,Y,H+16.,5.,W+27.,9.,Dark);
+        Box(X+S*2.,Y,H+16.,5.,W+26.6,9.,Dark);
         for(double V:{-1.,1.})
         {
             const double At=Y+V*W*.44;
@@ -1165,7 +1165,7 @@ public:
             for(double End:{-1.,1.})
             {
                 Part(At(Span*.5,End*Width*.5,-12.),FVector(Span+4.,3.,24.),Fascia,Pitch);
-                Part(At(Span*.5,End*(Width*.5+1.6),-5.),FVector(Span+4.,1.,3.4),Dark,Pitch);
+                Part(At(Span*.5,End*(Width*.5+1.6),-5.),FVector(Span+3.2,1.,3.4),Dark,Pitch);
                 if(Close && End!=SharedEnd)
                 {
                     // Individual verge pieces wrap over the exposed bargeboard.
@@ -1173,10 +1173,12 @@ public:
                     for(int I=0;I<Rows;++I)
                     {
                         const int Tone=I%5!=1?Roof:CustomRoof?solar::exterior::tint(Roof,-8):Roof==Brick?0x94452e:Roof;
-                        Part(At((I+.5)*Depth,End*(Width*.5+.5),-1.6),FVector(Depth+.76,6.,6.1),Tone,Pan);
+                        // Alternate courses differ slightly in width. Equal ones
+                        // overlapped with their outer faces in one plane.
+                        Part(At((I+.5)*Depth,End*(Width*.5+.5),-1.6),FVector(Depth+.76,6.+.16*(I%2),6.1),Tone,Pan);
                     }
                 }
-                else Part(At(Span*.5,End*(Width*.5+.5),-.7),FVector(Span+4.,6.,6.),Roof,Pitch);
+                else Part(At(Span*.5,End*(Width*.5+.5),-.7),FVector(Span+3.6,6.,6.),Roof,Pitch);
             }
             // The triangular wall infill terminates inside the roof build-up.
             // From outside the edge profile is continuous at any roof pitch.
@@ -1202,7 +1204,8 @@ public:
                 Box(H.ridge(),Y+Side*H.halfWidth,H.edgeZ-2.,H.back-H.front,4.,5.,Dark);
             }
             Box(Edge.X-Side*5.,Y,H.edgeZ-17.,12.,Width-3.,18.,Fascia);
-            Box(Edge.X-Side*1.5,Y,H.edgeZ-24.,5.8,Width-3.,2.8,Iron);
+            // Shorter than the fascia, whose end faces it shared at all four corners.
+            Box(Edge.X-Side*1.5,Y,H.edgeZ-24.,5.8,Width-3.4,2.8,Iron);
             const FVector Trough(Edge.X+Side*6.,Y,H.edgeZ-13.);
             if(Close)
             {
@@ -1215,7 +1218,7 @@ public:
                     Part(Seat,FVector(3.32,Width,.49),Zinc,Tilt(Side*Bend));
                 }
                 Box(Trough.X+Side*6.02,Y,Trough.Z+2.42,.51,Width,5.18,Zinc);
-                Box(Trough.X-Side*6.02,Y,Trough.Z+2.68,.54,Width,5.72,Iron);
+                Box(Trough.X-Side*6.02,Y,Trough.Z+2.68,.54,Width-.6,5.72,Iron);
                 const FVector Lip=Trough+FVector(Side*6.1,0.,5.14);
                 Beam(Lip-FVector(0.,Width*.5,0.),Lip+FVector(0.,Width*.5,0.),1.74,Zinc,true);
                 for(double End:{-1.,1.})
@@ -1228,7 +1231,7 @@ public:
                 if(Reach>11.)
                 {
                     Box(Edge.X-Side*(Reach+10.)*.5,Y,H.edgeZ-24.65,Reach-10.,Width-5.,2.1,Fascia);
-                    Box(Edge.X-Side*(Reach-1.68),Y,H.edgeZ-25.91,3.25,Width-5.,.96,Iron);
+                    Box(Edge.X-Side*(Reach-1.68),Y,H.edgeZ-25.91,3.25,Width-5.4,.96,Iron);
                 }
             }
             else

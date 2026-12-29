@@ -147,12 +147,15 @@
         const double BackDepth=RoomBack-WindowSetback-1.;
         // The inside edge of a framed opening is shaded, not the outdoor
         // stucco. A deep ledge carries the occasional indoor plant.
-        const double Seat=-H*.5;
+        // The lining stands a quarter of a centimetre behind the rubber seal.
+        // Flush with it, the two shared a strip of the reveal behind the glass
+        // and flickered at every window.
+        const double Seat=-H*.5-.25;
         const double Mid=-(RoomBack+WindowSetback)*.5;
         for(double Side:{-1.,1.})
         {
-            Part(Point(Mid,Side*(W*.5+3.),0.),FVector(BackDepth+1.6,6.,H+8.),0x696b66,Q);
-            Part(Point(Mid,0.,Side*(H*.5+1.95)),FVector(BackDepth+1.87,W,3.9),Side<0.?0xaba9a4:0x696b66,Q);
+            Part(Point(Mid,Side*(W*.5+3.25),0.),FVector(BackDepth+1.6,6.,H+8.),0x696b66,Q);
+            Part(Point(Mid,0.,Side*(H*.5+2.2)),FVector(BackDepth+1.87,W+.5,3.9),Side<0.?0xaba9a4:0x696b66,Q);
         }
         // Keep one side of selected living-room windows open. The fanlight
         // continues over the folds, without a second layer of false mullions.
@@ -229,7 +232,9 @@
         auto Course=[&](double L,double R,double B,double T,double D,int Tone)
         {
             const double Rear=D<.5?-.08:.19;
-            Joinery->Between(0,L,R,B,T,.1,[&](double U,double Z,double W,double H)
+            // The dark backing stops short of the boards at every opening,
+            // so the two cut edges never lie in one plane.
+            Joinery->Between(0,L,R,B,T,D<.5?.3:.1,[&](double U,double Z,double W,double H)
             {
                 Box(Home.front-(D+Rear)*.5,U,Z,D-Rear,W,H,Tone);
             });
