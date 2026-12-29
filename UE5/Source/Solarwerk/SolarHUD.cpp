@@ -1930,12 +1930,37 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
     if(Access) AccessGuide(PlayerView);
     const bool Aligning=G.step==Step::Align;
     const bool Rising=G.step==Step::Rising;
-    Round(32,28,443,111,15,Ink);
+    // Install HUD after research/art/direction (screen s3): round white
+    // cards, tracked caps for the labels, figures in the display face.
+    const auto Caps=[&](float X,float Y,const FString& Text,float Height,const FLinearColor& Tint,float Width)
+    {
+        FaceTracking=95;
+        DrawFace(X,Y,this->Local(Text).ToUpper(),Height,Tint,Width,false,1);
+        FaceTracking=0;
+    };
+    const auto Figure=[&](float X,float Y,const FString& Reading,float Height,const FLinearColor& Tint,float Width)
+    {
+        const FString Text=this->Local(Reading);
+        FString Digits,Tail;
+        if(!SolarSplitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
+        const float TailHeight=Height*.56f,Gap=Height*.18f;
+        const float Need=FaceWidth(Digits,Height,3)+Gap+FaceWidth(Tail,TailHeight,1);
+        const float Fit=Need>Width && Need>0.f?Width/Need:1.f;
+        const float DigitsWidth=FaceWidth(Digits,Height,3)*Fit;
+        DrawFace(X,Y,Digits,Height,Tint,DigitsWidth,false,3);
+        DrawFace(X+DigitsWidth+Gap*Fit,Y+Height*.36f,Tail,TailHeight,Soft,FaceWidth(Tail,TailHeight,1)*Fit,false,1);
+    };
+    Round(32,31,443,113,26,rgb(0x1e3c5a,.10f));
+    Round(32,28,443,111,24,Ink);
     const bool Inputs=G.linkView() && G.links>=B.count;
-    Label(55,42,Sites[int(B.site)],18,Soft,173);
-    Typeface(342,41,Inputs?FString(TEXT("PV-Eingänge am Gerät")):
-        FString::Printf(TEXT("Modul %d von %d"),solarbranch::routingModule(G),B.count),19,Mint,217,true,1);
-    Typeface(54,69,Task(G),30,Snow,398,false,1);
+    Caps(56,44,Sites[int(B.site)],13.5f,Soft,173);
+    {
+        const FString Which=this->Local(Inputs?FString(TEXT("PV-Eingänge am Gerät")):
+            FString::Printf(TEXT("Modul %d von %d"),solarbranch::routingModule(G),B.count));
+        const float Wide=FMath::Min(217.f,FaceWidth(Which,17.5f,0));
+        DrawFace(451-Wide,42,Which,17.5f,Mint,Wide,false,0);
+    }
+    Typeface(55,68,Task(G),29,Snow,396,false,1);
     const double ItemProgress=(G.index+(G.seated()?.78:G.carrying() && !G.holdingLadder?.57:G.framed()?.32:0.))/(B.count+1.);
     double Progress=G.live()?1.:G.rigging()?.36*G.rig.cursor/G.rig.size:
         G.rig.size?.36+.64*ItemProgress:ItemProgress;
@@ -1947,13 +1972,24 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
             G.step==Step::Receive?.55:G.step==Step::Carry?.65:Aligning?.75:.80+.05*G.fastener;
         Progress=(G.index+Fraction)/(B.count+1.);
     }
-    Box(55,117,396,5,Sub);
-    Box(55,117,396.f*FMath::Clamp(float(Progress),0.f,1.f),5,Accent);
-    Round(1138,28,270,76,13,Ink);
-    Typeface(1156,35,FString::Printf(TEXT("%d Wp"),B.watts()*B.count),28,Snow,120,false,1);
-    Box(1286,40,1,23,Edge);
-    Typeface(1344,35,FString::Printf(TEXT("%02d:%02d"),int(G.elapsed)/60,int(G.elapsed)%60),28,Snow,88,true,1);
-    Label(1156,73,G.paid?TEXT("Restbudget   ")+Euros(G.balanceCents):FString(TEXT("SPIELSIMULATION")),17,Soft,232);
+    Round(55,118,396,4,2,Sub);
+    {
+        const float Done=396.f*FMath::Clamp(float(Progress),0.f,1.f);
+        if(Done>0.f) Round(55,118,Done,4,FMath::Min(2.f,Done*.5f),Accent);
+    }
+    // Three quiet columns: system size, time on the job, budget left.
+    Round(1122,31,286,80,26,rgb(0x1e3c5a,.10f));
+    Round(1122,28,286,78,22,Ink);
+    Caps(1141,42,TEXT("Anlage"),12.5f,Soft,74);
+    Figure(1140,60,FString::Printf(TEXT("%d Wp"),B.watts()*B.count),23,Snow,76);
+    Caps(1227,42,TEXT("Zeit"),12.5f,Soft,52);
+    DrawFace(1226,60,FString::Printf(TEXT("%02d:%02d"),int(G.elapsed)/60,int(G.elapsed)%60),23,Snow,54,false,3);
+    if(G.paid)
+    {
+        Caps(1291,42,TEXT("Restbudget"),12.5f,Soft,102);
+        Figure(1290,60,Euros(G.balanceCents),23,Snow,106);
+    }
+    else Caps(1291,58,TEXT("SPIELSIMULATION"),12.5f,Soft,104);
     if(PlayerView.WorkView.orbiting())
     {
         Round(32,710,226,66,12,Ink);
@@ -1966,9 +2002,11 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
         // visible above the alignment controls and before any early return.
         const float Left=Aligning?498.f:32.f,Top=Aligning?499.f:152.f;
         const int Remaining=B.count-G.index;
-        Box(Left,Top,443,47,Teal);
-        Box(Left+10,Top+7,36,33,Mint);
-        Label(Left+28,Top+11,TEXT("X"),20,OnAccent,32,true);
+        Round(Left,Top,443,47,16,Teal);
+        // Outlined key cap as on the chips.
+        Round(Left+11,Top+9,32,29,8,rgb(0x0077b8,.62f));
+        Round(Left+12.4f,Top+10.4f,29.2f,26.2f,6.6f,rgb(0xd6efff));
+        DrawFace(Left+27,Top+14,TEXT("X"),18,Mint,26,true,1);
         Label(Left+61,Top+12,Remaining==1?FString(TEXT("Letztes Modul montieren")):
             FString::Printf(TEXT("Restliche %d Module montieren"),Remaining),19,Snow,367);
     }
@@ -2069,7 +2107,8 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
     }
     if(PlayerView.Inspect)
     {
-        Box(320,701,800,60,Ink);
+        Round(320,704,800,62,28,rgb(0x1e3c5a,.10f));
+        Round(320,701,800,60,26,Ink);
         Label(720,721,TEXT("Maus / A D   drehen     Mausrad   zoomen     F   zentrieren     V   zurück"),20,Mint,757,true);
         return;
     }
@@ -2086,10 +2125,14 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
             Kind==solar::Part::HandrailHook?TEXT("J-Haken hinten am oberen Modulrahmen befestigen"):
             Kind==solar::Part::Arm?TEXT("Teleskoparm hinten am unteren Modulrahmen befestigen"):
             Kind==solar::Part::ShortRail?TEXT("Profilschiene am Geländer ausrichten"):TEXT("Strebe ausrichten");
-        Box(365,690,710,72,Ink);
+        Round(365,693,710,74,26,rgb(0x1e3c5a,.10f));
+        Round(365,690,710,72,24,Ink);
         Label(720,704,Seat,21,Mint,675,true);
-        Box(394,742,652,4,Teal);
-        Box(394,742,652.f*float(FMath::Clamp((1.-G.placement)/(Kind==solar::Part::RoofHook?1.:.81),0.,1.)),4,Mint);
+        Round(394,742,652,4,2,Teal);
+        {
+            const float Seated=652.f*float(FMath::Clamp((1.-G.placement)/(Kind==solar::Part::RoofHook?1.:.81),0.,1.));
+            if(Seated>0.f) Round(394,742,Seated,4,FMath::Min(2.f,Seated*.5f),Mint);
+        }
         return;
     }
     const bool TeamLift=B.balcony() && (G.step==Step::Receive || G.step==Step::Carry);
@@ -2576,7 +2619,7 @@ void ASolarHUD::Compare(const ASolarPawn& PlayerView)
     const float Cols[]={100,405,551,682,812,954,1090,1241,1355};
     // Units stay in their own case, so the heads are not set in capitals.
     for(int I=0;I<8;++I) DrawFace(Cols[I],167,Local(Heads[I]),15.5f,Soft,Cols[I+1]-Cols[I]-12,false,1);
-    Box(96,193,1246,1,Edge);
+    Box(96,187,1246,1,Edge);
     for(int I=0;I<4;++I)
     {
         const float Y=201.f+I*50.f;
@@ -3051,11 +3094,13 @@ void ASolarHUD::StageBar(const ASolarPawn& Pawn)
     const auto Stage=Pawn.Session.stage;
     const int Current=int(Stage);
     const TCHAR* Stages[]={TEXT("Entwurf"),TEXT("Einkauf"),TEXT("Anlieferung"),TEXT("Auspacken"),TEXT("Montage")};
-    Round(598,28,244,61,12,Ink);
-    Typeface(635,34,FString::Printf(TEXT("%02d"),Current+1),35,Mint,42,true,2);
-    Box(664,40,1,24,Edge);
+    // Stage pill of the mock: number on a blue tile, stage name beside it.
+    Round(598,31,244,63,24,rgb(0x1e3c5a,.10f));
+    Round(598,28,244,61,22,Ink);
+    Round(611,37,46,30,10,Gold);
+    DrawFace(634,41,FString::Printf(TEXT("%02d"),Current+1),22,OnAccent,40,true,3);
     Typeface(748,40,Stages[Current],23,Snow,144,true,1);
-    for(int I=0;I<5;++I) Box(617+I*42.f,74,38,4,I==Current?Gold:I<Current?Mint:Sub);
+    for(int I=0;I<5;++I) Round(617+I*42.f,75,38,4,2,I==Current?Gold:I<Current?Mint:Sub);
 }
 
 void ASolarHUD::Compass(const ASolarPawn& Pawn)
