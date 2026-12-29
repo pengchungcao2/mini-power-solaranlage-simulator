@@ -3509,7 +3509,8 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
             const float Warm=(1.f-Wet)*(Yard?1.f-Yard->DuskLevel():1.f);
             Grade.bOverride_ColorGammaShadows=true;
             const double Twilight=Yard?Yard->DuskLevel():0.;
-            Grade.ColorGammaShadows=FVector4(1.015+.009*Twilight,1.034+.016*Twilight,1.058+.054*Twilight,1.);
+            // Only a trace of extra blue in the dusk shadows: the light is blue already.
+            Grade.ColorGammaShadows=FVector4(1.015+.009*Twilight,1.034+.016*Twilight,1.058+.020*Twilight,1.);
             Grade.bOverride_ColorGainHighlights=true;
             Grade.ColorGainHighlights=FVector4(1.+.037*Warm,1.+.009*Warm,1.-.032*Warm,1.);
             Grade.bOverride_LocalExposureHighlightContrastScale=true;
@@ -3645,7 +3646,7 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
         const auto SunVector=Life.active?Life.sun():Session.review.sun();
         const float SunHeight=float(SunVector.up);
         const float Night=Shade*(1.f-FMath::SmoothStep(-.195f,-.058f,SunHeight));
-        Post.AutoExposureBias=.44f-2.35f*Shade*Shade-1.29f*Night-DiffuseBias*(1.f-Shade);
+        Post.AutoExposureBias=.44f-2.35f*Shade*Shade-1.05f*Night-DiffuseBias*(1.f-Shade);
         const bool Room=StudioRoom || (Life.active && AppView==1);
         if(!Room && !Session.detail && !Session.acView() && !Session.cablePending() &&
            !Session.mountView() && !Session.linkView())
@@ -3657,8 +3658,10 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
             {
                 // Keep the material colours. Lift the shaded side of the roof
                 // locally and let direct light and atmospheric scattering tint it.
-                Post.AutoExposureBias+=.23f*Dawn+.24f*Gold-.88f*Blue-.20f*Dark;
-                Post.ColorSaturation.W*=1.f-.12f*Dawn-.04f*Gold-.11f*Blue-.13f*Dark;
+                // The blue hour stays half a stop above its earlier level, so
+                // roofs, walls and the garden keep their outlines.
+                Post.AutoExposureBias+=.23f*Dawn+.24f*Gold-.40f*Blue-.20f*Dark;
+                Post.ColorSaturation.W*=1.f-.12f*Dawn-.04f*Gold-.06f*Blue-.10f*Dark;
                 Post.bOverride_ColorGammaShadows=true;
                 Post.ColorGammaShadows.W*=1.f+.32f*Dawn+.46f*Gold;
                 Post.bOverride_ColorGainShadows=true;
