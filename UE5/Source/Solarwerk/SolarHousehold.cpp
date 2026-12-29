@@ -1180,7 +1180,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             Label(X,40,Types[I],17,Soft,182);
             Label(X,70,Total(I),23,I==2?Lime:Snow,177);
         }
-        Label(54,115,L.pendingConnection()?TEXT("Lokale Simulation   ·   Fernabfrage unterbrochen"):TEXT("Schätzung seit Simulationsbeginn   ·   Keine Messwerte"),17,Soft,845);
+        if(L.pendingConnection()) Label(54,115,TEXT("Lokale Simulation   ·   Fernabfrage unterbrochen"),17,Soft,845);
         Label(1176,115,Alert,18,L.incident()?Mint:Mint,425,true);
     }
     if(Page==1 || Page==3)

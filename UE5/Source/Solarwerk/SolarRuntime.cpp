@@ -3730,7 +3730,8 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
                 // Seen in the engine at .0075: eaves and ridge were soft and the
                 // whole house read as out of focus. The house stays sharp now,
                 // only the far garden and the near edge of the frame soften.
-                TiltOff?0.f:TiltRoom?.0016f:Life.active || Session.finished()?.0030f:.0022f);
+                // The cutaway of the rooms is the model on the table: the full blur there too.
+                TiltOff?0.f:TiltRoom?.0034f:Life.active || Session.finished()?.0030f:.0022f);
         }
     };
     OutResult.Location=Eye;
