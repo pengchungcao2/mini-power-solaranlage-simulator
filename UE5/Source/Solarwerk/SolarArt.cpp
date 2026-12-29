@@ -96,6 +96,56 @@ const TCHAR* Finish(int Rgb)
     }
 }
 FQuat Tilt(double Pitch) { return FRotator(Pitch,0.,0.).Quaternion(); }
+// Paint of the Miniatur model, art/style-presets.json: the palette for clay
+// roofs, slate and cells; every other colour brighter and fuller. Dark trim
+// stays dark, so frames and cables keep their line.
+FLinearColor ToyTone(int Rgb)
+{
+    auto Swatch=[](int Hex){ return FLinearColor::FromSRGBColor(FColor(uint8(Hex>>16),uint8(Hex>>8),uint8(Hex),255)); };
+    switch(Rgb)
+    {
+        case Brick: return Swatch(0xe8703c);
+        case 0xb05d43: return Swatch(0xee7a44);
+        case 0x94452e: return Swatch(0xe06a38);
+        case 0x894834: return Swatch(0xdc6635);
+        case Slate: return Swatch(0x6c7fa0);
+        case Cell: case CellDeep: case CellSoft: return Swatch(0x2b50c0);
+        default: break;
+    }
+    FLinearColor Paint=Swatch(Rgb).LinearRGBToHSV();
+    const float Lift=FMath::SmoothStep(.035f,.16f,Paint.B);
+    Paint.G=FMath::Min(Paint.G*(1.f+.3f*Lift),1.f);
+    Paint.B=1.f-(1.f-Paint.B)*(1.f-.15f*Lift);
+    Paint=Paint.HSVToLinearRGB();
+    Paint.A=1.f;
+    return Paint;
+}
+}
+
+void ASolarSet::ApplyPicture()
+{
+    const bool Painted=solarlook::Picture==1;
+    for(const auto& Kept:PhotoFinish)
+    {
+        const auto* Found=Batches.Find(Kept.Key);
+        if(!Found || !Found->Get() || !Kept.Value) continue;
+        if(Painted && Surface)
+        {
+            auto* Paint=UMaterialInstanceDynamic::Create(Surface.Get(),Found->Get());
+            FLinearColor Tone=solarpaint::ToyTone(Kept.Key&0xffffff);
+            Paint->SetVectorParameterValue(TEXT("Color"),Tone);
+            Paint->SetScalarParameterValue(TEXT("Roughness"),.8f);
+            (*Found)->SetMaterial(0,Paint);
+            if(PhotoDry.Contains(Kept.Key)) { Tone.A=.73f; DrySurface.Add(Kept.Key,Tone); }
+        }
+        else
+        {
+            (*Found)->SetMaterial(0,Kept.Value.Get());
+            if(const auto* Dry=PhotoDry.Find(Kept.Key)) DrySurface.Add(Kept.Key,*Dry);
+        }
+    }
+    SurfaceKey=-1;
+    PictureBuilt=solarlook::Picture;
 }
 
 FString ASolarSet::MissingSurfaces()
@@ -814,6 +864,21 @@ public:
                     }
                     Mat->SetVectorParameterValue(TEXT("Color"),SurfaceColor);
                     Slot->SetMaterial(0,Mat);
+                    // Finishes Miniatur paints over: masonry, plaster, timber
+                    // and clay, the cells, and plain painted parts. Lawn and
+                    // fields stay with the terrain they lie on; glass, metal
+                    // and guide outlines keep their own material.
+                    const bool PaintPhoto=Textured && FCString::Strcmp(ParentName,TEXT("M_Meadow"))!=0 &&
+                        FCString::Strcmp(ParentName,TEXT("M_Gravel"))!=0 && FCString::Strcmp(ParentName,TEXT("M_Pane"))!=0 &&
+                        FCString::Strcmp(ParentName,TEXT("M_Bark"))!=0 && FCString::Strcmp(ParentName,TEXT("M_Foliage"))!=0;
+                    const bool PaintPlain=!Textured && !Metal && !Polished && !Pane && Coating.roughness<=0.f && Tint!=Glass &&
+                        Tint!=OutlineObject && Tint!=OutlineSelected && Tint!=OutlineError;
+                    if(PaintPhoto || PaintPlain || Tint==Cell || Tint==CellDeep || Tint==CellSoft)
+                    {
+                        Set.PhotoFinish.Add(Pair.Key,Mat);
+                        if(const auto* DryTone=Set.DrySurface.Find(Pair.Key)) Set.PhotoDry.Add(Pair.Key,*DryTone);
+                        if(solarlook::Picture==1) Set.PictureBuilt=-1;
+                    }
                 }
                 const bool Guide=Tint==OutlineObject || Tint==OutlineSelected || Tint==OutlineError;
                 if(!CastShadows || Guide || (Shape==0 && Tint==0x6a854e) || (Shape>=92 && Shape<=95 && Set.WasReview)) Slot->SetCastShadow(false);
@@ -899,6 +964,8 @@ public:
                 Slot->MarkRenderInstancesDirty();
             }
         }
+        // Batches made in this pass take the paint of the picture style.
+        if(Set.PictureBuilt!=solarlook::Picture) Set.ApplyPicture();
         if(Animate)
         {
             Set.SparePoses=MoveTemp(Set.PreviousPoses);

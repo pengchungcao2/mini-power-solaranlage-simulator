@@ -127,6 +127,9 @@ public:
     void TimeOfDay(const solar::Game& G,const solar::Life* Life=nullptr,bool InteriorShot=false,bool ServiceScene=false,
                    float Rain=0.f,float Flakes=0.f,float Overcast=0.f);
     void SeeThrough(bool Open);
+    // Miniatur shows a painted model: swaps the photographed finishes of this
+    // set for flat paint, and back for Wohnlicht.
+    void ApplyPicture();
     void SnowLayer(const solar::Build& B,double Cover);
     void FallingWater(const solar::Build& B,double Time,FVector Camera,float Rain,float Snow,bool Ice);
     void SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast,float Sunset=0.f);
@@ -189,6 +192,10 @@ private:
     TMap<int32,FLinearColor> DrySurface;
     int32 SurfaceKey=0,CloudKey=0;
     UPROPERTY() TMap<int32,TObjectPtr<UInstancedStaticMeshComponent>> Batches;
+    // The finish each batch was built with, kept while Miniatur paints over it.
+    UPROPERTY() TMap<int32,TObjectPtr<UMaterialInterface>> PhotoFinish;
+    TMap<int32,FLinearColor> PhotoDry;
+    int32 PictureBuilt=0;
     friend class FSolarPainter;
 };
 UCLASS()

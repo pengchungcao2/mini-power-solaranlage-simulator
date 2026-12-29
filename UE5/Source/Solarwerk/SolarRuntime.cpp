@@ -8,6 +8,7 @@
 #include "SolarRatchet.h"
 #include "SolarMotion.h"
 #include "RadioMenu.h"
+#include "EngineUtils.h"
 
 #include "Camera/CameraTypes.h"
 #include "SolarLook.h"

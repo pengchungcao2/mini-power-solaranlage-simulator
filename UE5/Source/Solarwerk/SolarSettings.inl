@@ -349,6 +349,9 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     if(Settings.look!=Before.look)
     {
         solarlook::ChoosePicture(Tour.IsValid() || CaptureIndex>=0?0:Settings.look);
+        // Every set repaints its batches: flat paint for Miniatur, the
+        // photographed finishes for Wohnlicht.
+        for(TActorIterator<ASolarSet> EachSet(GetWorld());EachSet;++EachSet) EachSet->ApplyPicture();
         // The comparison views are captured again with the new picture.
         LabLight=-999;
         LabDirty=7;
