@@ -2,6 +2,7 @@
 #include "SolarPhoto.h"
 #include "SolarExterior.h"
 #include "SolarRoofHook.h"
+#include "SolarDrapery.h"
 namespace solarpaint {
 #include "colours.inl"
 FQuat Tilt(double Pitch) { return FRotator(Pitch,0.,0.).Quaternion(); }

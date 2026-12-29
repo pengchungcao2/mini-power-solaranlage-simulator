@@ -15,6 +15,7 @@
 #include "SolarRenderWork.h"
 #include "SolarHardwareFinish.h"
 #include "SolarTrialAC.h"
+#include "SolarDrapery.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"

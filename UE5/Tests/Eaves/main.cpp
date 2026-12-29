@@ -46,6 +46,7 @@ struct FRotationMatrix
 #include "SolarPhoto.h"
 #include "SolarExterior.h"
 #include "SolarRoofHook.h"
+#include "SolarDrapery.h"
 #include "files.inl"
 namespace solarpaint {
 #include "colours.inl"

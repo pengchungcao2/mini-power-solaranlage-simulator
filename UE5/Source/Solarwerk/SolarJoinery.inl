@@ -82,7 +82,9 @@
                 Tangents[ID]=FVector3f(DU.GetSafeNormal());
                 Signs[ID]=1.f;
                 UV.Set(ID,0,FVector2f(float(U*.47),float(V*1.65)));
-                const float Shade=float(.78+.055*P.X-.13*V*V*V);
+                // Soft folds: a wider swing of the shade drew the panel as
+                // separate white and dark strips behind the glass.
+                const float Shade=float(.80+.028*P.X-.10*V*V*V);
                 Colours[ID]=FVector4f(Shade,Shade,Shade,1.f);
                 if(!I || !J) continue;
                 const FVertexInstanceID First[]={IDs[J-1][I-1],IDs[J][I-1],ID};
@@ -115,7 +117,9 @@
             if(!Parent) return;
             auto* Fabric=UMaterialInstanceDynamic::Create(Parent,&Set);
             if(!Fabric) return;
-            Fabric->SetVectorParameterValue(TEXT("Color"),FLinearColor(.76f,.99f,1.04f));
+            // Unbleached linen, a step below the white of the frame, so the
+            // cloth neither glares by day nor shines out of a lit room.
+            Fabric->SetVectorParameterValue(TEXT("Color"),FLinearColor(.63f,.78f,.79f));
             Fabric->SetScalarParameterValue(TEXT("Roughness"),.91f);
             auto* Mesh=DraperyMesh(Fabric);
             if(!Mesh) return;
@@ -159,14 +163,19 @@
         }
         // Keep one side of selected living-room windows open. The fanlight
         // continues over the folds, without a second layer of false mullions.
+        // SolarDrapery.h places each panel: behind frame and glass, inside
+        // the lining at the sides, head and sill, off the centre post and
+        // clear of whatever stands on the sill.
         const bool Accessible=A.H>216.;
+        const bool Sill=!Accessible && A.Face<2 && W>=114.;
+        const bool Planted=Sill && A.Room%3!=2;
+        const double LedgeAt=!Sill?0.:Planted?(A.Room%2?.163:-.175)*W:(A.Room%2?-.21:.19)*W;
+        const double LedgeRadius=!Sill?0.:Planted?solar::drapery::PlantRadius:solar::drapery::JugRadius;
         for(double Side:{-1.,1.})
         {
-            const int Variation=(A.Room+(Side>0.?A.Room/3+5:1))%9;
-            if((Variation==1 || Variation==6) && !Accessible) continue;
-            const double Width=W*(.098+.021*Variation);
-            const double Centre=Side*((W-Width)*.5-.54);
-            Drapery(Point(-25.8,Centre,1.2),Q,.87+.08*(Variation%4),Width,H-4.);
+            const auto Hung=solar::drapery::hang(W,H,A.Room,Side,Accessible,LedgeAt,LedgeRadius);
+            if(!Hung.hung) continue;
+            Drapery(Point(solar::drapery::Depth,Hung.centre,Hung.lift),Q,Hung.scale,Hung.width,Hung.height);
         }
         if(!End)
         {
@@ -175,9 +184,9 @@
             Part(Point(-20.,2.15,-7.),FVector(2.1,1.4,1.4),Alloy,Q);
             Part(Point(-21.22,2.15,-12.),FVector(1.48,1.56,11.8),Zinc,Q);
         }
-        if(!Accessible && A.Face<2 && W>=114. && A.Room%3!=2)
+        if(Planted)
         {
-            const double Position=(A.Room%2?.163:-.175)*W;
+            const double Position=LedgeAt;
             const int Pot=A.Room%2?0xaba9a4:0x6a6b69;
             const auto Ground=Point(-32.8,Position,Seat);
             const auto Up=FVector::UpVector;
@@ -186,10 +195,10 @@
             Beam(Ground+Up*14.,Ground+Up*14.62,13.07,0x60432d,true);
             Model(98,Ground+Up*14.3,FRotator(0.,A.Room*47.,0.).Quaternion(),FVector(.326,.326,.56));
         }
-        else if(!Accessible && A.Face<2 && W>=114.)
+        else if(Sill)
         {
             // Ledges without a plant carry a glazed jug, off centre.
-            const auto Ground=Point(-32.8,(A.Room%2?-.21:.19)*W,Seat);
+            const auto Ground=Point(-32.8,LedgeAt,Seat);
             const auto Up=FVector::UpVector;
             Beam(Ground,Ground+Up*11.,8.4,0x8f968f,true);
             Beam(Ground+Up*10.6,Ground+Up*15.4,4.6,0x8f968f,true);
