@@ -82,6 +82,13 @@ void ASolarPawn::EditEnvironment(APlayerController* PC)
         }
         if(Reach>4000.) EnvZoom=FMath::Clamp((Reach+500.)/2550.,1.,4.8);
     };
+    // Scenery of the neighbourhood. It is not part of the draft: it changes
+    // no shadow and no yield and is kept with the preferences.
+    for(int I=0;I<2;++I) if(On(envScenery(I)))
+    {
+        ChooseSurroundings(SurroundingsKind()==I+1?0:I+1);
+        return;
+    }
     if(On(envReset) || Press(EKeys::Home)) { ResetView(); return; }
     if(On(envTop) || Press(EKeys::V)) { EnvPitch=EnvPitch>89.?64.:89.9; EnvGrip=0; return; }
     const bool InView=Cursor && envViewport.hit(X,Y);
@@ -274,10 +281,14 @@ void ASolarHUD::EnvironmentPanel(const ASolarPawn& Pawn)
         Label(1214,370,TEXT("Dann mit der Maus verschieben."),18,Soft,349,true);
     }
     Box(1039,601,351,1,Edge);
-    Label(1039,623,!OK?FString(TEXT("Eigenes Haus und Anlage freihalten.")):
+    {
+        const TCHAR* Sceneries[]={TEXT("Lindenallee"),TEXT("Streuobstwiese")};
+        for(int I=0;I<2;++I) Key(envScenery(I),Sceneries[I],false,Pawn.SurroundingsKind()==I+1);
+    }
+    Label(1039,653,!OK?FString(TEXT("Eigenes Haus und Anlage freihalten.")):
         !Pawn.EnvNote.IsEmpty()?Pawn.EnvNote:Pick?FString(TEXT("Pfeiltasten   ·   25 cm verschieben")):
-        FString(TEXT("1 – 3   ·   Objekt hinzufügen")),18,!OK || !Pawn.EnvNote.IsEmpty()?Mint:Mint,351);
-    Label(1039,657,Pick?TEXT("Umschalt   ·   5 cm   /   Tab   ·   Wechsel"):TEXT("Tab   ·   Nächstes Objekt wählen"),16,Soft,351);
+        FString(TEXT("1 – 3   ·   Objekt hinzufügen")),17,!OK || !Pawn.EnvNote.IsEmpty()?Mint:Mint,351);
+    Label(1039,679,Pick?TEXT("Umschalt   ·   5 cm   /   Tab   ·   Wechsel"):TEXT("Tab   ·   Nächstes Objekt wählen"),16,Soft,351);
     Key(envCancel,TEXT("Abbrechen"));
     if(OK) Key(envApply,TEXT("Übernehmen"),true);
     else Label(envApply.center(),723,TEXT("Übernehmen"),20,Soft,175,true);

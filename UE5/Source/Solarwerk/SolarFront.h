@@ -131,6 +131,9 @@ constexpr Rect job(int I) { return {76.f+198*(I%2),194.f+37*(I/2),190,32}; }
 constexpr Rect place{76,335,190,43}, city{274,335,190,43};
 constexpr Rect height{76,411,190,43}, heading{274,411,190,43};
 constexpr Rect funds{76,497,388,28}, block{76,553,388,48};
+// Scenery of the neighbourhood on the location sheet: Lindenallee and
+// Streuobstwiese, between the surroundings switch and the start buttons.
+constexpr Rect scenery(int I) { return {76.f+198*I,605,190,31}; }
 constexpr Rect panel{76,228,388,48}, count{76,314,190,44}, angle{274,314,190,44}, device{76,400,388,48};
 constexpr Rect stationChoice(int I,int Panels=4)
 {
@@ -307,6 +310,8 @@ constexpr Rect envPick(int Dir) { return {Dir<0?1039.f:1344.f,207,46,46}; }
 constexpr Rect envSize(int Dir) { return {Dir<0?1039.f:1344.f,304,46,45}; }
 constexpr Rect envHeight(int Dir) { return {Dir<0?1039.f:1344.f,390,46,45}; }
 constexpr Rect envFocus{1039,535,179,44},envRemove{1226,535,164,44};
+// The same two sceneries in the surroundings editor of the live view.
+constexpr Rect envScenery(int I) { return {1039.f+179*I,608,172,36}; }
 constexpr Rect envCancel{1039,708,154,53},envApply{1201,708,189,53};
 constexpr Rect envTop{46,719,148,46},envReset{202,719,164,46};
 constexpr Rect envZoom(int Dir) { return {Dir<0?374.f:428.f,719,46,46}; }

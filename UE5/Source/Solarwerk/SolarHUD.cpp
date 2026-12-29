@@ -1264,6 +1264,13 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         Label(82,566,TEXT("Umgebung anzeigen"),20,Snow,270);
         Round(395,565,52,24,12,B.emptyLot?Soft:Mint);
         Round(B.emptyLot?398:426,568,18,18,9,Ink);
+        // Two sceneries on top of the village. A second click on the lit
+        // one returns to the village as built.
+        if(!P.CareerMode)
+        {
+            const TCHAR* Sceneries[]={TEXT("Lindenallee"),TEXT("Streuobstwiese")};
+            for(int I=0;I<2;++I) Pick(scenery(I),Sceneries[I],!B.emptyLot && P.SurroundingsKind()==I+1,B.emptyLot);
+        }
         if(P.CareerMode) Label(77,610,C.best[Level]?Medals[Level]:Locked?TEXT("Noch gesperrt"):TEXT("Auftrag verfügbar"),16.5f,Locked?Warn:Mint,385);
     }
     else

@@ -1076,6 +1076,13 @@ void ASolarPawn::Config(APlayerController* PC)
                 Spin(height,3); Spin(heading,4);
                 if(funds.hit(X,Y)) {BudgetDrag=true; Row=9;}
                 if(block.hit(X,Y)) {Row=10; By=1;}
+                // Scenery only: no build value changes, so no row is stepped.
+                if(!CareerMode && !B.emptyLot)
+                    for(int I=0;I<2;++I) if(scenery(I).hit(X,Y))
+                    {
+                        ChooseSurroundings(SurroundingsKind()==I+1?0:I+1);
+                        return;
+                    }
                 if(!CareerMode)
                 {
                     if(shellReset.hit(X,Y))

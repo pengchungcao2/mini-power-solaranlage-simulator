@@ -102,6 +102,8 @@ struct FSolarExteriorStamp
     solar::Site Site;
     int32 Style,Height,Width,Depth,Pitch,Heading;
     bool Large,Empty,Edited;
+    // Scenery variant of the neighbourhood, set by ASolarSet::Environment.
+    int32 Scenery=0;
     explicit FSolarExteriorStamp(const solar::Build& B)
       :Design(B.design),Site(B.site),Style(B.homeStyle),Height(B.heightStep),
        Width(B.widthStep),Depth(B.depthStep),Pitch(B.roofAngle),Heading(B.headingDeg),
@@ -236,6 +238,10 @@ public:
     int CityChoice=-1;
     solarcity::Coordinates CityCoordinates;
     void CityInput(APlayerController* PC);
+    // Scenery of the neighbourhood: 0 village as built, 1 Lindenallee,
+    // 2 Streuobstwiese. Stored in the preferences file, never in a save.
+    int32 SurroundingsKind() const;
+    void ChooseSurroundings(int32 Kind);
     int32 Row=1, Choice=0;
     int32 Item=0, Award=0;
     int32 OrderDetail=-1;
