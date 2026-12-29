@@ -1353,7 +1353,7 @@ void ASolarPawn::TickTour(APlayerController* PC)
         for(int I=0;I<solartext::count;++I)
         {
             const int At=4+I*16,Pick=(I+1)%solartext::count;
-            HitLanguage(At,solarsettings::homeLanguage);
+            HitLanguage(At,solarsettings::homeLanguageRect());
             Check(At+4,SettingsOpen && LanguageOpen && LanguageDirect,TEXT("language-home"));
             HitLanguage(At+6,solarsettings::languageTile(Pick));
             if(A==At+10)
@@ -1383,7 +1383,7 @@ void ASolarPawn::TickTour(APlayerController* PC)
             const auto* Var=IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
             return Var && FMath::Abs(Var->GetFloat()-Value)<.1f;
         };
-        HitSetting(4,solarfront::graphics);
+        HitSetting(4,solarfront::homeGraphics());
         Check(8,SettingsOpen,TEXT("settings-home"));
         HitSetting(9,solarsettings::info);
         Check(11,InfoOpen && SettingsOpen,TEXT("settings-info"));
@@ -1420,7 +1420,7 @@ void ASolarPawn::TickTour(APlayerController* PC)
         Check(162,Settings==solarsettings::Preferences{},TEXT("settings-defaults"));
         Tap(166,EKeys::Escape);
         Check(170,!SettingsOpen && !Paused,TEXT("settings-dismiss"));
-        HitSetting(172,solarsettings::homeInfo);
+        HitSetting(172,solarsettings::homeInfoRect());
         Check(175,InfoOpen && SettingsOpen,TEXT("home-info"));
         Tap(178,EKeys::Enter);
         Check(181,!InfoOpen && !SettingsOpen,TEXT("home-dismiss"));

@@ -94,23 +94,23 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
         }
         Typeface(1138,Y-11,FString::Printf(TEXT("%d %%"),Volumes[I]),21,Snow,71,true,1);
     }
-    Box(285,409,869,1,Edge);
+    Box(285,381,869,1,Edge);
     Cursor(3,radioSwitch.mid());
-    Typeface(285,437,TEXT("Mini Power Radio"),26,Snow,310,false,1);
-    Label(600,439,P.RadioFailed?FString(TEXT("Keine Audioausgabe")):P.RadioLoading?FString(TEXT("Wird geladen …")):
+    Typeface(285,403,TEXT("Mini Power Radio"),26,Snow,310,false,1);
+    Label(600,405,P.RadioFailed?FString(TEXT("Keine Audioausgabe")):P.RadioLoading?FString(TEXT("Wird geladen …")):
         FString(solarfront::Tracks[P.RadioSong]),21,P.RadioFailed?Warn:Soft,274);
     Chip(radioSwitch.x,radioSwitch.y,radioSwitch.w,radioSwitch.h,
         P.RadioPlaying?TEXT("Pausieren    ·    F6"):TEXT("Abspielen    ·    F6"),false,P.RadioPlaying);
-    Box(285,496,869,1,Edge);
-    Cursor(4,550);
-    Typeface(285,538,TEXT("Grafik"),24,Snow,104,false,1);
+    Box(285,452,869,1,Edge);
+    Cursor(4,488);
+    Typeface(285,476,TEXT("Grafik"),24,Snow,104,false,1);
     for(int I=0;I<5;++I)
     {
         const auto R=quality(I);
         Chip(R.x,R.y,R.w,R.h,Names[I],false,S.quality==I);
     }
-    Cursor(5,610);
-    Typeface(285,599,TEXT("3D-Skala"),22,Snow,106,false,1);
+    Cursor(5,541);
+    Typeface(285,530,TEXT("3D-Skala"),22,Snow,106,false,1);
     for(int I=0;I<6;++I)
     {
         const auto R=scale(I);
@@ -119,9 +119,17 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
             Preset[S.quality]?FString::Printf(TEXT("Auto %d %%"),Preset[S.quality]):FString(TEXT("Auto"));
         Chip(R.x,R.y,R.w,R.h,Value,false,S.scale==I);
     }
-    Chip(reset.x,reset.y,reset.w,reset.h,TEXT("Standardwerte"),false,P.SettingsRow==6);
-    LanguageChip(languageButton,S.language,P.SettingsRow==7);
-    Chip(done.x,done.y,done.w,done.h,TEXT("Fertig"),true,P.SettingsRow==8);
+    Cursor(6,595);
+    Typeface(285,584,TEXT("Fenster"),22,Snow,106,false,1);
+    for(int I=0;I<6;++I)
+    {
+        const auto R=resolution(I);
+        Chip(R.x,R.y,R.w,R.h,I?FString::Printf(TEXT("%d × %d"),Resolutions[I].w,Resolutions[I].h):FString(TEXT("Auto")),
+            false,S.resolution==I);
+    }
+    Chip(reset.x,reset.y,reset.w,reset.h,TEXT("Standardwerte"),false,P.SettingsRow==7);
+    LanguageChip(languageButton,S.language,P.SettingsRow==8);
+    Chip(done.x,done.y,done.w,done.h,TEXT("Fertig"),true,P.SettingsRow==9);
     const TCHAR* ThermalHint=P.ReportWrite?TEXT("Akku-Temperaturmodell nach PDF-Ausgabe ändern"):
         solar::storagecycle::temperatureEnabled()?TEXT("[T/Klick] Akku-Temperaturmodell an (Sitzung)"):
                                                  TEXT("[T/Klick] Akku-Temperaturmodell aus (Sitzung)");

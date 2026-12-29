@@ -14,11 +14,62 @@ struct Rect
     float mid() const { return y+h*.5f; }
 };
 constexpr int menuOrder(int I) { return I<2?I:5-I; }
-constexpr Rect entry(int I) { return {76,434.f+75.f*menuOrder(I),378,62}; }
+constexpr Rect classicEntry(int I) { return {76,434.f+75.f*menuOrder(I),378,62}; }
+// Home screen in the art-direction layout. Lengths are in em. 86 em span a
+// 1920 px wide window, so one em is 22.3 px there. A smaller window keeps at
+// least 78 % of that size and shows less of the scene instead of shrinking
+// the type. Every group hangs from a window corner, also at 4:3. The
+// rectangles stay in the letterboxed 1440 x 810 frame used by the pointer,
+// and may lie outside it. -SolarClassicHome brings back the 1.008 layout.
+struct HomeLayout
+{
+    bool modern=true;
+    float em=16.744f;
+    float left=0.f,top=0.f,right=1440.f,bottom=810.f;
+    Rect card{},entry[4]{},quick{},load{},quote{},info{},quit{},bar{},settings{},station{},songs{},language{};
+};
+inline HomeLayout planHome(float W,float H,bool Classic)
+{
+    HomeLayout L;
+    L.modern=!Classic;
+    if(W<1.f || H<1.f) return L;
+    const float Frame=FMath::Min(W/1440.f,H/810.f);
+    L.left=720.f-W*.5f/Frame; L.right=720.f+W*.5f/Frame;
+    L.top=405.f-H*.5f/Frame;  L.bottom=405.f+H*.5f/Frame;
+    const float Scale=FMath::Max(FMath::Min(W/1920.f,H/1080.f),.78f);
+    const float E=L.em=Scale*1920.f/86.f/Frame;
+    const float X=L.left+3.f*E;
+    const float First=3.42f*E,Row=3.147f*E,Gap=.5f*E;
+    L.card={X,0.f,25.f*E,2.4f*E+First+3.f*(Row+Gap)};
+    L.card.y=L.bottom-8.2f*E-L.card.h;
+    for(int I=0;I<4;++I)
+    {
+        const int K=menuOrder(I);
+        L.entry[I]={X+1.3f*E,L.card.y+1.2f*E+(K?First+Gap+(K-1)*(Row+Gap):0.f),22.4f*E,K?Row:First};
+    }
+    L.quick={L.left+29.5f*E,L.bottom-12.4f*E,19.f*E,4.2f*E};
+    const float Foot=L.bottom-4.9f*E;
+    L.load={X,Foot,11.8f*E,2.3f*E};
+    L.quote={X+12.4f*E,Foot,11.8f*E,2.3f*E};
+    L.quit={L.right-11.8f*E,Foot,8.8f*E,2.3f*E};
+    L.info={L.quit.x-14.4f*E,Foot,13.8f*E,2.3f*E};
+    L.bar={L.right-30.5f*E,L.top+2.f*E,27.5f*E,2.3f*E};
+    const float Y=L.bar.y+.25f*E,Tall=1.8f*E;
+    L.settings={L.bar.x+.25f*E,Y,9.f*E,Tall};
+    L.station={L.settings.x+L.settings.w+.25f*E,Y,2.1f*E,Tall};
+    L.songs={L.station.x+L.station.w,Y,9.4f*E,Tall};
+    L.language={L.songs.x+L.songs.w+.25f*E,Y,6.f*E,Tall};
+    return L;
+}
+inline HomeLayout homeLayout;
+inline Rect entry(int I) { return homeLayout.modern?homeLayout.entry[I]:classicEntry(I); }
 constexpr Rect loadFromHome{76,735,378,48};
 constexpr Rect parkLaunch{474,735,315,48};
 constexpr Rect quitHome{1220,735,182,48};
 constexpr Rect archiveQuick{474,660,315,60};
+inline Rect homeLoad() { return homeLayout.modern?homeLayout.load:loadFromHome; }
+inline Rect homeQuit() { return homeLayout.modern?homeLayout.quit:quitHome; }
+inline Rect homeQuick() { return homeLayout.modern?homeLayout.quick:archiveQuick; }
 constexpr Rect archiveBack{200,744,225,46},archiveExit{1015,744,225,46};
 constexpr Rect archiveTitle{200,157,602,51},archiveAccept{816,157,229,51},archiveCancel{1058,157,182,51};
 constexpr Rect archiveRow(int I){return {197,282.f+45.f*I,1046,42};}
@@ -156,6 +207,8 @@ constexpr Rect orderPDF{335,88,166,45},upgradePDF{46,712,174,49};
 // clear and keep the live buttons above the draggable yard (y > 180).
 struct SiteLinks { Rect website, quote; };
 inline constexpr SiteLinks homeLinks{{},{809,660,240,60}};
+// Filled from the current home layout. The home screen draws this link itself.
+inline SiteLinks homeLinksLive{};
 inline constexpr SiteLinks planLinks{{},{350,37,235,43}};
 inline constexpr SiteLinks orderLinks{{970,37,174,45},{1155,37,236,45}};
 inline constexpr SiteLinks scoreLinks{{522,713,174,48},{707,713,236,48}};
@@ -174,6 +227,7 @@ constexpr Rect appClock{95,500,411,89};
 constexpr Rect answer(int I,bool Park=false) { return {95,(Park?477.f:523.f)+55*I,412,47}; }
 constexpr Rect compareBack{92,688,230,51},compareClock{335,688,160,51},compareMonth{508,688,190,51};
 constexpr Rect graphics{574,33,260,43};
+inline Rect homeGraphics() { return homeLayout.modern?homeLayout.settings:graphics; }
 constexpr Rect station{1094,33,207,43},quieter{1311,33,42,43},louder{1362,33,42,43};
 // The inspection row is distinct from the shopping and payment controls.
 constexpr Rect shopReset{1041,711,218,49},shopLeft{975,711,57,49},shopRight{1268,711,57,49};

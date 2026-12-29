@@ -537,6 +537,9 @@ private:
     void LanguageChip(const solarfront::Rect& Bounds,int Language,bool Focused);
     void DrawFace(float X,float Y,const FString& Value,float Height,const FLinearColor& Tint,
                   float Width,bool Center,int Weight);
+    float FaceWidth(const FString& Value,float Height,int Weight);
+    FString Local(const FString& Value);
+    void HomeSheet(const ASolarPawn& Pawn);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> FlowDay;
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> FlowNight;
     void Box(float X, float Y, float W, float H, const FLinearColor& Color);

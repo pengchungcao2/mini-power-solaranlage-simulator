@@ -1,5 +1,23 @@
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
+#include "GameFramework/GameUserSettings.h"
+
+// Window size chosen in the settings. Replays, captures and an explicit
+// -SolarKeepWindow keep the size they were started with.
+static void SolarApplyResolution(const solarsettings::Preferences& S,bool Automated)
+{
+    using namespace solarsettings;
+    static const bool Fixed=FParse::Param(FCommandLine::Get(),TEXT("SolarKeepWindow")) ||
+        FCString::Stristr(FCommandLine::Get(),TEXT("-SolarCapture")) || FCString::Stristr(FCommandLine::Get(),TEXT("-SolarTour"));
+    if(Automated || Fixed || !GEngine || S.resolution<=0 || S.resolution>=int32(UE_ARRAY_COUNT(Resolutions))) return;
+    if(auto* User=GEngine->GetGameUserSettings())
+    {
+        User->SetScreenResolution(FIntPoint(Resolutions[S.resolution].w,Resolutions[S.resolution].h));
+        User->SetFullscreenMode(EWindowMode::Windowed);
+        User->ApplyResolutionSettings(false);
+        UE_LOG(LogTemp,Display,TEXT("SolarSettings window %d x %d"),Resolutions[S.resolution].w,Resolutions[S.resolution].h);
+    }
+}
 
 bool ASolarPawn::LoadPreferences()
 {
@@ -23,7 +41,12 @@ bool ASolarPawn::LoadPreferences()
     FString Code;
     if(Found && FParse::Value(*Data,TEXT("Language="),Code))
         Read.language=solartext::index(TCHAR_TO_UTF8(*Code));
+    // Optional since 1.009. Older files keep the start-up window.
+    int32 Window=0;
+    if(Found && FParse::Value(*Data,TEXT("Resolution="),Window) && Window>=0 && Window<int32(UE_ARRAY_COUNT(solarsettings::Resolutions)))
+        Read.resolution=Window;
     Settings=Found?Read:Preferences{};
+    SolarApplyResolution(Settings,Tour.IsValid() || CaptureIndex>=0);
     SavedPreferences=Settings;
     ApplyAudioSettings();
     ApplyRendering(TEXT("preferences"));
@@ -42,8 +65,8 @@ bool ASolarPawn::SavePreferences()
         Written.scale=SavedPreferences.scale;
     }
     if(Written==SavedPreferences && !SettingsWriteFailed) return true;
-    const FString Data=FString::Printf(TEXT("[Solarwerk]\nVersion=1\nMainVolume=%d\nEffectVolume=%d\nRadioVolume=%d\nQuality=%d\nRenderScale=%d\nLanguage=%s\n"),
-        Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale,
+    const FString Data=FString::Printf(TEXT("[Solarwerk]\nVersion=1\nMainVolume=%d\nEffectVolume=%d\nRadioVolume=%d\nQuality=%d\nRenderScale=%d\nResolution=%d\nLanguage=%s\n"),
+        Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale,Written.resolution,
         UTF8_TO_TCHAR(solartext::codes[Written.language]));
     auto& Files=IFileManager::Get();
     const FString Temporary=PreferencesFile+TEXT(".tmp");
@@ -97,9 +120,9 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
             !G.acView() && !G.cablePending() && !G.meterPending() && !G.linkView() && !G.detail &&
             !G.delivering() && !PlanHelp && ArrayReveal<=0. && !ParkDashboard() && AppView==0 &&
             (Life.active || (G.stage==solar::Stage::Work && !G.finished()));
-        const bool ShowInfo=Home && !RadioList && (Hit(homeInfo) || Press(EKeys::F2));
-        const bool ShowLanguages=Home && !RadioList && Hit(homeLanguage);
-        if(!Key && !ShowInfo && !ShowLanguages && !((Home || (Top && Paused)) && Hit(solarfront::graphics)) &&
+        const bool ShowInfo=Home && !RadioList && (Hit(homeInfoRect()) || Press(EKeys::F2));
+        const bool ShowLanguages=Home && !RadioList && Hit(homeLanguageRect());
+        if(!Key && !ShowInfo && !ShowLanguages && !((Home || (Top && Paused)) && Hit(Home && !Paused?solarfront::homeGraphics():solarfront::graphics)) &&
            !(Press(EKeys::Escape) && (Bare || (Home && !RadioList)))) return false;
         if(Key && Shift)
         {
@@ -140,11 +163,11 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         LanguageOpen=false;
         if(!LanguageDirect && !Key) return true;
     }
-    else if(!InfoOpen && (Hit(languageButton) || (Accept && SettingsRow==7)))
+    else if(!InfoOpen && (Hit(languageButton) || (Accept && SettingsRow==8)))
     {
         LanguageOpen=true;
         LanguageFocus=Settings.language;
-        SettingsRow=7; SettingsDrag=-1;
+        SettingsRow=8; SettingsDrag=-1;
         return true;
     }
     const bool ExitInfo=Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || Press(EKeys::F2) || Accept;
@@ -159,8 +182,8 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         InfoOpen=true; InfoDirect=false; SettingsDrag=-1;
         return true;
     }
-    const bool Reset=Hit(reset) || (Accept && SettingsRow==6);
-    if(LanguageDirect || InfoDirect || Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || (Accept && SettingsRow==8))
+    const bool Reset=Hit(reset) || (Accept && SettingsRow==7);
+    if(LanguageDirect || InfoDirect || Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || (Accept && SettingsRow==9))
     {
         const bool Stored=SavePreferences();
         if(!Stored){ Notice=TEXT("Einstellungen nur für diese Sitzung aktiv."); NoticeTime=3.5f; }
@@ -197,7 +220,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     if(ToggleBattery && !Reset) return true;
     const auto Before=Settings;
     const int Vertical=int(Press(EKeys::Down))-int(Press(EKeys::Up))+(Press(EKeys::Tab)?(Shift?-1:1):0);
-    if(Vertical) SettingsRow=(SettingsRow+Vertical+9)%9;
+    if(Vertical) SettingsRow=(SettingsRow+Vertical+10)%10;
     const int Side=int(Press(EKeys::Right))-int(Press(EKeys::Left));
     if(Reset)
     {
@@ -241,12 +264,17 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         for(int I=0;I<6;++I)
             if(Hit(scale(I))){SettingsRow=5; Settings.scale=I; SettingsEcoOverride=false;}
         if(SettingsRow==5 && Side){Settings.scale=(Settings.scale+Side+6)%6; SettingsEcoOverride=false;}
-        if(SettingsRow>=6 && Side) SettingsRow=6+(SettingsRow-6+Side+3)%3;
+        for(int I=0;I<6;++I)
+            if(Hit(resolution(I))){SettingsRow=6; Settings.resolution=I;}
+        if(SettingsRow==6 && Side) Settings.resolution=(Settings.resolution+Side+6)%6;
+        if(SettingsRow>=7 && Side) SettingsRow=7+(SettingsRow-7+Side+3)%3;
     }
     if(Settings.mainVolume!=Before.mainVolume || Settings.effectVolume!=Before.effectVolume || Settings.radioVolume!=Before.radioVolume)
         ApplyAudioSettings();
     if(Settings.quality!=Before.quality || Settings.scale!=Before.scale)
         ApplyRendering(TEXT("settings"));
+    if(Settings.resolution!=Before.resolution)
+        SolarApplyResolution(Settings,Tour.IsValid() || CaptureIndex>=0);
     // Drag continuously without a disk write per pixel.
     if(SettingsDrag<0 && (!(Before==Settings) || PC->WasInputKeyJustReleased(EKeys::LeftMouseButton))) SavePreferences();
     return true;

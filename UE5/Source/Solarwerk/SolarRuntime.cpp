@@ -610,6 +610,11 @@ bool Pointer(APlayerController* PC,float& X,float& Y)
     PC->GetViewportSize(W,H);
     if(W<1 || H<1) return false;
     const float Scale=FMath::Min(W/1440.f,H/810.f);
+    {
+        // Hit testing and the HUD read the same home layout for this window.
+        static const bool Classic=FParse::Param(FCommandLine::Get(),TEXT("SolarClassicHome"));
+        solarfront::homeLayout=solarfront::planHome(float(W),float(H),Classic);
+    }
     if(const auto* P=Cast<ASolarPawn>(PC->GetPawn());P && P->TourPointer)
     {
         X=FMath::RoundToFloat(float(P->TourPoint.X-720.)*Scale+W*.5f);
@@ -913,10 +918,10 @@ void ASolarPawn::Config(APlayerController* PC)
     };
     if(Front==Page::Home)
     {
-        if(Click && quitHome.hit(X,Y)) { FPlatformMisc::RequestExit(false); return; }
+        if(Click && homeQuit().hit(X,Y)) { FPlatformMisc::RequestExit(false); return; }
         if(Press(EKeys::P)) { StartupRequest=0; LaunchPark(); return; }
         const bool Quick=Press(EKeys::F9) && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift));
-        if(Press(EKeys::F9) || (Click && loadFromHome.hit(X,Y))) StartupRequest=Quick?2:1;
+        if(Press(EKeys::F9) || (Click && homeLoad().hit(X,Y))) StartupRequest=Quick?2:1;
         const bool Fresh=ArchiveLatest==-2 || !ArchivePreview;
         // A slow disk may still be reading on frame one. Remember the
         // shortcut, keep rendering and never run a second scan over it.
@@ -926,7 +931,7 @@ void ASolarPawn::Config(APlayerController* PC)
         {
             const int Request=StartupRequest;
             StartupRequest=0;
-            if(ArchiveLatest>=0 && (Request==2 || (Click && archiveQuick.hit(X,Y))))
+            if(ArchiveLatest>=0 && (Request==2 || (Click && homeQuick().hit(X,Y))))
             { LoadArchive(ArchiveLatest); return; }
             if(Request) { OpenArchive(Fresh); return; }
         }

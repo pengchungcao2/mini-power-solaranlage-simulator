@@ -301,8 +301,10 @@ TSharedPtr<const FCompositeFont> TypefaceAt(int Index)
     static const TSharedPtr<const FCompositeFont> Fonts[]={
         Face(solarlook::Scene.HudFonts[0],EFontHinting::AutoLight,true),
         Face(solarlook::Scene.HudFonts[1],EFontHinting::AutoLight,true),
-        Face(solarlook::Scene.HudFonts[2],EFontHinting::Default)};
-    return Fonts[solarlook::Scene.HudFaces[Index]];
+        Face(solarlook::Scene.HudFonts[2],EFontHinting::Default),
+        // Display face of the art-direction home screen.
+        Face(TEXT("Solarwerk/Fonts/PlusJakartaSans-ExtraBold.ttf"),EFontHinting::AutoLight)};
+    return Fonts[Index<3?solarlook::Scene.HudFaces[Index]:3];
 }
 
 void AddTriangle(TArray<FCanvasUVTri>& List,FVector2D A,FVector2D B,FVector2D C,FLinearColor CA,FLinearColor CB,FLinearColor CC)
@@ -531,10 +533,195 @@ void ASolarHUD::Label(float X,float Y,const FString& Value,float Height,const FL
     Typeface(X,Y,Value,Height,Color,Width,Center,Height>=22?1:0);
 }
 
+// Width of an unfitted caption in frame units, measured like DrawFace.
+float ASolarHUD::FaceWidth(const FString& Value,float Height,int Weight)
+{
+    if(Value.IsEmpty() || Unit<=0.f) return 0.f;
+    if(!RuntimeFace)
+    {
+        RuntimeFace=NewObject<UFont>(this);
+        RuntimeFace->FontCacheType=EFontCacheType::Runtime;
+    }
+    FSlateFontInfo Info(solarui::TypefaceAt(Weight),FMath::Max(8.f,Unit*Height)*solarlook::Scene.HudFontScale);
+    solarui::TextRun Run(FVector2D::ZeroVector,FText::FromString(Value),Info,FLinearColor::White);
+    Run.Font=RuntimeFace;
+    return float(Run.GetTextSize(1.f).X)/Unit;
+}
+
+// The caption in the display language, from the same cache as Typeface.
+FString ASolarHUD::Local(const FString& Value)
+{
+    if(!DisplayLanguage || Value.IsEmpty()) return Value;
+    if(const FString* Hit=DisplayLabels.Find(Value)) return *Hit;
+    const FTCHARToUTF8 Utf8(*Value);
+    const std::string_view Source(Utf8.Get(),Utf8.Length());
+    const auto Text=solartext::readings(solartext::translate(Source,DisplayLanguage),Source,DisplayLanguage);
+    FString Copy(UTF8_TO_TCHAR(Text.c_str()));
+    Copy.ReplaceInline(TEXT("\u202f"),TEXT("\u00a0"),ESearchCase::CaseSensitive);
+    if(Value.Len()<=320 && Copy.Len()<=640)
+    {
+        if(DisplayLabels.Num()>=1536) DisplayLabels.Reset();
+        DisplayLabels.Add(Value,Copy);
+    }
+    return Copy;
+}
+
+// Home screen after research/art/direction, measured in em (SolarFront.h).
+// At 1920 x 1080 it matches the mock: mixed-case title, one white card with
+// a blue first entry, a compact strip at the top right and pills at the foot.
+void ASolarHUD::HomeSheet(const ASolarPawn& P)
+{
+    using namespace solarui;
+    using namespace solarfront;
+    const auto& L=homeLayout;
+    const float E=L.em;
+    // Slate sizes are points at 96 dpi, so a caption height of 1 gives a .848 em face.
+    auto Size=[&](float Css){ return Css*E/.848f; };
+    auto Quad=[&](FVector2D A,FVector2D B,FVector2D C,FVector2D D,const FLinearColor& Tint)
+    {
+        auto At=[&](FVector2D V){ return FVector2D(LeftMargin+Unit*V.X,TopMargin+Unit*V.Y); };
+        TArray<FCanvasUVTri> List;
+        List.Reserve(2);
+        AddTriangle(List,At(A),At(B),At(C),Tint,Tint,Tint);
+        AddTriangle(List,At(A),At(C),At(D),Tint,Tint,Tint);
+        Translucent(Canvas,MoveTemp(List));
+    };
+    auto Sheet=[&](const solarfront::Rect& R,float Radius)
+    {
+        Round(R.x-.12f*E,R.y+.42f*E,R.w+.24f*E,R.h+.3f*E,Radius+.2f*E,rgb(0x1e3c5a,.07f));
+        Round(R.x,R.y+.16f*E,R.w,R.h+.1f*E,Radius,rgb(0x1e3c5a,.09f));
+        Round(R.x,R.y,R.w,R.h,Radius,Ink);
+    };
+    auto Key=[&](float Right,float Mid,const TCHAR* Cap,const FLinearColor& Tint)
+    {
+        const float W=FMath::Max(1.9f*E*.68f,FaceWidth(Cap,Size(.68f),0)+.9f*E*.68f),H=1.5f*E*.68f;
+        Round(Right-W,Mid-H*.5f,W,H,.3f*E,rgb(0x16242e,.09f));
+        DrawFace(Right-W*.5f,Mid-Size(.68f)*.5f,Cap,Size(.68f),Tint,W,true,0);
+        return W;
+    };
+    const float Tall=L.bottom-L.top;
+    // Only the left third is veiled. The roof and the horizon stay clear.
+    Shade(L.left,L.top,44.f*E,Tall,rgb(0x10283a,.30f),rgb(0x10283a,0.f));
+
+    // Wordmark: three slanted bars and the name.
+    const float MarkY=L.top+2.4f*E;
+    for(int I=0;I<3;++I)
+    {
+        const float X=L.left+3.f*E+I*.78f*E,Top=MarkY+.56f*E,Low=MarkY+.96f*E;
+        Quad({X,Low},{X+.62f*E,Low},{X+.8f*E,Top},{X+.18f*E,Top},Gold);
+    }
+    DrawFace(L.left+5.7f*E,MarkY+.76f*E-Size(1.25f)*.5f,TEXT("MINI  POWER"),Size(1.25f),Chalk,14.f*E,false,3);
+
+    // Title in two lines with the year on an accent plate.
+    const float Head=Size(5.4f),Line1=L.top+.13f*Tall+2.565f*E,Line2=Line1+5.13f*E;
+    const float TitleX=L.left+3.f*E;
+    // The two words are translated. Long ones are fitted to the left half.
+    const FString Words[]={Local(TEXT("Solaranlage")),Local(TEXT("Simulator"))};
+    const float Year=Size(3.348f),YearW=FaceWidth(TEXT("2027"),Year,3);
+    const float PlateW=YearW+.94f*E,PlateH=3.18f*E;
+    const float Room[]={FMath::Min(40.f*E,L.right-TitleX-3.f*E),FMath::Min(40.f*E,L.right-TitleX-3.f*E)-PlateW-1.15f*E};
+    for(int I=0;I<2;++I)
+    {
+        const float Mid=I?Line2:Line1;
+        DrawFace(TitleX+.04f*E,Mid-Head*.5f+.3f*E,Words[I],Head,rgb(0x14283c,.26f),Room[I],false,3);
+        DrawFace(TitleX,Mid-Head*.5f,Words[I],Head,Chalk,Room[I],false,3);
+    }
+    const float PlateX=TitleX+FMath::Min(FaceWidth(Words[1],Head,3),Room[1])+1.15f*E;
+    const float PlateY=Line2-1.2f*E;
+    Round(PlateX,PlateY,PlateW,PlateH,.36f*E,Gold);
+    DrawFace(PlateX+PlateW*.5f,PlateY+PlateH*.5f-Year*.5f,TEXT("2027"),Year,OnAccent,0.f,true,3);
+
+    // Menu card.
+    Sheet(L.card,1.5f*E);
+    const TCHAR* Names[]={TEXT("Freies Spiel"),TEXT("Herausforderung"),TEXT("Münzen einlösen"),TEXT("Freier Test")};
+    for(int I=0;I<4;++I)
+    {
+        const auto R=L.entry[I];
+        const bool On=P.Choice==I;
+        Round(R.x,R.y,R.w,R.h,.9f*E,On?Gold:rgb(0x005a8c,.07f));
+        if(!On) Hover(R.x,R.y,R.w,R.h,.9f*E);
+        const float Text=Size(On?1.2f:1.12f),Mid=R.mid();
+        Typeface(R.x+(On?1.3f:1.1f)*E,Mid-Text*.5f,Names[I],Text,On?OnAccent:Snow,R.w-7.f*E,false,On?1:0);
+        if(I==2)
+            Typeface(R.x+R.w-3.1f*E,Mid-Size(1.12f)*.5f,FString::FromInt(P.Profile.coins),Size(1.12f),On?OnAccent:Mint,4.4f*E,true,1);
+        else if(On) Arrow(R.x+R.w-1.9f*E,Mid,.5f*E,OnAccent);
+        else
+        {
+            const float X=R.x+R.w-1.5f*E;
+            Line(X-.26f*E,Mid-.3f*E,X,Mid,.11f*E,Soft);
+            Line(X-.26f*E,Mid+.3f*E,X,Mid,.11f*E,Soft);
+        }
+    }
+
+    // Latest save beside the card.
+    if(P.ArchiveLatest>=0)
+    {
+        const auto R=L.quick;
+        Sheet(R,1.2f*E);
+        Hover(R.x,R.y,R.w,R.h,1.2f*E);
+        Label(R.x+1.1f*E,R.y+.85f*E,P.SlotBackup[P.ArchiveLatest]?TEXT("Sicherung   ·   Umschalt + F9"):TEXT("Fortsetzen   ·   Umschalt + F9"),
+            Size(.72f),Soft,R.w-2.2f*E);
+        DrawFace(R.x+1.1f*E,R.y+2.f*E,P.SlotName[P.ArchiveLatest],Size(1.15f),Snow,R.w-2.2f*E,false,1);
+    }
+
+    // Foot: saves and the store link on the left, notices and exit on the right.
+    auto Pill=[&](const solarfront::Rect& R){ Sheet(R,.9f*E); Hover(R.x,R.y,R.w,R.h,.9f*E); };
+    const float Small=Size(.92f);
+    {
+        const auto R=L.load;
+        Pill(R);
+        const float Cap=Key(R.x+R.w-.8f*E,R.mid(),TEXT("F9"),Soft);
+        Typeface(R.x+.95f*E,R.mid()-Small*.5f,P.StartupRequest?TEXT("Wird geladen …"):TEXT("Spielstände 1–10"),Small,Snow,R.w-2.4f*E-Cap,false,0);
+    }
+#if PLATFORM_WINDOWS && UE_BUILD_DEVELOPMENT && !UE_BUILD_SHIPPING
+    if(P.VisibleSiteLinks()==&homeLinksLive)
+    {
+        const auto R=L.quote;
+        Pill(R);
+        Typeface(R.center(),R.mid()-Small*.5f,TEXT("Angebot anfragen ↗"),Small,Mint,R.w-1.6f*E,true,0);
+    }
+#endif
+    {
+        const auto R=L.info;
+        Hover(R.x,R.y,R.w,R.h,.9f*E);
+        Typeface(R.center(),R.mid()-Small*.5f,TEXT("Impressum & Datenschutz"),Small,Chalk,R.w-1.2f*E,true,0);
+    }
+    Pill(L.quit);
+    Typeface(L.quit.center(),L.quit.mid()-Small*.5f,TEXT("Spiel beenden"),Small,Snow,L.quit.w-1.6f*E,true,0);
+
+    // One strip: settings, radio and language.
+    Sheet(L.bar,.9f*E);
+    const float Strip=Size(.86f);
+    for(const auto& R:{L.settings,solarfront::Rect{L.station.x,L.station.y,L.station.w+L.songs.w,L.station.h},L.language})
+        Hover(R.x,R.y,R.w,R.h,.68f*E);
+    {
+        const auto R=L.settings;
+        const float Cap=Key(R.x+R.w-.5f*E,R.mid(),TEXT("F10"),Soft);
+        Typeface(R.x+.8f*E,R.mid()-Strip*.5f,TEXT("Einstellungen"),Strip,Snow,R.w-1.7f*E-Cap,false,0);
+    }
+    {
+        const auto R=L.station;
+        const auto Tone=P.RadioFailed?Warn:P.RadioPlaying?Mint:Soft;
+        constexpr float Bars[]={.34f,.7f,1.f,.54f,.3f};
+        for(int I=0;I<5;++I)
+            Box(R.x+.62f*E+.21f*E*I,R.mid()-Bars[I]*.48f*E,.11f*E,Bars[I]*.96f*E,Tone);
+    }
+    {
+        const auto R=L.songs;
+        const float Cap=Key(R.x+R.w-.5f*E,R.mid(),TEXT("F6"),Soft);
+        const auto Number=FString::Printf(TEXT("%02d"),P.RadioSong+1);
+        const float Lead=FaceWidth(Number,Strip,0)+.4f*E;
+        DrawFace(R.x+.2f*E,R.mid()-Strip*.5f,Number,Strip,Soft,0.f,false,0);
+        Typeface(R.x+.2f*E+Lead,R.mid()-Strip*.5f,Tracks[P.RadioSong],Strip,P.RadioList?Mint:Snow,R.w-1.2f*E-Lead-Cap,false,0);
+    }
+    DrawFace(L.language.center(),L.language.mid()-Strip*.5f,UTF8_TO_TCHAR(solartext::names[P.Settings.language]),Strip,Snow,L.language.w-.8f*E,true,0);
+}
+
 void ASolarHUD::Home(const ASolarPawn& P)
 {
     using namespace solarui;
     using namespace solarfront;
+    if(homeLayout.modern) { HomeSheet(P); return; }
     const float Gutter=LeftMargin/Unit;
     const float Roof=TopMargin/Unit;
     // Fade only behind the menu. The roof and the horizon stay visible.
@@ -557,12 +744,12 @@ void ASolarHUD::Home(const ASolarPawn& P)
     Typeface(640,258,TEXT("2027"),80,OnAccent,111,true,2);
 
     const TCHAR* Names[]={TEXT("Freies Spiel"),TEXT("Herausforderung"),TEXT("Münzen einlösen"),TEXT("Freier Test")};
-    const auto FirstEntry=entry(0);
-    const auto LastEntry=entry(2);
+    const auto FirstEntry=classicEntry(0);
+    const auto LastEntry=classicEntry(2);
     Round(FirstEntry.x-10,FirstEntry.y-10,FirstEntry.w+20,LastEntry.y+LastEntry.h-FirstEntry.y+20,24,Ink);
     for(int I=0;I<4;++I)
     {
-        const auto R=entry(I);
+        const auto R=classicEntry(I);
         const bool On=P.Choice==I;
         const auto Text=On?OnAccent:Snow;
         const auto Stroke=On?OnAccent:Soft;
@@ -2496,6 +2683,10 @@ void ASolarHUD::DrawHUD()
     Unit=FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f);
     LeftMargin=(Canvas->SizeX-Unit*1440.f)*.5f;
     TopMargin=(Canvas->SizeY-Unit*810.f)*.5f;
+    {
+        static const bool Classic=FParse::Param(FCommandLine::Get(),TEXT("SolarClassicHome"));
+        solarfront::homeLayout=solarfront::planHome(float(Canvas->SizeX),float(Canvas->SizeY),Classic);
+    }
     float MX=-1.f,MY=-1.f;
     auto* PC=GetOwningPlayerController();
     const bool Pointing=PC && PC->bShowMouseCursor && solarrun::Pointer(PC,MX,MY);
@@ -2601,7 +2792,8 @@ void ASolarHUD::DrawHUD()
         const auto& Site=Links->website;
         const auto& Quote=Links->quote;
         if(Site.w>0.f) Chip(Site.x,Site.y,Site.w,Site.h,TEXT("Mini Power ↗"),false,false);
-        Chip(Quote.x,Quote.y,Quote.w,Quote.h,TEXT("Angebot anfragen ↗"),false,true);
+        // The art-direction home screen draws its own pill for this link.
+        if(Links!=&solarfront::homeLinksLive) Chip(Quote.x,Quote.y,Quote.w,Quote.h,TEXT("Angebot anfragen ↗"),false,true);
     }
 #endif
     const bool NoticeInHeader=PlayerView->Life.active && PlayerView->AppView==10;
@@ -2635,6 +2827,9 @@ void ASolarHUD::DrawHUD()
         using namespace solarfront;
         const auto& P=*PlayerView;
         // The entire sound and graphics strip sits on a single surface.
+        // The art-direction home screen has already drawn its compact strip.
+        if(P.Paused || !homeLayout.modern)
+        {
         Round(graphics.x,graphics.y,louder.x+louder.w-graphics.x,graphics.h,10,Ink);
         for(const auto& R:{graphics,songs,station,quieter,louder})
         {
@@ -2666,6 +2861,7 @@ void ASolarHUD::DrawHUD()
             FString(TEXT("Radio an  ·  F6")),20,RadioTint,station.w-49,false,1);
         for(const auto& R:{quieter,louder}) Box(R.center()-7,R.mid()-1,14,2,Snow);
         Box(louder.center()-1,louder.mid()-7,2,14,Snow);
+        }
         if(P.RadioList)
         {
             Box(968,91,436,522,Ink);

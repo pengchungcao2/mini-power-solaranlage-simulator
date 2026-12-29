@@ -131,14 +131,18 @@ bool ASolarPawn::UpdateRadio(APlayerController* PC)
     const bool HomeScreen=Session.step==solar::Step::Select && Front==Page::Home;
     const bool Controls=HomeScreen || Paused;
     const bool Click=(Controls || RadioList) && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && solarrun::Pointer(PC,X,Y);
-    const bool Toggle=PC->WasInputKeyJustPressed(EKeys::F6) || (Click && Controls && station.hit(X,Y));
-    const int Adjust=int(PC->WasInputKeyJustPressed(EKeys::F8) || (Click && Controls && louder.hit(X,Y)))-
-                     int(PC->WasInputKeyJustPressed(EKeys::F7) || (Click && Controls && quieter.hit(X,Y)));
+    // The art-direction home screen has one compact strip. Volume moves to
+    // F7 / F8 and the settings sheet there.
+    const bool Compact=HomeScreen && !Paused && homeLayout.modern;
+    const solarfront::Rect StationArea=Compact?homeLayout.station:station,SongArea=Compact?homeLayout.songs:songs;
+    const bool Toggle=PC->WasInputKeyJustPressed(EKeys::F6) || (Click && Controls && StationArea.hit(X,Y));
+    const int Adjust=int(PC->WasInputKeyJustPressed(EKeys::F8) || (Click && Controls && !Compact && louder.hit(X,Y)))-
+                     int(PC->WasInputKeyJustPressed(EKeys::F7) || (Click && Controls && !Compact && quieter.hit(X,Y)));
     const int Shift=int(PC->WasInputKeyJustPressed(EKeys::F5))-int(PC->WasInputKeyJustPressed(EKeys::F3));
     int Select=Shift?(RadioSong+Shift+SongCount)%SongCount:-1;
     bool Consumed=false;
     if(!Controls) RadioList=false;
-    if(Controls && ((Click && songs.hit(X,Y)) || PC->WasInputKeyJustPressed(EKeys::F4)))
+    if(Controls && ((Click && SongArea.hit(X,Y)) || PC->WasInputKeyJustPressed(EKeys::F4)))
     {
         RadioList=!RadioList;
         Consumed=true;
