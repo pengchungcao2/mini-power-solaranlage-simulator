@@ -53,7 +53,7 @@ node UE5/Tests/SyncEnergy.mjs --check
 | [web-trial-20261225](web-trial-20261225/) | 离线网页版打包和兼容模式 |
 | [tests](tests/) · [research](research/) | 回归测试与构建、回归所需的输入样本 |
 | [setup](setup/) | 用户指南、兼容启动脚本及独立的 Steam 准备资料 |
-| [tools](tools/) | 版号检查、递增和私有仓库同步工具 |
+| [tools](tools/) | 版号检查、递增、备份验证和 GitHub 同步工具 |
 
 在项目根目录执行以下命令。已验证的开发环境为 Windows x64、Node.js 24 和 npm。浏览器测试另需本机 Chrome。
 
@@ -69,6 +69,8 @@ Windows 工程使用 Unreal Engine 5.9、Visual Studio 2022 C++ 工具链和 Win
 
 ## 版本与使用边界
 
-[VERSION](VERSION) 是对外版号。首版 1.000，后续为 1.001、1.002，依此递增。每次完整交付对应一个不可复用的 Git 标签和一条私有 GitHub Release。详见[交付步骤](AGENTS.md)。
+[VERSION](VERSION) 是对外版号。首版 1.000，后续为 1.001、1.002，依此递增。每次完整交付对应一个不可复用的 Git 标签和一条 GitHub Release。
 
-这是内部私有源码库。部分 UE 编辑器资源保留原始导入目录，历史文档中部分本地录像与开发机路径未随仓库提供。存档、账号凭据、商店客户数据、引擎安装文件和中间产物不属于备份范围。使用第三方素材须遵循[授权说明](THIRD-PARTY.txt)。公开发行另行检查授权、平台政策及审核状态。
+从项目根目录运行 `node tools/sync-release.mjs "<当前版本备份目录>" --verify`，只读核对源码备份、版本标签、安装包、网页版和 GitHub 附件。核验不会补写缺失文件或上传内容。
+
+本仓库已公开。经授权对外发布时，完成[交付检查](AGENTS.md)后，在同步命令末尾追加 `--public=<实际版号>`。省略该参数只允许向私有仓库同步。请勿上传个人存档、账号凭据、客户资料、引擎安装文件或中间产物。使用第三方素材须遵循[授权说明](THIRD-PARTY.txt)。Steam 发行另行检查授权、平台政策及审核状态。
