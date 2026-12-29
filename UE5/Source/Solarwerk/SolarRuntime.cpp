@@ -803,12 +803,12 @@ void ASolarPawn::CityInput(APlayerController* PC)
         const int DX=int(Press(EKeys::Right))-int(Press(EKeys::Left));
         const int DY=int(Press(EKeys::Down))-int(Press(EKeys::Up));
         if(DX || DY) { Coords.step(DX,DY); return; }
-        int Col=-1,Row=-1;
-        if(Click && solarcity::mapAt(X,Y,Col,Row))
+        int MapCol=-1,MapRow=-1;
+        if(Click && solarcity::mapAt(X,Y,MapCol,MapRow))
         {
             // Open water is not offered by the pointer. Typed positions
             // still reach every cell with weather data.
-            if(solarcity::europe::isLand(Col,Row)) Coords.pick(Col,Row);
+            if(solarcity::europe::isLand(MapCol,MapRow)) Coords.pick(MapCol,MapRow);
             return;
         }
         if(Press(EKeys::BackSpace)) { Coords.type('\b'); return; }

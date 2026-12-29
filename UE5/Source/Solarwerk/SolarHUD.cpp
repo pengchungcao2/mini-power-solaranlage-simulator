@@ -933,8 +933,8 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
     const auto& Coords=P.CityCoordinates;
     const auto Switch=solarcity::toggle;
     Chip(Switch.x,Switch.y,Switch.w,Switch.h,Coords.entering?TEXT("Städte"):TEXT("Koordinaten"));
-    const auto Atlas=solarcity::mapSwitch;
-    Chip(Atlas.x,Atlas.y,Atlas.w,Atlas.h,Coords.map?TEXT("Städte"):TEXT("Karte"),false,Coords.map);
+    const auto MapChip=solarcity::mapSwitch;
+    Chip(MapChip.x,MapChip.y,MapChip.w,MapChip.h,Coords.map?TEXT("Städte"):TEXT("Karte"),false,Coords.map);
     Box(52,756,1336,1,Edge);
     Label(52,769,TEXT("Wetterdaten · NASA POWER 2021–2025"),20,Soft,488);
     Label(559,770,TEXT("Typische Tage für München, Berlin und Hamburg · DWD 2005–2024"),18,Soft,829);
@@ -952,10 +952,10 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
         // the arrow keys move the cursor; the two fields on the right take
         // typed coordinates and follow the cursor.
         using namespace solarcity;
-        const auto Area=mapArea;
-        const auto Sea=rgb(0xcfe2f0),Ground=rgb(0xfbfaf5),Mesh=rgb(0x16242e,.07f),Mark=rgb(0x16242e,.16f);
-        Round(Area.x-8,Area.y-8,Area.w+16,Area.h+16,14,rgb(0xffffff));
-        Round(Area.x,Area.y,Area.w,Area.h,0,Sea);
+        const auto Chart=mapArea;
+        const auto Sea=rgb(0xcfe2f0),Shore=rgb(0xfbfaf5),Fine=rgb(0x16242e,.07f),Strong=rgb(0x16242e,.16f);
+        Round(Chart.x-8,Chart.y-8,Chart.w+16,Chart.h+16,14,rgb(0xffffff));
+        Round(Chart.x,Chart.y,Chart.w,Chart.h,0,Sea);
         for(int Row=0;Row<europe::rows;++Row)
             for(int Col=0;Col<europe::columns;)
             {
@@ -963,31 +963,31 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
                 int End=Col;
                 while(End<europe::columns && europe::isLand(End,Row)) ++End;
                 const auto From=mapCell(Col,Row);
-                Round(From.x,From.y,(End-Col)*mapCellW,mapCellH,0,Ground);
+                Round(From.x,From.y,(End-Col)*mapCellW,mapCellH,0,Shore);
                 Col=End;
             }
         // Graticule: every degree faint, every tenth degree marked and named.
         for(int Col=1;Col<europe::columns;++Col)
         {
             const bool Tenth=(europe::west+Col)%10==0;
-            Round(Area.x+Col*mapCellW-(Tenth?.6f:.4f),Area.y,Tenth?1.2f:.8f,Area.h,0,Tenth?Mark:Mesh);
+            Round(Chart.x+Col*mapCellW-(Tenth?.6f:.4f),Chart.y,Tenth?1.2f:.8f,Chart.h,0,Tenth?Strong:Fine);
         }
         for(int Row=1;Row<europe::rows;++Row)
         {
             const bool Tenth=(europe::north-Row)%10==0;
-            Round(Area.x,Area.y+Row*mapCellH-(Tenth?.6f:.4f),Area.w,Tenth?1.2f:.8f,0,Tenth?Mark:Mesh);
+            Round(Chart.x,Chart.y+Row*mapCellH-(Tenth?.6f:.4f),Chart.w,Tenth?1.2f:.8f,0,Tenth?Strong:Fine);
         }
         for(int Lon=-10;Lon<=30;Lon+=10)
-            DrawFace(Area.x+(Lon-europe::west)*mapCellW+4,Area.y+Area.h-19,
+            DrawFace(Chart.x+(Lon-europe::west)*mapCellW+4,Chart.y+Chart.h-19,
                 FString::Printf(TEXT("%d° %s"),FMath::Abs(Lon),Lon<0?TEXT("W"):Lon>0?TEXT("E"):TEXT("")).TrimEnd(),13,Soft,60,false,0);
         for(int Lat=40;Lat<=70;Lat+=10)
-            DrawFace(Area.x+4,Area.y+(europe::north-Lat)*mapCellH+3,FString::Printf(TEXT("%d° N"),Lat),13,Soft,60,false,0);
+            DrawFace(Chart.x+4,Chart.y+(europe::north-Lat)*mapCellH+3,FString::Printf(TEXT("%d° N"),Lat),13,Soft,60,false,0);
         // The location in use, when it is a grid cell.
         if(Selected>=presets && Selected<presets+europe::cells)
         {
             const auto Now=mapCell((Selected-presets)%europe::columns,(Selected-presets)/europe::columns);
             Round(Now.x-2,Now.y-2,Now.w+4,Now.h+4,3,Mint);
-            Round(Now.x,Now.y,Now.w,Now.h,1,Ground);
+            Round(Now.x,Now.y,Now.w,Now.h,1,Shore);
         }
         int OverCol=-1,OverRow=-1;
         if(mapAt(HotX,HotY,OverCol,OverRow) && europe::isLand(OverCol,OverRow))
@@ -997,21 +997,21 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
         }
         if(Coords.col>=0)
         {
-            const auto Pick=mapCell(Coords.col,Coords.row);
-            Round(Pick.x-3,Pick.y-3,Pick.w+6,Pick.h+6,4,rgb(0xffffff));
-            Round(Pick.x-1,Pick.y-1,Pick.w+2,Pick.h+2,3,Gold);
+            const auto Chosen=mapCell(Coords.col,Coords.row);
+            Round(Chosen.x-3,Chosen.y-3,Chosen.w+6,Chosen.h+6,4,rgb(0xffffff));
+            Round(Chosen.x-1,Chosen.y-1,Chosen.w+2,Chosen.h+2,3,Gold);
         }
         // Named cities of the catalogue that lie on the map.
         for(int I=0;I<presets;++I)
         {
             const double Lat=solar::weather::latitudes[I],Lon=solar::weather::longitudes[I];
             if(Lon<europe::west || Lon>europe::east || Lat<europe::south || Lat>europe::north) continue;
-            const float X=Area.x+float(Lon-europe::west)*mapCellW,Y=Area.y+float(europe::north-Lat)*mapCellH;
+            const float X=Chart.x+float(Lon-europe::west)*mapCellW,Y=Chart.y+float(europe::north-Lat)*mapCellH;
             Round(X-4.5f,Y-4.5f,9,9,4.5f,rgb(0xffffff));
             Round(X-3,Y-3,6,6,3,I==Selected?Mint:Snow);
         }
-        const auto Card=mapCard;
-        Round(Card.x,Card.y,Card.w,Card.h,18,rgb(0xffffff));
+        const auto Side=mapCard;
+        Round(Side.x,Side.y,Side.w,Side.h,18,rgb(0xffffff));
         Label(806,126,TEXT("Feld an Land anklicken oder Koordinaten eingeben."),18,Soft,558);
         for(int I=0;I<2;++I)
         {
@@ -1049,7 +1049,7 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
         else Label(806,330,TEXT("Breite von −90 bis 90, Länge von −180 bis 180."),19,Soft,558);
         Box(806,520,558,1,Edge);
         // Legend in the colours of the map.
-        Round(806,541,18,18,3,Edge); Round(807.5f,542.5f,15,15,2,Ground);
+        Round(806,541,18,18,3,Edge); Round(807.5f,542.5f,15,15,2,Shore);
         Label(832,539,TEXT("Land"),17,Soft,120);
         Round(986,541,18,18,3,Sea);
         Label(1012,539,TEXT("Meer"),17,Soft,120);
