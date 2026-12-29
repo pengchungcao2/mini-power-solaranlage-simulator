@@ -168,6 +168,13 @@ for i, brand, model, w, basis, src, note in hybrid:
                     ids=i if known else "sun2000map0|sun2000mb0", sources=src if known else "HWD|HWN|HIT",
                     conditions=note if known else "不带电池时的夜间功耗，取已知混合逆变器数据表值；" + note))
 
+# Module optimiser. The TS4-A-O data sheets list no own consumption. ZHAW
+# measured another make at 95 % near 18 W and 99.5 % at 98 W, a fixed loss of
+# roughly 0.1 to 0.8 W. Fed by its module while that delivers, nothing at night.
+out.append(dict(id="ts4ao", dataset="optimizer", brand="Tigo", model="Tigo TS4-A-O", group="optimizer", nominal_wh=0,
+                awake_w=0.5, grid_share=0.0, rest_w=0.0, basis="class_mean", n=1, ids="ZHAW 2022",
+                sources="TS4|ZHAW", conditions="数据表没有自耗一栏；取 ZHAW 对另一家优化器实测折合的固定损耗 0.1–0.8 W 的中间值，只在组件有输出时扣"))
+
 fields = ["id", "dataset", "brand", "model", "group", "nominal_wh", "awake_w", "awake_grid_w", "awake_battery_w",
           "rest_w", "basis", "n", "ids", "sources", "conditions"]
 with open(here / "standby-filled.csv", "w", encoding="utf-8-sig", newline="") as f:

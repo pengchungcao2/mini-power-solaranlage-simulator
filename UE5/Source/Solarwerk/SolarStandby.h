@@ -81,12 +81,23 @@ inline constexpr double testFloorW=200.;
 // Output leg at a small load. The leg measured at the test floor is split
 // into a part that scales with the power and the fixed draw of the awake
 // unit. Returns the measured leg unchanged at and above the test floor.
-inline double smallLoadLeg(double measuredLeg,double awakeW,double outputW)
+inline double smallLoadLeg(double measuredLeg,double awakeW,double outputW,double floorW=testFloorW)
 {
-    if(awakeW<=0. || measuredLeg<=0. || outputW<=0. || outputW>=testFloorW) return measuredLeg;
-    const double scaled=testFloorW/measuredLeg-awakeW;
+    if(awakeW<=0. || measuredLeg<=0. || outputW<=0. || floorW<=0. || outputW>=floorW) return measuredLeg;
+    const double scaled=floorW/measuredLeg-awakeW;
     // The fixed draw cannot exceed everything the test lost at its floor.
-    if(scaled<=testFloorW) return measuredLeg;
-    return outputW/(outputW*scaled/testFloorW+awakeW);
+    if(scaled<=floorW) return measuredLeg;
+    return outputW/(outputW*scaled/floorW+awakeW);
+}
+// A rack or high-voltage system has no cycle test of its own. Its generic
+// leg stands at a quarter of the discharge limit, as the 200 W floor does
+// for an 800 W unit.
+inline constexpr double rackFloorShare=.25;
+// A module optimizer feeds its electronics from its module while that
+// delivers. Row "ts4ao" of the table.
+constexpr double optimizerW()
+{
+    const auto* d=find("ts4ao");
+    return d?d->awakeW:0.;
 }
 }

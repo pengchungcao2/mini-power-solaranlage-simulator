@@ -871,6 +871,7 @@ struct Build
                 for(int i=0;i<count;++i)
                     values.seriesSlot[i]=static_cast<unsigned char>(1+std::clamp(lines[i].port,0,count-1));
             if(tigoLayoutOK(*this)) values.optimized=tigoMask;
+            if(values.optimized && storagecycle::ownDrawEnabled()) values.optimizerW=standby::optimizerW();
         }
         // A rack can cast a shadow in an otherwise empty garden. Skip the
         // geometry entirely when every panel lies on the same flat plane.

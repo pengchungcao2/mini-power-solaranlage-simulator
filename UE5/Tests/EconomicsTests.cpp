@@ -224,8 +224,22 @@ void optimizer()
     assert(g.initializeEnvironment() && b.items==0 && h.currentBuild(b));
     const auto clear=f.cache.tigo(g,self,h,g.tigoQuote(h,0));
     assert(clear.valid && clear.years<0.);
-    near(clear.annual,0.);
-    near(clear.net,-30.90);
+    // Without a shadow the optimizer recovers nothing and takes its own
+    // draw from the module: a little less than nothing a year.
+    assert(clear.annual<0. && clear.annual>-.5);
+    near(clear.net,clear.annual-30.90);
+    {
+        // The same offer without the own draw is worth exactly nothing.
+        solar::storagecycle::setOwnDrawEnabled(false);
+        Fixture bare(8,10,Site::Flat);
+        bare.g.cfg.emptyLot=true;
+        assert(bare.g.initializeEnvironment());
+        const auto none=bare.cache.tigo(bare.g,self,bare.h,bare.g.tigoQuote(bare.h,0));
+        assert(none.valid);
+        near(none.annual,0.);
+        near(none.net,-30.90);
+        solar::storagecycle::setOwnDrawEnabled(true);
+    }
     // Use the same placement rules as the live surroundings editor.
     assert(g.beginEnvironment(h) && g.addEnvironment(Item::Maple));
     assert(g.placeEnvironment(-300.,-24.) && g.resizeEnvironment(4,29));
@@ -234,7 +248,12 @@ void optimizer()
     const auto q=g.tigoQuote(h,0);
     const auto shade=f.cache.tigo(g,self,h,q);
     assert(q.ready() && q.mask==1ULL && q.quantity==1);
-    assert(shade.valid && shade.annual>=0. && shade.before<clear.before);
+    std::printf("optimizer offer: clear %.4f, shaded %.4f EUR a year, pv %.3f -> %.3f kWh\n",clear.annual,shade.annual,shade.prior.pv,shade.planned.pv); std::fflush(stdout);
+    // The recovered output comes at midday, when this large array without
+    // storage already delivers. The optimizer's own draw also falls into the
+    // hours in which every Wh is used. Worth more than without a shadow, yet
+    // not necessarily more than nothing.
+    assert(shade.valid && shade.annual>clear.annual && shade.before<clear.before);
     assert(shade.prior.pv<shade.planned.pv && shade.planned.pv<clear.prior.pv);
     near(shade.billDelta,-shade.annual);
     // With no storage or EV, recovered output reduces imports only up to

@@ -166,8 +166,17 @@ int main()
     empty.items=0;
     const auto ceiling=empty.forecast().total;
     assert(ceiling>after);
+    // Without a shadow a fitted optimizer changes nothing but its own draw.
+    const auto fitted=empty.tigoMask;
     empty.tigoMask=0;
-    assert(ceiling==empty.forecast().total);
+    const double bare=empty.forecast().total;
+    assert(ceiling<bare && bare-ceiling<.006*bare);
+    solar::storagecycle::setOwnDrawEnabled(false);
+    assert(empty.forecast().total==bare);
+    empty.tigoMask=fitted;
+    assert(empty.forecast().total==bare);
+    empty.tigoMask=0;
+    solar::storagecycle::setOwnDrawEnabled(true);
     b.unit=4;
     assert(!tigoLayoutOK(b) && tigoMaskFor(b,1)==0 && !b.spec().optimized);
     b.items=capacity;
