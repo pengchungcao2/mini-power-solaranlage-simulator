@@ -1100,11 +1100,11 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             const auto Now=L.moment(L.running?FMath::Max(1.,L.effectiveSpeed()*.5):1.);
             const double Battery=Now.charge-Now.discharge;
             const bool Sun=Now.pv>.05,Out=Now.gridOut>.05,In=Now.gridIn>.05;
-            const int Way=Out && Now.gridOut>=Now.gridIn?1:In?-1:0;
+            const int GridWay=Out && Now.gridOut>=Now.gridIn?1:In?-1:0;
             Dash(West+Node,Top,Fork,Top,Sun?1:0,Sun);
             Dash(Fork,Top,East-Node,Top,Now.load>.05?1:0,Now.load>.05);
-            Dash(Fork,Top+3,Fork,Low,Way,Out || In);
-            Dash(Fork,Low,East-Node,Low,Way,Out || In);
+            Dash(Fork,Top+3,Fork,Low,GridWay,Out || In);
+            Dash(Fork,Low,East-Node,Low,GridWay,Out || In);
             if(Store)
             {
                 Dash(West+Node,Low,Fork,Low,Battery>.05?-1:Battery<-.05?1:0,FMath::Abs(Battery)>.05);
