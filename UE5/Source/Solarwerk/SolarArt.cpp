@@ -104,18 +104,22 @@ FLinearColor ToyTone(int Rgb)
     auto Swatch=[](int Hex){ return FLinearColor::FromSRGBColor(FColor(uint8(Hex>>16),uint8(Hex>>8),uint8(Hex),255)); };
     switch(Rgb)
     {
-        case Brick: return Swatch(0xe8703c);
-        case 0xb05d43: return Swatch(0xee7a44);
-        case 0x94452e: return Swatch(0xe06a38);
-        case 0x894834: return Swatch(0xdc6635);
-        case Slate: return Swatch(0x6c7fa0);
-        case Cell: case CellDeep: case CellSoft: return Swatch(0x2b50c0);
+        // Seen in the engine with the palette values as written: the grade
+        // of the style adds its own saturation, the roof came out yellow and
+        // the four batches read as a chequerboard. These are the tones that
+        // land on the palette after the grade, a fiftieth apart.
+        case Brick: return Swatch(0xd65c2e);
+        case 0xb05d43: return Swatch(0xda6233);
+        case 0x94452e: return Swatch(0xd2592c);
+        case 0x894834: return Swatch(0xcf572b);
+        case Slate: return Swatch(0x62738f);
+        case Cell: case CellDeep: case CellSoft: return Swatch(0x2344a8);
         default: break;
     }
     FLinearColor Paint=Swatch(Rgb).LinearRGBToHSV();
     const float Lift=FMath::SmoothStep(.035f,.16f,Paint.B);
-    Paint.G=FMath::Min(Paint.G*(1.f+.3f*Lift),1.f);
-    Paint.B=1.f-(1.f-Paint.B)*(1.f-.15f*Lift);
+    Paint.G=FMath::Min(Paint.G*(1.f+.12f*Lift),1.f);
+    Paint.B=1.f-(1.f-Paint.B)*(1.f-.10f*Lift);
     Paint=Paint.HSVToLinearRGB();
     Paint.A=1.f;
     return Paint;
