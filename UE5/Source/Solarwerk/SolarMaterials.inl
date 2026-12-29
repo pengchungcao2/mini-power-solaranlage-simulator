@@ -22,7 +22,7 @@ inline const TCHAR* visit(const solarfront::SiteLinks& Links,float X,float Y,boo
 inline bool available(const ASolarPawn& P)
 {
     const auto& G=P.Session;
-    if(P.AppView!=6 || P.UpgradeComparing || P.TigoConfirm || G.replacement.active ||
+    if(P.AppView!=6 || P.UpgradeComparing || P.UpgradeGuide || P.TigoConfirm || G.replacement.active ||
        G.upgrade.phase!=solar::UpgradePhase::Idle || P.UpgradePlan==solarupgrade::placement::screen) return false;
     if(P.UpgradePlan==solarupgrade::catalog::tigo)
     {

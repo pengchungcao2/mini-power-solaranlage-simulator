@@ -193,6 +193,32 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
             if(!B.optimized(I) && Shade>Most) {Most=Shade;TigoPanel=I;}
         }
     };
+    // Overview of the ways to change the system. The household clock stays
+    // frozen as in the shop; leaving it never orders anything.
+    if(AppView==6 && UpgradeGuide)
+    {
+        if(G.upgrade.phase!=solar::UpgradePhase::Idle || G.acView() || G.acUpgrade()) UpgradeGuide=false;
+        else
+        {
+            const FKey Digits[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
+            int Digit=0;
+            for(int K=0;K<solarupgrade::ways::count;++K) if(Press(Digits[K])) Digit=K+1;
+            const int Way=solarupgrade::ways::input(*this,Click,X,Y,Press(EKeys::Escape) || Press(EKeys::BackSpace),Digit);
+            if(Way==solarupgrade::ways::Shade)
+            {
+                UpgradePlan=solarupgrade::catalog::tigo;
+                SelectTigo();
+            }
+            if(Way>=0)
+            {
+                UpgradeSpot=-1;
+                UpgradeDragging=false;
+                ResetShopView();
+                ++UpgradeRevision;
+            }
+            return;
+        }
+    }
     if(AppView==4 || InShopTigo)
     {
         if(InShopTigo && (On(moduleBack) || Press(EKeys::T) || Press(EKeys::Escape) || Press(EKeys::BackSpace)))
@@ -473,6 +499,8 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
     {
         UpgradePlan=UpgradePanelSlot=0; UpgradeDragging=false; ResetShopView();
         UpgradeChoice=0; UpgradeSpot=-1; UpgradeT=0.; UpgradeConfirm=UpgradeError=false;
+        // Start on the overview. Replays and captures keep their recorded path into the tabs.
+        UpgradeGuide=SiteEnabled();
         View(6); return;
     }
     if(Press(EKeys::Enter) && AppView==1 && Room.placing()) {PlacementFeedback(L.placeDevice(B)); return;}
@@ -837,6 +865,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             return;
         }
         UpgradePanel(Pawn);
+        if(Pawn.UpgradeGuide && Pawn.Session.upgrade.phase==solar::UpgradePhase::Idle) return;
         if(Pawn.UpgradePlan==solarupgrade::placement::screen) return;
         if(Pawn.Session.upgrade.phase==solar::UpgradePhase::Idle && Pawn.UpgradePlan!=1)
             UpgradeReturns(Pawn);

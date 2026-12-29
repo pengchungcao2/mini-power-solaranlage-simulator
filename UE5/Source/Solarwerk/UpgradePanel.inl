@@ -12,6 +12,12 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
     const auto& B=G.cfg;
     const auto& U=G.upgrade;
     const Stage S=U.phase;
+    // Overview of the ways to change the system, before any offer is open.
+    if(Pawn.UpgradeGuide && S==Stage::Idle)
+    {
+#include "SolarUpgradeWaysPanel.inl"
+        return;
+    }
     const bool Shopping=S==Stage::Idle;
     const int N=Shopping?G.upgradeCount():0;
     const int I=std::clamp(int(Pawn.UpgradeChoice),0,std::max(0,N-1));
