@@ -165,7 +165,7 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     Option(model(1),TEXT("Akku-Alterung"),solar::TestBench::storageAgingOn);
     Option(model(2),TEXT("Modul-Alterung"),solar::TestBench::moduleAgingOn);
     Option(model(3),TEXT("Akku-Temperatur"),solar::storagecycle::temperatureEnabled());
-    const TCHAR* ThermalHint=P.ReportWrite?TEXT("Berechnung nach PDF-Ausgabe ändern"):TEXT("Berechnung: gilt für diese Sitzung");
+    const TCHAR* ThermalHint=P.ReportWrite?TEXT("Berechnung nach PDF-Ausgabe ändern"):TEXT("Berechnung gilt für diese Sitzung");
     const TCHAR* FooterHint=P.SettingsWriteFailed?TEXT("Speichern fehlgeschlagen"):
         S.quality==4 && !S.scale?TEXT("3D dynamisch · Menüs in voller Auflösung"):TEXT("Menüs bleiben in voller Auflösung.");
     Label(footer.center(),footer.y,FString(FooterHint)+TEXT(" · ")+ThermalHint,
