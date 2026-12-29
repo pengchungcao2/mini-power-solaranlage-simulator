@@ -161,11 +161,11 @@ void Book::basis()
         at+=6;
         q.line(at);
         at+=3;
-        const int edge[]={398,478,551};
+        const int columnRight[]={398,478,551};
         const char* titles[]={"Fünfjahresmittel","Einzeljahr","Differenz"};
         q.box(38,at,519,16,ink);
         q.text(44,at+11.5,wh>0.?"aWATTar 2025, Speicher nur mit Solarstrom":"aWATTar 2025",9,270,white,true);
-        for(int i=0;i<3;++i) q.amount(edge[i],at+11.5,titles[i],74,white,i==0,9);
+        for(int i=0;i<3;++i) q.amount(columnRight[i],at+11.5,titles[i],74,white,i==0,9);
         at+=16;
         const auto& mean=kinds[0].rows[0].energy;
         const auto& single=kinds[1].rows[0].energy;
@@ -180,11 +180,11 @@ void Book::basis()
         {
             if(stripe++%2==0) q.box(38,at,519,15,fog);
             q.text(44,at+11,f.title,9,270);
-            q.amount(edge[0],at+11,num(f.usual,f.places),74,ink,true,9);
-            q.amount(edge[1],at+11,num(f.lone,f.places),74,slate,false,9);
+            q.amount(columnRight[0],at+11,num(f.usual,f.places),74,ink,true,9);
+            q.amount(columnRight[1],at+11,num(f.lone,f.places),74,slate,false,9);
             const double gap=f.lone-f.usual;
             const bool level=std::abs(gap)<(f.places?.005:.5);
-            q.amount(edge[2],at+11,level?Text("0"):(gap>0.?"+":"")+num(gap,f.places),74,slate,false,9);
+            q.amount(columnRight[2],at+11,level?Text("0"):(gap>0.?"+":"")+num(gap,f.places),74,slate,false,9);
             at+=15;
         }
         at+=4;
