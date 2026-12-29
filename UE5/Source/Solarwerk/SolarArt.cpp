@@ -175,7 +175,7 @@ static void SiteLighting(UDirectionalLightComponent& Key,USkyLightComponent& Fil
     Key.SetRelativeRotation(FRotator(-33.,-49.,0.));
     Key.SetIntensity(43200.f*solarlook::Scene.SunGain);
     Key.SetLightColor(FLinearColor(1.f,.918f,.799f));
-    Fill.SetLightColor(FLinearColor(.755f,.885f,1.f));
+    Fill.SetLightColor(FLinearColor(.86f,.93f,1.f));
     Fill.SetIntensity(.855f*solarlook::Scene.SkyGain);
 }
 }
@@ -457,10 +457,14 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     const float FillLight=Fill*(1.f+.58f*MistWeight+1.78f*Sunset);
     Daylight(DayColor,Direct*(1.f-.45f*MistWeight-.12f*Sunset),
              G.environment.active?FMath::Max(.64f,FillLight):FillLight);
-    const auto Diffuse=FMath::Lerp(FLinearColor(.695f,.848f,1.f),FLinearColor(.925f,.962f,1.f),Weather.cloud);
+    // The captured sky is already blue. A strong blue tint on top turned
+    // every shaded wall, pavement and product saturated blue under trees
+    // and at low sun, so the fill stays close to neutral in daylight and
+    // slightly warm at sunset.
+    const auto Diffuse=FMath::Lerp(FLinearColor(.84f,.92f,1.f),FLinearColor(.95f,.975f,1.f),Weather.cloud);
     auto SkyTint=FMath::Lerp(Diffuse,FLinearColor(.385f,.515f,1.f),Twilight);
     SkyTint=FMath::Lerp(SkyTint,FLinearColor(.86f,.91f,1.f),MistWeight);
-    SkyTint=FMath::Lerp(SkyTint,FLinearColor(1.f,1.f,.96f),Sunset);
+    SkyTint=FMath::Lerp(SkyTint,FLinearColor(1.f,.94f,.80f),Sunset);
     SkyTint=FMath::Lerp(SkyTint,FLinearColor(.08f,.36f,1.f),Phase.Blue);
     Ambient->SetLightColor(SkyTint);
     Moon->SetLightColor(FMath::Lerp(FLinearColor(.51f,.69f,1.f),FLinearColor(.105f,.42f,1.f),Phase.Blue));
