@@ -186,6 +186,80 @@
             Beam(Ground+Up*14.,Ground+Up*14.62,13.07,0x60432d,true);
             Model(98,Ground+Up*14.3,FRotator(0.,A.Room*47.,0.).Quaternion(),FVector(.326,.326,.56));
         }
+        else if(!Accessible && A.Face<2 && W>=114.)
+        {
+            // Ledges without a plant carry a glazed jug, off centre.
+            const auto Ground=Point(-32.8,(A.Room%2?-.21:.19)*W,Seat);
+            const auto Up=FVector::UpVector;
+            Beam(Ground,Ground+Up*11.,8.4,0x8f968f,true);
+            Beam(Ground+Up*10.6,Ground+Up*15.4,4.6,0x8f968f,true);
+            Beam(Ground+Up*15.,Ground+Up*16.,5.6,0x7d7a70,true);
+        }
+        // The room behind is no flat sheet: a dim ceiling zone and one or
+        // two pieces of furniture stand as silhouettes a hand's breadth in
+        // front of the rear surface. By day they are a shade apart from it,
+        // after dark they stand black against the lit wall. All of it stays
+        // behind the drapery and the ledge, inside the lining.
+        constexpr int Deep=0x2b3033,Mid=0x41474a,Soft=0x5a5f5e,Shade=0x7d7a70;
+        const double Rest=-H*.5+.3,Top=H*.5-.3,Reach=W*.5-1.;
+        const auto Piece=[&](double V,double U,double Thick,double Wide,double Tall,int Tone)
+        { Part(Point(-45.6+Thick*.5,V,U),FVector(Thick,Wide,Tall),Tone,Q); };
+        // Ceiling zone in two steps, each a little further forward.
+        Piece(0.,Top-H*.05,.5,2.*Reach,H*.1,Deep);
+        Piece(0.,Top-H*.14,.3,2.*Reach,H*.08,Mid);
+        const double Lean=A.Room%2?1.:-1.;
+        switch(((A.Room%4)+4)%4)
+        {
+        case 0:
+        {
+            // Sideboard with a table lamp.
+            const double Wide=W*.56,Tall=std::min(H*.3,72.);
+            Piece(Lean*(Reach-Wide*.5-4.),Rest+Tall*.5,3.6,Wide,Tall,Mid);
+            Piece(Lean*(Reach-Wide*.5-4.),Rest+Tall+.9,4.,Wide+3.,1.8,Soft);
+            const double Post=Lean*(Reach-Wide*.28-4.);
+            Piece(Post,Rest+Tall+11.,1.6,2.2,20.,Deep);
+            Piece(Post,Rest+Tall+27.,3.2,19.,13.,Shade);
+            break;
+        }
+        case 1:
+        {
+            // Pendant over a table edge.
+            const double Hang=Lean*W*.16,Drop=H*.3;
+            Piece(Hang,Top-Drop*.5,.9,.9,Drop,Deep);
+            Piece(Hang,Top-Drop-6.,3.4,26.,12.,Shade);
+            const double Tall=std::min(H*.22,58.);
+            Piece(Hang,Rest+Tall-2.,3.8,W*.62,4.,Soft);
+            for(double Leg:{-1.,1.}) Piece(Hang+Leg*W*.27,Rest+(Tall-4.)*.5,2.4,3.6,Tall-4.,Mid);
+            break;
+        }
+        case 2:
+        {
+            // Two shelves with a few volumes.
+            for(int K=0;K<2;++K)
+            {
+                const double U=Rest+H*(.42+.24*K);
+                Piece(Lean*W*.08,U,3.6,W*.66,2.4,Soft);
+                for(int J=0;J<3+K;++J)
+                {
+                    const double Tall=13.+(J*5+K*3+A.Room)%7;
+                    Piece(Lean*W*.08-W*.27+J*5.4+K*W*.2,U+1.2+Tall*.5,3.,4.6,Tall,J%2?Mid:Deep);
+                }
+            }
+            break;
+        }
+        default:
+        {
+            // High back of an armchair and a floor lamp.
+            const double Wide=std::min(W*.4,62.),Tall=std::min(H*.46,96.);
+            Piece(Lean*(Reach-Wide*.5-6.),Rest+Tall*.5,3.8,Wide,Tall,Mid);
+            Piece(Lean*(Reach-Wide*.5-6.),Rest+Tall*.3,4.4,Wide+9.,Tall*.6,Deep);
+            const double Post=-Lean*(Reach-14.);
+            const double Pole=std::min(H*.7,150.);
+            Piece(Post,Rest+Pole*.5,1.2,1.4,Pole,Deep);
+            Piece(Post,Rest+Pole+6.,3.2,21.,14.,Shade);
+            break;
+        }
+        }
     }
 
     // Keep the entry open through the raised plinth as well as the wall.
