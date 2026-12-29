@@ -40,6 +40,8 @@ namespace solarpaint
 constexpr double LaneLightY[]={-3640.,-1575.,820.,3100.};
 constexpr double LaneLightX=-1496., LaneLightZ=517.;
 constexpr int OutlineObject=0x44e7c4, OutlineSelected=0xffb025, OutlineError=0xff4c35;
+// Anodised: matt black of fitted module clamps, not treated as bare metal.
+constexpr int Anodised=0x1d262b;
 constexpr int Alloy=0xafbdc4, Dark=0x29343a, Iron=0x59666c, Rubber=0x18272a,
               Glass=0x1a324b, White=0xe7e5df, Gold=0xffac20, Mint=0x38ecbd,
               Blue=0x12607a, Brick=0x9f4f34, Timber=0x825c43, Shadow=0x0d1523,
@@ -2307,24 +2309,28 @@ public:
         {
             const FVector Side=P(B.sideAxis(I))*Joint.side;
             const auto Base=A+Axis*(Stroke.Bridge-1.03);
+            // Fitted clamps are black anodised like the module frame. Bright
+            // metal this small reads as glinting dots on the dark glass from
+            // the operation camera. The part in hand keeps its metal colour.
+            const int Plate=Done?Anodised:Iron,Wing=Done?Anodised:Alloy;
             if(Joint.type==Hardware::MidClamp)
             {
                 // Both wings rest 9 mm on aluminium. The socket axis is at mid-gap.
-                Part(Base,FVector(3.8,4.0,.62),Iron,R);
+                Part(Base,FVector(3.8,4.0,.62),Plate,R);
                 for(double S:{-1.,1.}) Part(Base+Side*(S*1.55)-Axis*.345,FVector(3.8,.89,.11),Rubber,R);
                 for(double S:{-1.,1.})
-                    Part(Base+Side*(S*.84)-Axis*1.91,FVector(3.5,.30,3.22),Alloy,R);
+                    Part(Base+Side*(S*.84)-Axis*1.91,FVector(3.5,.30,3.22),Wing,R);
             }
             else
             {
-                Part(Base-Side*.65,FVector(3.8,3.5,.62),Iron,R);
+                Part(Base-Side*.65,FVector(3.8,3.5,.62),Plate,R);
                 Part(Base-Side*1.98-Axis*.35,FVector(3.8,.82,.11),Rubber,R);
-                Part(Base+Side*.75-Axis*1.9,FVector(3.8,.61,3.3),Iron,R);
-                Part(Base-Axis*3.23,FVector(3.8,2.11,.48),Iron,R);
+                Part(Base+Side*.75-Axis*1.9,FVector(3.8,.61,3.3),Plate,R);
+                Part(Base-Axis*3.23,FVector(3.8,2.11,.48),Plate,R);
             }
             // The thread runs down the open rail channel, clear of the laminate.
             Beam(Head-Axis*.63,Head-Axis*5.36,.74,Iron,true);
-            Hex(Head,Axis,Color,1.,Stroke.Spin);
+            Hex(Head,Axis,Done?Anodised:Color,1.,Stroke.Spin);
             return;
         }
         if(Joint.rear())
