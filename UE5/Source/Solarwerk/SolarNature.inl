@@ -1197,6 +1197,59 @@
                 Rosette(FVector(X,Y,-.83),false,5);
             }
         }
+        // Near lawn only: the sward is not one even carpet. Drier, paler
+        // islands and lusher, darker ones lie over the mower passes, each
+        // from two turned slabs so no patch reads as a rectangle, and a few
+        // low clumps of clover blossom stand at the edges. Pale, broad and
+        // close to the grass in tone: bright centimetre dots would only
+        // shimmer from the yard camera. Its own stream leaves every other
+        // placement where it was; all of it stays below z=0, clear of
+        // feet, ballast and cables. The lawns of the other gardens and the
+        // fields beyond keep their two tones.
+        {
+            FRandomStream Sward(7741);
+            const bool Lane=!B.fence() && !B.balcony();
+            const double FrontEnd=B.fence()?1040.:B.balcony()?430.:B.house().front-70.;
+            auto Island=[&](double X,double Y,bool Dry)
+            {
+                const double Reach=Sward.FRandRange(34.f,78.f);
+                const float Yaw=Sward.FRandRange(0.f,180.f);
+                const double Top=(Dry?-.5:-.34)+Sward.FRandRange(0.f,.1f);
+                for(int K=0;K<2;++K)
+                {
+                    const double Long=Reach*(K?.74:1.),Wide=Reach*(K?.62:.46),High=.52-.03*K;
+                    Part(FVector(X+K*Reach*.17,Y-K*Reach*.12,Top-.035*K-High*.5),FVector(Long,Wide,High),
+                         Dry?0x8b925a:0x788851,FRotator(0.,Yaw+K*57.,0.).Quaternion());
+                }
+            };
+            auto Blossom=[&](double X,double Y)
+            {
+                for(int K=0;K<4;++K)
+                {
+                    const double A=K*1.9+X,D=K?Sward.FRandRange(7.f,19.f):0.;
+                    const double Size=Sward.FRandRange(5.f,7.5f);
+                    Part(FVector(X+D*std::cos(A),Y+D*std::sin(A),-.25-.02*K),FVector(Size,Size,.3),
+                         K%2?0xd8d3b4:0xc9c89c,FQuat::Identity,1);
+                }
+            };
+            if(!B.roof())
+                for(int J=0;J<14;++J)
+                {
+                    const double X=Sward.FRandRange(-690.f,float(FrontEnd));
+                    const double Y=Sward.FRandRange(-640.f,640.f);
+                    if(Lane && X<-340. && X>-640.) continue;
+                    Island(X,Y,J%3!=0);
+                    if(J%4==1) Blossom(X+Sward.FRandRange(40.f,90.f),Y+(Y<0.?-1.:1.)*Sward.FRandRange(10.f,50.f));
+                }
+            for(double Side:{-1.,1.})
+                for(int J=0;J<8;++J)
+                {
+                    const double X=Sward.FRandRange(-660.f,B.homeStyle==2 && Side>0.?-110.f:690.f);
+                    const double Y=Side*Sward.FRandRange(860.f,1360.f);
+                    Island(X,Y,J%3==0);
+                    if(J%3==1) Blossom(X+Sward.FRandRange(-60.f,60.f),Y+Side*Sward.FRandRange(20.f,70.f));
+                }
+        }
         // Less closely cut grass outside the private plot: a few drifts
         // near the footpath and under trees rather than a continuous hedge.
         for(double Side:{-1.,1.})
