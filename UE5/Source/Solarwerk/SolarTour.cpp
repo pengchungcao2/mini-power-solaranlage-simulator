@@ -196,8 +196,8 @@ struct FSolarUpgradeTour
             // A panel order is comparable only after placement and quoting.
             // Leave time for the HUD's actual background forecast to arrive.
             Press(48,solarupgrade::catalog::compare);
+            // The comparison opens on the two 3D views with the figures below.
             Expect(61,P.UpgradeComparing && !P.UpgradeConfirm && AtPhase(Phase::Idle),TEXT("upgrade-compare-open"));
-            Press(100,solarupgrade::catalog::compareLive);
             if(Age==Start+111)
             {
                 const auto& Test=P.TestBench;
@@ -219,9 +219,8 @@ struct FSolarUpgradeTour
             Press(210,solartestui::jumpButton(4));
             Expect(224,P.AppView==8 && P.TestBench.days==1 && P.TestBench.elapsed>=28.*24. &&
                 std::abs(P.TestBench.live().hour-P.TestBench.live(1).hour)<1.e-7,TEXT("upgrade-compare-month"));
-            Press(243,solartestui::leave);
-            Expect(253,P.UpgradeComparing && AtPhase(Phase::Idle),TEXT("upgrade-compare-balance"));
-            Press(265,solarupgrade::catalog::back);
+            Expect(253,P.AppView==8 && P.UpgradeComparing && AtPhase(Phase::Idle),TEXT("upgrade-compare-balance"));
+            Press(265,solartestui::origin);
             if(Age==Start+280)
             {
                 const bool Same=AtPhase(Phase::Idle) && !P.UpgradeComparing && !P.UpgradeConfirm &&
@@ -241,13 +240,13 @@ struct FSolarUpgradeTour
         Press(48,solarupgrade::action);
         Expect(54,P.UpgradeComparing && P.UpgradeConfirm && U.orders==Order &&
             G.balanceCents==StartBalance-Spent,TEXT("optimization-before-after"));
-        Press(58,solarupgrade::catalog::back);
+        Press(58,solartestui::origin);
         Expect(62,!P.UpgradeComparing && P.UpgradeConfirm && U.orders==Order,TEXT("upgrade-review"));
         Press(66,solarupgrade::action);
         Expect(72,!P.UpgradeConfirm && U.orders==Order && G.balanceCents==StartBalance-Spent,TEXT("upgrade-cancel"));
         Press(84,solarupgrade::action);
         Expect(92,P.UpgradeComparing && P.UpgradeConfirm && P.UpgradeChoice==Choice,TEXT("upgrade-reconfirm"));
-        Press(96,solarupgrade::catalog::back);
+        Press(96,solartestui::origin);
         Expect(101,!P.UpgradeComparing && P.UpgradeConfirm && U.orders==Order,TEXT("optimization-review"));
         Press(105,solarupgrade::pay);
         if(Time==113)

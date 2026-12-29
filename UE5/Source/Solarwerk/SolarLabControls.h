@@ -30,7 +30,9 @@ constexpr Rect loadStep(int Line,int Field,int Dir)
 }
 constexpr float left(int Col) { return 24.f+468.f*Col; }
 constexpr Rect view(int Col){return {left(Col),204,456,251};}
-constexpr Rect pairView(int Col){return {39.f+708.f*Col,243,654,360};}
+constexpr Rect pairView(int Col){return {39.f+708.f*Col,243,654,290};}
+// Before and after in figures, on the same screen below the two views.
+constexpr Rect pairFigures{24,574,1392,198};
 constexpr Rect restore(int Col){return {left(Col)+329,213,117,34};}
 constexpr Rect control(int Col,int Dir,int Row)
 {

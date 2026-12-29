@@ -572,6 +572,15 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
         }
         return;
     }
+    // The quoted comparison has no page behind it any more: Esc drops the
+    // quote, every way back leads to the offer as the figures page did.
+    if(TestBench.upgradeView() && UpgradeComparing)
+    {
+        if(Press(EKeys::Escape) || Press(EKeys::BackSpace))
+        { CloseLab(); UpgradeComparing=UpgradeConfirm=TigoConfirm=false; return; }
+        if(On(leave) || On(origin) || Press(EKeys::L) || Press(EKeys::V) || Press(EKeys::Enter))
+        { CloseLab(); UpgradeComparing=false; return; }
+    }
     if(Press(EKeys::Escape) || Press(EKeys::BackSpace) || Press(EKeys::L) || On(leave))
     { CloseLab(); return; }
     if(On(start) || Press(EKeys::D)) { OpenStartTime(); return; }
@@ -936,6 +945,9 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         }
     }
     bool Warning=false,SxtParallel=false,Storage=false;
+    // Quoted comparison: best result of price-led charging per side, euros.
+    double PairGain[2]{};
+    int PairOffer[2]{-1,-1};
     for(int Col=0;Col<(Pair?2:3);++Col)
     {
         const auto& C=Test.columns[Col];
@@ -954,14 +966,20 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             const auto Place=pairView(Col);
             const float StartX=Place.x, Middle=Place.center();
             const auto Tint=Col?LocalBar:Night?rgb(0x9ecfff):rgb(0x3a8fc4);
-            Round(StartX-15,196,684,563,16,Surface);
+            // The two views share the screen with the figures below them.
+            Round(StartX-15,196,684,370,16,Surface);
             Typeface(StartX+3,207,Col?TEXT("Nach Ausbau"):TEXT("Vorher"),25,Tint,190,false,1);
             Label(StartX+419,209,B.hasACStore()?FString(UTF8_TO_TCHAR(solar::acStores[B.acStore].name)):DeviceName(B),22,Snow,454,true);
             if(!PlayerView.LabStats)
             {
                 if(auto* Target=PlayerView.LabImages[Col].Get())
+                {
+                    // The view is rendered 654 : 360. The lower frame shows its
+                    // middle band, so nothing is squeezed.
+                    const float Band=FMath::Min(1.f,Place.h*654.f/(Place.w*360.f));
                     DrawTexture(Target,LeftMargin+Unit*Place.x,TopMargin+Unit*Place.y,
-                                Place.w*Unit,Place.h*Unit,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+                                Place.w*Unit,Place.h*Unit,0,(1.f-Band)*.5f,1,Band,FLinearColor::White,BLEND_Opaque);
+                }
                 Round(StartX+14,256,131,38,10,Background);
                 Label(StartX+79,262,Num(Live.pv,0)+TEXT(" W"),24,Tint,119,true);
             }
@@ -1014,32 +1032,17 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             if(C.extraPacks) Details+=FString::Printf(TEXT("   ·   +%d %s"),C.extraPacks,
                 C.extraPacks==1?TEXT("Zusatzakku"):TEXT("Zusatzakkus"));
             if(B.hasACStore()) Details+=TEXT("   ·   AC-Rundlauf ")+Num(C.cycle.roundTrip*100.,1)+TEXT(" %");
-            Label(Middle,608,Details,20,Tint,647,true);
-            Label(StartX+3,638,TEXT("PV-Erzeugung"),20,Soft,172);
-            Label(StartX+209,638,Year?TEXT("Ersparnis/Jahr"):TEXT("Ersparnis"),20,Soft,180);
-            Label(StartX+404,638,TEXT("Ladestand"),20,Soft,138);
-            Typeface(StartX+3,663,Kwh(C.pv),27,Snow,197,false,1);
-            Typeface(StartX+209,663,Euros(Saved),29,Tint,178,false,1);
-            if(C.wh)
-            {
-                const double Ratio=FMath::Clamp(Live.stored/C.wh,0.,1.);
-                Label(StartX+608,638,Num(Ratio*100.,1)+TEXT(" %"),20,Mint,90,true);
-                Round(StartX+404,670,245,8,4,Sub);
-                if(Ratio>.001) Round(StartX+404,670,float(245.*Ratio),8,4,Mint);
-                Label(StartX+525,681,Num(Live.stored*.001,2)+TEXT(" / ")+Kwh(C.wh*.001),19,Snow,245,true);
-            }
-            else Label(StartX+404,666,TEXT("Ohne Speicher"),22,Snow,243);
-            Box(StartX+3,707,646,1,Grid);
-            if(Col)
-            {
-                Label(StartX+3,719,Year?TEXT("Mehrersparnis im Modelljahr"):TEXT("Mehrersparnis im Testzeitraum"),22,Soft,418);
-                Typeface(StartX+537,715,(Delta>0?FString(TEXT("+")):FString())+Euros(Delta),27,Delta<0?Caution:LocalBar,221,true,1);
-            }
-            else
-            {
-                Label(StartX+3,719,TEXT("Zusätzliche Investition"),22,Soft,318);
-                Typeface(StartX+537,715,Euros(Test.upgradeCents()),27,Snow,221,true,1);
-            }
+            if(!PlayerView.LabStats) Label(Middle,539,Details,18,Tint,647,true);
+            if(Year)
+                if(const auto* Tariffs=LabTariffs(PlayerView,Col))
+                    for(int K=0;K<solar::tariff::planCount;++K)
+                    {
+                        const auto& Rate=Tariffs->Plan[K];
+                        const double Won=Rate.valid && Rate.supported?Rate.rows[2].energy.savedEuro:0.;
+                        if(Won>PairGain[Col]) { PairGain[Col]=Won; PairOffer[Col]=K; }
+                    }
+            if(Col && PlayerView.UpgradeComparing)
+                UpgradeFigures(PlayerView,PairGain[0],PairGain[1],PairOffer[0],PairOffer[1]);
             continue;
         }
         Frame({X,204,456,575},Surface,14);

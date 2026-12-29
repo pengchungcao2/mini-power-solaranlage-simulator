@@ -143,8 +143,17 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         return;
     }
     if(AppView==7) { EditEnvironment(PC); return; }
+    if(!UpgradeComparing) UpgradePairFailed=false;
     if(UpgradeComparing)
     {
+        // Straight to the two 3D views with the figures below them. The
+        // page of figures alone remains for a quote the views cannot show.
+        if(!UpgradePairFailed)
+        {
+            const bool Tigo=AppView==4 || UpgradePlan==solarupgrade::catalog::tigo;
+            if(TestBench.openUpgrade(G,L,AppView,UpgradeChoice,Tigo?TigoPanel:-1)) { OpenTestBench(); return; }
+            UpgradePairFailed=true;
+        }
         if(On(solarupgrade::catalog::compareLive) || Press(EKeys::L))
         {
             const bool Optimizer=AppView==4 || UpgradePlan==solarupgrade::catalog::tigo;
