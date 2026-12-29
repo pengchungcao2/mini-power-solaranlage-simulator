@@ -723,7 +723,9 @@ public:
                         // The return is emitted, so it does not fade with the
                         // daylight. Keep it faint on the glass and off on the
                         // anodised frame, whose thin lips glowed at dusk.
-                        Mat->SetScalarParameterValue(TEXT("SkyReturn"),Tint==PanelLip?0.f:Tint==CellDeep?.28f:.32f);
+                        // Seen in the engine: at .32 the array still carried a pale
+                        // blue sheen that read as glare. Down to a trace.
+                        Mat->SetScalarParameterValue(TEXT("SkyReturn"),Tint==PanelLip?0.f:Tint==CellDeep?.10f:.12f);
                     }
                     if(Pane && Textured)
                     {
@@ -785,13 +787,13 @@ public:
                     // material, Nanite permutation and instance keys in the PAK.
                     // Module glass has an anti-reflective, lightly textured face and
                     // the frame is anodised, not polished: both scatter the sun more
-                    // than window glass or bare zinc. At .36 the sun gives a broad,
-                    // dim sheen across the array instead of a moving glint.
+                    // than window glass or bare zinc. At .36 the sun still laid a
+                    // sheen across the array; .62 leaves a matt, dark face.
                     const bool ModuleFace=Tint==0x101a22 || Tint==0x121c25 || Tint==Encapsulant || Tint==FineGrid ||
                         Tint==Cell || Tint==CellDeep || Tint==CellSoft;
                     const bool ModuleFrame=Tint==PanelLip || Tint==Rim;
                     const float RawRoughness=Coating.roughness>0.f?Coating.roughness:
-                        Pane?.105f:ModuleFace?.36f:Polished?.175f:ModuleFrame?.46f:Metal?.32f:Textured?.88f:.73f;
+                        Pane?.105f:ModuleFace?.62f:Polished?.175f:ModuleFrame?.52f:Metal?.32f:Textured?.88f:.73f;
                     Mat->SetScalarParameterValue(TEXT("Roughness"),
                         Set.EquipmentFinish?solarlook::Scene.Finish(RawRoughness):RawRoughness);
                     if(Coating.roughness>0.f)
