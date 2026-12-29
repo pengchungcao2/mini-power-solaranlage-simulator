@@ -7,6 +7,7 @@
 #include <vector>
 #include "SolarClimate.h"
 #include "SolarCalendar.h"
+#include "SolarDaySpread.h"
 #include "SolarStorageCycle.h"
 #include "SolarPVPlan.h"
 
@@ -241,9 +242,13 @@ struct Raw
 enum class Irradiance { Typical, Sunny, Cloudy, Rain, Snow };
 // The 2021–2025 NASA POWER daily normals repeat by civil month and day. Leap day uses
 // the last February entry, never March 1. Month indices here are zero based.
+// With weather::spread enabled the same months carry the day-to-day spread
+// of single years; monthly irradiation is the same in both.
 inline const auto& record(int city,int month,int day)
 {
-    return weather::daily[std::clamp(city,0,weather::cityCount-1)][calendarIndex(month,day)];
+    const int site=std::clamp(city,0,weather::cityCount-1);
+    if(weather::spread::enabled()) return weather::spread::year(site).day[calendarIndex(month,day)];
+    return weather::daily[site][calendarIndex(month,day)];
 }
 inline Irradiance visualWeather(int city,int month,int day)
 {

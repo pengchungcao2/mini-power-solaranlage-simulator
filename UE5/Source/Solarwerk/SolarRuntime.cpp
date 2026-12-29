@@ -182,6 +182,9 @@ void ASolarPawn::BeginPlay()
     solar::storagecycle::setTemperatureEnabled(!FParse::Param(FCommandLine::Get(),TEXT("SolarNoBatteryTemperature")));
     // Appliance power levels within each interval, see SolarLoadSeconds.h.
     solar::loadseconds::setEnabled(!FParse::Param(FCommandLine::Get(),TEXT("SolarPlainLoad")));
+    // Clear and dull days as in single years on top of the five-year mean
+    // calendar, see SolarDaySpread.h. Monthly irradiation is the same.
+    solar::weather::spread::setEnabled(!FParse::Param(FCommandLine::Get(),TEXT("SolarMeanWeather")));
     solarlook::SelectStyle();
     solarlook::SelectSurroundings();
     solarlook::SelectLab();
