@@ -91,14 +91,14 @@ inline bool Game::resizeEnvironment(int sizeSteps,int heightSteps)
 
 // Another kind of the selected tree. Place, height and crown width stay,
 // so the shade and the yield preview do not change.
-inline bool Game::kindEnvironment(int step)
+inline bool Game::kindEnvironment(int turn)
 {
     auto& e=environment;
-    if(!e.editable() || !step) return false;
+    if(!e.editable() || !turn) return false;
     auto& d=e.draft.decor[e.selected];
     if(!d.tree()) return false;
     const int count=Decor::kinds(d.item);
-    const int next=((d.kind()+step)%count+count)%count;
+    const int next=((d.kind()+turn)%count+count)%count;
     d.variant=d.variant%Decor::kindStep+next*Decor::kindStep;
     return true;
 }
