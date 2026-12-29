@@ -113,6 +113,9 @@ FLinearColor ToyTone(int Rgb)
         case 0x94452e: return Swatch(0xd2592c);
         case 0x894834: return Swatch(0xcf572b);
         case Slate: return Swatch(0x62738f);
+        // Yellow stock brick of the palette in place of the red clinker,
+        // so walls and roofs do not share one colour.
+        case Klinker: return Swatch(0xd8a85c);
         case Cell: case CellDeep: case CellSoft: return Swatch(0x2344a8);
         default: break;
     }

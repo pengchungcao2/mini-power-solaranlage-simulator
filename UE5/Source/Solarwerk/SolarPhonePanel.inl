@@ -175,7 +175,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
     const auto White=rgb(0xffffff),Muted=rgb(0x485f71),Green=rgb(0x006a55),Wash=rgb(0xe4edf2);
     const auto Deep=rgb(0x0c3044),Leaf=rgb(0xd0f4e7),Coral=rgb(0xa73519),Blush=rgb(0xffe6dc);
     // Selected and primary states use the brand blue of the game interface.
-    const auto Pick=rgb(0x0077b8),PickSoft=rgb(0xd6efff);
+    const auto Pick=Mint,PickSoft=Teal;
     const auto Percent=Offline?FString(TEXT("–")):FString::Printf(TEXT("%.0f %%"),100.*SoC);
     auto Surface=[&](const auto& R,const FLinearColor& Color,bool Enabled=true,float Radius=13.f)
     {

@@ -132,13 +132,13 @@ auto DrawWall=[&](const solar::Partition& W,int Id,bool Live)
         const float Half=float(HalfOpening*PlanMap.scale);
         if(W.alongX)
         {
-            PlanBox(DX-Half,DY-Half,2*Half,2*Half,rgb(0x00a8ea,.14f));
+            PlanBox(DX-Half,DY-Half,2*Half,2*Half,FLinearColor(Gold.R,Gold.G,Gold.B,.14f));
             PlanLine(DX,DY-Half,DX,DY+Half,1.f,Soft);
             for(int K:{-1,1}) PlanLine(DX-6,DY+K*Half,DX+6,DY+K*Half,3.f,Tint);
         }
         else
         {
-            PlanBox(DX-Half,DY-Half,2*Half,2*Half,rgb(0x00a8ea,.14f));
+            PlanBox(DX-Half,DY-Half,2*Half,2*Half,FLinearColor(Gold.R,Gold.G,Gold.B,.14f));
             PlanLine(DX-Half,DY,DX+Half,DY,1.f,Soft);
             for(int K:{-1,1}) PlanLine(DX+K*Half,DY-6,DX+K*Half,DY+6,3.f,Tint);
         }

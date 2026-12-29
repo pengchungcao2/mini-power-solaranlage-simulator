@@ -90,8 +90,13 @@ void solarlook::ChoosePicture(int32 Kind)
     Scene.SkyGain*=1.25f;
     Scene.FogGain*=.08f;
     Scene.ShadowGamma=FMath::Max(Scene.ShadowGamma*.94f,.8f);
-    Scene.ExposureEV=FMath::Min(Scene.ExposureEV+.25f,3.f);
+    // Seen in the engine: at a quarter stop the painted roof burnt out to
+    // yellow under the high sun of the planning view.
+    Scene.ExposureEV=FMath::Min(Scene.ExposureEV+.08f,3.f);
     Scene.BloomGain*=.9f;
+    // The comparison views show the paint without the film curve of the main
+    // view; the same saturation there turned the roof to signal red.
+    Scene.LabSaturation*=.8f;
 }
 #include "SolarStyle.inl"
 

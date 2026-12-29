@@ -1390,7 +1390,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         {
             const float Time=GetWorld()?float(GetWorld()->GetTimeSeconds()):0.f;
             const float Wave=.5f+.5f*FMath::Sin(Time*2.1f),Out=1.5f+3.5f*Wave;
-            Round(R.x-Out,R.y-Out,R.w+2*Out,R.h+2*Out,Corner+Out,rgb(0x00a8ea,.34f-.22f*Wave));
+            Round(R.x-Out,R.y-Out,R.w+2*Out,R.h+2*Out,Corner+Out,FLinearColor(Gold.R,Gold.G,Gold.B,.34f-.22f*Wave));
         }
         Round(R.x,R.y+3,R.w,R.h+2,Corner+2,rgb(0x1e3c5a,.14f));
         Round(R.x,R.y,R.w,R.h,Corner,Gold);

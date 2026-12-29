@@ -3,8 +3,8 @@ void ASolarHUD::LanguageChip(const solarfront::Rect& Bounds,int Language,bool Fo
     using namespace solarui;
     // A quiet frame keeps the white pill readable on a white sheet.
     const float Corner=FMath::Min(Bounds.h*.36f,16.f);
-    Round(Bounds.x-1.2f,Bounds.y-1.2f,Bounds.w+2.4f,Bounds.h+2.4f,Corner+1.2f,Focused?rgb(0x0077b8,.45f):rgb(0x16242e,.18f));
-    Round(Bounds.x,Bounds.y,Bounds.w,Bounds.h,Corner,Focused?rgb(0xd6efff):rgb(0xffffff));
+    Round(Bounds.x-1.2f,Bounds.y-1.2f,Bounds.w+2.4f,Bounds.h+2.4f,Corner+1.2f,Focused?FLinearColor(Mint.R,Mint.G,Mint.B,.45f):rgb(0x16242e,.18f));
+    Round(Bounds.x,Bounds.y,Bounds.w,Bounds.h,Corner,Focused?Teal:rgb(0xffffff));
     Hover(Bounds.x,Bounds.y,Bounds.w,Bounds.h,Corner);
     // A globe remains identifiable even before the player can read the UI.
     const float X=Bounds.x+26,Y=Bounds.mid();
@@ -42,7 +42,7 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     const auto Option=[&](const solarfront::Rect& Cell,const FString& Title,bool Chosen)
     {
         const float Corner=FMath::Min(Cell.h*.36f,16.f);
-        Round(Cell.x-1.2f,Cell.y-1.2f,Cell.w+2.4f,Cell.h+2.4f,Corner+1.2f,Chosen?rgb(0x0077b8,.45f):rgb(0x16242e,.16f));
+        Round(Cell.x-1.2f,Cell.y-1.2f,Cell.w+2.4f,Cell.h+2.4f,Corner+1.2f,Chosen?FLinearColor(Mint.R,Mint.G,Mint.B,.45f):rgb(0x16242e,.16f));
         Chip(Cell.x,Cell.y,Cell.w,Cell.h,Title,false,Chosen);
     };
     const auto Caps=[&](float X,float Y,const FString& Text,float Height,float Width)

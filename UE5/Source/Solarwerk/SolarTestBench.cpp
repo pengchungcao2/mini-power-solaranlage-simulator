@@ -809,7 +809,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
     const bool Night=Snow.R+Snow.G+Snow.B>1.5f;
     const auto Background=Night?rgb(0x091d2c):rgb(0xeef3f7),Surface=Night?rgb(0x102a3e):rgb(0xffffff);
     const auto Grid=Night?rgb(0x85b9eb):rgb(0x5f86a8),Border=Night?rgb(0x365568):rgb(0xc3d1dc);
-    const auto KeyColor=Night?rgb(0x153347):rgb(0xffffff),Selected=Night?rgb(0x23506b):rgb(0xd6efff);
+    const auto KeyColor=Night?rgb(0x153347):rgb(0xffffff),Selected=Night?rgb(0x23506b):Teal;
     const auto LocalBar=Night?rgb(0x69edc6):rgb(0x007257);
     const auto TopBar=Night?rgb(0x0e283a):rgb(0xffffff),Well=Night?rgb(0x061826):rgb(0xe6edf3);
     const auto Caution=Night?rgb(0xffc15e):rgb(0x8f5d00);

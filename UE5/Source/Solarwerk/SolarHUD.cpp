@@ -1036,7 +1036,7 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
         if(mapAt(HotX,HotY,OverCol,OverRow) && europe::isLand(OverCol,OverRow))
         {
             const auto Over=mapCell(OverCol,OverRow);
-            Round(Over.x,Over.y,Over.w,Over.h,2,rgb(0x00a8ea,.30f));
+            Round(Over.x,Over.y,Over.w,Over.h,2,FLinearColor(Gold.R,Gold.G,Gold.B,.30f));
         }
         if(Coords.col>=0)
         {
@@ -2215,8 +2215,8 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
         const int Remaining=B.count-G.index;
         Round(Left,Top,443,47,16,Teal);
         // Outlined key cap as on the chips.
-        Round(Left+11,Top+9,32,29,8,rgb(0x0077b8,.62f));
-        Round(Left+12.4f,Top+10.4f,29.2f,26.2f,6.6f,rgb(0xd6efff));
+        Round(Left+11,Top+9,32,29,8,FLinearColor(Mint.R,Mint.G,Mint.B,.62f));
+        Round(Left+12.4f,Top+10.4f,29.2f,26.2f,6.6f,Teal);
         DrawFace(Left+27,Top+14,TEXT("X"),18,Mint,26,true,1);
         Label(Left+61,Top+12,Remaining==1?FString(TEXT("Letztes Modul montieren")):
             FString::Printf(TEXT("Restliche %d Module montieren"),Remaining),19,Snow,367);
@@ -2557,9 +2557,9 @@ void ASolarHUD::Chip(float X,float Y,float W,float H,const FString& Title,bool P
     const float CapH=H*.52f,CapX=X+W-CapW-H*.24f;
     // Outlined key cap, as on the mock: a thin dark frame around the letter.
     const float CapY=Y+(H-CapH)*.5f,Frame=FMath::Max(1.2f,H*.03f);
-    Round(CapX,CapY,CapW,CapH,CapH*.26f,Primary?rgb(0x04121c,.62f):Selected?rgb(0x0077b8,.62f):rgb(0x16242e,.50f));
+    Round(CapX,CapY,CapW,CapH,CapH*.26f,Primary?rgb(0x04121c,.62f):Selected?FLinearColor(Mint.R,Mint.G,Mint.B,.62f):rgb(0x16242e,.50f));
     Round(CapX+Frame,CapY+Frame,CapW-2*Frame,CapH-2*Frame,FMath::Max(0.f,CapH*.26f-Frame),
-          Primary?Gold:Selected?rgb(0xd6efff):rgb(0xeef3f7));
+          Primary?Gold:Selected?Teal:rgb(0xeef3f7));
     DrawFace(CapX+CapW*.5f,Y+(H-CapText)*.5f,Hint,CapText,Primary?OnAccent:Selected?Mint:Snow,CapW-4,true,1);
     const float Room=CapX-X-H*.12f;
     DrawFace(X+Room*.5f+H*.06f,Y+(H-TextHeight)*.5f,Name,TextHeight,Tint,Room-14,true,Face);

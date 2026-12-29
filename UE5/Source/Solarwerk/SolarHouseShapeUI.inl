@@ -78,7 +78,7 @@
             const float ShGT=FMath::Max(186.f,ShGhost.top),ShGB=FMath::Min(640.f,ShGhost.bottom);
             if(ShGR-ShGL>2.f && ShGB-ShGT>2.f)
             {
-                Box(ShGL,ShGT,ShGR-ShGL,ShGB-ShGT,rgb(0x00a8ea,.10f));
+                Box(ShGL,ShGT,ShGR-ShGL,ShGB-ShGT,FLinearColor(Gold.R,Gold.G,Gold.B,.10f));
                 Line(ShGL,ShGT,ShGR,ShGT,2.4f,ShTone); Line(ShGL,ShGB,ShGR,ShGB,2.4f,ShTone);
                 Line(ShGL,ShGT,ShGL,ShGB,2.4f,ShTone); Line(ShGR,ShGT,ShGR,ShGB,2.4f,ShTone);
             }
