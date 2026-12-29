@@ -947,10 +947,33 @@ struct Build
         const int used=compactRows?span:std::min(span,count-(i/span)*span);
         return (i%span-.5*(used-1))*(width()+gap())+pose[i].across; }
     V balconyStand(int i) const { return {92.,across(i),platform()+85.}; }
+    // A balcony module hangs from the handrail, 126.1 cm above the deck
+    // boards. Its lower edge stays balconyClear above the boards, so it never
+    // reaches the slab or its fascia and a gap shows from every camera. The
+    // seat is raised for that where needed, at most until the upper edge
+    // stands 2 cm above the handrail.
+    static constexpr double balconyClear=12.;
+    double balconyReach(double high,double seat) const
+    {
+        const double s=std::sin(wallAngle*rad), c=std::cos(wallAngle*rad);
+        const double half=.5*high, thick=flex()?.125:1.5;
+        const double wanted=(126.1-balconyClear+(4.2-thick)*c)/s-half;
+        return std::min(seat,std::max(wanted,half-2.));
+    }
+    // Lower edge above the deck boards for a module of this height.
+    double balconyLowEdge(double high,double seat) const
+    {
+        const double s=std::sin(wallAngle*rad), c=std::cos(wallAngle*rad);
+        const double thick=flex()?.125:1.5;
+        return 126.1-(balconyReach(high,seat)+.5*high)*s+(4.2-thick)*c;
+    }
+    // False for a module that is too tall for the railing, such as a framed
+    // module turned upright: it would hang past the balcony floor.
+    bool balconyFits(double high) const { return balconyLowEdge(high,1.e9)>=balconyClear-.01; }
     V balconySeat(int i) const
     {
         const double s=std::sin(panelTilt(i)*rad), c=std::cos(panelTilt(i)*rad);
-        const double reach=64.2+(transposed(i)?.5*(panelHeight(i)-height()):0.);
+        const double reach=balconyReach(panelHeight(i),64.2+(transposed(i)?.5*(panelHeight(i)-height()):0.));
         return {-reach*c-4.2*s,across(i),platform()+126.1-reach*s+4.2*c};
     }
     V center(int i) const
@@ -1073,6 +1096,10 @@ struct Build
     // Transient archive status. Only a read of an existing paid layout may
     // request its historic footprint, never a new order or placement.
     bool legacyEquipment=false, equipmentAdjusted=false;
+    // Transient archive status. A layout paid for before the railing check
+    // may hold a framed module upright on the balcony. It keeps its place;
+    // no new placement or rotation may produce one.
+    bool balconyKept=false;
     // LUNA S1 enclosure only. The secondary stand contributes another 3 cm.
     double lunaHeight() const { return luna()?15.+36.*(unit==21?2:map0Modules()):0.; }
     double equipmentHeight(int station) const;
