@@ -38,6 +38,9 @@ YearSum year(Site site,int unit,int count,bool fine,ls::Meter meter=ls::Meter::B
 
 int main()
 {
+    // The sums below describe the household alone. The storage's own draw
+    // has its own test, StandbyTests.
+    solar::storagecycle::setOwnDrawEnabled(false);
     // Every signature keeps the mean, and its upper level lies above it.
     for(const auto& s:ls::signatures)
     {
