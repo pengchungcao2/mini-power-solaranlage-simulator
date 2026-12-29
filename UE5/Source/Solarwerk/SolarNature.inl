@@ -132,6 +132,11 @@
         const double Habit=HabitHeight>0.?HabitHeight:Height;
         const bool Upright=Lane || Habit>765. || (Seed%3==2 && Habit>590.);
         const int Wood=Fir?(Habit<650.?66:68):(Upright?64:Habit<556.?62:60);
+        // The plot and its direct neighbours take the finer mesh of the same
+        // tree (id + 50) once it is imported: the same pivot, leader and
+        // outline with twice the limbs and smaller sprays.
+        const bool Close=X*X+Y*Y<3100.*3100.;
+        const int Lod=Close && HasModel(Wood+50) && HasModel(Wood+51)?Wood+50:Wood;
         if(HasLeafCards && HasModel(Wood) && HasModel(Wood+1))
         {
             const auto Heading=FRotator(0.,Phase/solar::rad,0.).Quaternion();
@@ -139,7 +144,7 @@
             FVector Scale=FVector(Width*R.FRandRange(.93f,1.04f),
                                    Width*R.FRandRange(.94f,1.05f),1.)*(Height/600.);
             if(Radius>0.){
-                const auto CrownBounds=Set.WorkModels.FindChecked(Wood+1)->GetBoundingBox();
+                const auto CrownBounds=Set.WorkModels.FindChecked(Lod+1)->GetBoundingBox();
                 const auto Extent=CrownBounds.GetExtent();
                 Scale.X=Radius/std::max(1.,double(Extent.X));
                 Scale.Y=Radius/std::max(1.,double(Extent.Y));
@@ -153,12 +158,12 @@
                 WoodScale.X*=Ratio;
                 WoodScale.Y*=Ratio;
             }
-            Model(Wood,Root,Heading,WoodScale,Fir?0xe5d5c9:Wood==62?0xf2e5d6:0xd9dfe1);
+            Model(Lod,Root,Heading,WoodScale,Fir?0xe5d5c9:Wood==62?0xf2e5d6:0xd9dfe1);
             // Keep each mesh in at most two colour batches. The fruit trees
             // carry warmer new leaves and the shaded lane a cooler canopy.
             const int Crown=Fir?(Wood==68?0xc7e4f2:0xe6f8ee):Wood==62?0xfff0ce:
                 (Upright || Seed%4==0)?0xd8f2ff:0xffffec;
-            Model(Wood+1,Root,Heading,Scale,Crown);
+            Model(Lod+1,Root,Heading,Scale,Crown);
             // The outer orchard already has a detailed baked branch mesh.
             // Retain every editable tree's habit throughout a drag.
             if(Radius>0. || X*X+Y*Y<3100.*3100.)
@@ -1422,8 +1427,11 @@
         const double Phase=R.FRand()*6.283185;
         const auto Heading=FRotator(0.,Phase/solar::rad,0.).Quaternion();
         const FVector Scale=FVector(R.FRandRange(.94f,1.06f),R.FRandRange(.94f,1.06f),1.)*(Height/600.);
-        Model(106,Root,Heading,Scale,0xd9dfe1);
-        Model(107,Root,Heading,Scale,Seed%3?0xe9f6dc:0xd8f2ff);
+        // Beyond 30 m the same lime with every other limb (models 120 and
+        // 121) is a third of the triangles.
+        const int Lod=X*X+Y*Y>3000.*3000. && HasModel(120) && HasModel(121)?120:106;
+        Model(Lod,Root,Heading,Scale,0xd9dfe1);
+        Model(Lod+1,Root,Heading,Scale,Seed%3?0xe9f6dc:0xd8f2ff);
         TreeGround(R,Root,Height,Phase);
     }
 
@@ -1442,8 +1450,11 @@
         const double Phase=R.FRand()*6.283185;
         const auto Heading=FRotator(0.,Phase/solar::rad,0.).Quaternion();
         const FVector Scale=FVector(R.FRandRange(.92f,1.08f),R.FRandRange(.92f,1.08f),1.)*(Height/600.);
-        Model(108,Root,Heading,Scale,0xf2e5d6);
-        Model(109,Root,Heading,Scale,Seed%3?0xfff0ce:0xf1f6d2);
+        // The rows behind the houses stand 35 m away and more. The garden
+        // orchard tree has the same habit at two thirds of the triangles.
+        const int Lod=X*X+Y*Y>3000.*3000. && HasModel(62) && HasModel(63)?62:108;
+        Model(Lod,Root,Heading,Scale,0xf2e5d6);
+        Model(Lod+1,Root,Heading,Scale,Seed%3?0xfff0ce:0xf1f6d2);
         TreeGround(R,Root,Height,Phase);
     }
 

@@ -598,15 +598,19 @@ public:
                     Shape==2 ? Set.Ball.Get() : Set.Plane.Get());
                 if(Custom)
                 {
-                    const bool Canopy=(Shape>=61 && Shape<=69 && Shape%2==1) || Shape==94 || Shape==95;
+                    // Crowns of the garden trees, the street lime and apple
+                    // (107, 109), their finer and far meshes (111 to 121).
+                    const bool Canopy=(Shape>=61 && Shape<=69 && Shape%2==1) || Shape==94 || Shape==95 ||
+                        Shape==107 || Shape==109 || (Shape>=111 && Shape<=121 && Shape%2==1);
+                    const bool Needles=Shape==67 || Shape==69 || Shape==95 || Shape==117 || Shape==119;
                     const bool Seasonal=ReceivesWeather && (Canopy || Shape==90);
-                    if(Seasonal || Tint!=0xffffff || Shape==43 || Shape==67 || Shape==69 || Shape==95 || (Shape>=99 && Shape<=104))
+                    if(Seasonal || Tint!=0xffffff || Shape==43 || Needles || (Shape>=99 && Shape<=104))
                     {
                         const FLinearColor Ink=FLinearColor::FromSRGBColor(FColor(uint8(Tint>>16),uint8(Tint>>8),uint8(Tint),255));
                         auto* Mat=UMaterialInstanceDynamic::Create(Custom->GetMaterial(0),Slot.Get());
                         Mat->SetVectorParameterValue(TEXT("Color"),Ink);
                         if(Seasonal){ Set.DrySurface.Add(Pair.Key,Ink); Set.SurfaceKey=-1; }
-                        if(Shape==67 || Shape==69 || Shape==95) Mat->SetScalarParameterValue(TEXT("Density"),3.7f);
+                        if(Needles) Mat->SetScalarParameterValue(TEXT("Density"),3.7f);
                         if(Shape==43) Mat->SetScalarParameterValue(TEXT("Opacity"),.18f);
                         Slot->SetMaterial(0,Mat);
                     }
