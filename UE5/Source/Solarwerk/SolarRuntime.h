@@ -538,6 +538,8 @@ private:
     void DrawFace(float X,float Y,const FString& Value,float Height,const FLinearColor& Tint,
                   float Width,bool Center,int Weight);
     float FaceWidth(const FString& Value,float Height,int Weight);
+    // Extra letter spacing of the next captions, in 1/1000 em. Small upper-case labels.
+    int32 FaceTracking=0;
     FString Local(const FString& Value);
     void HomeSheet(const ASolarPawn& Pawn);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> FlowDay;

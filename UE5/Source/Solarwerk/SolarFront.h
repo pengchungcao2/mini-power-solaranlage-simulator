@@ -271,18 +271,19 @@ constexpr Rect station{1094,33,207,43},quieter{1311,33,42,43},louder{1362,33,42,
 // The inspection row is distinct from the shopping and payment controls.
 constexpr Rect shopReset{1041,711,218,49},shopLeft{975,711,57,49},shopRight{1268,711,57,49};
 constexpr Rect inspectTower(int I,int N) { return {720.f-(N+1)*75.f+150.f*I,713,142,50}; }
-constexpr Rect upgradeLive{520,99,215,42};
-constexpr Rect investmentLive{746,35,206,48};
-constexpr Rect reportLive(bool saved) { return {520,35,saved?119.f:215.f,48}; }
-constexpr Rect reportOpen{644,35,91,48};
-constexpr Rect garageLive{746,99,178,42};
+// Live overview actions: one even 4 x 2 grid, main action first (mock s5).
+constexpr Rect upgradeLive{520,35,212,46};
+constexpr Rect investmentLive{744,91,212,46};
+constexpr Rect reportLive(bool saved) { return {520,91,saved?116.f:212.f,46}; }
+constexpr Rect reportOpen{642,91,90,46};
+constexpr Rect garageLive{744,35,212,46},garageBack{746,99,178,42};
 constexpr Rect yardView(int I) { return {530.f+I*138.f,650,132,42}; }
 constexpr Rect yardZoom(int D) { return {D<0?952.f:1004.f,650,46,42}; }
 constexpr Rect yardReset{1056,650,139,42};
-constexpr Rect weatherLive{1154,99,250,42},lensLive{935,99,208,42};
-constexpr Rect weatherTrial{1154,145,250,35};
-constexpr Rect dashboard{35,35,403,652},today{59,454,353,39};
-constexpr Rect eventsAuto{1239,35,165,48},serviceAuto{1180,195,165,40};
+constexpr Rect weatherLive{1192,35,212,46},lensLive{968,35,212,46};
+constexpr Rect weatherTrial{1192,145,212,36};
+constexpr Rect dashboard{35,35,403,652},today{59,398,355,40};
+constexpr Rect eventsAuto{1192,91,212,46},serviceAuto{1180,195,165,40};
 constexpr Rect servicePhone{885,195,275,40};
 constexpr Rect signalCheck{885,411,460,44},serviceAction{885,595,460,60};
 constexpr Rect trialFault(int i) { return {885.f+i*117.f,622,109,48}; }

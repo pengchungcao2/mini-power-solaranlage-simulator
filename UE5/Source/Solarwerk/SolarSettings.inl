@@ -9,7 +9,7 @@ static void SolarApplyResolution(const solarsettings::Preferences& S,bool Automa
     using namespace solarsettings;
     static const bool Fixed=FParse::Param(FCommandLine::Get(),TEXT("SolarKeepWindow")) ||
         FCString::Stristr(FCommandLine::Get(),TEXT("-SolarCapture")) || FCString::Stristr(FCommandLine::Get(),TEXT("-SolarTour"));
-    if(Automated || Fixed || !GEngine || S.resolution<=0 || S.resolution>=int32(UE_ARRAY_COUNT(Resolutions))) return;
+    if(Automated || Fixed || !GEngine || S.resolution<=0 || S.resolution>=int32(UE_ARRAY_COUNT(Resolutions)) || !windowFits(S.resolution)) return;
     if(auto* User=GEngine->GetGameUserSettings())
     {
         User->SetScreenResolution(FIntPoint(Resolutions[S.resolution].w,Resolutions[S.resolution].h));
@@ -100,7 +100,11 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     auto Press=[&](FKey K){return PC->WasInputKeyJustPressed(K);};
     const bool Key=Press(EKeys::F10) && !PC->IsInputKeyDown(EKeys::LeftAlt) && !PC->IsInputKeyDown(EKeys::RightAlt);
     const bool Shift=PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
-    const bool Mouse=Press(EKeys::LeftMouseButton),Held=PC->IsInputKeyDown(EKeys::LeftMouseButton);
+    // While the window takes its new size the same press can be reported
+    // again under a different mapping. Ignore the pointer for a moment.
+    static double PointerQuiet=0.;
+    const bool Mouse=Press(EKeys::LeftMouseButton) && FPlatformTime::Seconds()>=PointerQuiet;
+    const bool Held=PC->IsInputKeyDown(EKeys::LeftMouseButton);
     if(SettingsGuard)
     {
         SettingsGuard=Held || PC->IsInputKeyDown(EKeys::Enter) || PC->IsInputKeyDown(EKeys::SpaceBar);
@@ -109,6 +113,9 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     float X=0.f,Y=0.f;
     const bool Cursor=(Mouse || SettingsDrag>=0) && solarrun::Pointer(PC,X,Y);
     auto Hit=[&](const solarfront::Rect& R){ return Mouse && Cursor && R.hit(X,Y); };
+#if UE_BUILD_DEVELOPMENT
+    if(Mouse && SettingsOpen) UE_LOG(LogTemp,Display,TEXT("SolarSettings click %.1f %.1f cursor=%d dock=%d"),X,Y,int32(Cursor),solarfront::dockPlan.count);
+#endif
     if(!SettingsOpen)
     {
         const auto& G=Session;
@@ -265,8 +272,13 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
             if(Hit(scale(I))){SettingsRow=5; Settings.scale=I; SettingsEcoOverride=false;}
         if(SettingsRow==5 && Side){Settings.scale=(Settings.scale+Side+6)%6; SettingsEcoOverride=false;}
         for(int I=0;I<6;++I)
-            if(Hit(resolution(I))){SettingsRow=6; Settings.resolution=I;}
-        if(SettingsRow==6 && Side) Settings.resolution=(Settings.resolution+Side+6)%6;
+            if(Hit(resolution(I)) && windowFits(I)){SettingsRow=6; Settings.resolution=I;}
+        if(SettingsRow==6 && Side)
+            for(int Step=0;Step<6;++Step)
+            {
+                Settings.resolution=(Settings.resolution+Side+6)%6;
+                if(windowFits(Settings.resolution)) break;
+            }
         if(SettingsRow>=7 && Side) SettingsRow=7+(SettingsRow-7+Side+3)%3;
     }
     if(Settings.mainVolume!=Before.mainVolume || Settings.effectVolume!=Before.effectVolume || Settings.radioVolume!=Before.radioVolume)
@@ -274,7 +286,11 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     if(Settings.quality!=Before.quality || Settings.scale!=Before.scale)
         ApplyRendering(TEXT("settings"));
     if(Settings.resolution!=Before.resolution)
+    {
+        PointerQuiet=FPlatformTime::Seconds()+.45;
+        SettingsDrag=-1;
         SolarApplyResolution(Settings,Tour.IsValid() || CaptureIndex>=0);
+    }
     // Drag continuously without a disk write per pixel.
     if(SettingsDrag<0 && (!(Before==Settings) || PC->WasInputKeyJustReleased(EKeys::LeftMouseButton))) SavePreferences();
     return true;

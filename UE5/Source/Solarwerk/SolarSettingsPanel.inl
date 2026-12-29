@@ -124,8 +124,10 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     for(int I=0;I<6;++I)
     {
         const auto R=resolution(I);
-        Chip(R.x,R.y,R.w,R.h,I?FString::Printf(TEXT("%d × %d"),Resolutions[I].w,Resolutions[I].h):FString(TEXT("Auto")),
-            false,S.resolution==I);
+        const FString Size=I?FString::Printf(TEXT("%d × %d"),Resolutions[I].w,Resolutions[I].h):FString(TEXT("Auto"));
+        // Sizes larger than the display stay visible, but cannot be chosen.
+        if(windowFits(I)) Chip(R.x,R.y,R.w,R.h,Size,false,S.resolution==I);
+        else DrawFace(R.x+R.w*.5f,R.y+(R.h-18.f)*.5f,Size,18,rgb(0x5d6f7b,.42f),R.w-22,true,0);
     }
     Chip(reset.x,reset.y,reset.w,reset.h,TEXT("Standardwerte"),false,P.SettingsRow==7);
     LanguageChip(languageButton,S.language,P.SettingsRow==8);

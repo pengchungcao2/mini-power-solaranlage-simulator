@@ -123,7 +123,7 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         AppView=AppView==Page?0:Page;
         if(AppView==2) Room.page=Room.selected>=0 && Room.selected<L.installed?Room.selected/L.applianceCount:0;
     };
-    if((AppView==0 && (Press(EKeys::Tab) || (Click && solarphone::launch.hit(X,Y)))) ||
+    if((AppView==0 && (Press(EKeys::Tab) || On(solarfront::Rect{solarphone::launch.x,solarphone::launch.y,solarphone::launch.w,solarphone::launch.h}))) ||
        (AppView==3 && (Press(EKeys::Tab) || On(servicePhone))))
     {
         PhoneUI.open();
@@ -492,7 +492,7 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
     }
     if(On(labLive)) { if(Tour.IsValid()) ExportTourProject(); OpenTestBench(); return; }
     if(AppView==5 && Click && solargarage::click(L,X,Y,ClockStep)) return;
-    if((AppView==0 || AppView==5) && (Press(EKeys::G) || On(garageLive))) {View(5); return;}
+    if((AppView==0 || AppView==5) && (Press(EKeys::G) || On(AppView==5?garageBack:garageLive))) {View(5); return;}
     if((AppView==0 && Press(EKeys::U)) || On(liveTab(3)))
     {
         if(!G.beginEnvironment(L)) { Message(TEXT("Die Umgebung lässt sich gerade nicht bearbeiten.")); return; }
@@ -925,7 +925,12 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         if(HasFile) Chip(reportOpen.x,reportOpen.y,reportOpen.w,reportOpen.h,TEXT("Öffnen"),false,true);
         Chip(lensLive.x,lensLive.y,lensLive.w,lensLive.h,Pawn.WholeHouse?TEXT("Modulansicht  ·  C"):TEXT("Hausansicht  ·  C"),false,false);
         {
-            Round(522,642,681,58,14,Ink);
+            // Two trays as in the mock: where to look, and how close.
+            for(const auto& Tray:{solarfront::Rect{522,642,418,58},solarfront::Rect{946,642,257,58}})
+            {
+                Round(Tray.x,Tray.y+3,Tray.w,Tray.h+2,24,rgb(0x1e3c5a,.10f));
+                Round(Tray.x,Tray.y,Tray.w,Tray.h,22,Ink);
+            }
             const TCHAR* Lenses[]={TEXT("Anlage"),TEXT("Haus"),TEXT("Draufsicht")};
             const int Active=Pawn.YardTop?2:Pawn.WholeHouse?1:0;
             for(int I=0;I<3;++I)
@@ -950,7 +955,6 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         const TCHAR* WeatherNames[]={TEXT("Automatisch"),TEXT("Sonnig"),TEXT("Bewölkt"),TEXT("Regen"),TEXT("Schnee")};
         const auto WeatherText=FString(TrialActive?TEXT("PV-Test  ·  "):WeatherIndex?TEXT("Vorschau  ·  "):TEXT("Wetter  ·  "))+WeatherNames[WeatherIndex];
         Chip(weatherLive.x,weatherLive.y,weatherLive.w,weatherLive.h,WeatherText,false,true);
-        Arrow(weatherLive.x+weatherLive.w-19,weatherLive.mid(),6,Mint);
         if(WeatherIndex)
         {
             const int Left=int(std::ceil(L.weatherHours()*60.-1.e-7));
@@ -962,56 +966,143 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             const auto Note=!TrialActive?FString(TEXT("Nur Ansicht  ·  Ertrag unverändert")):
                 WeatherIndex==int(solar::energy::Irradiance::Snow)?FString(TEXT("Bewölkt  ·  15 % Schneeverlust")):
                 FString(TEXT("Ertrag mit "))+Profiles[WeatherIndex];
-            Label(weatherLive.center(),189,Note,15.5f,TrialActive?Mint:Soft,239,true);
+            Label(weatherLive.center(),189,Note,15.5f,TrialActive?Mint:Soft,weatherLive.w-12,true);
         }
+        // Dashboard after research/art/direction (screen s5): small tracked
+        // upper-case labels, large figures with a quiet unit, and the
+        // energy flow as a moving diagram instead of a table.
         Box(dashboard.x,dashboard.y,dashboard.w,dashboard.h,Ink);
-        Round(startLive.x,startLive.y,startLive.w,startLive.h,11,Teal);
-        Hover(startLive.x,startLive.y,startLive.w,startLive.h,11);
-        Label(61,60,TEXT("DAUERBETRIEB"),16,Mint,139);
-        Label(212,59,FString::Printf(TEXT("Tag %d"),L.days+1),17,Soft,98);
-        Label(326,60,TEXT("Ändern · D"),16,Mint,88);
-        Label(60,91,Clock,41,Snow,147);
-        Label(229,105,Date,22,Snow,155);
-        Arrow(405,119,7,Mint);
-        Label(59,191,L.pendingConnection()?TEXT("Lokale Bilanz seit Simulationsbeginn"):TEXT("Seit Simulationsbeginn"),17,Soft,346);
-        Label(57,216,Total(2),40,Mint,310);
+        Hover(startLive.x,startLive.y,startLive.w,startLive.h,14);
+        const float CardL=59.f,CardR=414.f;
+        const auto Caps=[&](float X,float Y,const FString& Text,float Height,const FLinearColor& Tint,float Width)
+        {
+            FaceTracking=95;
+            DrawFace(X,Y,Text.ToUpper(),Height,Tint,Width,false,1);
+            FaceTracking=0;
+        };
+        // Figure in the display face, unit after it in the secondary colour.
+        const auto Figure=[&](float X,float Y,double Number,const TCHAR* UnitName,float Height,const FLinearColor& Tint,float Width)
+        {
+            const FString Digits=FString::Printf(TEXT("%.1f"),Number).Replace(TEXT("."),TEXT(","));
+            const float UnitHeight=Height*.62f;
+            const float Gap=Height*.2f;
+            const float Need=FaceWidth(Digits,Height,3)+Gap+FaceWidth(UnitName,UnitHeight,1);
+            const float Fit=Need>Width && Need>0.f?Width/Need:1.f;
+            const float DigitsWidth=FaceWidth(Digits,Height,3)*Fit;
+            DrawFace(X,Y,Digits,Height,Tint,DigitsWidth,false,3);
+            DrawFace(X+DigitsWidth+Gap*Fit,Y+Height*.30f,UnitName,UnitHeight,Soft,0,false,1);
+        };
+        Caps(CardL,58,Local(TEXT("Dauerbetrieb"))+TEXT("  ·  ")+Local(FString::Printf(TEXT("Tag %d"),L.days+1)),14.5f,Mint,230);
+        {
+            const FString Change=Local(TEXT("Ändern"));
+            const float KeyW=20.f,KeyH=19.f;
+            Round(CardR-KeyW,57,KeyW,KeyH,5,rgb(0x16242e,.50f));
+            Round(CardR-KeyW+1.2f,58.2f,KeyW-2.4f,KeyH-2.4f,3.8f,rgb(0xffffff));
+            DrawFace(CardR-KeyW*.5f,60,TEXT("D"),13,Snow,KeyW-4,true,1);
+            const float Wide=FMath::Min(96.f,FaceWidth(Change,15.5f,0));
+            DrawFace(CardR-KeyW-8-Wide,58.5f,Change,15.5f,Soft,Wide,false,0);
+        }
+        DrawFace(CardL-1,83,Clock,50,Snow,190,false,3);
+        {
+            const float Wide=FaceWidth(Date,20,0);
+            DrawFace(CardR-Wide,109,Date,20,Soft,Wide,false,0);
+        }
+        Box(CardL,153,CardR-CardL,1,Edge);
+        Caps(CardL,170,Local(L.pendingConnection()?TEXT("Lokale Bilanz seit Simulationsbeginn"):TEXT("Seit Simulationsbeginn")),14.5f,Soft,CardR-CardL);
+        Figure(CardL-1,191,Numbers[2],TEXT("€"),42,Gold,CardR-CardL);
         for(int I=0;I<4;++I)
         {
             const int K=I<2?I:I+1;
-            const float X=59+(I%2)*184,Y=294+(I/2)*68;
-            Label(X,Y,Types[K],16,Soft,170);
-            Label(X,Y+22,Total(K),22,Snow,169);
+            const float X=CardL+(I%2)*186,Y=250+(I/2)*66;
+            Caps(X,Y,Local(Types[K]),13.5f,Soft,172);
+            Figure(X-1,Y+19,Numbers[K],K==3?TEXT("kg"):TEXT("kWh"),27,Snow,170);
         }
-        Chip(today.x,today.y,today.w,today.h,Pawn.ShowToday?TEXT("Heute"):
-             B.needsMeter()?TEXT("Smart Meter  ·  Jetzt"):TEXT("Energiefluss  ·  Jetzt"),false,true);
-        Arrow(today.x+today.w-22,today.mid(),7,Mint);
+        Box(CardL,387,CardR-CardL,1,Edge);
+        Hover(today.x-8,today.y,today.w+16,today.h,10);
+        Caps(CardL,today.y+12.5f,Pawn.ShowToday?Local(TEXT("Heute")):
+             Local(B.needsMeter()?TEXT("Smart Meter"):TEXT("Energiefluss"))+TEXT("  ·  ")+Local(TEXT("Jetzt")),14.5f,Soft,300);
+        Arrow(CardR-9,today.mid(),7,Snow);
         if(Pawn.ShowToday)
         {
             const TCHAR* Labels[]={TEXT("Erzeugt"),TEXT("Selbst genutzt"),TEXT("Heute gespart")};
             const double Values[]={L.today.pv,L.today.used,L.today.euro()};
             for(int I=0;I<3;++I)
             {
-                Label(59,510+34*I,Labels[I],18,Soft,175);
-                Label(251,510+34*I,White(Values[I],I==2?TEXT("€"):TEXT("kWh")),19,I==2?Mint:Snow,163);
+                Label(CardL,462+40*I,Labels[I],18,Soft,175);
+                const FString Text=White(Values[I],I==2?TEXT("€"):TEXT("kWh"));
+                const float Wide=FaceWidth(Text,20,1);
+                DrawFace(CardR-Wide,461+40*I,Text,20,I==2?Mint:Snow,Wide,false,1);
             }
         }
         else
         {
-            const TCHAR* Names[]={TEXT("PV"),TEXT("Haus"),TEXT("Bezug"),TEXT("Abgabe"),TEXT("Akku"),TEXT("Ladung")};
-            const double Values[]={L.pv,L.load,L.gridIn,L.gridOut,L.charge-L.discharge,L.stored*.001};
-            for(int I=0;I<(B.storage()>0.?6:4);++I)
+            // PV feeds the house; the branch below runs to the grid and,
+            // with a battery, to the storage on the left.
+            const bool Store=B.storage()>0.;
+            const float Top=484.f,Low=552.f,West=83.f,East=390.f,Node=22.f,Fork=Store?236.f:262.f;
+            const float Time=GetWorld()?float(GetWorld()->GetTimeSeconds()):0.f;
+            // Dashes drift in the direction of the flow and rest without power.
+            const auto Dash=[&](float X1,float Y1,float X2,float Y2,int Way,bool Flowing)
             {
-                const float X=59+(I%2)*184,Y=500+(I/2)*30;
-                Label(X,Y,Names[I],16,Soft,67);
-                Label(X+68,Y,White(Values[I],I==5?TEXT("kWh"):TEXT("W")),17,I?Snow:Mint,101);
+                const float Length=FMath::Abs(X2-X1)+FMath::Abs(Y2-Y1);
+                if(Length<=0.f) return;
+                const float Pitch=13.f,Mark=7.f;
+                const float Shift=Way?FMath::Fmod(Time*16.f,Pitch):0.f;
+                const auto Tint=Flowing?Gold:rgb(0x16242e,.20f);
+                for(float At=-(Way>0?Pitch-Shift:Shift);At<Length;At+=Pitch)
+                {
+                    const float A=FMath::Max(0.f,At),E=FMath::Min(Length,At+Mark);
+                    if(E<=A) continue;
+                    const float U=A/Length,V=E/Length;
+                    const float AX=FMath::Lerp(X1,X2,U),AY=FMath::Lerp(Y1,Y2,U),EX=FMath::Lerp(X1,X2,V),EY=FMath::Lerp(Y1,Y2,V);
+                    Round(FMath::Min(AX,EX)-(Y1==Y2?0.f:1.5f),FMath::Min(AY,EY)-(Y1==Y2?1.5f:0.f),
+                          FMath::Abs(EX-AX)+(Y1==Y2?0.f:3.f),FMath::Abs(EY-AY)+(Y1==Y2?3.f:0.f),1.5f,Tint);
+                }
+            };
+            const auto Disc=[&](float X,float Y,const TCHAR* Name)
+            {
+                Round(X-Node,Y-Node,2*Node,2*Node,Node,Snow);
+                Round(X-Node+2.4f,Y-Node+2.4f,2*Node-4.8f,2*Node-4.8f,Node-2.4f,rgb(0xffffff));
+                DrawFace(X,Y-7.5f,Local(Name),14.5f,Snow,2*Node-8,true,1);
+            };
+            const double Battery=L.charge-L.discharge;
+            const bool Sun=L.pv>.05,Out=L.gridOut>.05,In=L.gridIn>.05;
+            Dash(West+Node,Top,Fork,Top,Sun?1:0,Sun);
+            Dash(Fork,Top,East-Node,Top,L.load>.05?1:0,L.load>.05);
+            Dash(Fork,Top+3,Fork,Low,Out?1:In?-1:0,Out || In);
+            Dash(Fork,Low,East-Node,Low,Out?1:In?-1:0,Out || In);
+            if(Store)
+            {
+                Dash(West+Node,Low,Fork,Low,Battery>.05?-1:Battery<-.05?1:0,FMath::Abs(Battery)>.05);
+                Disc(West,Low,TEXT("Akku"));
+            }
+            Disc(West,Top,TEXT("PV"));
+            Disc(East,Top,TEXT("Haus"));
+            Disc(East,Low,TEXT("Netz"));
+            const auto Watts=[&](float X,float Y,double Value,const FLinearColor& Tint,float Width,bool Centre=false)
+            {DrawFace(X,Y,White(Value,TEXT("W")),15.5f,Tint,Width,Centre,1);};
+            Watts(West+Node+10,Top-24,L.pv,Sun?Mint:Snow,118);
+            {
+                const FString Text=White(L.load,TEXT("W"));
+                const float Wide=FMath::Min(118.f,FaceWidth(Text,15.5f,1));
+                DrawFace(East-Node-10-Wide,Top-24,Text,15.5f,Snow,Wide,false,1);
+            }
+            const float Mid=(Fork+East-Node)*.5f;
+            DrawFace(Mid,Low-23,Local(TEXT("Abgabe"))+TEXT(" ")+White(L.gridOut,TEXT("W")),15,Out?Snow:Soft,East-Node-Fork-12,true,Out?1:0);
+            DrawFace(Mid,Low+7,Local(TEXT("Bezug"))+TEXT(" ")+White(L.gridIn,TEXT("W")),15,In?Snow:Soft,East-Node-Fork-12,true,In?1:0);
+            if(Store)
+            {
+                const float Half=(West+Node+Fork)*.5f;
+                DrawFace(Half,Low-23,White(FMath::Abs(Battery),TEXT("W")),15,FMath::Abs(Battery)>.05?Snow:Soft,Fork-West-Node-12,true,1);
+                DrawFace(Half,Low+7,White(L.stored*.001,TEXT("kWh")),15,Soft,Fork-West-Node-12,true,0);
             }
         }
         if(!Pawn.ShowToday && B.storage()>0.)
         {
             const double Fraction=FMath::Clamp(L.stored/B.storage(),0.,1.);
             const int Percent=FMath::RoundToInt(100.*Fraction);
-            const auto Shade=Fraction<.15?Gold:Mint;
-            Label(59,591,TEXT("Ladestand"),16,Soft,97);
+            const auto Shade=Fraction<.15?CoinGold:Mint;
+            Label(CardL,591,TEXT("Ladestand"),16,Soft,97);
             Round(161,598,177,7,3,Edge);
             if(Fraction>0.)
             {
@@ -1020,10 +1111,10 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             }
             Label(380,588,FString::Printf(TEXT("%d %%"),Percent),19,Shade,69,true);
         }
-        else Box(59,617,353,1,Edge);
-        Label(59,630,TEXT("Schätzung im Spiel, keine Messwerte."),16,Soft,352);
-        Label(59,652,B.storage()>0.?TEXT("PV inkl. Ladung · AC-Limit am Hausnetz"):
-            TEXT("Wetter und Strompreis sind Annahmen."),16,Soft,352);
+        else Box(CardL,617,CardR-CardL,1,Edge);
+        Label(CardL,630,TEXT("Schätzung im Spiel, keine Messwerte."),15,Soft,352);
+        Label(CardL,651,B.storage()>0.?TEXT("PV inkl. Ladung · AC-Limit am Hausnetz"):
+            TEXT("Wetter und Strompreis sind Annahmen."),15,Soft,352);
         const auto PhoneEntry=solarphone::launch;
         const bool Pending=L.incident();
         Round(PhoneEntry.x,PhoneEntry.y,PhoneEntry.w,PhoneEntry.h,10,Pending?Ink:Teal);
@@ -1221,19 +1312,24 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
     if(Page==4) { ModulePanel(Pawn); if(Pawn.TigoConfirm) return; }
     auto Control=[&](solarfront::Rect R,const FString& Title,bool Selected=false,bool Main=false)
     { Chip(R.x,R.y,R.w,R.h,Title,Main,Selected); };
-    Box(29,717,753,69,Ink);
+    const auto Tray=[&](float X,float Y,float W,float H)
+    {
+        Round(X,Y+3,W,H+2,26,rgb(0x1e3c5a,.10f));
+        Round(X,Y,W,H,24,Ink);
+    };
+    Tray(29,717,753,69);
     const TCHAR* MenuText[]={TEXT("Haus"),TEXT("Geräte"),TEXT("Service  ·  M"),TEXT("Umgebung")};
     for(int I=0;I<4;++I) Control(liveTab(I),MenuText[I],I<3 && I+1==Page);
     if(L.incident() && Page!=3) Round(liveTab(2).x+124,liveTab(2).y+3,12,12,6,Gold);
     Control(moduleLive,TEXT("Module  ·  T"),Page==4);
-    Box(784,717,318,69,Ink);
+    Tray(788,717,314,69);
     Control(pauseLive,L.running?TEXT("Pause"):TEXT("Start"),false,true);
-    Box(slowerLive.x,slowerLive.y,slowerLive.w,slowerLive.h,Sub);
-    Hover(slowerLive.x,slowerLive.y,slowerLive.w,slowerLive.h);
+    Round(slowerLive.x,slowerLive.y,slowerLive.w,slowerLive.h,14,Sub);
+    Hover(slowerLive.x,slowerLive.y,slowerLive.w,slowerLive.h,14);
     Arrow(slowerLive.center(),slowerLive.mid(),7,Snow,true);
     const double SelectedRate=L.speeds[L.rate];
-    Box(rateLive.x,rateLive.y,rateLive.w,rateLive.h,Sub);
-    Hover(rateLive.x,rateLive.y,rateLive.w,rateLive.h);
+    Round(rateLive.x,rateLive.y,rateLive.w,rateLive.h,16,Sub);
+    Hover(rateLive.x,rateLive.y,rateLive.w,rateLive.h,16);
     const bool Measuring=L.running && SelectedRate>=360000.;
     Typeface(rateLive.center()-7,rateLive.y+(Measuring?4.f:14.f),FString::Printf(TEXT("%.0f×"),SelectedRate),
              Measuring?19.f:21.f,Snow,rateLive.w-28,true,1);
@@ -1241,7 +1337,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
     if(Measuring) Label(rateLive.center()-7,rateLive.y+28,FString::Printf(TEXT("Aktuell %.0f×"),L.effectiveSpeed()),
                         15,Mint,rateLive.w-24,true);
     if(Page==0 && (!L.faulted || Offline)) Control(upgradeLive,TEXT("Optimieren  ·  B"),false,true);
-    if(Page==0 || Page==5) Control(garageLive,Page==5?TEXT("Zurück  ·  G"):TEXT("E-Auto  ·  G"),Page==5);
+    if(Page==0 || Page==5) Control(Page==5?garageBack:garageLive,Page==5?TEXT("Zurück  ·  G"):TEXT("E-Auto  ·  G"),Page==5);
     Control(labLive,TEXT("Testen · L"));
     Control(leaveLive,Page?TEXT("Zur Anlage"):TEXT("Speichern / Laden"));
 }

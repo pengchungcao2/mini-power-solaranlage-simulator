@@ -1,6 +1,9 @@
 #pragma once
 #include "SolarFront.h"
 #include "SolarLanguage.h"
+#include "GenericPlatform/GenericApplication.h"
+#include "HAL/PlatformApplicationMisc.h"
+#include "HAL/PlatformTime.h"
 
 // The same logical rectangles are used by the mouse, the HUD and replays.
 namespace solarsettings
@@ -25,6 +28,26 @@ inline constexpr int32 QualityOrder[]={3,0,1,2,4};
 inline constexpr const TCHAR* Names[]={TEXT("Niedrig"),TEXT("Mittel"),TEXT("Hoch"),TEXT("Auto"),TEXT("Ultra")};
 struct WindowSize { int32 w,h; };
 inline constexpr WindowSize Resolutions[]={{0,0},{1920,1080},{1600,900},{1366,768},{1280,720},{1024,768}};
+// A window size is offered only when it fits on the work area of the main
+// display at its scaling. The answer is refreshed every two seconds.
+inline bool windowFits(int I)
+{
+    if(I<=0 || I>=int(UE_ARRAY_COUNT(Resolutions))) return I==0;
+    static double Checked=-10.;
+    static int32 Wide=0,High=0;
+    static float Scaling=1.f;
+    if(const double Now=FPlatformTime::Seconds();Now-Checked>2.)
+    {
+        Checked=Now;
+        FDisplayMetrics Metrics;
+        FDisplayMetrics::RebuildDisplayMetrics(Metrics);
+        Wide=Metrics.PrimaryDisplayWorkAreaRect.Right-Metrics.PrimaryDisplayWorkAreaRect.Left;
+        High=Metrics.PrimaryDisplayWorkAreaRect.Bottom-Metrics.PrimaryDisplayWorkAreaRect.Top;
+        Scaling=FMath::Max(1.f,FPlatformApplicationMisc::GetDPIScaleFactorAtPoint(float(Metrics.PrimaryDisplayWorkAreaRect.Left)+8.f,
+            float(Metrics.PrimaryDisplayWorkAreaRect.Top)+8.f));
+    }
+    return Wide<=0 || High<=0 || (Resolutions[I].w*Scaling<=Wide+2 && Resolutions[I].h*Scaling<=High+2);
+}
 constexpr Rect slider(int I){ return {640,187.f+62.f*I,400,50}; }
 constexpr Rect adjust(int I,int By){ return {By<0?575.f:1056.f,slider(I).y+3,44,44}; }
 constexpr Rect quality(int I){ return {548.f+154.f*(I==3?-1:I==4?3:I),466,144,44}; }

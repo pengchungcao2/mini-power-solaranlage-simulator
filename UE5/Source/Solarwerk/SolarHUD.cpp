@@ -517,6 +517,7 @@ void ASolarHUD::DrawFace(float X,float Y,const FString& Value,float Height,const
         RuntimeFace->FontCacheType=EFontCacheType::Runtime;
     }
     FSlateFontInfo Info(solarui::TypefaceAt(Weight),Pixels*solarlook::Scene.HudFontScale);
+    Info.LetterSpacing=FaceTracking;
     // Only the final external-link symbol on a single-line caption is
     // missing from the UI fonts. Keep the localized label and link intact.
     const int32 Count=Value.Len();
@@ -568,6 +569,7 @@ float ASolarHUD::FaceWidth(const FString& Value,float Height,int Weight)
         RuntimeFace->FontCacheType=EFontCacheType::Runtime;
     }
     FSlateFontInfo Info(solarui::TypefaceAt(Weight),FMath::Max(8.f,Unit*Height)*solarlook::Scene.HudFontScale);
+    Info.LetterSpacing=FaceTracking;
     solarui::TextRun Run(FVector2D::ZeroVector,FText::FromString(Value),Info,FLinearColor::White);
     Run.Font=RuntimeFace;
     return float(Run.GetTextSize(1.f).X)/Unit;
@@ -2254,8 +2256,12 @@ void ASolarHUD::Chip(float X,float Y,float W,float H,const FString& Title,bool P
         return;
     }
     const float CapH=H*.52f,CapX=X+W-CapW-H*.24f;
-    Round(CapX,Y+(H-CapH)*.5f,CapW,CapH,CapH*.26f,Primary?rgb(0x04121c,.13f):rgb(0x16242e,.09f));
-    DrawFace(CapX+CapW*.5f,Y+(H-CapText)*.5f,Hint,CapText,Primary?OnAccent:Selected?Mint:Soft,CapW-4,true,0);
+    // Outlined key cap, as on the mock: a thin dark frame around the letter.
+    const float CapY=Y+(H-CapH)*.5f,Frame=FMath::Max(1.2f,H*.03f);
+    Round(CapX,CapY,CapW,CapH,CapH*.26f,Primary?rgb(0x04121c,.62f):Selected?rgb(0x0077b8,.62f):rgb(0x16242e,.50f));
+    Round(CapX+Frame,CapY+Frame,CapW-2*Frame,CapH-2*Frame,FMath::Max(0.f,CapH*.26f-Frame),
+          Primary?Gold:Selected?rgb(0xd6efff):rgb(0xeef3f7));
+    DrawFace(CapX+CapW*.5f,Y+(H-CapText)*.5f,Hint,CapText,Primary?OnAccent:Selected?Mint:Snow,CapW-4,true,1);
     const float Room=CapX-X-H*.12f;
     DrawFace(X+Room*.5f+H*.06f,Y+(H-TextHeight)*.5f,Name,TextHeight,Tint,Room-14,true,Face);
 }

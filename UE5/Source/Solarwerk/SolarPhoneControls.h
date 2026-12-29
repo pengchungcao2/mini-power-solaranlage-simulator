@@ -15,7 +15,7 @@ struct Area
     constexpr bool hit(float u,float v) const { return u>=x && u<x+w && v>=y && v<y+h; }
 };
 constexpr int liveView=11;
-constexpr Area launch{964,35,265,48},status{356,91,150,46};
+constexpr Area launch{968,91,212,46},status{356,91,150,46};
 constexpr Area nav(int i) { return {95.f+i*139,636,133,50}; }
 constexpr Area mode(int i) { return {95,250.f+i*71,411,62}; }
 constexpr Area period(int i) { return {95.f+i*82,467,78,44}; }
