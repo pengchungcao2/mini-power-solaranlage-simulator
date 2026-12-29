@@ -2675,15 +2675,34 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
     if(G.live()) return;
     auto Feedback=G.use(InFocus,Dt,Fresh);
     if(!Fresh) return;
-    // One press is enough. Within reach, E or the click turns the view onto
-    // the mark first and then acts, so nobody has to hunt for the frame.
-    if(Feedback==Result::OutOfReach && G.distance()<=G.range() && !G.detail && !G.mountView() && !TeamLift)
+    // One press is enough. E or the click walks to the mark by the normal
+    // walking rules, turns the view onto it and then acts, so nobody has to
+    // walk up and hunt for the frame.
+    if(Feedback==Result::OutOfReach && !G.detail && !G.mountView() && !TeamLift)
     {
-        ViewOrigin=Eye; ViewRotation=Look;
-        Focus();
-        const FVector Ahead=FRotator(Elevation,Heading,0.).Vector();
-        InFocus=G.onTarget({Ahead.X,Ahead.Y,Ahead.Z});
-        if(InFocus) Feedback=G.use(true,Dt,true);
+        for(int Pace=0;Pace<600 && G.distance()>G.range()*.92;++Pace)
+        {
+            const auto Gap=G.target()-G.eye();
+            const double Flat=std::sqrt(Gap.x*Gap.x+Gap.y*Gap.y);
+            if(Flat<1.) break;
+            const auto Before=G.feet;
+            G.walk({Gap.x/Flat*6.,Gap.y/Flat*6.,0.});
+            if((G.feet-Before).size()<.01) break;
+        }
+        if(G.distance()<=G.range())
+        {
+            ViewOrigin=Eye; ViewRotation=Look;
+            Focus();
+            const FVector Ahead=FRotator(Elevation,Heading,0.).Vector();
+            InFocus=G.onTarget({Ahead.X,Ahead.Y,Ahead.Z});
+            if(InFocus) Feedback=G.use(true,Dt,true);
+        }
+    }
+    // The same press settles the module on its marks during alignment.
+    if(Feedback==Result::Adjust && G.step==Step::Align)
+    {
+        G.adjust(-G.shiftU,-G.shiftV,-G.skew);
+        Feedback=G.use(InFocus,Dt,true);
     }
     if(Feedback==Result::OutOfReach)
         Message(G.distance()>G.range() ? TEXT("Näher an die Markierung gehen.") : TEXT("Auf den Punkt zielen. F richtet den Blick aus."));
