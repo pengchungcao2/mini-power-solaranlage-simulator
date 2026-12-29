@@ -85,7 +85,7 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
         Note(517,TEXT("Geschäftsführer Yun Zhou   ·   Amtsgericht München HRB 229456   ·   USt-IdNr. DE310927020"));
         Note(546,TEXT("info@miniminipower.com   ·   +49 89 940056911"));
         Note(589,TEXT("Hinweise zu Lizenzen und Quellen stehen in NOTICES.txt und QUELLEN.txt."));
-        Label(285,667,TEXT("Solaranlage Simulator 2027   ·   1.008   ·   F2"),19,Soft,560);
+        Label(285,done.y+15,TEXT("Solaranlage Simulator 2027   ·   1.008   ·   F2"),19,Soft,560);
         Chip(done.x,done.y,done.w,done.h,TEXT("Verstanden"),true,false);
         return;
     }
@@ -152,6 +152,10 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
         if(windowFits(I)) Option(R,Size,S.resolution==I);
         else DrawFace(R.x+R.w*.5f,R.y+(R.h-18.f)*.5f,Size,18,rgb(0x5d6f7b,.42f),R.w-22,true,0);
     }
+    Caps(285,633,TEXT("Bildstil"),15.5f,106);
+    Option(picture(0),TEXT("Wohnlicht"),S.look==0);
+    Option(picture(1),TEXT("Miniatur"),S.look==1);
+    Label(picture(1).x+picture(1).w+16,631,TEXT("Kräftige Farben, scharf nur am Blickpunkt"),17,Soft,370);
     Option(reset,TEXT("Standardwerte"),P.SettingsRow==7);
     LanguageChip(languageButton,S.language,P.SettingsRow==8);
     Chip(done.x,done.y,done.w,done.h,TEXT("Fertig"),true,P.SettingsRow==9);
@@ -160,6 +164,6 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
                                                  TEXT("[T/Klick] Akku-Temperaturmodell aus (Sitzung)");
     const TCHAR* FooterHint=P.SettingsWriteFailed?TEXT("Speichern fehlgeschlagen"):
         S.quality==4 && !S.scale?TEXT("3D dynamisch · Menüs in voller Auflösung"):TEXT("Menüs bleiben in voller Auflösung.");
-    Label(720,713,FString(FooterHint)+TEXT(" · ")+ThermalHint,
+    Label(footer.center(),footer.y,FString(FooterHint)+TEXT(" · ")+ThermalHint,
         17,P.SettingsWriteFailed?Warn:Soft,826,true);
 }
