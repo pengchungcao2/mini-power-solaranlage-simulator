@@ -10,7 +10,7 @@ namespace solar
 {
 struct ShellDrag
 {
-    enum class Grip { None, Left, Right, Top, Bottom, Pitch };
+    enum class Grip { None, Left, Right, Top, Bottom, Pitch, Heading };
     // The value behind the top and bottom edge of the plan in view.
     enum class Along { None, Depth, Height };
     enum class Check { OK, Limit, Zone, Interior, InteriorRange, Outside };
@@ -27,9 +27,9 @@ struct ShellDrag
     Grip grip=Grip::None;
     int knob=-1;                  // >=0 while a knob of the 3D view is held
     // Proposal. Equal to the house until the pointer has moved far enough.
-    int width=0,depth=0,height=0,pitch=30;
+    int width=0,depth=0,height=0,pitch=30,heading=0;
     Check check=Check::OK;
-    int probe=-1;                 // proposal the check was last made for
+    long long probe=-1;           // proposal the check was last made for
     // Plan pull: projection of the face when the handle was taken. The plan
     // always fills its frame, so the outline is drawn at this fixed scale.
     Bounds from{};
@@ -46,6 +46,9 @@ struct ShellDrag
     bool active() const { return grip!=Grip::None; }
     bool solid() const { return knob>=0; }
     void cancel() { grip=Grip::None; knob=-1; check=Check::OK; probe=-1; }
-    int key() const { return (width+64)*1000000+(depth+64)*10000+(height+64)*100+pitch; }
+    long long key() const
+    {
+        return ((((width+64LL)*128+(depth+64))*128+(height+64))*64+pitch)*512+heading;
+    }
 };
 }

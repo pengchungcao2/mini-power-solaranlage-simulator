@@ -21,9 +21,11 @@ struct ShellPlan
     // Pitch rail in the gutter left of the plan.
     static constexpr float railX=529.f,railTop=268.f,railBottom=548.f;
     static constexpr float centreX=958.f,centreY=405.f; // HouseMap
+    // Dial around the north arrow in the corner of the plan card.
+    static constexpr float dialX=1333.f,dialY=142.f,dialRadius=19.f;
 
     HouseMap map;
-    bool sides=false,slope=false;
+    bool sides=false,slope=false,compass=false;
     ShellDrag::Along along=ShellDrag::Along::None;
 
     static Build with(const Build& b,int widthSteps,int depthSteps,int heightSteps,int angle)
@@ -43,6 +45,8 @@ struct ShellPlan
     ShellPlan(const Build& b,Face face):map(b,face)
     {
         if(b.park()) return;
+        // The faces on which the plan shows its north arrow.
+        compass=face==Face::Roof || face==Face::Rear || (face==Face::Ground && !b.fence());
         slope=b.tile() && (face==Face::Roof || face==Face::Rear);
         const int w=b.widthStep<Build::maxWidthStep?b.widthStep+1:b.widthStep-1;
         if(w>=b.minWidthStep() && w<=Build::maxWidthStep)
@@ -60,7 +64,7 @@ struct ShellPlan
     {
         using Grip=ShellDrag::Grip;
         return g==Grip::Left || g==Grip::Right?sides:g==Grip::Top || g==Grip::Bottom?along!=ShellDrag::Along::None:
-            g==Grip::Pitch && slope;
+            g==Grip::Pitch?slope:g==Grip::Heading && compass;
     }
     float left() const { return map.x(-map.area.side); }
     float right() const { return map.x(map.area.side); }
@@ -83,6 +87,7 @@ struct ShellPlan
         case Grip::Top: return {cx-23.f,top()-4.f,46.f,8.f};
         case Grip::Bottom: return {cx-23.f,bottom()-4.f,46.f,8.f};
         case Grip::Pitch: return {railX-9.f,railY(angle)-9.f,18.f,18.f};
+        case Grip::Heading: return {dialX-dialRadius,dialY-dialRadius,2.f*dialRadius,2.f*dialRadius};
         default: return {};
         }
     }
@@ -99,13 +104,14 @@ struct ShellPlan
         case Grip::Top: return {m.x-8.f,m.y-13.f,m.w+16.f,20.f};
         case Grip::Bottom: return {m.x-8.f,m.y+1.f,m.w+16.f,20.f};
         case Grip::Pitch: return {railX-14.f,railTop-12.f,28.f,railBottom-railTop+24.f};
+        case Grip::Heading: return {m.x-3.f,m.y-3.f,m.w+6.f,m.h+6.f};
         default: return {};
         }
     }
     ShellDrag::Grip at(float px,float py,int angle) const
     {
         using Grip=ShellDrag::Grip;
-        for(Grip g:{Grip::Left,Grip::Right,Grip::Top,Grip::Bottom,Grip::Pitch})
+        for(Grip g:{Grip::Left,Grip::Right,Grip::Top,Grip::Bottom,Grip::Pitch,Grip::Heading})
             if(offers(g) && grab(g,angle).hit(px,py)) return g;
         return Grip::None;
     }
@@ -118,6 +124,7 @@ struct ShellPlan
         if(!offers(g)) return;
         s.grip=g;
         s.width=b.widthStep; s.depth=b.depthStep; s.height=b.heightStep; s.pitch=b.roofAngle;
+        s.heading=b.headingDeg;
         s.from=map.area; s.scale=map.scale; s.cosine=map.cosine; s.along=along;
         s.first=s.count=0;
         if(g==Grip::Left || g==Grip::Right)
@@ -137,11 +144,27 @@ struct ShellPlan
                     with(b,b.widthStep,b.depthStep,s.first+i,b.roofAngle),map.face);
         }
     }
-    // Follow the pointer on the frozen projection.
-    static void pull(ShellDrag& s,float px,float py)
+    // Canvas direction of the north arrow for a heading, as the plan draws it.
+    static void north(int heading,float& dx,float& dy)
+    {
+        dx=-float(std::sin(heading*rad));
+        dy=-float(std::cos(heading*rad));
+    }
+    // Follow the pointer on the frozen projection. `fine` turns the dial in
+    // single degrees instead of five.
+    static void pull(ShellDrag& s,float px,float py,bool fine=false)
     {
         using Grip=ShellDrag::Grip;
         if(s.knob>=0 || s.grip==Grip::None) return;
+        if(s.grip==Grip::Heading)
+        {
+            const double x=double(px)-dialX,y=double(py)-dialY;
+            if(x*x+y*y<36.) return; // too close to the hub to tell a direction
+            const int unit=fine?1:5;
+            const int turned=int(std::lround(std::atan2(-x,-y)/rad/unit))*unit;
+            s.heading=((turned%360)+360)%360;
+            return;
+        }
         if(s.grip==Grip::Pitch)
         {
             const double t=std::clamp(double(railBottom-py)/double(railBottom-railTop),0.,1.);
@@ -215,6 +238,7 @@ struct ShellKnob
         s.grip=grips[index];
         s.knob=index;
         s.width=b.widthStep; s.depth=b.depthStep; s.height=b.heightStep; s.pitch=b.roofAngle;
+        s.heading=b.headingDeg;
         s.startX=px; s.startY=py;
         s.base=index<2?b.widthStep:index==2?b.depthStep:index==3?b.heightStep:b.roofAngle;
         const auto h=b.house();
@@ -259,7 +283,8 @@ struct ShellKnob
 
 inline bool shellChanged(const Build& b,const ShellDrag& s)
 {
-    return s.width!=b.widthStep || s.depth!=b.depthStep || s.height!=b.heightStep || s.pitch!=b.roofAngle;
+    return s.width!=b.widthStep || s.depth!=b.depthStep || s.height!=b.heightStep || s.pitch!=b.roofAngle ||
+        s.heading!=b.headingDeg;
 }
 
 // The checks of the arrow fields in the same order. `trial` receives the
@@ -268,6 +293,7 @@ inline ShellDrag::Check shellCheck(const Build& b,const HouseEditor& editor,cons
 {
     using Check=ShellDrag::Check;
     trial=ShellPlan::with(b,s.width,s.depth,s.height,s.pitch);
+    trial.headingDeg=((s.heading%360)+360)%360;
     if(!trial.dimensionsOK() || s.height<ShellPlan::minHeight || s.height>ShellPlan::maxHeight ||
        (b.tile() && (s.pitch<ShellPlan::minPitch || s.pitch>ShellPlan::maxPitch))) return Check::Limit;
     if(!trial.zonesOK()) return Check::Zone;

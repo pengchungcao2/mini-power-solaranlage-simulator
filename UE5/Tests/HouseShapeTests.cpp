@@ -24,16 +24,37 @@ static void arithmetic(const solar::Build& b,solar::Face face)
 {
     const ShellPlan plan(b,face);
     ++faces;
-    for(Grip g:{Grip::Left,Grip::Right,Grip::Top,Grip::Bottom,Grip::Pitch})
+    for(Grip g:{Grip::Left,Grip::Right,Grip::Top,Grip::Bottom,Grip::Pitch,Grip::Heading})
     {
         const auto mark=plan.mark(g,b.roofAngle),grab=plan.grab(g,b.roofAngle);
         if(!plan.offers(g)) { assert(plan.at(mark.midX(),mark.midY(),b.roofAngle)!=g); continue; }
         // Inside the plan card, clear of the tool column on the left.
-        assert(grab.x>=512.f && grab.x+grab.w<=1404.f && grab.y>=150.f && grab.y+grab.h<=660.f);
+        assert(grab.x>=512.f && grab.x+grab.w<=1404.f && grab.y>=(g==Grip::Heading?108.f:150.f) && grab.y+grab.h<=660.f);
         assert(plan.at(mark.midX(),mark.midY(),b.roofAngle)==g);
         ShellDrag s;
         plan.begin(s,b,g);
         assert(s.active() && !s.solid() && !solar::shellChanged(b,s));
+        if(g==Grip::Heading)
+        {
+            // The bead on the dial is where north is drawn; pointing there sets it.
+            for(int heading:{0,5,90,185,355,37})
+            {
+                float dx=0.f,dy=0.f;
+                ShellPlan::north(heading,dx,dy);
+                ShellPlan::pull(s,ShellPlan::dialX+17.f*dx,ShellPlan::dialY+17.f*dy,heading%5!=0);
+                assert(s.heading==heading);
+                solar::Build trial;
+                solar::HouseEditor editor;
+                editor.active=true; editor.face=face;
+                (void)solar::shellCheck(b,editor,s,trial);
+                assert(trial.headingDeg==heading && trial.widthStep==b.widthStep);
+                ++pulls;
+            }
+            // At the hub there is no direction to read.
+            ShellPlan::pull(s,ShellPlan::dialX+2.f,ShellPlan::dialY-1.f);
+            assert(s.heading==37);
+            continue;
+        }
         if(g==Grip::Pitch)
         {
             for(int angle=ShellPlan::minPitch;angle<=ShellPlan::maxPitch;angle+=ShellPlan::pitchStep)
@@ -145,14 +166,14 @@ static void throughThePointer(int style)
     const auto face=e.face;
     {
         const ShellPlan plan(b,face);
-        for(Grip g:{Grip::Left,Grip::Right,Grip::Top,Grip::Bottom,Grip::Pitch}) if(plan.offers(g))
+        for(Grip g:{Grip::Left,Grip::Right,Grip::Top,Grip::Bottom,Grip::Pitch,Grip::Heading}) if(plan.offers(g))
         {
             // Pointing at a handle shows its readout and changes nothing.
             const auto mark=plan.mark(g,b.roofAngle);
             const auto history=e.tools.past.size();
             input(mark.midX(),mark.midY(),EKeys::None);
             assert(!e.shell.active() && e.tools.past.size()==history);
-            assert(ui.shows(g==Grip::Pitch?L"Dachneigung":g==Grip::Left || g==Grip::Right?L"Hausbreite":
+            assert(ui.shows(g==Grip::Heading?L"Ausrichtung":g==Grip::Pitch?L"Dachneigung":g==Grip::Left || g==Grip::Right?L"Hausbreite":
                 plan.along==ShellDrag::Along::Depth?L"Haustiefe":L"Traufhöhe"));
             // A press and release without travel is not an edit.
             if(g!=Grip::Pitch)
@@ -226,6 +247,19 @@ static void throughThePointer(int style)
         assert(b.roofAngle==next && e.tools.past.size()==history+1 && e.valid(b));
         hit(hp::undo);
         assert(b.roofAngle==was);
+        ++pulls;
+    }
+    if(plan.compass)
+    {
+        const int was=b.headingDeg,next=(was+95)%360;
+        const auto history=e.tools.past.size();
+        float fromX=0.f,fromY=0.f,toX=0.f,toY=0.f;
+        ShellPlan::north(was,fromX,fromY);
+        ShellPlan::north(next,toX,toY);
+        drag(ShellPlan::dialX+19.f*fromX,ShellPlan::dialY+19.f*fromY,ShellPlan::dialX+19.f*toX,ShellPlan::dialY+19.f*toY);
+        assert(b.headingDeg==next && e.tools.past.size()==history+1 && e.valid(b));
+        hit(hp::undo);
+        assert(b.headingDeg==was);
         ++pulls;
     }
     // A roof object against the edge blocks a pull that would cut it off.

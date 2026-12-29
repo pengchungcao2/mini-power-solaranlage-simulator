@@ -13,9 +13,10 @@
     const auto ShHouse=ShShell.active()?
         solar::ShellPlan::with(B,ShShell.width,ShShell.depth,ShShell.height,ShShell.pitch).house():B.house();
     const int ShPitch=ShShell.active()?ShShell.pitch:B.roofAngle;
+    const int ShTurn=ShShell.active()?ShShell.heading:B.headingDeg;
     auto ShReadout=[&](float ShX,float ShY,int ShWhat,bool ShBad)
     {
-        // ShWhat: 0 width, 1 depth, 2 eaves height, 3 pitch.
+        // ShWhat: 0 width, 1 depth, 2 eaves height, 3 pitch, 4 heading.
         Round(ShX,ShY+3,332,32,17,rgb(0x1e3c5a,.10f));
         Round(ShX,ShY,332,30,15,Ink);
         if(ShBad)
@@ -28,8 +29,8 @@
             return;
         }
         Label(ShX+18,ShY+7,ShWhat==0?TEXT("Hausbreite"):ShWhat==1?TEXT("Haustiefe"):
-            ShWhat==2?TEXT("Traufhöhe"):TEXT("Dachneigung"),15,Soft,150);
-        Typeface(ShX+186,ShY+5,ShWhat==3?FString::Printf(TEXT("%d°"),ShPitch):
+            ShWhat==2?TEXT("Traufhöhe"):ShWhat==3?TEXT("Dachneigung"):TEXT("Ausrichtung"),15,Soft,150);
+        Typeface(ShX+186,ShY+5,ShWhat>=3?FString::Printf(TEXT("%d°"),ShWhat==3?ShPitch:ShTurn):
             Num(ShWhat==0?ShHouse.halfWidth*.02:ShWhat==1?(ShHouse.back-ShHouse.front)*.01:ShHouse.edgeZ*.01,2)+TEXT(" m"),
             19,ShShell.active()?Mint:Snow,128,false,1);
     };
@@ -68,7 +69,7 @@
                 Line(ShL-10,ShTo,ShL-6,ShTo-ShDown*6,1.8f,ShRule);
             }
         }
-        else if(ShShell.grip!=ShGrip::Pitch || ShShell.pitch!=B.roofAngle)
+        else if(ShShell.grip!=ShGrip::Heading && (ShShell.grip!=ShGrip::Pitch || ShShell.pitch!=B.roofAngle))
         {
             // Outline of the proposal at the scale the plan had when taken.
             const auto ShGhost=solar::ShellPlan::ghost(ShShell);
@@ -109,8 +110,27 @@
             Round(ShRailX-ShSize-2,ShKnobY-ShSize-2,2*ShSize+4,2*ShSize+4,ShSize+2,ShWhite);
             Round(ShRailX-ShSize,ShKnobY-ShSize,2*ShSize,2*ShSize,ShSize,ShHot==ShGrip::Pitch?Mint:Snow);
         }
+        if(ShPlan.compass)
+        {
+            // Dial around the north arrow of the plan: turn it to set which
+            // way the house faces. The bead sits where north is.
+            const float ShCX=solar::ShellPlan::dialX,ShCY=solar::ShellPlan::dialY,ShRing=solar::ShellPlan::dialRadius;
+            const bool ShLit=ShHot==ShGrip::Heading;
+            for(int ShStep=0;ShStep<24;++ShStep)
+            {
+                const float ShA=ShStep*.2617994f,ShC=ShA+.2617994f;
+                Line(ShCX+ShRing*float(std::cos(ShA)),ShCY+ShRing*float(std::sin(ShA)),
+                     ShCX+ShRing*float(std::cos(ShC)),ShCY+ShRing*float(std::sin(ShC)),ShLit?2.f:1.2f,ShLit?Mint:ShRule);
+            }
+            float ShNX=0.f,ShNY=0.f;
+            solar::ShellPlan::north(ShTurn,ShNX,ShNY);
+            if(ShPull && ShShell.grip==ShGrip::Heading && ShTurn!=B.headingDeg)
+                Line(ShCX,ShCY,ShCX+ShRing*ShNX,ShCY+ShRing*ShNY,2.4f,ShShell.check==ShCheck::OK?Mint:Warn);
+            Round(ShCX+ShRing*ShNX-6,ShCY+ShRing*ShNY-6,12,12,6,ShWhite);
+            Round(ShCX+ShRing*ShNX-4,ShCY+ShRing*ShNY-4,8,8,4,ShLit?Mint:Snow);
+        }
         if(ShHot!=ShGrip::None)
-            ShReadout(792,153,ShHot==ShGrip::Pitch?3:ShHot==ShGrip::Left || ShHot==ShGrip::Right?0:
+            ShReadout(792,153,ShHot==ShGrip::Heading?4:ShHot==ShGrip::Pitch?3:ShHot==ShGrip::Left || ShHot==ShGrip::Right?0:
                 ShPlan.along==solar::ShellDrag::Along::Depth?1:2,ShPull && ShShell.check!=ShCheck::OK);
     }
     else if(Design.page==1)

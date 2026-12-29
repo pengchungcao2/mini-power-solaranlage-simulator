@@ -10,7 +10,7 @@
         if(Cursor)
         {
             if(ShShell.solid()) solar::ShellKnob::pull(ShShell,B,X,Y);
-            else solar::ShellPlan::pull(ShShell,X,Y);
+            else solar::ShellPlan::pull(ShShell,X,Y,Precise);
         }
         if(ShShell.probe!=ShShell.key() || !Held)
         {
