@@ -1823,11 +1823,9 @@ public:
             {
                 const double U=(R+.5-Rows*.5)*DH,V=(C+.5-Cols*.5)*DW;
                 const double Gap=Flexible?.16:B.panel==1?.036:.069;
-                // Tiny wafer variation without a visible diagonal checkerboard.
-                const uint32 Seed=uint32(1+R*Cols+C+I*127)*2654435761u;
-                const bool Fleck=((Seed^(Seed>>13))&31u)==0;
-                const int Tone=Flexible?(Fleck?0x121c25:0x101a22):
-                    B.panel==1?CellDeep:Fleck?CellSoft:Cell;
+                // One tone for every cell. The odd lighter wafer read as
+                // pale spots on the glass, on the roof and on the pallet.
+                const int Tone=Flexible?0x101a22:B.panel==1?CellDeep:Cell;
                 Plate(U,V,Front-Deep*.5,DH-Gap,DW-Gap,Deep,Tone);
             }
         // Dark encapsulant between cells. No bright centre ribbon or silver
@@ -1855,7 +1853,10 @@ public:
         }
         if(!Flexible)
         {
-            Plate(0,0,Face-.43,H-1.2,W-1.2,.27,0x243443);
+            // Backsheet in the cell tone range: the gaps between cells are
+            // far below a pixel from most cameras, and a lighter sheet
+            // behind them shimmered as dots at the cell corners.
+            Plate(0,0,Face-.43,H-1.2,W-1.2,.27,CellDeep);
             // The split boxes on a 6 x 18 half-cell laminate are on the
             // central seam, two cell columns apart across the short side.
             // Express the harness in laminate space, not in roof axes.
