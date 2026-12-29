@@ -50,6 +50,20 @@ inline std::string readings(std::string label,std::string_view source,int langua
         const bool prefix=text.substr(0,start).ends_with("€");
         bool measured=currency || prefix || text==number || tail.starts_with('%') || tail.starts_with("°") ||
             tail.starts_with("×") || tail.starts_with("/ ");
+        // MPPT shows actual/limit with a single trailing unit, e.g.
+        // 81,00/60,00 V. Require the second value and unit to avoid model IDs.
+        if(!measured && tail.size()>1 && tail.front()=='/' && digit(tail[1]))
+        {
+            const auto end=tail.find_first_not_of("0123456789.,",1);
+            if(end!=View::npos)
+            {
+                const auto unit=tail.substr(end);
+                measured=(unit.starts_with(" V") || unit.starts_with(" A") || unit.starts_with(" W")) &&
+                         (unit.size()==2 || (!alpha(unit[2]) && !digit(unit[2])));
+            }
+        }
+        if(!measured && en && source.find("Zyklen")!=View::npos)
+            measured=tail.starts_with("cycles") || text.substr(0,start).ends_with("cycles ");
         if(!measured && number.find_first_of(".,")!=View::npos)
             for(View unit:{"kWh","MWh","Wh","kWp","Wp","kW","MW","W","mA","Ah","V","A","VA","kVA","kg","ct","EUR","km","cm","mm","m","h","min","s","Hz","FPS"})
                 if(tail.starts_with(unit) && (unit.size()==tail.size() || (!alpha(tail[unit.size()]) && !digit(tail[unit.size()]))))

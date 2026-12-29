@@ -172,6 +172,29 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         }
         return true;
     }
+    // Bind the existing 826 x 17 footer text and T only on the main settings
+    // sheet. A session switch never edits a save or the preferences schema.
+    const bool ToggleBattery=SettingsDrag<0 && (Press(EKeys::T) ||
+        Hit(solarfront::Rect{720.f-826.f*.5f,713.f,826.f,17.f}));
+    if((ToggleBattery || Reset) && !ReportWrite)
+    {
+        const bool ThermalOn=solar::storagecycle::temperatureEnabled();
+        const bool NextThermal=Reset || !ThermalOn;
+        if(NextThermal!=ThermalOn)
+        {
+            // Do not install an uncommitted layout while an editor is open.
+            const bool RefreshHome=Life.currentBuild(Session.cfg);
+            solar::storagecycle::setTemperatureEnabled(NextThermal);
+            // Invalidates pending investment/phone results even for an
+            // unchanged Build. ArraySpec already keys its own thermal state.
+            ++ForecastRevision;
+            if(RefreshHome) Life.applyEnvironment(Session.cfg);
+            if(!Life.active && Session.finished() && !Session.cfg.park())
+                Session.review.display(Session.cfg,Session.meter);
+            if(AppView==8) TestBench.refreshStorageTemperature();
+        }
+    }
+    if(ToggleBattery && !Reset) return true;
     const auto Before=Settings;
     const int Vertical=int(Press(EKeys::Down))-int(Press(EKeys::Up))+(Press(EKeys::Tab)?(Shift?-1:1):0);
     if(Vertical) SettingsRow=(SettingsRow+Vertical+9)%9;

@@ -176,10 +176,19 @@ void dispatch()
     {
         l=snapshot;
         assert(p.ui.reserve(g,l,pct));
+        // Resolve the changing efficiency independently at hourly boundaries.
+        auto split=l;
+        double deliveredWh=0.;
+        for(int h=0;h<6;++h)
+        {
+            const double before=split.stored, leg=split.dischargeEfficiency();
+            split.advance(g.cfg,g.settledPolicy,1.);
+            deliveredWh+=(before-split.stored)*leg;
+        }
         l.advance(g.cfg,g.settledPolicy,6.);
         const auto output=std::max(0.,snapshot.stored-cap*pct*.01);
         assert(near(l.stored,snapshot.stored-output));
-        assert(near(l.total.discharge-snapshot.total.discharge,output*.95/1000.));
+        assert(near(l.total.discharge-snapshot.total.discharge,deliveredWh/1000.));
         assert(near(l.total.pv+l.total.discharge,l.total.used+l.total.gridOut+l.total.charge));
     }
     assert(l.restart(g.cfg,g.settledPolicy,2028,2,29,6.) && l.reservePercent==90);
@@ -270,6 +279,20 @@ void rollingHistory()
            near(l.reading(0).pv,l.total.pv-before.pv) && near(l.reading(0).savings,l.total.euro()-before.euro()));
     assert(l.restart(b,Policy::Self,2029,1,1,0.) && !l.recent.count && !l.reading(1).pv && !l.reading(0).load);
 }
+void gridReplay()
+{
+    Play p; p.start(); p.click(nav(1));
+    assert(p.hit(EKeys::Enter)==Destination::Stay && p.ui.compareGrid);
+    p.hit(EKeys::Right); p.hit(EKeys::Right); p.hit(EKeys::Right);
+    assert(p.ui.interval.from==16 && p.ui.interval.until==15);
+    p.hit(EKeys::PageUp); p.hit(EKeys::Right);
+    assert(p.ui.interval.until==17 && p.l.reservePercent==80);
+    p.click(mode(2));
+    assert(p.ui.gridRow==2 && p.g.settledPolicy==Policy::Self);
+    p.click(nav(0)); assert(!p.ui.compareGrid);
+    Play bare(1); bare.start(); bare.click(nav(1)); bare.hit(EKeys::Enter);
+    assert(!bare.ui.compareGrid);
+}
 void payback()
 {
     Play p; p.start();
@@ -295,6 +318,7 @@ int main()
     dispatch();
     incidents();
     rollingHistory();
+    gridReplay();
     payback();
     std::puts("Phone OK: preview, touch and keys, reserve, storage, backup, pending service, shared bench and payback");
 }

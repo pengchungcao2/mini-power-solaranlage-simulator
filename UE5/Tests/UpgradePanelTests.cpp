@@ -94,7 +94,7 @@ struct ASolarPawn
     solar::Life Life;
     int AppView=6,UpgradeChoice=0,UpgradeSpot=-1,UpgradePlan=0,UpgradePanelSlot=0,UpgradeTask=0;
     double UpgradeT=0.;
-    bool UpgradeError=false,UpgradeConfirm=false,UpgradeDragging=false;
+    bool UpgradeError=false,UpgradeConfirm=false,TigoConfirm=false,UpgradeDragging=false;
     int TigoPanel=0;
 };
 struct ASolarHUD
@@ -377,7 +377,7 @@ int ordinaryCount(const solar::Game& g)
     return i;
 }
 void compareQuote(const ASolarPawn& p,int cents);
-void complete(ASolarPawn& p,int index,bool keyboard=false)
+void complete(ASolarPawn& p,int index,bool keyboard=false,bool expectRefusal=false)
 {
     auto& g=p.Session;
     auto& u=g.upgrade;
@@ -498,6 +498,21 @@ void complete(ASolarPawn& p,int index,bool keyboard=false)
         enter(p);
     }
     else {press(p,action);press(p,pay);}
+    if(expectRefusal)
+    {
+        assert(q.addPanel() && g.cfg.count==q.panels && p.UpgradeError && !p.UpgradeConfirm);
+        assert(g.balanceCents==start && u.phase==Stage::Idle && u.orders==orders);
+        assert(int(u.history.size())==orders && g.upgradeOffer(index)==q);
+        auto next=g.cfg;
+        assert(solar::retrofit::prepare(next,q));
+        const auto connections=solar::pvplan::plan(next);
+        assert(connections.unsafe());
+        bool reason=false;
+        for(int i=0;i<connections.groups;++i)
+            reason|=connections.reason(i)==(next.huawei()?"unequalStrings":"shortCircuit");
+        assert(reason);
+        return;
+    }
     assert(g.balanceCents==start-q.dueCents && u.offer==q && u.phase==Stage::Mail && u.orders==orders+1);
     assert(screen(p).has(L"1 neu"));
     if(q.addAC()) assert(screen(p).has(L"AC-Speicher mit Smart Meter") && !screen(p).has(L"Altgerät abnehmen"));
@@ -719,8 +734,14 @@ void addModules()
     {
         p=std::move(*std::make_unique<ASolarPawn>());
         prepare(p,unit,solar::baseBudget,30,0,solar::Site::Flat);
-        append();
-        assert(b.count==31 && b.huawei() && b.count*b.watts()>b.acLimitW());
+        // 31 panels cannot form two equal-length pairs on an MB0.
+        complete(p,ordinaryCount(g)-1,true,true);
+        assert(b.count==30 && !g.upgrade.orders);
+        p=std::move(*std::make_unique<ASolarPawn>());
+        prepare(p,unit,solar::baseBudget,30,0,solar::Site::Flat);
+        assert(g.setPanelQuantity(2));
+        complete(p,ordinaryCount(g)-1,true);
+        assert(b.count==32 && b.huawei() && b.count*b.watts()>b.acLimitW());
     }
     std::printf("PV panel OK: 7 rows, 4 module models, 3 stations, string inverter, budget and site limits\n");
 }
@@ -811,22 +832,23 @@ void branchOrders()
         const auto all=next.panelOffer(4);
         assert(all.y2==0 && all.y3==4 && all.yCents==5960);
         const int before=next.balanceCents;
-        complete(full,next.upgradeCount()-1);
-        assert(next.cfg.count==12 && !next.cfg.branchPairs(2) && next.cfg.branchPairs(3)==4);
-        assert(next.balanceCents==before-all.dueCents && next.upgrade.history.size()==2);
-        assert(next.upgrade.history[0].yCents==3960 && next.upgrade.history[1].yCents==5960);
+        complete(full,next.upgradeCount()-1,false,true);
+        assert(next.cfg.count==8 && next.cfg.branchPairs(2)==4 && !next.cfg.branchPairs(3));
+        assert(next.balanceCents==before && next.upgrade.history.size()==1);
+        assert(next.upgrade.history[0].yCents==3960);
         const auto q=g.panelOffer(1);
         assert(!q.y2 && q.y3==1 && q.yCents==solar::yPairCents(3));
-        complete(p,g.upgradeCount()-1,true);
-        assert(g.cfg.branchPairs(2)==3 && g.cfg.branchPairs(3)==1);
+        complete(p,g.upgradeCount()-1,true,true);
+        assert(g.cfg.branchPairs(2)==4 && !g.cfg.branchPairs(3));
     }
     auto mixedOwner=std::make_unique<ASolarPawn>();
     auto& mixed=*mixedOwner;
     prepare(mixed,4,solar::baseBudget,6,0,solar::Site::Tile);
     auto& g=mixed.Session;
     assert(g.setPanelQuantity(3) && g.panelOffer(3).y2==1 && g.panelOffer(3).y3==1);
-    complete(mixed,g.upgradeCount()-1);
-    std::puts("Y-Stecker panel OK: 4 to 8, 8 to 9, 8 to 12, mixed 6 to 9; quote, comparison and payment");
+    complete(mixed,g.upgradeCount()-1,false,true);
+    assert(g.cfg.count==6 && !g.upgrade.orders);
+    std::puts("Y-Stecker panel OK: 4 to 8 paid, short-circuit risk blocks 8 to 9, 8 to 12 and 6 to 9.");
 }
 void locationPlan()
 {
@@ -1016,7 +1038,11 @@ void compareQuote(const ASolarPawn& p,int cents)
     const auto& d=solarreturns::estimate.Change;
     assert(d.valid && g.balanceCents==balance && p.Life.stored==stored);
     assert(review.controls.size()==2 && review.has(L"3D-Vergleich   ·   L"));
-    assert(review.has(L"Jahresrendite gesamt") && review.has(L"Amortisation des Ausbaus"));
+    assert(review.has(L"Optimierung vergleichen"));
+    assert(review.has(L"Vorher") && review.has(L"Nachher") && review.has(L"Differenz"));
+    assert(review.has(L"PV-Erzeugung") && review.has(L"Selbst verbraucht") && review.has(L"Gesparte Stromkosten"));
+    assert(review.has((p.UpgradeConfirm || p.TigoConfirm)?L"Angebot prüfen":L"Zurück   ·   Esc"));
+    assert(review.has(L"Jahresrendite gesamt") && review.has(L"Amortisation der Optimierung"));
     if(p.UpgradePlan==2)
     {
         const auto q=g.upgradeOffer(p.UpgradeChoice);
@@ -1078,6 +1104,9 @@ void batteryBundles()
     const auto t=p.Session.tigoQuote(p.Life,0);
     assert(t.ready());
     compareQuote(p,t.priceCents);
+    p.TigoConfirm=true;
+    compareQuote(p,t.priceCents);
+    assert(p.TigoConfirm && !p.Session.upgrade.orders && !p.Session.cfg.optimized(0));
     p=std::move(*std::make_unique<ASolarPawn>());
     prepare(p,2);
     const int pv=first(p.Session,2);
@@ -1087,6 +1116,12 @@ void batteryBundles()
     enter(p);
     assert(p.UpgradePlan==2 && p.Session.panelPlanConfirmed());
     compareQuote(p,p.Session.upgradeOffer(pv).dueCents);
+    press(p,action);
+    assert(p.UpgradeConfirm);
+    compareQuote(p,p.Session.upgradeOffer(pv).dueCents);
+    assert(p.UpgradeConfirm && !p.Session.upgrade.orders && p.Session.panelPlanConfirmed());
+    escape(p);
+    assert(!p.UpgradeConfirm && !p.Session.upgrade.orders);
     std::puts("Upgrade comparison: 4 battery orders, 1 Tigo selection and 1 PV layout; net investment, annual savings and ROI delta OK");
 }
 void acStorage()

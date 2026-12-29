@@ -37,7 +37,9 @@ void check(const Build& b,const Life& t,double initialWh=0.)
     const auto& a=t.total;
     nearValue(a.used+a.unmet+a.gridIn,a.load);
     nearValue(a.used+a.gridOut+a.charge,a.pv+a.discharge);
-    nearValue(initialWh*.001+a.charge*.95-a.discharge/.95,t.stored*.001);
+    nearValue(initialWh*.001+(t.acceptedWh-t.withdrawnWh)*.001,t.stored*.001);
+    assert(t.acceptedWh<=a.charge*1000.+1.e-7 && t.withdrawnWh+1.e-7>=a.discharge*1000.);
+    if(!b.spec().storage.count && !b.spec().storage.thermal) nearValue(initialWh*.001+a.charge*.95-a.discharge/.95,t.stored*.001);
     nearValue(a.euro(),a.used*.3797);
     nearValue(a.co2(),a.used*.344);
 }
@@ -390,7 +392,7 @@ void blackout()
     t.cycle(5); t.cycle(5); // shed cooker
     assert(!t.overloaded() && t.unmet==t.load);
     t.backup=true;
-    const double start=.1*b.storage()+t.load*.25/.95;
+    const double start=.1*b.storage()+t.load*.25/t.dischargeEfficiency();
     t.stored=start;
     t.tick(b,self,0.);
     nearValue(t.minutesLeft(),15.);
@@ -414,6 +416,8 @@ void blackout()
 
 void maxBackup()
 {
+    // Exercise the equipment nameplate without weather-dependent throttling.
+    storagecycle::setTemperatureEnabled(false);
     for(int id:{solarbankMaxUnit,0,bdm600x}) for(int packs=0;packs<=5;++packs)
     {
         const bool ac=id!=solarbankMaxUnit;
@@ -421,7 +425,7 @@ void maxBackup()
         if(ac) b.acStore=solarbankMaxAC;
         if(packs) { b.pack=bp7000Pack; b.packs=packs; }
         b.resetPose();
-        const double capacityWh=(packs+1)*7000.,leg=b.spec().batteryLeg;
+        const double capacityWh=(packs+1)*7000.,leg=std::sqrt(ac?.838:.915);
         const double grid=ac?(id==bdm600x?600.:800.):packs?4600.:3500.;
         assert(b.storage()==capacityWh && b.spec().backupLimitW==3500.);
         auto other=b.spec();
@@ -505,6 +509,7 @@ void maxBackup()
     assert(t.trigger(Fault::Trip) && t.toggleBackup() && !t.ev.watts);
     nearValue(t.discharge,home);
     nearValue(t.minutesLeft(),minutes);
+    storagecycle::setTemperatureEnabled(true);
     std::puts("MAX backup OK: AE111 / A17E2, 0-5 packs, separate grid, socket, overload, reserve and EV");
 }
 

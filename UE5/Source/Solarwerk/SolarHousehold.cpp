@@ -152,8 +152,12 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
             else Message(TEXT("Bitte die Auswahl und die Position prüfen."));
             return;
         }
-        if(On(solarupgrade::catalog::back) || Press(EKeys::Escape) || Press(EKeys::BackSpace) ||
-           Press(EKeys::V) || Press(EKeys::Enter)) UpgradeComparing=false;
+        // Review leads to the existing payment dialog. A second, separate
+        // confirmation is always required to debit the household.
+        if(Press(EKeys::Escape) || Press(EKeys::BackSpace))
+            UpgradeComparing=UpgradeConfirm=TigoConfirm=false;
+        else if(On(solarupgrade::catalog::back) || Press(EKeys::V) || Press(EKeys::Enter))
+            UpgradeComparing=false;
         return;
     }
     const bool InShopTigo=AppView==6 && UpgradePlan==solarupgrade::catalog::tigo;
@@ -214,6 +218,7 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         if(Press(EKeys::Enter) || On(tigoBuy))
         {
             TigoConfirm=G.tigoQuote(L,TigoPanel).ready();
+            UpgradeComparing=TigoConfirm;
             return;
         }
         if(InShopTigo) return;
@@ -411,8 +416,14 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         const bool Use=Enter || (Changeover && Press(EKeys::E));
         if(!Travel || Use || On(solarupgrade::action)) UpgradeWalking=false;
         else if(Go && !UpgradeT) UpgradeWalking=true;
+        const bool Reviewing=UpgradeConfirm;
         solarupgrade::handle(*this,UpgradeWalking && !Go?0.:Dt,Click,X,Y,Use || Go,
             Back,Move,Press(EKeys::B),Horizontal,Cycle,Rotate,Align,Press(EKeys::P));
+        if(!Reviewing && UpgradeConfirm)
+        {
+            UpgradeComparing=true;
+            ShopGrip=0;
+        }
         if(PrevPlan!=UpgradePlan || (Draft && (Click || Move || Horizontal || Cycle || Rotate || Align || Enter || Back)))
             ++UpgradeRevision;
         if(Before==UpgradePhase::Idle && PriorSpot>=0 && !UpgradeConfirm && AppView==6)
@@ -1229,7 +1240,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
     Arrow(rateLive.x+rateLive.w-13,rateLive.mid(),6,Snow);
     if(Measuring) Label(rateLive.center()-7,rateLive.y+28,FString::Printf(TEXT("Aktuell %.0f×"),L.effectiveSpeed()),
                         15,Mint,rateLive.w-24,true);
-    if(Page==0 && (!L.faulted || Offline)) Control(upgradeLive,TEXT("Nachrüsten  ·  B"),false,true);
+    if(Page==0 && (!L.faulted || Offline)) Control(upgradeLive,TEXT("Optimieren  ·  B"),false,true);
     if(Page==0 || Page==5) Control(garageLive,Page==5?TEXT("Zurück  ·  G"):TEXT("E-Auto  ·  G"),Page==5);
     Control(labLive,TEXT("Testen · L"));
     Control(leaveLive,Page?TEXT("Zur Anlage"):TEXT("Speichern / Laden"));

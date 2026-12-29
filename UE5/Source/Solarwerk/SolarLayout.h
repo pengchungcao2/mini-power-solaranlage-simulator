@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include "SolarEnergy.h"
+#include "SolarPacking.h"
 #include "SolarLabModels.h"
 #include "SolarMeterChoice.h"
 #include "SolarUpgrade.h"
@@ -136,6 +137,8 @@ struct Pose
     int yaw=0;
     // The original layout uses offsets from its preset slots. A retrofit
     // on another surface stores absolute X (wall Z) and Y on that surface.
+    // Explicitly naming the original surface is the rotated aspect. Old
+    // projects and same-face upgrades always used Park for those slots.
     Site site=Site::Park; // inherit the original installation surface
 };
 
@@ -698,8 +701,14 @@ struct Build
         return s==Site::Wall || s==Site::Balcony || s==Site::Fence;
     }
     bool panelBallast(int i) const { return !panelVertical(i) && panelSite(i)!=Site::Tile; }
-    double panelWidth(int i) const { return panelSite(i)==Site::Tile?(flex()?100.9:113.4):length(); }
-    double panelHeight(int i) const { return panelSite(i)==Site::Tile?length():flex()?100.9:113.4; }
+    bool transposed(int i) const { return !park() && pose[i].site==site; }
+    bool portrait(int i) const { return (panelSite(i)==Site::Tile)!=transposed(i); }
+    double panelWidth(int i) const { return portrait(i)?(flex()?100.9:113.4):length(); }
+    double panelHeight(int i) const { return portrait(i)?length():flex()?100.9:113.4; }
+    double rackV(int i) const { return transposed(i)?hookV(i):70.; }
+    void locatePanel(int i,double u,double v,bool turned);
+    bool rotatePanel(int i);
+    int fillSurface(int& areaCount,packing::Result* preview=nullptr);
     double panelTilt(int i) const
     {
         const auto s=panelSite(i);
@@ -843,7 +852,7 @@ struct Build
         if(stringInverter() && count>4)
         {
             values.strings=strings();
-            if(solarbankMax() && count<=energy::maxPanels)
+            if(count<=energy::maxPanels && values.strings>0)
                 for(int i=0;i<count;++i)
                     values.seriesSlot[i]=static_cast<unsigned char>(1+std::clamp(lines[i].port,0,count-1));
             if(tigoLayoutOK(*this)) values.optimized=tigoMask;
@@ -895,6 +904,8 @@ struct Build
                 values.acLimitW=std::min(acLimitW(),installedACW());
             }
         }
+        values.storage=storagecycle::forBuild(*this);
+        if(!park()) values.inputs=pvplan::plan(*this);
         return values;
     }
     int column(Policy mode) const
@@ -939,7 +950,8 @@ struct Build
     V balconySeat(int i) const
     {
         const double s=std::sin(panelTilt(i)*rad), c=std::cos(panelTilt(i)*rad);
-        return {-64.2*c-4.2*s,across(i),platform()+126.1-64.2*s+4.2*c};
+        const double reach=64.2+(transposed(i)?.5*(panelHeight(i)-height()):0.);
+        return {-reach*c-4.2*s,across(i),platform()+126.1-reach*s+4.2*c};
     }
     V center(int i) const
     {
@@ -948,6 +960,12 @@ struct Build
         {
             const auto location=panelSite(i);
             const double x=pose[i].up;
+            if(transposed(i))
+            {
+                if(wall()) return {341.-55.7*c-3.3*s-standOffset,y,x-(x-107.)*standOffset/124.};
+                if(fence()) return {338.7,y,x};
+                if(balcony()) return staged?balconyStand(i):balconySeat(i);
+            }
             if(location==Site::Wall) return {house().front-2.6-55.7*c-3.3*s,y,x};
             const double floor=panelRoof(i)?house().roofZ(x):0.;
             return {x,y,floor+(location==Site::Tile?14.8/c:5.+.5*panelHeight(i)*s+1.5*c)};
@@ -956,7 +974,7 @@ struct Build
         if(fence()) return {338.7,y,92.+pose[i].up};
         if(balcony()) return staged?balconyStand(i):balconySeat(i);
         const double x=rowX(i)+pose[i].up*std::cos(pitch()*rad);
-        return {x,y,deck(x)+(tile()?14.8/c:5.+.5*height()*s+1.5*c)};
+        return {x,y,deck(x)+(tile()?14.8/c:5.+.5*panelHeight(i)*s+1.5*c)};
     }
     V local(int i,double u,double v,double n) const
     {
@@ -1135,7 +1153,7 @@ struct Build
     {
         if(panelSite(i)!=Site::Tile) return -1;
         for(int k=0;k<count;++k)
-            if(k!=i && panelSite(k)==Site::Tile && std::abs(center(k).x-center(i).x)<.001 &&
+            if(k!=i && panelSite(k)==Site::Tile && portrait(k)==portrait(i) && std::abs(center(k).x-center(i).x)<.001 &&
                std::abs(across(k)-across(i)-side*(panelWidth(i)+panelGap(i)))<.001) return k;
         return -1;
     }
@@ -1154,13 +1172,14 @@ struct Build
         return n;
     }
     int rowSize(int i,int before=energy::maxPanels) const { return 1+adjacentCount(i,-1,before)+adjacentCount(i,1,before); }
+    bool sharedHooks(int i,int before=energy::maxPanels) const { return portrait(i) && rowSize(i,before)>1; }
     bool sleeve(int i) const { return neighbor(i,1)>=0 && adjacentCount(i,-1)%2==1; }
     // Coupling an extension rail does not move a hook already fixed to
     // a rafter. Traverse only the neighbours present at installation.
     double hookPosition(int i,int side,int before=energy::maxPanels) const
     {
         const int n=rowSize(i,before);
-        if(n==1) return side*.31*panelWidth(i);
+        if(n==1 || !portrait(i)) return side*.31*panelWidth(i);
         return (adjacentCount(i,-1,before)-.5*(n-1))*std::min(140.-panelWidth(i)-panelGap(i),73.2/(n-1));
     }
     int joints(int i,Step phase,int before=energy::maxPanels) const
@@ -1169,13 +1188,13 @@ struct Build
         if(phase==Step::Brace) return 2;
         if(phase==Step::WallAnchor) return 4;
         if(phase!=Step::Bolts || panelSite(i)==Site::Wall || panelSite(i)==Site::Fence) return 0;
-        return panelSite(i)==Site::Balcony || (panelSite(i)==Site::Tile && rowSize(i,before)>1) ? 2 : 4;
+        return panelSite(i)==Site::Balcony || (panelSite(i)==Site::Tile && sharedHooks(i,before)) ? 2 : 4;
     }
-    V wallTop(int i,int side) const { return local(i,55.7,side*70.,-3.3); }
+    V wallTop(int i,int side) const { return local(i,55.7,side*rackV(i),-3.3); }
     V wallBottom(int i,int side) const { return wallTop(i,side)+V{0,0,-88.8}; }
     V foot(int i,int row,int side) const
     {
-        auto p=local(i,row*holeU(),side*70.,-1.5)+run(i)*(row<0 ? 5.8 : -8.3);
+        auto p=local(i,row*holeU(),side*rackV(i),-1.5)+run(i)*(row<0 ? 5.8 : -8.3);
         p.z=(panelRoof(i)?house().roofZ(p.x):0.)+1.2;
         return p;
     }
@@ -1204,7 +1223,7 @@ struct Build
             return {Hardware::Anchor,wallBottom(i,side)+V{1.4,0.,row<0?12.:78.5},{-1.,0.,0.},side,row};
         if(phase==Step::Brace)
         {
-            const V arm=local(i,-35.3,side*70.,-3.3);
+            const V arm=local(i,-35.3,side*rackV(i),-3.3);
             const V start=wallBottom(i,side)+V{0.,0.,1.8};
             const double len=(arm-start).size();
             return {Hardware::Telescopic,start+(arm-start)*(std::min(23.,len*.72)/len)+V{0.,side*1.6,0.},
@@ -1215,7 +1234,7 @@ struct Build
             if(panelSite(i)==Site::Balcony) return {Hardware::BalconyRail,balconyRail(i,side)+V{6.,0.,0.},{1.,0.,0.},side,0};
             if(panelSite(i)==Site::Tile)
             {
-                const int rail=rowSize(i,before)>1 ? (j==0?-1:1) : row;
+                const int rail=sharedHooks(i,before) ? (j==0?-1:1) : row;
                 return {Hardware::TileAdapter,local(i,rail*.25*panelHeight(i)+4.1,hookPosition(i,side,before),-4.385),n,side,rail};
             }
             return {Hardware::FootPlate,foot(i,row,side)+V{0.,0.,2.2},{0.,0.,1.},side,row};
@@ -1247,14 +1266,14 @@ struct Build
             return {Hardware::Arm,armEnd(i,side)+V{0.,side*2.,0.},{0.,double(side),0.},side,row};
         }
         const auto kind=panelSite(i)==Site::Wall?Hardware::WallFrame:Hardware::RearFrame;
-        return {kind,local(i,row*holeU(),side*70.,-3.2),n*(-1.),side,row};
+        return {kind,local(i,row*holeU(),side*rackV(i),-3.2),n*(-1.),side,row};
     }
     V access(int i,int j,Step phase) const
     {
         const Joint a=fixed(i,j,phase);
         // A visible pick point outside the glass opens the rear service view.
         if(a.rear() || phase==Step::WallAnchor || phase==Step::Brace)
-            return local(i,(a.row>0?1.:-1.)*(panelHeight(i)*.5+4.),a.side*70.,0.);
+            return local(i,(a.row>0?1.:-1.)*(panelHeight(i)*.5+4.),a.side*rackV(i),0.);
         return a.pos;
     }
 
@@ -1292,22 +1311,22 @@ struct Build
                 if(s==Site::Tile && (left==k || right==k)) continue;
                 if(panelVertical(i))
                 {
-                    if(std::abs(c.y-center(k).y)+.001<panelWidth(i)+panelGap(i) &&
-                       std::abs(c.z-center(k).z)+.001<panelHeight(i)+panelRowGap(i)) return false;
+                    if(std::abs(c.y-center(k).y)+.001<.5*(panelWidth(i)+panelWidth(k))+panelGap(i) &&
+                       std::abs(c.z-center(k).z)+.001<.5*(panelHeight(i)+panelHeight(k))+panelRowGap(i)) return false;
                 }
                 else if(compactRows && s==Site::Tile)
                 {
                     // Independent rails need space at their left and right
                     // ends. Rows along the pitch can sit much closer.
-                    if(std::abs(c.x-center(k).x)+.001<2.*panelHalfRun(i)+panelRowGap(i) &&
-                       std::abs(c.y-center(k).y)+.001<panelWidth(i)+12.) return false;
+                    if(std::abs(c.x-center(k).x)+.001<panelHalfRun(i)+panelHalfRun(k)+panelRowGap(i) &&
+                       std::abs(c.y-center(k).y)+.001<.5*(panelWidth(i)+panelWidth(k))+12.) return false;
                 }
                 else if(!separated(i,k,panelRowGap(i)))
                 {
                     // Parallel racks can close the side gap. Front/rear feet
                     // and racks at different angles retain the full clearance.
                     if(!compactRows || !panelBallast(i) || !parallel(i,k) ||
-                       std::abs((c-center(k)).dot(sideAxis(i)))+.001<panelWidth(i)+panelGap(i)) return false;
+                       std::abs((c-center(k)).dot(sideAxis(i)))+.001<.5*(panelWidth(i)+panelWidth(k))+panelGap(i)) return false;
                 }
             }
         }
@@ -1322,6 +1341,13 @@ struct Build
             mount.u=std::clamp(mount.u+du*std::cos(inclination(mount.face)*rad),edges.lo,edges.hi);
             mount.v=std::clamp(mount.v+dv,-edges.side,edges.side);
             mount=unitInsideFloor(mount);
+            return;
+        }
+        if(transposed(i))
+        {
+            const auto edges=panelBounds(site);
+            pose[i].across=std::clamp(pose[i].across+dv,-edges.side,edges.side);
+            if(!balcony()) pose[i].up=std::clamp(pose[i].up+du*std::cos(pitch()*rad),edges.lo,edges.hi);
             return;
         }
         // Offsets are relative to each module's preset slot, not the site
@@ -1346,7 +1372,6 @@ struct Build
         const double slope=std::cos(pitch()*rad);
         const auto origin=center(i);
         const auto initial=pose[i];
-        const double stride=vertical()?height()+rowGap():(2.*halfRun()+rowGap())/slope;
         double best=side?1.e12:reach*reach+.000001;
         Pose result=initial;
         bool found=false;
@@ -1354,7 +1379,7 @@ struct Build
         {
             const double distance=correction.dot(correction);
             if(distance>=best) return;
-            const Pose candidate{initial.up+correction.x,initial.across+correction.y,yaw};
+            const Pose candidate{initial.up+correction.x*(transposed(i)?slope:1.),initial.across+correction.y,yaw,initial.site};
             pose[i]=candidate;
             const bool valid=layoutOK();
             pose[i]=initial;
@@ -1373,16 +1398,19 @@ struct Build
             // Use world centres so slots from different preset rows align.
             const V offset{vertical()?delta.z:delta.x/slope,delta.y,0.};
             const int yaw=side?angle(k):initial.yaw;
+            const double stride=vertical()?.5*(panelHeight(i)+panelHeight(k))+rowGap():
+                (panelHalfRun(i)+panelHalfRun(k)+rowGap())/slope;
+            const double spacing=.5*(panelWidth(i)+panelWidth(k))+(tile() && portrait(i)!=portrait(k)?12.:gap());
             for(int sign:{-1,1})
             {
-                if(!side || side==sign) consider(offset+sideAxis(k)*(sign*(width()+gap())),yaw);
+                if(!side || side==sign) consider(offset+sideAxis(k)*(sign*spacing),yaw);
                 if(!side && !balcony() && !fence()) consider(offset+run(k)*(sign*stride),yaw);
                 // The first module of a new row may have only a diagonal
                 // neighbour. Continue that grid without linking the rails.
                 if(!side && tile() && large() && compactRows &&
                    std::abs(std::abs(offset.x)-stride)<=reach &&
-                   std::abs(offset.y+sign*(width()+gap()))<=reach)
-                    consider({offset.x-std::copysign(stride,offset.x),offset.y+sign*(width()+gap()),0.},yaw);
+                   std::abs(offset.y+sign*spacing)<=reach)
+                    consider({offset.x-std::copysign(stride,offset.x),offset.y+sign*spacing,0.},yaw);
             }
             if(std::abs(offset.dot(forward))<std::abs(along)) along=offset.dot(forward);
             if(std::abs(offset.dot(right))<std::abs(acrossGuide)) acrossGuide=offset.dot(right);
@@ -1453,7 +1481,7 @@ struct Build
             for(int i=0;i<count;++i)
             {
                 const V d=V{x,y,0.}-center(i);
-                if(std::abs(d.dot(run(i)))<halfRun()+17. && std::abs(d.dot(sideAxis(i)))<.5*width()+17.) return false;
+                if(std::abs(d.dot(run(i)))<panelHalfRun(i)+17. && std::abs(d.dot(sideAxis(i)))<.5*panelWidth(i)+17.) return false;
             }
         return true;
     }
@@ -1493,3 +1521,4 @@ struct PanelMotion
 #include "SolarACClearance.inl"
 #include "SolarACRoutes.inl"
 #include "SolarShade.inl"
+#include "SolarAutoLayout.inl"

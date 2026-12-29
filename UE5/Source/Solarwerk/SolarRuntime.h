@@ -146,11 +146,11 @@ public:
     void Installation(const solar::Game& G,bool Cover=false,bool HidePVLeads=false);
     static bool StreamFreight();
     void Freight(const solar::Build& B,const solar::Order& Bill,double Progress,double Opening);
-    void MobilePanel(const solar::Build& B);
+    void MobilePanel(const solar::Build& B,int PanelIndex);
     void ACConnection(const solar::Game& G);
     void Hands(const solar::Game& G,FVector Eye,FRotator Look,double Phase,FTransform PanelPose,FTransform ToolPose);
     void LooseStone();
-    void Carriage(const solar::Build& B);
+    void Carriage(const solar::Build& B,int PanelIndex);
     void Driver();
     void CloseUp(const solar::Game& G);
 private:
@@ -244,6 +244,8 @@ public:
     bool CareerMode=false, SaveOk=true;
     bool AtTitle() const { return Front==Page::Home || (Front==Page::Wallet && WalletOrigin==Page::Home); }
     solar::Face PlanningFace=solar::Face::Auto;
+    bool Plan2D=false;
+    solar::packing::Result PlanCapacity{};
     int Arrival=0;
     int FreightBox=0, FreightRow=-1;
     bool ReviewingFreight() const { return FreightReturn>0. && Session.opening>=4.; }
@@ -463,7 +465,7 @@ private:
     solar::PanelMotion PanelMove{};
     FVector DragPoint=FVector::ZeroVector, DragNormal=FVector::UpVector;
     solar::Anchor DragOffset{};
-    double PlanZoom=1., PlanOrbit=0., PlanAngle=0.;
+    double PlanZoom=1., PlanOrbit=0., PlanAngle=0., PlanSpan=0.;
     FVector ZoomCenter=FVector::ZeroVector;
     double Heading=0., Elevation=0., Phase=0., Orbit=0.;
     double WalkPhase=0., Bob=0.;
@@ -479,7 +481,7 @@ private:
     bool StartTour();
     void TickTour(APlayerController* PC);
     void SetFunds(int Cents);
-    int32 CaptureIndex=-1, CaptureLimit=0, StableFrames=0;
+    FString CaptureLabel; int32 CaptureGroup=0, CaptureIndex=-1, CaptureLimit=0, StableFrames=0;
     float CaptureFov=0.f;
     float CaptureFocus=0.f, ArrayFocus=0.f;
     double CaptureStart=0., ReadySince=0.;

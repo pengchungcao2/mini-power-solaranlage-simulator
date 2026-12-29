@@ -1,4 +1,5 @@
 #include "SolarTestBench.h"
+#include "SolarTrialAC.h"
 #include "Components/DirectionalLightComponent.h"
 #include "SolarRuntime.h"
 #include "SolarLook.h"
@@ -34,25 +35,10 @@ FString Stamp(int Y,int M,int D,double Hour)
     const int Minute=FMath::Clamp(int(Hour*60.+.00001),0,1439);
     return FString::Printf(TEXT("%02d.%02d.%04d   %02d:%02d"),D,M,Y,Minute/60,Minute%60);
 }
-FString CycleText(const solar::TestBench::StorageCycle& Rate,bool Practice)
+FString CycleText(const solar::TestBench::StorageCycle& Rate)
 {
-    using Source=solar::TestBench::StorageCycle;
-    const TCHAR* Detail=Practice?TEXT("Annahme ohne Testwert"):TEXT("Modellannahme");
-    switch(Rate.source)
-    {
-        case Source::Notebookcheck: Detail=TEXT("Notebookcheck   ·   400 W"); break;
-        case Source::Chip: Detail=TEXT("CHIP"); break;
-        case Source::Smartzone: Detail=TEXT("SMARTzone"); break;
-        case Source::P1Meter: Detail=TEXT("P1Meter · BP2700, Laden mit 1,2 kW"); break;
-        case Source::Energienerds: Detail=TEXT("Energienerds · BP5000, 800 W"); break;
-        case Source::ComputerBildAC: Detail=TEXT("COMPUTER BILD"); break;
-        case Source::EnergienerdsAC: Detail=TEXT("Energienerds · 800 W"); break;
-        case Source::TechtestAC: Detail=TEXT("Techtest · 800 W"); break;
-        case Source::LabReference:
-            return FString(TEXT("Speicherpfad   "))+solarui::Num(Rate.roundTrip*100.,2)+TEXT(" %   ·   ")+UTF8_TO_TCHAR(Rate.reference);
-        case Source::Standard: break;
-    }
-    return FString(Rate.source==Source::Standard?TEXT("Speicherpfad   "):TEXT("AC-Rundlauf   "))+solarui::Num(Rate.roundTrip*100.,2)+TEXT(" %   ·   ")+Detail;
+    const bool AC=Rate.calibrated?Rate.reference[0]=='A':Rate.source!=solar::TestBench::StorageCycle::Standard;
+    return FString(AC?TEXT("AC-Rundlauf   "):TEXT("Speicherpfad   "))+solarui::Num(Rate.roundTrip*100.,2)+TEXT(" %");
 }
 }
 
@@ -196,6 +182,9 @@ void ASolarPawn::UpdateLab(double Dt)
     // The three isolated views have no sky bounce to balance a strong fill;
     // above 1.10 the tiles and modules wash out.
     LabFill->SetIntensity((LabDevice?13000.f:17500.f-14500.f*Yard->DuskLevel())*FMath::Min(solarlook::Scene.SkyGain,1.10f));
+    // Diagnostic ablation on offscreen QA captures only.
+    if(CaptureGroup==6 && (CaptureLabel==TEXT("06-no-fill") || CaptureLabel==TEXT("06-neither")))
+        LabFill->SetIntensity(0.f);
     int Captures=0;
     int Sources[3]{-1,-1,-1};
     for(int I=0;I<(TestBench.upgradeView()?2:3);++I)
@@ -233,6 +222,11 @@ void ASolarPawn::UpdateLab(double Dt)
             Camera->ShowFlags.SetMotionBlur(false);
             Camera->ShowFlags.SetTemporalAA(false);
             Camera->ShowFlags.SetDepthOfField(false);
+            if(CaptureGroup==6 && (CaptureLabel==TEXT("06-no-fog") || CaptureLabel==TEXT("06-neither")))
+            {
+                Camera->ShowFlags.SetFog(false);
+                Camera->ShowFlags.SetVolumetricFog(false);
+            }
             auto& Post=Camera->PostProcessSettings;
             Post.bOverride_AutoExposureMinBrightness=true;
             Post.bOverride_AutoExposureMaxBrightness=true;
@@ -301,6 +295,14 @@ void ASolarPawn::UpdateLab(double Dt)
                 const double Tray=Model->coupling==1?(B.unit==6?3.5:18.):8.;
                 Center=Point(B.unitAt(Model->wh?0.:15.-Model->depth*.5,0.,Model->wh?Tray+Model->height*.5:44.));
                 Distance=Model->wh?FMath::Max(104.,Model->height*2.85):73.;
+                if(solar::trialac::connected(B))
+                {
+                    // Keep the PV host and its separate AC cabinet in frame.
+                    const double Cabinet=solar::trialac::offset(B);
+                    const double Left=std::min({0.,Bank,Cabinet}),Right=std::max({0.,Bank,Cabinet});
+                    Center=Point(B.unitAt(0.,(Left+Right)*.5,Height*.49));
+                    Distance=FMath::Max(Distance,(Right-Left+102.)*1.19);
+                }
             }
         }
         else
@@ -590,7 +592,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
     Frame(leave,KeyColor,20);
     Hover(leave.x,leave.y,leave.w,leave.h,20);
     Line(47,20,41,26,2,Snow); Line(41,26,47,32,2,Snow);
-    Typeface(78,10,Test.demo?TEXT("Freier Test"):Pair?TEXT("Ausbau vergleichen"):TEXT("Anlagentest"),30,Snow,Pair?310:173,false,1);
+    Typeface(78,10,Test.demo?TEXT("Freier Test"):Pair?TEXT("Optimierung vergleichen"):TEXT("Anlagentest"),30,Snow,Pair?310:173,false,1);
     if(Pair)
     {
         Label(395,16,FString::Printf(TEXT("%s   ·   %s   ·   Gleicher Haushalt   ·   Vorschau ohne Kauf"),
@@ -963,7 +965,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             {
                 Button(mode(Col),C.policy==solar::Policy::Reserve?FString::Printf(TEXT("Reserve %d %%    >"),Live.reservePercent):
                     C.policy==solar::Policy::Direct?TEXT("Direktbetrieb    >"):TEXT("Eigenverbrauch   ·   Reserve 10 %    >"),true);
-                Label(Mid,638,CycleText(C.cycle,Test.practice()),18,C.cycle.source==solar::TestBench::StorageCycle::Standard?Soft:Accent,422,true);
+                Label(Mid,638,CycleText(C.cycle),18,C.cycle.source==solar::TestBench::StorageCycle::Standard?Soft:Accent,422,true);
             }
             else if(Model)
             {
@@ -1007,13 +1009,17 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         Typeface(X+360,750,Compared,19,Snow,164,true,1);
     }
     if(SxtParallel)
-        Label(720,785,TEXT("SunEnergyXT 500 / Pro · Simulation mit 2.500 W gesamt. Gerät je Eingang 625 W, 22 A, max. 25 A Kurzschlussstrom."),19,Caution,1390,true);
+    {
+        const auto Spec=solar::pvdata::input("sxt500",0);
+        Label(720,785,FString::Printf(TEXT("SunEnergyXT 500 / Pro · Je MPPT %.0f W, %.0f A, maximal %.0f A Kurzschlussstrom. Parallelbelegung prüfen."),
+            Spec.pMax,Spec.iMax,Spec.iscMax),19,Caution,1390,true);
+    }
     else if(Warning)
         Label(720,785,TEXT("Nur Simulation   ·   3 Module je Eingang können die Stromgrenze überschreiten. Nicht nachbauen!"),20,Caution,1390,true);
     else if(Pair)
         Label(720,785,TEXT("Beide Anlagen im selben Zeitraum   ·   Ziehen zum Drehen   ·   Mausrad zum Zoomen"),18,Soft,1390,true);
     else if(PlayerView.LabStats && Year)
-        Label(720,785,TEXT("Schätzung gegenüber A   ·   Gleiche Montagekosten und konstanter Strompreis"),18,Soft,1390,true);
+        Label(720,785,TEXT("Vergleich mit A   ·   Gleiche Montagekosten und konstanter Strompreis"),18,Soft,1390,true);
     else if(PlayerView.LabStats)
         Label(720,785,TEXT("Grün   Eigenverbrauch   ·   Blau   Netzbezug   ·   Nur Simulation"),18,LocalBar,1390,true);
     else if(Expanded)

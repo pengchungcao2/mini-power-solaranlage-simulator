@@ -367,7 +367,7 @@ void metering()
     assert(t.on(6) && !t.powered(6));
     t.advance(b,self,.25);
     closeEnough(t.total.app[6],0.);
-    t.stored=b.storage()*.1+t.load*.25/Life::efficiency;
+    t.stored=b.storage()*.1+t.load*.25/t.dischargeEfficiency();
     t.backup=true;
     t.advance(b,self,0.);
     assert(t.powered(6));

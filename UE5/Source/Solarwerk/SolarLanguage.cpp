@@ -16,6 +16,7 @@ constexpr Row rows[]={
 #if __has_include("SolarLexicon.inl")
 #include "SolarLexicon.inl"
 #endif
+#include "SolarPlanningLexicon.inl"
     {}
 };
 
@@ -223,6 +224,11 @@ struct Pattern
             const auto end=last?input.size()-delimiter.size():input.find(delimiter,start);
             if(end==Text::npos || end<start) return false;
             const auto candidate=input.substr(start,end-start);
+            // A length is one field, never the whole route caption. Languages
+            // that put the verb first must keep it after the " · " separator.
+            if(candidate.starts_with("· ")) return false;
+            if(!i && parts.front().empty() && (delimiter.starts_with(" m ") || delimiter.starts_with(" cm ")) &&
+               candidate.find(" · ")!=Text::npos) return false;
             const unsigned bit=1u<<keys[i];
             auto& field=values[keys[i]];
             if((assigned&bit) && field!=candidate) return false;
@@ -241,7 +247,7 @@ class Dictionary
     // beginning with {0} is just as cheap to find as a fixed-prefix row.
     std::unordered_map<Text,std::vector<Pattern>> patterns;
     std::array<bool,4> lengths{};
-    std::string fragments(Text input,int locale) const
+    std::string fragments(Text input,int locale,int depth) const
     {
         // A composed label can contain a model, a number, a keyboard hint
         // and several independent captions. Never split inside a model.
@@ -256,7 +262,7 @@ class Dictionary
             }
             auto part=input.substr(i,end-i);
             while(!part.empty() && part.front()==' '){result+=' '; part.remove_prefix(1);}
-            if(gap || i) result+=render(part,locale,1);
+            if(gap || i) result+=render(part,locale,depth+1);
             else result+=words(part,locale);
             result+=input.substr(end,gap);
             i=end+gap;
@@ -392,7 +398,11 @@ public:
             auto output=format(*best,fields,locale,depth);
             if(!output.empty() && intact(input,output,locale)) return output;
         }
-        return depth?words(original,locale):fragments(original,locale);
+        // A device's MPPT detail may itself contain a connector reading,
+        // a clipping percentage and a pending-data suffix.
+        if(!depth || (depth==1 && original.find(" · ")!=Text::npos))
+            return fragments(original,locale,depth);
+        return words(original,locale);
     }
 };
 }

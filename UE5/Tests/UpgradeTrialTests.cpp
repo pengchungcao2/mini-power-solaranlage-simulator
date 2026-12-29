@@ -167,6 +167,8 @@ void tigo()
 void dcCapture()
 {
     using Sky=energy::Irradiance;
+    // Isolate DC clipping and exact charge-stop timing from temperature limits.
+    storagecycle::setTemperatureEnabled(false);
     Trial t(2,4);
     auto& b=t.g.cfg;
     auto& l=t.home;
@@ -205,13 +207,13 @@ void dcCapture()
     {
         near(t.bench.columns[j].pv,available*.001);
         near(t.bench.columns[j].charge,oneHour*.001);
-        near(t.bench.live(j).stored,oneHour*.95);
+        near(t.bench.live(j).stored,oneHour*std::sqrt(.835));
         near(t.bench.columns[j].exported,0.);
     }
 
     // Stop capturing DC after exactly 15 minutes. No spill to AC.
     auto almost=l;
-    almost.stored=b.storage()-.95*oneHour*.25;
+    almost.stored=b.storage()-std::sqrt(.835)*oneHour*.25;
     almost.advance(b,Policy::Self,1.);
     near(almost.total.pv,(available*.25+ac*.75)*.001);
     near(almost.total.charge,oneHour*.00025);
@@ -258,8 +260,9 @@ void packs()
     assert(!t.g.cfg.paired() && t.bench.setup(1).stationCount()==2);
 }
 
-void berlinExpansion()
+void berlinExpansion(bool thermal)
 {
+    storagecycle::setTemperatureEnabled(thermal);
     // Both systems start empty. The old monthly-average day only released
     // the extra usable capacity once between spring and autumn.
     Trial t(4,8,Site::Flat);
@@ -277,8 +280,25 @@ void berlinExpansion()
     assert(t.bench.setup(0).spec().dcChargeW==t.bench.setup(1).spec().dcChargeW);
     // At 10% reserve, only 90% of added nameplate energy can be
     // delivered in one cycle, before the one-way discharge loss.
-    const double cycle=(b.wh-a.wh)*.001*.9*Life::efficiency;
-    assert(b.discharge-a.discharge>cycle);
+    const double cycle=(b.wh-a.wh)*.001*.9*std::max(.931,std::sqrt(.843));
+    // The light-load house does not necessarily empty its original pack.
+    // Keep an exact cell and cash ledger here. Exercise the extra capacity
+    // with an explicit overnight load below, with and without temperature.
+    for(int col=0;col<2;++col)
+    {
+        const auto& live=t.bench.live(col);
+        const auto& row=t.bench.columns[col];
+        assert(t.bench.setup(col).spec().storage.thermal==thermal);
+        assert(std::abs(live.stored-row.startWh-live.acceptedWh+live.withdrawnWh)<1.e-5);
+        if(!thermal)
+        {
+            // Solarbank 4: nominal-output calibration fixes the one-way
+            // output coefficient at .931 and the PV cycle at .843.
+            assert(std::abs(live.stored*.001-row.charge*(.843/.931)+row.discharge/.931)<1.e-7);
+        }
+    }
+    std::printf("Berlin thermal=%d, starter delta discharge %.6f kWh, one cycle %.6f kWh\n",
+        int(thermal),b.discharge-a.discharge,cycle);
     assert(std::abs((b.used-a.used)*Life::tariff-(b.saved-a.saved))<1.e-7);
     const auto improvement=b.saved-a.saved;
     auto& load=t.home.apps[t.home.installed++];
@@ -288,6 +308,12 @@ void berlinExpansion()
     t.compare(offer);
     assert(std::abs(t.bench.columns[0].demand-4076.)<1.e-6);
     assert(t.expected.annual>improvement);
+    // Same installation, same weather and capacity. The added 300 W
+    // overnight consumer must use the expansion on repeated cycles.
+    const auto& loadedA=t.bench.columns[0];
+    const auto& loadedB=t.bench.columns[1];
+    assert(loadedB.discharge-loadedA.discharge>cycle);
+    assert(std::abs((loadedB.used-loadedA.used)*Life::tariff-(loadedB.saved-loadedA.saved))<1.e-7);
     std::printf("Berlin 8 x 500 Wp BP2700: %.4f EUR extra saved, with 300 W overnight %.4f EUR\n",improvement,t.expected.annual);
 }
 }
@@ -295,10 +321,12 @@ void berlinExpansion()
 int main()
 {
     dcCapture();
+    solar::storagecycle::setTemperatureEnabled(true);
     movedStorage();
     panels();
     tigo();
     packs();
-    berlinExpansion();
+    berlinExpansion(false);
+    berlinExpansion(true);
     std::puts("Upgrade trial: all prices, annual savings, geometry, controls and original ledgers agree.");
 }

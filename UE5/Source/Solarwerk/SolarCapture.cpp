@@ -1,6 +1,10 @@
 #include "SolarRuntime.h"
 #include "SolarEconomics.h"
 #include "SolarPhoto.h"
+#include "SolarDayGrade.h"
+#if __has_include("ProductOverlapCases.h") && __has_include("SolarOverlaps.inl")
+#include "ProductOverlapCases.h"
+#endif
 #include "SolarFreightView.h"
 
 #include "ContentStreaming.h"
@@ -97,7 +101,15 @@ bool ASolarPawn::StartCapture()
     CanSave=CareerMode=false;
     CaptureIndex=0;
     CaptureLimit=solarcapture::Count;
-    if(Chosen.Equals(TEXT("freightfilm"),ESearchCase::IgnoreCase)) CaptureLimit=solarcapture::MovieFrames;
+    CaptureGroup=0;
+    if(Chosen==TEXT("umwelt")) { CaptureGroup=1; CaptureLimit=6; }
+    else if(Chosen==TEXT("pruefung")) { CaptureGroup=2; CaptureLimit=7; }
+    else if(Chosen==TEXT("produkte")) { CaptureGroup=3; CaptureLimit=1; }
+    else if(Chosen==TEXT("ueberschneidung")) { CaptureGroup=4; CaptureLimit=10; }
+    else if(Chosen==TEXT("innen")) { CaptureGroup=5; CaptureLimit=10; }
+    else if(Chosen==TEXT("abnahme")) { CaptureGroup=6; CaptureLimit=11; }
+
+    else if(Chosen.Equals(TEXT("freightfilm"),ESearchCase::IgnoreCase)) CaptureLimit=solarcapture::MovieFrames;
     else if(Chosen.Equals(TEXT("werkfilm"),ESearchCase::IgnoreCase)) CaptureLimit=solarcapture::StudyFrames;
     else if(Chosen.Equals(TEXT("finale"),ESearchCase::IgnoreCase)) { CaptureIndex=solarcapture::Base+19; CaptureLimit=CaptureIndex+2; }
     else if(Chosen.Equals(TEXT("bench"),ESearchCase::IgnoreCase)) { CaptureIndex=solarcapture::Base+15; CaptureLimit=solarcapture::Base+26; }
@@ -139,7 +151,43 @@ void ASolarPawn::SetCaptureFrame()
     CaptureFocus=0.f;
     const bool Study=CaptureLimit==solarcapture::StudyFrames;
     const bool Film=CaptureLimit==solarcapture::MovieFrames || Study;
-    const int32 Preset=Study?solarcapture::StudyShots[CaptureIndex/solarcapture::StudySpan]:Film?0:CaptureIndex-solarcapture::Base;
+    int32 ShotIndex=CaptureIndex;
+    CaptureLabel.Reset();
+    if(CaptureGroup)
+    {
+        if(AppView==8) CloseLab();
+        SettingsOpen=false;
+        AppView=0;
+        FloorUp=false;
+        Inspect=false;
+        Life=*MakeUnique<solar::Life>();
+        Session.reset();
+        struct FCaptureCase { int Index; const TCHAR* Label; };
+        constexpr FCaptureCase Presets[]={
+            {15,TEXT("01-menu")},{15,TEXT("02-equipment")},{33,TEXT("street")},{33,TEXT("village")},
+            {14,TEXT("04-score")},{14,TEXT("05-morning")},
+            {22,TEXT("03-ladder")},{25,TEXT("08-phone")},{25,TEXT("09-meter")},{15,TEXT("10-settings")},
+            {14,TEXT("04-1930")},{14,TEXT("05-1930")},{14,TEXT("07-expansion")},{14,TEXT("06-comparison")},
+            {14,TEXT("06-no-fill")},{14,TEXT("06-no-fog")},{14,TEXT("06-neither")}
+        };
+        if(CaptureGroup==1 || CaptureGroup==6)
+        {
+            const auto& Entry=Presets[(CaptureGroup==1?0:6)+CaptureIndex];
+            ShotIndex=Entry.Index;
+            CaptureLabel=Entry.Label;
+        }
+        else if(CaptureGroup==2)
+        {
+            constexpr const TCHAR* Cases[]={TEXT("Normal"),TEXT("Series"),TEXT("Parallel"),TEXT("Loss"),
+                TEXT("Zendure8"),TEXT("Anker12"),TEXT("Anker16")};
+            ShotIndex=5;
+            CaptureLabel=Cases[CaptureIndex];
+        }
+        else ShotIndex=CaptureGroup==5?14:33;
+    }
+    else if(!Film) CaptureLabel=solarcapture::Views[CaptureIndex];
+
+    const int32 Preset=CaptureGroup?ShotIndex-solarcapture::Base:Study?solarcapture::StudyShots[CaptureIndex/solarcapture::StudySpan]:Film?0:CaptureIndex-solarcapture::Base;
     const bool Operator=Preset>=21 && Preset<=23;
     const int32 Shot=Operator?1:Preset>=24?-1:Preset;
     Front=Page::Location;
@@ -147,9 +195,13 @@ void ASolarPawn::SetCaptureFrame()
     Award=0;
     ReviewPage=Report::Score;
     const auto View=Preset==28 || Preset==29 || Preset>=32?solar::photo::View::Dusk:
-        Preset==31?solar::photo::View::Balcony:Preset>=0?solar::photo::View::House:static_cast<solar::photo::View>(CaptureIndex);
+        Preset==31?solar::photo::View::Balcony:Preset>=0?solar::photo::View::House:static_cast<solar::photo::View>(ShotIndex);
     CareerMode=false;
     if(!solar::photo::arrange(Session,View)) { StopCapture(TEXT("Preset failed layout validation.")); return; }
+    // Keep the same tile roof, equipment and camera as the single-house
+    // reference, changing only the dwelling for the paired-house test.
+    const bool DuplexShot=CaptureGroup==1 && FParse::Param(FCommandLine::Get(),TEXT("SolarDuplex"));
+    if(DuplexShot) Session.cfg.homeStyle=2;
     if(Preset>=24)
     {
         // Use the real neighbourhood here, including its whole street,
@@ -279,7 +331,8 @@ void ASolarPawn::SetCaptureFrame()
         CareerMode=Shot==14;
         if(!CareerMode)
         {
-            B.dwelling(Shot==11?0:Shot==13?2:Shot-8);
+            B.dwelling(DuplexShot?2:Shot==11?0:Shot==13?2:Shot-8);
+            if(DuplexShot) B.site=solar::Site::Tile;
             if(Shot==11) B.site=solar::Site::Wall;
             if(Shot==13) B.site=solar::Site::Tile;
             B.count=B.roof()?4:2;
@@ -290,13 +343,13 @@ void ASolarPawn::SetCaptureFrame()
         {
             Front=Page::Home;
             if(FParse::Param(FCommandLine::Get(),TEXT("SolarWallet"))) OpenWallet();
-            if(FParse::Param(FCommandLine::Get(),TEXT("SolarEquipment"))) Front=Page::Equipment;
+            if(CaptureLabel==TEXT("02-equipment") || FParse::Param(FCommandLine::Get(),TEXT("SolarEquipment"))) Front=Page::Equipment;
         }
         Row=Front==Page::Equipment?5:CareerMode?2:1;
     }
-    const bool Morning=FParse::Param(FCommandLine::Get(),TEXT("SolarMorning"));
-    const bool Expand=FParse::Param(FCommandLine::Get(),TEXT("SolarExpand"));
-    const bool CompareLab=FParse::Param(FCommandLine::Get(),TEXT("SolarThree"));
+    const bool Morning=CaptureGroup==5 || CaptureLabel==TEXT("05-morning") || CaptureLabel==TEXT("05-1930") || FParse::Param(FCommandLine::Get(),TEXT("SolarMorning"));
+    const bool Expand=CaptureLabel==TEXT("07-expansion") || FParse::Param(FCommandLine::Get(),TEXT("SolarExpand"));
+    const bool CompareLab=CaptureLabel.StartsWith(TEXT("06-")) || FParse::Param(FCommandLine::Get(),TEXT("SolarThree"));
     if(Shot==7 && (Morning || Expand || CompareLab))
     {
         Session.initializeEnvironment();
@@ -315,6 +368,7 @@ void ASolarPawn::SetCaptureFrame()
             { StopCapture(TEXT("Three comparison setups unavailable")); return; }
         }
     }
+#include "SolarAcceptance.inl"
     CaptureWithHud=!Study && (Film || View==solar::photo::View::Plan || Shot>=4);
     PlanningFace=CaptureWithHud?Session.cfg.workFace():solar::Face::Auto;
     Rebuild();
@@ -397,13 +451,94 @@ void ASolarPawn::SetCaptureFrame()
         if(Preset>=32 && (RainLevel>0.f || FlakeLevel>0.f))
             Showers->FallingWater(Session.cfg,Phase,Eye,RainLevel,FlakeLevel,false);
     }
+    if(CaptureGroup==1 && (CaptureIndex==2 || CaptureIndex==3))
+    {
+        const bool StreetView=CaptureIndex==2;
+        Eye=StreetView?FVector(-1230.,-971.,167.):FVector(-5220.,-4800.,6550.);
+        Look=((StreetView?FVector(30.,80.,275.):FVector(-220.,0.,60.))-Eye).Rotation();
+        CaptureFov=StreetView?78.f:104.f;
+        CaptureWithHud=false;
+    }
+    if(CaptureGroup==6 && (CaptureIndex==4 || CaptureIndex==5))
+    {
+        const auto Clock=MakeUnique<solar::Life>();
+        Clock->begin(Session.cfg,Session.settledPolicy,2027,6,15,19.5);
+        Clock->running=false;
+        if(Life.active) Life.hour=19.5;
+        else { Session.review.month=5; Session.review.hour=19.5; }
+        Yard->TimeOfDay(Session,Clock.Get(),false,false,0.f,0.f,0.f);
+        const auto EnvSun=Clock->sun();
+        const auto Grade=solarlook::FDayGrade::At(float(EnvSun.up),float(EnvSun.west));
+        Surroundings->Interior(Yard->DuskLevel(),Grade.Blue);
+        // Use the ordinary clear-weather surface state of the review clock.
+        Yard->SurfaceWeather(0.f,0.f,0.f,0.f,Grade.Gold);
+        Surroundings->SurfaceWeather(0.f,0.f,0.f,0.f,Grade.Gold);
+        CaptureWithHud=false;
+    }
+    if(CaptureGroup==1)
+    {
+        TInlineComponentArray<UInstancedStaticMeshComponent*> Instances(Yard.Get());
+        int Total=0,Linden=0,Apples=0;
+        for(auto* Component:Instances)
+        {
+            if(!Component->GetStaticMesh()) continue;
+            const auto Name=Component->GetStaticMesh()->GetFName();
+            const int N=Component->GetInstanceCount();
+            Total+=N;
+            if(Name==FName(TEXT("SM_Work_106"))) Linden+=N;
+            if(Name==FName(TEXT("SM_Work_108"))) Apples+=N;
+        }
+        UE_LOG(LogTemp,Display,TEXT("QASet %s instances=%d linden=%d apples=%d custom=%d style=%d"),
+            *CaptureLabel,Total,Linden,Apples,int(Session.cfg.customEnvironment),int(Session.cfg.homeStyle));
+    }
+    if(CaptureGroup==3)
+    {
+#if __has_include("SolarProducts.inl")
+#include "SolarProducts.inl"
+#else
+        StopCapture(TEXT("Product rig missing.")); return;
+#endif
+    }
+    if(CaptureGroup==4)
+    {
+#if __has_include("SolarOverlaps.inl") && __has_include("ProductOverlapCases.h")
+#include "SolarOverlaps.inl"
+#else
+        StopCapture(TEXT("Overlap cases missing.")); return;
+#endif
+    }
+    if(CaptureGroup==5)
+    {
+        FloorUp=CaptureIndex>=5;
+        const int RoomIndex=CaptureIndex%5;
+        AppView=1;
+        Life.hour=13.;
+        Life.layoutDirty=true;
+        Animate();
+        CaptureWithHud=false;
+        const auto& B=Session.cfg;
+        const auto Floor=FloorUp?solar::Face::OG:solar::Face::EG;
+        const auto P=B.surface({Floor,B.house().front,0.});
+        const FVector Origin(P.x,P.y,P.z);
+        const bool MainFloor=Floor==solar::livingFloor(B);
+        const TCHAR* RoomNames[]={TEXT("Hausansicht"),TEXT("Esszimmer"),TEXT("Wohnzimmer"),
+            MainFloor?TEXT("Schlafzimmer"):TEXT("Arbeitszimmer"),MainFloor?TEXT("Arbeitszimmer"):TEXT("Schlafzimmer")};
+        CaptureLabel=FString(FloorUp?TEXT("OG-"):TEXT("EG-"))+RoomNames[RoomIndex];
+        const bool Back=RoomIndex>=3;
+        const auto Aim=Origin+FVector(!RoomIndex?565.:Back?882.:354.,!RoomIndex?0.:RoomIndex%2?-282.:282.,55.);
+        Eye=Aim+(RoomIndex?FVector(-76.,RoomIndex%2?358.:-358.,637.):FVector(-762.,56.,1104.));
+        Look=(Aim-Eye).Rotation();
+        CaptureFov=RoomIndex?78.f:77.f;
+    }
+
+
     if(Study) StudyFrame();
     SetActorLocationAndRotation(Eye,Look);
     CaptureFile.Reset();
     CaptureStart=FPlatformTime::Seconds();
     ReadySince=0.;
     StableFrames=0;
-    UE_LOG(LogTemp,Display,TEXT("SolarCapture waiting for %s"),Study?TEXT("werkfilm"):Film?TEXT("freightfilm"):solarcapture::Views[CaptureIndex]);
+    UE_LOG(LogTemp,Display,TEXT("SolarCapture waiting for %s"),Study?TEXT("werkfilm"):Film?TEXT("freightfilm"):*CaptureLabel);
 }
 
 // Dedicated close-up reel. Always render the current runtime's objects. No
@@ -490,6 +625,11 @@ void ASolarPawn::StudyFrame()
 void ASolarPawn::TickCapture()
 {
     if(CaptureEnded) return;
+    static double PreviousTick=0.;
+    const double TickNow=FPlatformTime::Seconds();
+    if(CaptureGroup && PreviousTick>0. && CaptureFile.IsEmpty() && StableFrames>=16)
+        UE_LOG(LogTemp,Display,TEXT("QAFrame %s wall_ms=%.4f"),*CaptureLabel,(TickNow-PreviousTick)*1000.);
+    PreviousTick=TickNow;
     if(AppView==8)
     {
         // The lab normally updates only when its clock advances. With a
@@ -563,7 +703,7 @@ void ASolarPawn::TickCapture()
         FMinimalViewInfo CameraInfo;
         CalcCamera(0.f,CameraInfo);
         CaptureReport+=FString::Printf(TEXT("%s,%s,%d,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f,%d,%.3f,%d,%.3f,%.3f,%s\n"),
-            solarcapture::Views[CaptureIndex],*FEngineVersion::Current().ToString(),Size.X,Size.Y,
+            *CaptureLabel,*FEngineVersion::Current().ToString(),Size.X,Size.Y,
             CameraInfo.Location.X,CameraInfo.Location.Y,CameraInfo.Location.Z,CameraInfo.Rotation.Pitch,CameraInfo.Rotation.Yaw,double(CameraInfo.FOV),Session.cfg.items,
             Session.cfg.wireLength()*.01,StableFrames,Direction.Pitch,Direction.Yaw,*MissingMaterials);
         UE_LOG(LogTemp,Display,TEXT("SolarCapture saved %dx%d: %s"),Size.X,Size.Y,*CaptureFile);
@@ -605,8 +745,9 @@ void ASolarPawn::TickCapture()
         ReadySince=Now;
         StableFrames=16;
     }
-    if(Cut && (Now-ReadySince<3. || StableFrames<80)) return;
-    const FString Name=Study?FString::Printf(TEXT("werk-%04d.png"),CaptureIndex):Film?FString::Printf(TEXT("truck-%04d.png"),CaptureIndex):FString(solarcapture::Views[CaptureIndex])+TEXT(".png");
+    const bool Catalogue=CaptureGroup==3 || CaptureGroup==4 || CaptureGroup==5;
+    if(Cut && (Now-ReadySince<(Catalogue?1.:3.) || StableFrames<(Catalogue?32:80))) return;
+    const FString Name=Study?FString::Printf(TEXT("werk-%04d.png"),CaptureIndex):Film?FString::Printf(TEXT("truck-%04d.png"),CaptureIndex):CaptureLabel+TEXT(".png");
     CaptureFile=FPaths::Combine(CaptureFolder,Name);
     CaptureStart=Now;
     FScreenshotRequest::RequestScreenshot(CaptureFile,false,false,false);

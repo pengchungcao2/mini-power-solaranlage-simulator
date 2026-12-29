@@ -26,15 +26,16 @@ struct Meter
         const double extra=forecast.juneCaptureW[time]*k;
         const double cap = b.storage();
         load = energy::homeW(time);
-        const double floorWh = cap*(policy == Policy::Reserve ? .8 : .1);
         const bool active = cap > 0. && policy != Policy::Direct && hours>0. && !(faulted && fault==Fault::Trip);
         const double limit=std::min(b.acLimitW(),cap*.5);
         const auto& spec=forecast.spec;
         const double chargeLimit=spec.acChargeW>0.?spec.acChargeW:spec.dcChargeW>0.?spec.dcChargeW:limit;
-        const double leg=spec.batteryLeg;
-        charge = active ? std::max(0.,std::min({std::max(0.,ac-load)+extra, chargeLimit, (cap-stored)/(leg*hours)})) : 0.;
-        discharge = active && extra<=0. ? std::max(0.,std::min({load-ac, limit, b.acLimitW()-ac, leg*(stored-floorWh)/hours})) : 0.;
-        stored = std::clamp(stored+(charge*leg-discharge/leg)*hours,0.,cap);
+        const auto cycle=storagecycle::dispatch(spec.storage,forecast.juneCelsius[time],spec.batteryLeg,
+            chargeLimit,limit,std::max(0.,ac-load)+extra,extra<=0.?std::max(0.,std::min(load-ac,b.acLimitW()-ac)):0.);
+        const double floorWh=cap*std::max(policy==Policy::Reserve?.8:.1,cycle.floor);
+        charge=active?std::max(0.,std::min(cycle.chargeW,(cap-stored)/(cycle.inLeg*hours))):0.;
+        discharge=active?std::max(0.,std::min(cycle.dischargeW,cycle.outLeg*(stored-floorWh)/hours)):0.;
+        stored=std::clamp(stored+(charge*cycle.inLeg-discharge/cycle.outLeg)*hours,0.,cap);
         pv = ac-std::max(0.,charge-extra);
         const double net = pv+discharge-load;
         gridIn = std::max(0.,-net);
@@ -305,6 +306,32 @@ struct Game
     Farm farm;
     bool fastTool=false, guide=false, freePlay=false;
     bool editing=false, wiring=false, detail=false, landscaping=false;
+    // A what-if study never changes connectors, orders or archive fields.
+    int inputStudy=0;
+    bool canStudy() const
+    {
+        return editing && wiring && !paid && stage==Stage::BuildPlan && cfg.unit==22 &&
+            cfg.stationCount()==1 && cfg.count==4 && !cfg.park() && !cfg.labModel();
+    }
+    int studyMode() const { return canStudy()?inputStudy:0; }
+    pvplan::Plan inputPlan() const
+    {
+        auto p=pvplan::plan(cfg);
+        const int mode=studyMode();
+        if(mode && p.count==4 && p.groups==4)
+        {
+            // Pair modules 1 and 2 only. Preserve the pins of modules 3 and 4.
+            p.channel[1]=0;
+            p.channel[2]=1;
+            p.channel[3]=2;
+            p.groups=3;
+            p.routes[1]=p.routes[2];
+            p.routes[2]=p.routes[3];
+            p.routes[0].series=mode==1?2:1;
+            p.routes[0].parallel=mode==2?2:1;
+        }
+        return p;
+    }
     Item brush=Item::Maple;
     int prop=-1;
     int selected=0, handle=0, lead=0;
@@ -318,6 +345,9 @@ struct Game
     double plugTime=0.;
     double wallTravel=0., placement=0.;
     double crewLeft=0.; // One second, no saved progress until the parts have landed.
+    // Presentation only. None of these flags belong to an archive or a bill.
+    unsigned crewShots=0;
+    bool arrayShown=false, skippedInstallation=false;
     int movingHooks=1; // Transient only. The rig cursor is the saved state.
     Build original{}, undoPose{};
     bool undoReady=false;
@@ -519,8 +549,10 @@ struct Game
     void undo()
     {
         if(!editing || !undoReady) return;
+        const bool atDevice=selected==cfg.count;
         const auto previous=cfg;
         cfg=undoPose;
+        selected=atDevice?cfg.count:std::min(selected,cfg.count-1);
         undoPose=previous;
         handle=0;
         if(prop>=cfg.items) prop=cfg.items-1;
@@ -536,6 +568,7 @@ struct Game
         for(int i=0;i<cfg.count;++i)
         {
             if((cfg.center(i)-original.center(i)).size()>.001 || cfg.angle(i)!=original.angle(i) ||
+               cfg.transposed(i)!=original.transposed(i) ||
                cfg.lines[i].port!=original.lines[i].port) return true;
             auto changed=[](const Wire& prior,const Wire& next)
             {
@@ -568,7 +601,7 @@ struct Game
         {
             const bool previous=cfg.legacyEquipment;
             cfg.legacyEquipment=false;
-            if(!cfg.layoutOK() || cfg.wireLength()<0. || (editedAC() && !confirmEditedAC()))
+            if(!cfg.layoutOK() || cfg.wireLength()<0. || inputConflict() || (editedAC() && !confirmEditedAC()))
             {
                 cfg.legacyEquipment=previous;
                 return false;
@@ -677,9 +710,11 @@ struct Game
         editing=true;
         original=cfg;
     }
+    bool inputConflict() const { return !cfg.park() && pvplan::plan(cfg).unsafe(); }
+    energy::InputYear inputYear() const { return energy::inputYear(cfg.spec(),cfg.column(finished()?settledPolicy:meter.policy)); }
     bool reviewOrder()
     {
-        if(stage!=Stage::BuildPlan || !editing || paid) return false;
+        if(stage!=Stage::BuildPlan || !editing || paid || studyMode() || inputConflict()) return false;
         const auto estimate=quote(cfg,budgetCents);
         if(!estimate.valid()) return false;
         receipt=estimate;
@@ -699,7 +734,7 @@ struct Game
     }
     bool approveOrder()
     {
-        if(stage!=Stage::Order || paid || !receipt.affordable() || balanceCents!=receipt.start ||
+        if(stage!=Stage::Order || paid || inputConflict() || !receipt.affordable() || balanceCents!=receipt.start ||
            receipt.start!=budgetCents || receipt.hasMeter()!=cfg.needsMeter() || receipt.meterLan!=cfg.meterLan ||
            receipt.unit!=cfg.unit || receipt.panel!=cfg.panel ||
            cfg.site!=original.site || cfg.count!=original.count || installationChanged()) return false;
@@ -971,6 +1006,48 @@ struct Game
         else finish();
         return Result::Ok;
     }
+    // Available only on the dispatch card, after the normal quote and payment.
+    // Keep the paid routing, meter and balance. No simulated household time or
+    // park months pass while the crew completes the physical installation.
+    bool skipInstallation()
+    {
+        if(!paid || stage!=Stage::Delivery || freightT!=0. || !receipt.valid() ||
+           cfg.count<1 || cfg.count>energy::maxPanels || cfg.count!=original.count || installationChanged()) return false;
+        unsigned sockets=0;
+        for(int i=0;i<cfg.count;++i)
+        {
+            if(!routing::tail(cfg,cfg.lines[i].port)) continue;
+            const int port=leadPort(i);
+            if(port<0 || port>=maxDCRuns) return false;
+            sockets|=1u<<port;
+        }
+        freightT=1.;
+        boxes=4;
+        opening=4.;
+        startWork();
+        if(cfg.roof()) prepare();
+        ladderSet=cfg.roof();
+        rung=ladderSet?cfg.rungs():0.;
+        lift=1.;
+        rig.cursor=rig.size;
+        index=cfg.count;
+        fastener=0;
+        bench.run=receipt.schedule.runs;
+        linkedMask=(1ULL<<cfg.count)-1;
+        seatedPorts=sockets;
+        links=routeCount();
+        smartPage=cfg.needsMeter()?4:0;
+        step=Step::Check;
+        // Use the ordinary AC acceptance gate. Advance only the transient
+        // plug animation, never the household clock or the simulation year.
+        ACInput input;
+        input.direction=1;
+        for(int frame=0;frame<40 && !live();++frame) operateAC(.10,input);
+        if(!ac.tested() || reply(requiredReply())!=Result::Ok) return false;
+        skippedInstallation=true;
+        celebration=3.6;
+        return true;
+    }
     bool canFinishPanels() const
     {
         if(stage!=Stage::Work || editing || phone || index<=0 || index>=cfg.count) return false;
@@ -985,6 +1062,18 @@ struct Game
         if(canFinishPanels()) return true;
         if(!paid || stage!=Stage::Work || editing || phone || live() || wallTravel>0.) return false;
         return rigging() || (fastening() && fastener>0) || (step==Step::Link && links<cfg.count);
+    }
+    // Rails, joins and bolts share the same empty-rack camera. The roof
+    // hook close-up, the finished array and the wiring have distinct shots.
+    // Suppress only the repeat footage, never the underlying crew() action.
+    bool firstCrewShot()
+    {
+        if(!batchable()) return false;
+        const unsigned shot=canFinishPanels()?1u:linkView()?2u:
+            rigging()?(rig.active().type==Part::RoofHook?4u:8u):16u;
+        const bool first=(crewShots&shot)==0;
+        crewShots|=shot;
+        return first;
     }
     bool beginCrewMotion()
     {

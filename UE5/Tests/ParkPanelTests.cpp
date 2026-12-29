@@ -35,7 +35,7 @@ struct FString
 namespace solarui
 {
 int rgb(int hex,float=1.f){return hex;}
-constexpr int Ink=1,Teal=2,Snow=3,Gold=4,Mint=5,Warn=6,Soft=7,Edge=8,Sub=9,Panel=10;
+constexpr int Ink=1,Teal=2,Snow=3,Gold=4,Mint=5,Warn=6,Soft=7,Edge=8,Sub=9,Panel=10,OnAccent=11;
 FString Num(double n,int digits=1)
 {
     auto t=FString::Printf(L"%.*f",digits,n);

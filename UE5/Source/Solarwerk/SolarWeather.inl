@@ -126,7 +126,7 @@ void ASolarSet::FallingWater(const solar::Build& B,double Time,FVector Camera,fl
             {
                 const double T=std::fmod(Time*.7+Stream.FRand(),1.);
                 const double S=.83*Rain*std::sin(T*solar::rad*180.);
-                const FVector Offset((.44-.88*Stream.FRand()-.04*T)*B.height(),(.48-.96*Stream.FRand())*B.width(),B.flex()?.26:1.55);
+                const FVector Offset((.44-.88*Stream.FRand()-.04*T)*B.panelHeight(K),(.48-.96*Stream.FRand())*B.panelWidth(K),B.flex()?.26:1.55);
                 Draw.Part(C+Q.RotateVector(Offset),FVector(2.5*S,S,.38*S),0x6a8498,Q,2);
             }
         }

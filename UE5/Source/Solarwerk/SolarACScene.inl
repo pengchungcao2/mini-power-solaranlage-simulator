@@ -253,7 +253,7 @@ void ACEquipmentLead(const solar::Build& B)
     const bool Mounted=B.unitAnchor().face==solar::Face::Facade;
     auto At=[&](double X,double Y,double Z){return P(B.unitAt(X,Y,Z));};
     constexpr int Jacket=0x242a30;
-    if(Id==0 || Id==1 || Id==17 || Id==solar::bdm600x)
+    if(Id==0 || Id==1 || Id==17 || Id==solar::bdm600x || (Id==6 && solar::trialac::connected(B)))
     {
         // The microinverter lead already ends in a gland at the mounting foot.
         const auto End=Mounted?At(25.,16.,4.18):At(14.,16.,-1.72);
@@ -308,4 +308,25 @@ void ACEquipmentLead(const solar::Build& B)
     }
     if(Mounted) Beam(At(Back,Track,Foot),At(25.,Track,Foot),2.06,Iron,true);
     else Beam(At(Back,Track,Foot),At(Back,Track,-1.72),2.06,Iron,true);
+}
+
+// The trial cabinet has its own grid branch. Use its existing AC port,
+// never the host's DC sockets or the covered outlet of the MS-A2.
+void TrialACLead(const solar::Build& B,const solar::LabModel& Model,double Plinth,double Offset)
+{
+    using namespace solarpaint;
+    const bool SidePort=FCStringAnsi::Strcmp(Model.key,"msa2")==0;
+    const bool Wall=B.unitAnchor().face==solar::Face::Facade;
+    auto At=[&](double X,double Y,double Z){return P(B.unitAt(X,Offset+Y,Z));};
+    const double Height=Plinth+(SidePort?Model.height-10.:11.1);
+    const auto Port=SidePort?At(2.1,-Model.width*.5-1.42,Height):At(Model.depth*.5+1.12,12.6,Height);
+    const auto Axis=At(SidePort?0.:1.,SidePort?-1.:0.,0.)-At(0.,0.,0.);
+    const auto Exit=Port+Axis*3.1;
+    Beam(Port,Exit,2.4,Graphite,true);
+    const double Track=SidePort?-24.:10.5,Foot=Wall?5.:2.;
+    const auto Down=At(21.75,Track,Height-7.);
+    UpgradeLead(Exit,Exit+Axis*4.,At(21.75,Track,Height),Down,1.08,Graphite);
+    const auto Base=At(21.75,Track,Foot);
+    Beam(Down,Base,1.08,Graphite,true);
+    Beam(Base,Wall?At(25.,Track,Foot):At(21.75,Track,-1.72),2.06,Iron,true);
 }

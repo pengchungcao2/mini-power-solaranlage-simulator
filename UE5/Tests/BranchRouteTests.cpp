@@ -139,6 +139,11 @@ void eight()
 
     // A cabinet beside the right wall prefers a short side drop.
     b.mount={Face::EG,580.,520.};
+    if(!b.acLeadsFit(b.outletAnchor()))
+    {
+        assert(!quote(b,10000000).valid());
+        assert(b.setOutlet({Face::EG,430.,260.}));
+    }
     assert(b.layoutOK());
     const int c=3,lead=b.branchLead(c);
     const auto side=b.trunk(c);

@@ -31,7 +31,8 @@ struct Daylight
         dc.assign(steps+1,0.);
         panels.resize(b.count);
         for(auto& panel:panels) panel.assign(steps+1,0.);
-        Curve slice(steps+1), combined(steps+1), clear;
+        Curve slice(steps+1), clear;
+        std::vector<Curve> sourcePower(b.count,Curve(steps+1));
         Raw reference;
         if(b.shadows.active())
         {
@@ -49,7 +50,6 @@ struct Daylight
         };
         for(int c=0;c<(raw.day?1:3);++c)
         {
-            std::fill(combined.begin(),combined.end(),0.);
             for(int j=0;j<b.count;++j)
             {
                 const auto& row=raw.outputW[c][j];
@@ -80,29 +80,18 @@ struct Daylight
                         }
                     }
                 }
-                for(int i=1;i<steps;++i)
-                {
-                    const double watts=slice[i];
-                    panels[j][i]+=shares[c]*watts;
-                    combined[i]+=watts;
-                }
+                sourcePower[j]=slice;
             }
             for(int i=1;i<steps;++i)
             {
-                ac[i]+=shares[c]*std::min(b.acLimitW,combined[i]);
-                dc[i]+=shares[c]*b.excess(combined[i]);
+                // Clip once per irradiance class, before mixing the classes.
+                double watts[maxPanels]{},sum=0.;
+                for(int j=0;j<b.count;++j) watts[j]=sourcePower[j][i];
+                b.capInputs(watts);
+                for(int j=0;j<b.count;++j) { panels[j][i]+=shares[c]*watts[j]; sum+=watts[j]; }
+                ac[i]+=shares[c]*std::min(b.acLimitW,sum);
+                dc[i]+=shares[c]*b.excess(sum);
             }
-        }
-        // The energy-preserving interpolation can slightly overshoot a
-        // flat input plateau. Keep each MPPT under its own limit.
-        if(b.inputLimitW) for(int i=1;i<steps;++i)
-        {
-            double watts[maxPanels]{},sum=0.;
-            for(int j=0;j<b.count;++j) watts[j]=panels[j][i];
-            b.capInputs(watts);
-            for(int j=0;j<b.count;++j) { panels[j][i]=watts[j]; sum+=watts[j]; }
-            ac[i]=std::min(ac[i],sum);
-            dc[i]=std::min(dc[i],sum-ac[i]);
         }
         // Interpolation starts from unscaled Raw samples, not the hourly
         // production rows. Finish both curves after their respective caps.

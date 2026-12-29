@@ -14,6 +14,7 @@
 #include "SolarParkGeometry.h"
 #include "SolarRenderWork.h"
 #include "SolarHardwareFinish.h"
+#include "SolarTrialAC.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -1735,7 +1736,7 @@ public:
         const double Face=Flexible?.065:1.28;
         Plate(0,0,Face-(Flexible?.1:.16),H-.35,W-.35,Flexible?.19:.31,Encapsulant);
         // The flexible panel uses six cells along the long axis and ten along the short one.
-        const bool Portrait=B.panelSite(I)==solar::Site::Tile;
+        const bool Portrait=B.portrait(I);
         const int LongCells=Flexible?6:18, ShortCells=Flexible?10:6;
         const int Rows=Portrait?LongCells:ShortCells, Cols=Portrait?ShortCells:LongCells;
         const double Border=Flexible?2.45:1.45;
@@ -2122,7 +2123,7 @@ public:
                         if(B.neighbor(I,int(S))<0)
                             Block(U,S*(Edge+4.02),-3.54,4.32,.52,4.12,Rubber);
                     }
-                    const bool Shared=B.rowSize(I,BatchEnd)>1;
+                    const bool Shared=B.sharedHooks(I,BatchEnd);
                     if(S>0. && Shared) continue;
                     if(!Has(PieceType::RoofHook,Shared?Rail:2*Rail+(S>0.?1:0))) continue;
                     const double V=B.hookPosition(I,int(S),BatchEnd);
@@ -2133,7 +2134,7 @@ public:
         }
         for(int Side:{-1,1})
         {
-            const double V=Side*70.;
+            const double V=Side*B.rackV(I);
             const int Slot=Side<0?0:1;
             if((B.panelSite(I)==solar::Site::Wall))
             {
@@ -2642,7 +2643,7 @@ public:
                 Beam(Cart+FVector(16.,-15.,65.),Cart+FVector(16.,15.,65.),3.1,Dark,true);
                 for(int J=Item.slot+(G.holdingStone?1:0);J<4;++J) Stone(P(B.stoneDepot(Item.panel,J)));
             }
-            const double Width=Type==PieceType::Rail?(Item.partner<0?.5*B.width():B.width()+1.1):
+            const double Width=Type==PieceType::Rail?(Item.partner<0?.5*B.panelWidth(Item.panel):B.panelWidth(Item.panel)+1.1):
                 Type==PieceType::Stone?11.5:Type==PieceType::ShortRail?15.:
                 Type==PieceType::Cable?.5*(B.cableSeat(Item.panel,1)-B.cableSeat(Item.panel,-1)).size():7.;
             const double Length=Type==PieceType::Carrier?.5*(B.foot(Item.panel,1,1)-B.foot(Item.panel,-1,1)).size():Type==PieceType::Stone?13.75:
@@ -2678,14 +2679,14 @@ public:
             }
             if(B.balcony()){
                 const auto Center=FVector(0.,B.center(I).y,B.platform()+126.1);
-                Beam(Center-FVector::RightVector*(B.width()*.5),Center+FVector::RightVector*(B.width()*.5),5.,Iron,true);
+                Beam(Center-FVector::RightVector*(B.panelWidth(I)*.5),Center+FVector::RightVector*(B.panelWidth(I)*.5),5.,Iron,true);
             }
             if(Active.rear() && !B.balcony())
             {
                 const auto At=P(Active.pos);
                 const auto R=PoseOf(B,I);
                 const double Reach=B.wall()?115.:B.balcony()?10.:5.;
-                const auto Center=B.wall()?P(B.local(I,0.,Active.side*70.,-1.82)):At-P(Active.axis)*1.38;
+                const auto Center=B.wall()?P(B.local(I,0.,Active.side*B.rackV(I),-1.82)):At-P(Active.axis)*1.38;
                 Part(Center,FVector(Reach,B.wall()?3.3:6.5,.51),B.wall()?Shadow:Iron,R);
                 if(B.wall()) for(double D:{-1.,1.}) Part(Center+FVector(0,D*1.50,0)+P(Active.axis)*.9,FVector(115.,.28,1.9),Dark,R);
             }
@@ -3084,12 +3085,13 @@ void ASolarSet::Apartment(const solar::Game& G,const solar::Life& Life,solar::Fa
     }
     Painter.Flush();
 }
-void ASolarSet::MobilePanel(const solar::Build& B)
+void ASolarSet::MobilePanel(const solar::Build& B,int PanelIndex)
 {
+    const int I=std::clamp(PanelIndex,0,std::max(0,B.count-1));
     FSolarPainter Painter(*this);
-    Painter.Panel(B,FVector::ZeroVector,FQuat::Identity);
+    Painter.Panel(B,FVector::ZeroVector,FQuat::Identity,I);
     if(B.balcony())for(int Side:{-1,1})
-        Painter.BalconyBack(B,0,FVector::ZeroVector,FQuat::Identity,Side,true,true);
+        Painter.BalconyBack(B,I,FVector::ZeroVector,FQuat::Identity,Side,true,true);
     Painter.Flush();
 }
 void ASolarSet::LooseStone()
@@ -3098,13 +3100,14 @@ void ASolarSet::LooseStone()
     Painter.Stone(FVector::ZeroVector);
     Painter.Flush();
 }
-void ASolarSet::Carriage(const solar::Build& B)
+void ASolarSet::Carriage(const solar::Build& B,int PanelIndex)
 {
+    const int I=std::clamp(PanelIndex,0,std::max(0,B.count-1));
     using namespace solarpaint;
     FSolarPainter Painter(*this);
-    const double Bottom=-B.height()*.5-2.;
-    Painter.Box(-16.,0.,Bottom,42.,B.width()+7.,4.7,Iron);
-    Painter.Box(3.,0.,Bottom+4.,3.,B.width()+7.,7.,Gold);
+    const double Bottom=-B.panelHeight(I)*.5-2.;
+    Painter.Box(-16.,0.,Bottom,42.,B.panelWidth(I)+7.,4.7,Iron);
+    Painter.Box(3.,0.,Bottom+4.,3.,B.panelWidth(I)+7.,7.,Gold);
     for(double Y:{-36.,36.})
     {
         Painter.Box(-32.,Y,Bottom+55.,12.,16.,117.,Dark);
@@ -3144,3 +3147,10 @@ void ASolarSet::Driver()
     for(int I=0;I<8;++I) Painter.Beam(FVector(-3.11,10.+I*.88,0),FVector(-3.11,10.17+I*.88,0),2.78,Rubber,true);
     Painter.Flush();
 }
+
+#if __has_include("SolarProductPainter.inl")
+#include "SolarProductPainter.inl"
+#endif
+#if __has_include("SolarOverlapPainter.inl")
+#include "SolarOverlapPainter.inl"
+#endif

@@ -32,6 +32,10 @@ void check(const fs::path& dir,int id,bool balcony)
     {
         b.mount={Face::EG,front+710.,360.};
         assert(!b.design.custom);
+        // The default exterior socket is 16.31 m away after this forced
+        // move. Retain the exact rack position and use a legal floor socket.
+        assert(!b.acLeadsFit(b.outletAnchor()) && !g.reviewOrder());
+        assert(b.setOutlet({Face::EG,430.,260.}) && b.acLeadsFit(b.outletAnchor()));
     }
     assert(g.reviewOrder() && g.approveOrder());
     g.stage=Stage::Work;
