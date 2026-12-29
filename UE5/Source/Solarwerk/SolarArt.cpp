@@ -401,10 +401,10 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
         {
             const float Cloud=Weather.cloud;
             // Thin enough for the low sun to reach the facades through it.
-            Mist->SetFogDensity((.019f+.062f*Cloud+.05f*Weight)*solarlook::Scene.FogGain);
+            Mist->SetFogDensity((.019f+.062f*Cloud+.024f*Weight)*solarlook::Scene.FogGain);
             Mist->SetFogHeightFalloff(.28f-.17f*Cloud+.27f*Weight);
             Mist->SetStartDistance(FMath::Lerp((2050.f-1600.f*Cloud)*solarlook::Scene.FogReach,1930.f,Weight));
-            Mist->SetFogMaxOpacity(.63f+.14f*Cloud+.25f*Weight);
+            Mist->SetFogMaxOpacity(.63f+.14f*Cloud+.12f*Weight);
             Mist->SetVolumetricFogStartDistance(380.f+1550.f*Weight);
             Mist->SetVolumetricFogNearFadeInDistance(950.f+850.f*Weight);
             Mist->SetVolumetricFogExtinctionScale(.31f+.75f*Weight);
@@ -476,9 +476,11 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
         const double Reach=FMath::Sqrt((1.-Floor*Floor)/FMath::Max(1.e-6,Aim.X*Aim.X+Aim.Y*Aim.Y));
         Aim=FVector(Aim.X*Reach,Aim.Y*Reach,-Floor);
     }
-    // Hold the light until the sun has moved a fortieth of a degree. A slow
-    // clock then leaves the shadow maps cached between two steps.
-    if((Sun->GetRelativeRotation().Vector()-Aim).SizeSquared()>FMath::Square(4.4e-4))
+    // Hold the light until the sun has moved three tenths of a degree. At a
+    // fortieth the 60x clock of the long-term run moved it ten times a
+    // second: the shadow maps never settled, and curtains, leads and module
+    // joints shimmered there but not during the installation.
+    if((Sun->GetRelativeRotation().Vector()-Aim).SizeSquared()>FMath::Square(5.2e-3))
         Sun->SetRelativeRotation(Aim.Rotation());
     // The amber band on the horizon belongs to the same low sun as the gold.
     const float Amber=Season<1.f?1.f-FMath::SmoothStep(.27f*Season,.49f*Season,Up):1.f;
@@ -2658,7 +2660,7 @@ public:
             // The planning view from above draws it a little heavier still.
             if(!Active){
                 FreshLeadRun(Start,End,[&](FVector PieceA,FVector PieceZ){
-                    JacketBeam(Clearance,solar::V{PieceA.X,PieceA.Y,PieceA.Z},solar::V{PieceZ.X,PieceZ.Y,PieceZ.Z},Plan?2.:1.4,Line.valid?Rubber:Color);
+                    JacketBeam(Clearance,solar::V{PieceA.X,PieceA.Y,PieceA.Z},solar::V{PieceZ.X,PieceZ.Y,PieceZ.Z},2.,Line.valid?Rubber:Color);
                 });
                 return;
             }
