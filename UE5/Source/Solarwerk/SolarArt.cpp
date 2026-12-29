@@ -15,6 +15,7 @@
 #include "SolarRenderWork.h"
 #include "SolarHardwareFinish.h"
 #include "SolarTrialAC.h"
+#include "SolarDrapery.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -2584,11 +2585,24 @@ public:
         // The last few centimetres move with the plug and glove. Keep the
         // long paid run in the static batch, up to the raised elbow.
         if(!Micro && !Solix && !Split && LooseTail && Line.valid && Line.size>=2) --Line.size;
+        // Display only: the drawn jacket stands a little further off the
+        // tiles and off the wall than the paid route, see routing::stand.
+        // The planning view keeps the surveyed line under its handles.
+        const auto Lot=B.house();
+        const bool Raised=!Plan && !B.park();
+        auto Stand=[&](solar::V Q){ return Raised?solar::routing::stand(Lot,Q):Q; };
+        const double RoofLift=Raised?solar::routing::leadRoofLift:0.,WallOut=Raised?solar::routing::leadWallOut:0.;
+        if(Line.valid) for(int K=0;K<Line.size;++K) Line.points[K]=Stand(Line.points[K]);
         const int Color=!Line.valid?0xb9553c:Active?(Draft?Gold:0x438472):Rubber;
         const double Diameter=Plan && Active?(Draft?3.7:1.72):1.26;
         auto CableSegment=[&](FVector Start,FVector End){
             const solar::V A{Start.X,Start.Y,Start.Z},Z{End.X,End.Y,End.Z};
             if(!Split && !Micro){JacketBeam(Clearance,A,Z,Diameter,Color);return;}
+            // A finished pair is one dark run of 14 mm. Seen in the engine:
+            // the two 6 mm leads, one of them red, broke up into flickering
+            // dashes on the tiles and the wall from the operation camera.
+            // The lead in hand and the planning view keep both poles.
+            if(!Plan && !Active){JacketBeam(Clearance,A,Z,1.4,Line.valid?Rubber:Color);return;}
             const auto Offset=Split?YOffset(1):HMSPair(1);
             const double Width=Plan && Active?Diameter*.67:Split?.78:.62;
             for(int Pole:{-1,1}){
@@ -2614,7 +2628,7 @@ public:
             FVector Rises[10];
             int Used=0;
             for(int K=0;K<Hops.Count;++K){
-                const FVector Offset=P(Hops.At[K])-Start;
+                const FVector Offset=P(Stand(Hops.At[K]))-Start;
                 const double T=FVector::DotProduct(Offset,Dir);
                 if(T<HopHalf+.4 || T>Length-HopHalf-.4)continue;
                 // Further than 6 mm from this run: the crossing lies on another one.
@@ -2642,7 +2656,7 @@ public:
         };
         auto OnHop=[&](FVector Point){
             for(int K=0;K<Hops.Count;++K)
-                if((P(Hops.At[K])-Point).SizeSquared()<(HopHalf+1.5)*(HopHalf+1.5))return true;
+                if((P(Stand(Hops.At[K]))-Point).SizeSquared()<(HopHalf+1.5)*(HopHalf+1.5))return true;
             return false;
         };
         const auto Home=B.house();
@@ -2700,12 +2714,12 @@ public:
                 if(!Clearance.clear(Clip,Clip,10.) || OnHop(Seat))continue;
                 const auto Half=Tangent*.97;
                 Beam(Seat-Half,Seat+Half,2.14,Iron,true);
-                if(!B.park() && std::abs(Seat.X-Home.front+3.)<.08 && Seat.Z<Home.edgeZ)
-                    Box(Seat.X+1.93,Seat.Y,Seat.Z,2.42,3.8,2.31,Iron);
+                if(!B.park() && std::abs(Seat.X-Home.front+3.+WallOut)<.08 && Seat.Z<Home.edgeZ)
+                    Box(Seat.X+1.93+WallOut*.5,Seat.Y,Seat.Z,2.42+WallOut,3.8,2.31,Iron);
                 else if(std::abs(Seat.Z-3.)<.08)
                     Box(Seat.X,Seat.Y,1.21,2.5,2.5,2.72,Iron);
-                else if((B.roof() || B.panelRoof(I)) && std::abs(Seat.Z-Home.roofZ(Seat.X)-3./std::cos(Home.slope*solar::rad))<.08)
-                    Beam(Seat,Seat-P(B.out(Seat.X<Home.ridge()?solar::Face::Roof:solar::Face::Rear))*3.22,1.57,Iron);
+                else if((B.roof() || B.panelRoof(I)) && std::abs(Seat.Z-Home.roofZ(Seat.X)-(3.+RoofLift)/std::cos(Home.slope*solar::rad))<.08)
+                    Beam(Seat,Seat-P(B.out(Seat.X<Home.ridge()?solar::Face::Roof:solar::Face::Rear))*(3.22+RoofLift),1.57,Iron);
             }
         }
         if(Solix){

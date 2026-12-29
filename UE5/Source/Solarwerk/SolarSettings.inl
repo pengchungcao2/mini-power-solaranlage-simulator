@@ -69,6 +69,10 @@ bool ASolarPawn::LoadPreferences()
     int32 Window=0;
     if(Found && FParse::Value(*Data,TEXT("Resolution="),Window) && Window>=0 && Window<int32(UE_ARRAY_COUNT(solarsettings::Resolutions)))
         Read.resolution=Window;
+    // Optional. Without the key the picture style is Wohnlicht.
+    int32 LookRead=0;
+    if(Found && FParse::Value(*Data,TEXT("Look="),LookRead) && LookRead>=0 && LookRead<=1)
+        Read.look=LookRead;
     // Optional since 1.009. Without the key the start-up scenery stays.
     int32 Scenery=-1;
     if(Found && FParse::Value(*Data,TEXT("Surroundings="),Scenery) && Scenery>=0 && Scenery<=2)
@@ -81,6 +85,8 @@ bool ASolarPawn::LoadPreferences()
         }
     }
     Settings=Found?Read:Preferences{};
+    // Replays and captures keep the default picture.
+    solarlook::ChoosePicture(Tour.IsValid() || CaptureIndex>=0?0:Settings.look);
     SolarApplyResolution(Settings,Tour.IsValid() || CaptureIndex>=0);
     SavedPreferences=Settings;
     ApplyAudioSettings();
@@ -103,8 +109,8 @@ bool ASolarPawn::SavePreferences()
     // A file without the key and the village as built are the same state.
     const bool SameScenery=Scenery==SolarStoredSurroundings || (Scenery<=0 && SolarStoredSurroundings<=0);
     if(Written==SavedPreferences && !SettingsWriteFailed && SameScenery) return true;
-    const FString Data=FString::Printf(TEXT("[Solarwerk]\nVersion=1\nMainVolume=%d\nEffectVolume=%d\nRadioVolume=%d\nQuality=%d\nRenderScale=%d\nResolution=%d\nLanguage=%s\n"),
-        Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale,Written.resolution,
+    const FString Data=FString::Printf(TEXT("[Solarwerk]\nVersion=1\nMainVolume=%d\nEffectVolume=%d\nRadioVolume=%d\nQuality=%d\nRenderScale=%d\nResolution=%d\nLook=%d\nLanguage=%s\n"),
+        Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale,Written.resolution,Written.look,
         UTF8_TO_TCHAR(solartext::codes[Written.language]));
     auto& Files=IFileManager::Get();
     const FString Temporary=PreferencesFile+TEXT(".tmp");
@@ -245,7 +251,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     // Bind the existing 826 x 17 footer text and T only on the main settings
     // sheet. A session switch never edits a save or the preferences schema.
     const bool ToggleBattery=SettingsDrag<0 && (Press(EKeys::T) ||
-        Hit(solarfront::Rect{720.f-826.f*.5f,713.f,826.f,17.f}));
+        Hit(footer));
     if((ToggleBattery || Reset) && !ReportWrite)
     {
         const bool ThermalOn=solar::storagecycle::temperatureEnabled();
@@ -320,11 +326,20 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
                 if(windowFits(Settings.resolution)) break;
             }
         if(SettingsRow>=7 && Side) SettingsRow=7+(SettingsRow-7+Side+3)%3;
+        for(int I=0;I<2;++I)
+            if(Hit(picture(I))) Settings.look=I;
     }
     if(Settings.mainVolume!=Before.mainVolume || Settings.effectVolume!=Before.effectVolume || Settings.radioVolume!=Before.radioVolume)
         ApplyAudioSettings();
     if(Settings.quality!=Before.quality || Settings.scale!=Before.scale)
         ApplyRendering(TEXT("settings"));
+    if(Settings.look!=Before.look)
+    {
+        solarlook::ChoosePicture(Tour.IsValid() || CaptureIndex>=0?0:Settings.look);
+        // The comparison views are captured again with the new picture.
+        LabLight=-999;
+        LabDirty=7;
+    }
     if(Settings.resolution!=Before.resolution)
     {
         PointerQuiet=FPlatformTime::Seconds()+.45;
