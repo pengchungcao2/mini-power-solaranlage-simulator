@@ -2249,18 +2249,38 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
         const int Lead=G.socketLead();
         if(Lead<0) return;
         // What matters when two couplers are joined, under the task card.
+        // The close-up is 62 cm wide at the rail; the full card would lie
+        // over its left third, where neighbouring inputs and the arriving
+        // lead are. So it rests as one line that shows the five points in
+        // turn, and unfolds only while the pointer is on it.
         {
-            Round(32,155,443,170,26,rgb(0x1e3c5a,.10f));
-            Round(32,152,443,168,24,Ink);
-            Caps(56,166,TEXT("Beim Stecken beachten"),13.5f,Soft,396);
             const TCHAR* Rules[]={TEXT("Plus an Plus, Minus an Minus"),TEXT("Einschieben, bis es hörbar klickt"),
                 TEXT("Nie unter Last stecken oder trennen"),TEXT("Leitung ohne Zug und ohne Knick führen"),
                 TEXT("Stecker nie auf den Boden oder ins Wasser legen")};
-            for(int I=0;I<5;++I)
+            static bool Unfolded=false;
+            const solarfront::Rect HintLine{32,152,443,40},HintCard{32,152,443,168};
+            Unfolded=HintLine.hit(HotX,HotY) || (Unfolded && HintCard.hit(HotX,HotY));
+            if(Unfolded)
             {
-                const float RowY=191.f+I*24.f;
-                Round(57,RowY+6.5f,7,7,3.5f,Accent);
-                Typeface(76,RowY,Rules[I],16.5f,Snow,376,false,0);
+                Round(32,155,443,170,26,rgb(0x1e3c5a,.10f));
+                Round(32,152,443,168,24,Ink);
+                Caps(56,166,TEXT("Beim Stecken beachten"),13.5f,Soft,396);
+                for(int I=0;I<5;++I)
+                {
+                    const float RowY=191.f+I*24.f;
+                    Round(57,RowY+6.5f,7,7,3.5f,Accent);
+                    Typeface(76,RowY,Rules[I],16.5f,Snow,376,false,0);
+                }
+            }
+            else
+            {
+                const double Clock=GetWorld()?GetWorld()->GetRealTimeSeconds():0.;
+                const int Turn=int(Clock/4.5)%5;
+                Round(32,155,443,40,22,rgb(0x1e3c5a,.10f));
+                Round(32,152,443,40,20,Ink);
+                Round(54,168.5f,7,7,3.5f,Accent);
+                Typeface(72,163,Rules[Turn],16.5f,Snow,338,false,0);
+                DrawFace(446,165,FString::Printf(TEXT("%d / 5"),Turn+1),13.5f,Soft,44,true,0);
             }
         }
         const int Port=B.separateRacks()?B.inputFor(Lead)+1:G.leadPort(Lead)+1;
