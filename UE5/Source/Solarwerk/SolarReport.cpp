@@ -778,8 +778,9 @@ struct Book
 #include "SolarReportHouse.inl"
 }
 
-std::string pdf(const Game& game,const Life& home)
+std::string pdf(const Game& game,const Life& home,int locale)
 {
+    const paper::Tongue voice(locale);
     if(game.cfg.city<0 || game.cfg.city>=weather::cityCount ||
        !game.finished() || !game.paid || !game.receipt.valid() || !home.active || home.isolated ||
        !home.currentBuild(game.cfg) || home.installed<1 || home.installed>roomCapacity ||
@@ -798,8 +799,9 @@ std::string pdf(const Game& game,const Life& home)
     return paper::assemble(book.pages);
 }
 
-std::string materials(const Game& game,const Life& home,int offer,int optimizerPanel)
+std::string materials(const Game& game,const Life& home,int offer,int optimizerPanel,int locale)
 {
+    const paper::Tongue voice(locale);
     const auto& b=game.cfg;
     if(b.city<0 || b.city>=weather::cityCount || !game.receipt.valid() || b.labModel() || b.park() || game.editing || game.environment.active ||
        game.replacement.active || offer< -1 || optimizerPanel< -1) return {};
