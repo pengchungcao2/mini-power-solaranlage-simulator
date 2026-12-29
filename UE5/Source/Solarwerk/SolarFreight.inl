@@ -65,112 +65,51 @@ void ReturnMicro(const solar::Build& B,FVector Base)
 // Supply::Connector contains two unassembled halves, not a harness.
 // Local +X runs from the mating end towards the gland. +Y separates
 // the two rows. Dimensions are centimetres before fitting the card.
+// The housings are the coupler halves of the device leads (MC4Half in
+// SolarMicro.inl), so the part on the pallet is the part that is plugged
+// later: same cap nut, seal seam, polarity mark, arms and latch windows,
+// same matt swatches. 1.2 times their size is what the two rows of the
+// card hold side by side without touching.
 void LooseMC4(bool Plug,bool Fine)
 {
     using namespace solarpaint;
-    constexpr int Resin=0x303238,Grip=0x42454a,Cap=0x24262b,Black=0x101217;
-    constexpr double Back=1.3,Floor=.08,AxisZ=Floor+.94;
+    constexpr double Floor=.08,Scale=1.2,Gland=.4;
     const double Row=Plug?1.15:-1.15;
-    const double Tip=Back-(Plug?7.14:6.71);
-    auto Body=[&](double X,double Y,double Z,double L,double W,double H,int Tone){
-        Part({X,Row+Y,AxisZ+Z},{L,W,H},Tone);
-    };
-    auto Round=[&](double A,double B,double D,int Tone){
-        Beam({A,Row,AxisZ},{B,Row,AxisZ},D,Tone,true);
-    };
-    // Two flat spring arms flank the narrow KBT4 socket nose. The KST4
-    // plug has a much broader shroud with an opening on either side.
-    const double Neck=Tip+(Plug?1.25:2.26);
-    if(!Plug){
-        Round(Tip,Neck,.742,Resin);
-        Round(Tip,Tip+.08,.78,Grip);
-        Round(Tip-.001,Tip+.012,.57,Black);
-        Round(Neck-.45,Neck,.89,Cap);
-        Round(Neck-.29,Neck-.12,1.01,Black);
-        for(double S:{-1.,1.}){
-            Body(Neck-.46,S*.741,0.,.99,.129,.56,Cap);
-            Body(Neck-.87,S*.829,0.,.21,.105,.55,Resin);
-            const auto Angle=FQuat(FVector::UpVector,S*.31);
-            Part({Neck-.965,Row+S*.77,AxisZ},{.36,.108,.54},Grip,Angle);
-        }
-    }else{
-        Round(Tip+.08,Neck,.99,Cap);
-        Round(Tip+.035,Tip+.092,1.25,Resin);
-        Round(Tip+.027,Tip+.045,.99,Black);
-        for(double S:{-1.,1.}){
-            Body(Tip+.632,0.,S*.64,1.26,.78,.28,Resin);
-            Body(Tip+.323,0.,S*.839,.65,.71,.13,Grip);
-            for(double T:{-1.,1.})
-                Body(Tip+.32,S*.64,T*.37,.64,.31,.33,Resin);
-            if(Fine) Body(Tip+.316,S*.682,0.,.624,.13,.41,Black);
-        }
-    }
-    Round(Neck,Back-2.8,1.69,Resin);
-    Round(Neck,Neck+.095,1.88,Grip);
-    Round(Back-3.18,Back-2.8,1.87,Cap);
-    const double Mid=(Neck+Back-3.18)*.5;
-    Body(Mid,0.,.823,Back-3.18-Neck,.47,.094,Cap);
-    if(Fine){
-        // Recessed paired grip pockets leave a raised centre spine.
-        const int Windows=Plug?4:2;
-        const double Step=(Back-3.28-Neck)/Windows;
-        for(double S:{-1.,1.}){
-            const auto Slope=FQuat(FVector::ForwardVector,-S*.72);
-            for(int J=0;J<Windows;++J){
-                const double X=Neck+.12+(J+.5)*Step;
-                Part({X,Row+S*.557,AxisZ+.635},{Step*.78,.46,.082},Black,Slope);
-                Part({X+.396*Step,Row+S*.557,AxisZ+.635},{.065,.54,.12},Grip,Slope);
-            }
-        }
-        Body(Back-2.989,0.,.915,.201,.45,.041,Grip);
-        if(!Plug){
-            Body(Mid,0.,.889,.31,.065,.037,Grip);
-            Body(Mid,0.,.889,.065,.31,.037,Grip);
-        }
-    }
-    // A few exposed turns ahead of the straight-fluted compression nut.
-    Round(Back-2.8,Back-2.18,1.37,Black);
-    for(int K=0;K<3;++K)
-        Round(Back-2.769+.19*K,Back-2.67+.19*K,1.57,Resin);
-    Round(Back-2.2,Back-.77,1.74,Cap);
-    Round(Back-2.2,Back-1.81,1.88,Resin);
-    Round(Back-.81,Back-.56,1.65,Resin);
-    Round(Back-.56,Back-.31,1.48,Cap);
-    Round(Back-.31,Back,1.31,Resin);
-    Round(Back-.014,Back+.001,.81,Black);
-    const int Flutes=Fine?12:6;
-    for(int K=0;K<Flutes;++K){
-        const auto Twist=FQuat(FVector::ForwardVector,K*2.*UE_PI/Flutes);
-        Part(FVector(Back-1.3,Row,AxisZ)+Twist.RotateVector({0.,0.,.896}),{1.04,.159,.087},Grip,Twist);
-        if(Fine && !(K%2))
-            Part(FVector(Back-.43,Row,AxisZ)+Twist.RotateVector({0.,0.,.727}),
-                {.72,.143,.1},Resin,Twist*FQuat(FVector::RightVector,.22));
-    }
+    // The widest ring of either half rests a hair above the card.
+    const double AxisZ=Floor+1.67*.5*Scale+.012;
+    // KST4 is the wide shroud, KBT4 the nose between the two spring arms.
+    const bool Male=!Plug;
+    const FVector Face(Gland-HMSLength(Male)*Scale,Row,AxisZ);
+    // Arms and windows lie flat, the moulded mark faces up.
+    MC4Half(Face,-FVector::ForwardVector,FVector::RightVector,Male,false,Scale,0,0,Male?1:-1);
 
     // Loose tin-plated copper contacts. The small pin and the larger
     // socket sleeve each have a retention collar and an open crimp barrel.
+    // Satin swatches of the hardware list, not bare scene metal: a few
+    // millimetres of mirror on the pallet read as pale dots from the yard.
+    constexpr int Tinned=0xafb4b8,Collar=0x9ea0a6,Seat=0x8c8d92,TipTone=0xc4c8ca;
     constexpr double Rear=5.81,Z=Floor+.33;
     const double Nose=Rear-(Plug?3.76:3.26),Stop=Rear-(Plug?2.36:1.52);
     auto Tin=[&](double A,double B,double D,int Tone){
         Beam({A,Row,Z},{B,Row,Z},D,Tone,true);
     };
-    Tin(Nose,Stop,Plug?.4:.55,Alloy);
-    if(Plug) Tin(Nose,Nose+.087,.371,White);
+    Tin(Nose,Stop,Plug?.4:.55,Tinned);
+    if(Plug) Tin(Nose,Nose+.087,.371,TipTone);
     else{
-        Tin(Nose-.002,Nose+.009,.4,Iron);
+        Tin(Nose-.002,Nose+.009,.4,Seat);
         if(Fine)for(double D:{.33,1.23})
-            Part({Nose+D,Row,Z+.269},{.15,.095,.03},Iron);
+            Part({Nose+D,Row,Z+.269},{.15,.095,.03},Seat);
     }
-    Tin(Stop,Stop+.38,.63,Zinc);
-    Tin(Stop+.38,Rear-.5,.49,Alloy);
-    Tin(Rear-.99,Rear-.89,.55,Zinc);
+    Tin(Stop,Stop+.38,.63,Collar);
+    Tin(Stop+.38,Rear-.5,.49,Tinned);
+    Tin(Rear-.99,Rear-.89,.55,Collar);
     if(Fine)for(double S:{-1.,1.})
-        Part({Stop+.19,Row+S*.277,Z},{.34,.067,.21},Alloy,FQuat(FVector::UpVector,-S*.117));
-    Part({Rear-.26,Row,Floor+.046},{.52,.598,.092},Zinc);
+        Part({Stop+.19,Row+S*.277,Z},{.34,.067,.21},Tinned,FQuat(FVector::UpVector,-S*.117));
+    Part({Rear-.26,Row,Floor+.046},{.52,.598,.092},Collar);
     for(double S:{-1.,1.})
-        Part({Rear-.26,Row+S*.265,Floor+.306},{.52,.083,.604},Alloy);
+        Part({Rear-.26,Row+S*.265,Floor+.306},{.52,.083,.604},Tinned);
     if(Fine) for(int I=0;I<3;++I)
-        Part({Rear-.104-I*.132,Row,Floor+.103},{.054,.482,.028},Alloy);
+        Part({Rear-.104-I*.132,Row,Floor+.103},{.054,.482,.028},Tinned);
 }
 
 void PackedConnectors(FVector Base,FQuat Rotation,double Width,double Length,int Pairs)
