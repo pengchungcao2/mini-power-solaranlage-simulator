@@ -1367,11 +1367,11 @@ public:
             if(Close && Exterior)
             {
                 // Rolled rim and shaded bore at the foot of the downpipe.
-                const FVector Start(DownX,DownY,12.);
+                const FVector PipeTop(DownX,DownY,12.);
                 const FVector Heel(DownX+Side*4.4,DownY,6.45);
                 const FVector Mouth(DownX+Side*17.,DownY,4.71);
                 const auto Direction=(Mouth-Heel).GetSafeNormal();
-                Beam(Start+FVector(0.,0.,1.7),Heel,9.62,Zinc,true);
+                Beam(PipeTop+FVector(0.,0.,1.7),Heel,9.62,Zinc,true);
                 Beam(Heel-Direction*1.8,Mouth,9.8,Zinc,true);
                 Beam(Mouth-Direction*1.43,Mouth+Direction*.24,10.32,Zinc,true);
                 Beam(Mouth+Direction*.18,Mouth+Direction*.46,9.11,Shadow,true);
