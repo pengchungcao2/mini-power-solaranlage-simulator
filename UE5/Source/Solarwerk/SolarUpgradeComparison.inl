@@ -73,65 +73,121 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     const double Before=Valid?100.*D.before/Original:0.,After=Valid?100.*D.after/Future:0.;
     const auto Signed=[](double N)
     { return (N>=.005?FString(TEXT("+")):FString())+Num(std::abs(N)<.005?0.:N,2); };
+    // Tracked caps over a figure in the display face, as on the live dashboard.
+    auto Caps=[&](float X,float Y,const FString& Text,float Width,bool Center,const FLinearColor& Tint)
+    {
+        FaceTracking=95;
+        DrawFace(X,Y,Local(Text).ToUpper(),13.5f,Tint,Width,Center,1);
+        FaceTracking=0;
+    };
     auto Summary=[&](int I,const TCHAR* Caption,const FString& Value,const FLinearColor& Tint)
     {
         const float X=44.f+341.f*I;
-        Round(X,143,329,100,14,Ink);
-        Label(X+18,157,Caption,21,Snow,293);
-        Typeface(X+18,190,Value,30,Tint,293,false,1);
+        Round(X,146,329,100,22,rgb(0x1e3c5a,.10f));
+        Round(X,143,329,100,20,Ink);
+        Caps(X+20,159,Caption,289,false,Soft);
+        DrawFace(X+19,185,Local(Value),32,Tint,289,false,3);
     };
     Summary(0,TEXT("Mehrinvestition netto"),Money(D.cost),Snow);
     Summary(1,TEXT("Mehrersparnis pro Jahr"),Money(D.annual,true),D.annual<-.005?Coral:Mint);
     Summary(2,TEXT("Amortisation der Optimierung"),D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Mint);
     Summary(3,TEXT("Änderung der Jahresrendite"),Valid?Signed(After-Before)+TEXT(" Prozentpunkte"):FString(TEXT("–")),
             After<Before-.005?Coral:Mint);
-    Round(44,262,1352,406,14,Ink);
-    Label(67,276,TEXT("Jahresvergleich"),24,Snow,360);
-    Label(579,276,TEXT("Vorher"),24,Snow,256,true);
-    Label(901,276,TEXT("Nachher"),24,Mint,256,true);
-    Label(1211,276,TEXT("Differenz"),24,Snow,290,true);
-    auto Metric=[&](int I,const TCHAR* Caption,double A,double B,bool Currency=false,bool Lower=false,bool Neutral=false)
+    Round(44,265,1352,406,24,rgb(0x1e3c5a,.10f));
+    Round(44,262,1352,406,22,Ink);
+    Caps(67,277,TEXT("Jahresvergleich"),360,false,Soft);
+    Caps(579,277,TEXT("Vorher"),256,true,Soft);
+    Caps(901,277,TEXT("Nachher"),256,true,Mint);
+    Caps(1211,277,TEXT("Differenz"),290,true,Soft);
+    Box(67,299,1304,1,Edge);
+    // One row per figure. An arrow shows the direction of the change, its
+    // colour whether that direction helps the household.
+    const float Pitch=26.5f;
+    auto Row=[&](int I,const TCHAR* Caption,const FString& A,const FString& B,const FString& Change,int Direction,int Verdict)
     {
-        const float Y=314.f+38.f*I;
-        const double Diff=B-A,Peak=std::max(A,B);
-        auto Value=[&](double V,bool Sign=false)
-        { return Currency?Money(V,Sign):(Sign?Signed(V):Num(V,2))+TEXT(" kWh"); };
-        Label(67,Y+1,Caption,21,Snow,361);
-        Label(579,Y,Value(A),23,Snow,268,true);
-        Label(901,Y,Value(B),23,Mint,268,true);
-        Label(1211,Y,Value(Diff,true),23,Neutral || std::abs(Diff)<.005?Soft:(Diff<0.)==Lower?Mint:Coral,290,true);
-        if(Peak>.001)
+        const float Y=306.f+Pitch*I;
+        const auto Tone=Verdict>0?Mint:Verdict<0?Coral:Soft;
+        Label(67,Y+1,Caption,19,Snow,361);
+        Label(579,Y,A,20,Soft,268,true);
+        Typeface(901,Y,B,20,Snow,268,true,1);
+        Typeface(1221,Y,Change,20,Tone,250,true,1);
+        if(Direction)
         {
-            if(A>.001) Box(470,Y+27,float(218.*A/Peak),3,Edge);
-            if(B>.001) Box(792,Y+27,float(218.*B/Peak),3,Teal);
+            const float X=1084.f,Mid=Y+10.f,Tip=Mid-6.f*Direction;
+            Line(X,Mid+6.f*Direction,X,Tip,2.2f,Tone);
+            Line(X,Tip,X-4.5f,Tip+4.5f*Direction,2.2f,Tone);
+            Line(X,Tip,X+4.5f,Tip+4.5f*Direction,2.2f,Tone);
         }
     };
-    Metric(0,TEXT("Investition gesamt"),Original,Future,true,true);
-    Metric(1,TEXT("PV-Erzeugung"),D.prior.pv,D.planned.pv);
-    Metric(2,TEXT("Selbst verbraucht"),D.prior.used,D.planned.used);
-    Metric(3,TEXT("Netzbezug"),D.prior.gridIn,D.planned.gridIn,false,true);
-    Metric(4,TEXT("Einspeisung ohne Vergütung"),D.prior.gridOut,D.planned.gridOut,false,false,true);
-    Metric(5,TEXT("Stromrechnung"),D.billBefore,D.billAfter,true,true);
-    Metric(6,TEXT("Gesparte Stromkosten"),D.before,D.after,true);
-    Label(67,582,TEXT("Jahresrendite gesamt"),22,Snow,361);
-    Label(579,581,Valid?Num(Before,2)+TEXT(" %"):FString(TEXT("–")),24,Snow,268,true);
-    Label(901,581,Valid?Num(After,2)+TEXT(" %"):FString(TEXT("–")),24,Mint,268,true);
-    Label(1211,581,Valid?Signed(After-Before)+TEXT(" %-Punkte"):FString(TEXT("–")),24,After<Before-.005?Coral:Mint,290,true);
-    Box(67,615,1304,1,Edge);
-    Label(67,629,TEXT("Saldo des Ausbaus nach dem ersten Jahr"),21,Snow,555);
-    Label(874,629,TEXT("Mehrersparnis minus Zusatzkosten"),20,Soft,342,true);
-    Label(1211,627,Money(D.net,true),25,D.net<-.005?Coral:Mint,290,true);
-    Label(46,684,TEXT("Jahresrendite = jährliche Ersparnis ÷ Gesamtinvestition. Die Amortisation gilt hier nur für den Ausbau."),21,Snow,1341);
+    // Lower is better for costs and grid energy. Neutral rows only inform.
+    auto Metric=[&](int I,const TCHAR* Caption,double A,double B,const TCHAR* UnitName,bool Lower=false,bool Neutral=false)
+    {
+        const bool Currency=!UnitName[0];
+        const double Diff=B-A;
+        auto Value=[&](double V,bool Sign=false)
+        { return Currency?Money(V,Sign):(Sign?Signed(V):Num(V,2))+UnitName; };
+        const bool Same=std::abs(Diff)<.005;
+        Row(I,Caption,Value(A),Value(B),Value(Diff,true),Same?0:Diff>0.?1:-1,Neutral || Same?0:(Diff<0.)==Lower?1:-1);
+    };
+    const TCHAR* const Energy=TEXT(" kWh");
+    Metric(0,TEXT("Investition gesamt"),Original,Future,TEXT(""),true);
+    Metric(1,TEXT("PV-Erzeugung"),D.prior.pv,D.planned.pv,Energy);
+    Metric(2,TEXT("Selbst verbraucht"),D.prior.used,D.planned.used,Energy);
+    Metric(3,TEXT("Netzbezug"),D.prior.gridIn,D.planned.gridIn,Energy,true);
+    Metric(4,TEXT("Einspeisung ohne Vergütung"),D.prior.gridOut,D.planned.gridOut,Energy,false,true);
+    Metric(5,TEXT("Stromrechnung"),D.billBefore,D.billAfter,TEXT(""),true);
+    Metric(6,TEXT("Gesparte Stromkosten"),D.before,D.after,TEXT(""));
+    // Nameplate capacity of everything installed, before and after the order.
+    const double StoreBefore=(Optimizer?G.cfg.storage():double(Q.Offer.beforeWh))*.001;
+    const double StoreAfter=(Optimizer?G.cfg.storage():double(Q.Offer.afterWh))*.001;
+    Metric(7,TEXT("Speicherkapazität"),StoreBefore,StoreAfter,Energy);
+    {
+        const bool Known=D.prior.load>.005 && D.planned.load>.005;
+        const double A=Known?100.*D.prior.used/D.prior.load:0.,B=Known?100.*D.planned.used/D.planned.load:0.;
+        const bool Same=std::abs(B-A)<.005;
+        if(Known) Row(8,TEXT("Autarkie"),Num(A,1)+TEXT(" %"),Num(B,1)+TEXT(" %"),Signed(B-A)+TEXT(" %-Punkte"),
+                      Same?0:B>A?1:-1,Same?0:B>A?1:-1);
+        else Row(8,TEXT("Autarkie"),TEXT("–"),TEXT("–"),TEXT("–"),0,0);
+    }
+    Metric(9,TEXT("CO2 vermieden"),D.prior.used*solar::kgPerKWh,D.planned.used*solar::kgPerKWh,TEXT(" kg"));
+    {
+        // Whole installation: everything paid so far against one year's saving.
+        const double A=solar::economics::payback(Original,D.before),B=solar::economics::payback(Future,D.after);
+        const bool Known=A>=0. && B>=0.,Same=Known && std::abs(B-A)<.005;
+        Row(10,TEXT("Amortisation gesamt"),A<0.?FString(TEXT("–")):Duration(A),B<0.?FString(TEXT("–")):Duration(B),
+            Known?Signed(B-A)+TEXT(" Jahre"):FString(TEXT("–")),!Known || Same?0:B>A?1:-1,!Known || Same?0:B<A?1:-1);
+    }
+    {
+        const bool Same=std::abs(After-Before)<.005;
+        Row(11,TEXT("Jahresrendite gesamt"),Valid?Num(Before,2)+TEXT(" %"):FString(TEXT("–")),
+            Valid?Num(After,2)+TEXT(" %"):FString(TEXT("–")),Valid?Signed(After-Before)+TEXT(" %-Punkte"):FString(TEXT("–")),
+            !Valid || Same?0:After>Before?1:-1,!Valid || Same?0:After>Before?1:-1);
+    }
+    Box(67,627,1304,1,Edge);
+    Label(67,637,TEXT("Saldo des Ausbaus nach dem ersten Jahr"),20,Snow,555);
+    Label(874,638,TEXT("Mehrersparnis minus Zusatzkosten"),19,Soft,342,true);
+    Typeface(1221,635,Money(D.net,true),23,D.net<-.005?Coral:Mint,250,true,1);
+    Label(46,678,TEXT("Jahresrendite = jährliche Ersparnis ÷ Gesamtinvestition. Die Amortisation gilt hier nur für den Ausbau."),18,Snow,1341);
+    // Result of the per-input check for the planned array, when the order changes it.
+    if(E->CheckInputs)
+    {
+        const int K=solarpvtext::Focus(E->Inputs);
+        const bool Unsafe=E->Inputs.unsafe(),Lossy=!Unsafe && E->Loss.discourage();
+        const FString Finding=solarpvtext::Detail(E->Inputs,K)+TEXT(" · ")+
+            (Lossy?solarpvtext::Loss(E->Loss):solarpvtext::Advice(E->Inputs,K));
+        Label(46,701,Unsafe?FString(TEXT("Nicht zulässig · "))+Finding:Lossy?FString(TEXT("Nicht empfohlen · "))+Finding:Finding,18,
+              Unsafe || Lossy?Coral:Mint,1341);
+    }
     const bool MoreStorage=!Optimizer && Q.Offer.afterWh>Q.Offer.beforeWh && G.settledPolicy!=solar::Policy::Direct;
     const int Reserve=G.settledPolicy==solar::Policy::Reserve?L.reservePercent:10;
-    Label(46,719,MoreStorage?
+    Label(46,724,MoreStorage?
         FString::Printf(TEXT("Startladung in Wh, Haushalt und Wetter bleiben gleich. %d %% Reserve entsprechen %.0f Wh vorher und %.0f Wh nachher."),
             Reserve,Q.Offer.beforeWh*(Reserve*.01),Q.Offer.afterWh*(Reserve*.01)):
-        FString(TEXT("Beide Varianten starten mit derselben Energiemenge in Wh und nutzen denselben Haushalt und Wetterverlauf.")),20,Soft,1341);
+        FString(TEXT("Beide Varianten starten mit derselben Energiemenge in Wh und nutzen denselben Haushalt und Wetterverlauf.")),18,Soft,1341);
     if(MoreStorage)
     {
-        Label(46,749,TEXT("Mehr Speicher spart nur dann Stromkosten, wenn Überschüsse später Netzstrom ersetzen."),19,Soft,898);
-        Label(1165,749,FString(TEXT("Entladung   "))+Num(D.prior.discharge,2)+TEXT(" › ")+Num(D.planned.discharge,2)+TEXT(" kWh"),18,Mint,410,true);
+        Label(46,748,TEXT("Mehr Speicher spart nur dann Stromkosten, wenn Überschüsse später Netzstrom ersetzen."),18,Soft,898);
+        Label(1165,748,FString(TEXT("Entladung   "))+Num(D.prior.discharge,2)+TEXT(" › ")+Num(D.planned.discharge,2)+TEXT(" kWh"),18,Mint,410,true);
     }
-    Label(46,MoreStorage?775.f:754.f,TEXT("Modell ohne Zufallsstörungen, Finanzierung, Alterung oder Wartung. Die tatsächlichen Erträge können abweichen."),19,Soft,1341);
+    Label(46,MoreStorage?772.f:748.f,TEXT("Modell ohne Zufallsstörungen, Finanzierung, Alterung oder Wartung. Die tatsächlichen Erträge können abweichen."),18,Soft,1341);
 }

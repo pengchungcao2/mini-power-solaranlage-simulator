@@ -15,6 +15,7 @@
 using TCHAR=wchar_t;
 using FLinearColor=int;
 using FKey=int;
+using int32=int;
 namespace EKeys
 {
 enum Key { None,LeftMouseButton,RightMouseButton,Left,Right,A,D,Home,Escape,Enter,E };
@@ -48,6 +49,11 @@ struct FString
     static FString FromInt(int num) {return Printf(L"%d",num);}
     FString operator+(const FString& other) const {return (s+other.s).c_str();}
     FString& operator+=(const FString& other) {s+=other.s;return *this;}
+    bool IsEmpty() const {return s.empty();}
+    int Len() const {return int(s.size());}
+    TCHAR operator[](int i) const {return s[std::size_t(i)];}
+    FString Left(int n) const {return s.substr(0,std::size_t(n)).c_str();}
+    FString Mid(int from) const {return s.substr(std::size_t(from)).c_str();}
     FString ToUpper() const
     {
         FString out=*this;
@@ -118,7 +124,7 @@ struct ASolarPawn
     solar::Life Life;
     int AppView=6,UpgradeChoice=0,UpgradeSpot=-1,UpgradePlan=0,UpgradePanelSlot=0,UpgradeTask=0;
     double UpgradeT=0.;
-    bool UpgradeError=false,UpgradeConfirm=false,TigoConfirm=false,UpgradeDragging=false;
+    bool UpgradeError=false,UpgradeConfirm=false,TigoConfirm=false,UpgradeDragging=false,UpgradeGuide=false;
     int TigoPanel=0;
 };
 struct ASolarHUD
@@ -129,7 +135,7 @@ struct ASolarHUD
     std::vector<std::wstring> labels;
     void UpgradePanel(const ASolarPawn& Pawn);
     void UpgradeComparison(const ASolarPawn& Pawn);
-    bool acPage=false,placementPage=false,comparing=false;
+    bool acPage=false,placementPage=false,comparing=false,waysPage=false;
     void connection(const ASolarPawn* PlayerView)
     {
         using namespace solarui;
@@ -141,7 +147,7 @@ struct ASolarHUD
     void bounds(Rect r) const
     {
         assert(r.w>0 && r.h>0);
-        if(acPage || comparing) {assert(r.x>=0 && r.x+r.w<=1440 && r.y>=0 && r.y+r.h<=810); return;}
+        if(acPage || comparing || waysPage) {assert(r.x>=0 && r.x+r.w<=1440 && r.y>=0 && r.y+r.h<=810); return;}
         // The header bar ends at 124. Its soft shadow may reach into the gap above the tabs.
         if(r.y>=30 && r.y+r.h<=129) {assert(r.x>=30 && r.x+r.w<=1066);return;}
         if(r.y>=129 && r.y+r.h<=168) {assert(r.x>=30 && r.x+r.w<=1410);return;}
@@ -156,6 +162,7 @@ struct ASolarHUD
     void Round(float x,float y,float w,float h,float,int) {bounds({x,y,w,h});}
     void Line(float x,float y,float u,float v,float width,int)
         {assert(width>0. && x>=0 && u>=0 && y>=0 && v>=0 && x<1440 && u<1440 && y<810 && v<810);}
+    void Arrow(float x,float y,float r,int,bool=false) {assert(r>0 && x-r>=0 && x+r<1440 && y-r>=0 && y+r<810);}
     void Typeface(float x,float y,const FString& text,float h,int c,float w,bool center,int=0)
         {Label(x,y,text,h,c,w,center);}
     // Typography stand-ins: a caption is as wide as it was fitted to.
@@ -212,7 +219,14 @@ struct Selection
     solar::TigoOffer Tigo{};
     bool Exact=false;
 };
-struct Estimate {solar::economics::Delta Change{};};
+struct Estimate
+{
+    solar::economics::Delta Change{};
+    // The comparison prints the per-input finding when the order changes the array.
+    bool CheckInputs=false;
+    solar::pvplan::Plan Inputs{};
+    solar::energy::InputYear Loss{};
+};
 Estimate estimate;
 const Estimate* Read(const ASolarPawn& p,const Selection& q)
 {
@@ -238,6 +252,7 @@ ASolarHUD screen(const ASolarPawn& p)
 {
     ASolarHUD h;
     h.placementPage=p.UpgradePlan==placement::screen;
+    h.waysPage=p.UpgradeGuide && p.Session.upgrade.phase==Stage::Idle;
     if(p.Session.acView()) h.connection(&p);
     else h.UpgradePanel(p);
     return h;
@@ -1070,10 +1085,22 @@ void compareQuote(const ASolarPawn& p,int cents)
     assert(d.valid && g.balanceCents==balance && p.Life.stored==stored);
     assert(review.controls.size()==2 && review.has(L"3D-Vergleich   ·   L"));
     assert(review.has(L"Optimierung vergleichen"));
-    assert(review.has(L"Vorher") && review.has(L"Nachher") && review.has(L"Differenz"));
+    // Column heads and card captions are tracked capitals since the s5 dashboard.
+    assert(review.has(L"VORHER") && review.has(L"NACHHER") && review.has(L"DIFFERENZ"));
     assert(review.has(L"PV-Erzeugung") && review.has(L"Selbst verbraucht") && review.has(L"Gesparte Stromkosten"));
     assert(review.has((p.UpgradeConfirm || p.TigoConfirm)?L"Angebot prüfen":L"Zurück   ·   Esc"));
-    assert(review.has(L"Jahresrendite gesamt") && review.has(L"Amortisation der Optimierung"));
+    assert(review.has(L"Jahresrendite gesamt") && review.has(L"AMORTISATION DER OPTIMIERUNG"));
+    // Storage, self-sufficiency, CO2 and the payback of the whole installation, before and after.
+    assert(review.has(L"Netzbezug") && review.has(L"Speicherkapazität") && review.has(L"Autarkie"));
+    assert(review.has(L"CO2 vermieden") && review.has(L"Amortisation gesamt"));
+    {
+        const bool optimizer=p.AppView==4 || p.UpgradePlan==solarupgrade::catalog::tigo;
+        const auto q=optimizer?solar::UpgradeOffer{}:g.upgradeOffer(p.UpgradeChoice);
+        const double before=(optimizer?g.cfg.storage():double(q.beforeWh))*.001,after=(optimizer?g.cfg.storage():double(q.afterWh))*.001;
+        assert(review.has(solarui::Num(before,2)+L" kWh") && review.has(solarui::Num(after,2)+L" kWh"));
+        assert(d.prior.load>0. && d.planned.load>0.);
+        assert(review.has(solarui::Num(100.*d.prior.used/d.prior.load,1)+L" %"));
+    }
     if(p.UpgradePlan==2)
     {
         const auto q=g.upgradeOffer(p.UpgradeChoice);
@@ -1090,6 +1117,82 @@ void compareQuote(const ASolarPawn& p,int cents)
     assert(review.has(points));
     std::printf("Comparison: %.2f EUR invested, %.2f -> %.2f EUR/year saved, ROI %+.2f pp, payback %.2f y\n",
                 d.cost,d.before,d.after,delta,d.years);
+}
+// The overview groups every offer of the shop into the ways a household can
+// change its system. Each open card leads to the matching offer, planner or
+// Tigo list. Nothing is ordered and no offer index moves.
+void waysOverview()
+{
+    using namespace solarupgrade;
+    using solar::Site;
+    int reached[ways::count]{},pages=0;
+    struct Case { int unit,panels; Site site; };
+    for(Case c:{Case{0,2,Site::Garden},Case{1,2,Site::Tile},Case{2,2,Site::Garden},Case{16,2,Site::Garden},
+                Case{7,2,Site::Garden},Case{0,2,Site::Balcony},Case{8,10,Site::Flat},Case{4,6,Site::Tile}})
+    {
+        auto owner=std::make_unique<ASolarPawn>();
+        auto& p=*owner;
+        prepare(p,c.unit,solar::baseBudget,c.panels,0,c.site);
+        const auto& g=p.Session;
+        const int n=g.upgradeCount(),balance=g.balanceCents;
+        p.UpgradeGuide=true;
+        const auto page=screen(p);
+        ++pages;
+        assert(page.has(L"Optimieren") && page.has(L"Was möchtest du ändern?") && page.has(L"DEINE ANLAGE"));
+        assert(page.has(L"Solarmodule ergänzen") && page.has(L"Weitere Fläche belegen") && page.has(L"Tigo-Optimierer"));
+        assert(page.has(L"AC-Speicher ergänzen") && page.has(L"Zusatzakkus") && page.has(L"ERZEUGUNG") && page.has(L"SPEICHER"));
+        int open=0,sorted=0;
+        for(int k=0;k<ways::count;++k)
+        {
+            const auto w=ways::state(g,k);
+            open+=int(w.open);
+            if(k!=ways::Surface && k!=ways::Shade) sorted+=w.choices;
+            assert(w.open?k==ways::Shade || (w.offer>=0 && w.offer<n):k==ways::Shade || k==ways::Surface || k==ways::Modules || w.offer<0);
+        }
+        // Every offer belongs to exactly one way. One control per open card and the way back.
+        assert(sorted==n && int(page.controls.size())==open+1);
+        for(int k=0;k<ways::count;++k)
+        {
+            auto copy=std::make_unique<ASolarPawn>(p);
+            auto& q=*copy;
+            const auto w=ways::state(g,k);
+            const auto r=ways::card(k);
+            // Number keys and clicks reach the same card.
+            const int picked=k%2?ways::input(q,false,0,0,false,k+1):ways::input(q,true,r.center(),r.mid(),false,0);
+            if(!w.open)
+            {
+                assert(picked==-2 && q.UpgradeGuide && q.AppView==6);
+                continue;
+            }
+            assert(picked==k && !q.UpgradeGuide && q.AppView==6 && !q.UpgradeConfirm);
+            assert(q.Session.balanceCents==balance && !q.Session.upgrade.orders);
+            if(k!=ways::Shade)
+            {
+                const auto offer=q.Session.upgradeOffer(q.UpgradeChoice);
+                assert(offer.valid());
+                if(k==ways::Modules) assert(offer.addPanel() && !q.UpgradePlan);
+                if(k==ways::Surface)
+                    assert(offer.addPanel() && q.UpgradePlan==1 && !q.UpgradeError &&
+                           q.Session.panelSite()==w.site && w.site!=g.panelSite() && g.panelSiteAvailable(w.site));
+                if(k==ways::Storage) assert(offer.addAC() && !q.UpgradePlan);
+                if(k==ways::Packs) assert(offer.expansion() && !q.UpgradePlan);
+                if(k==ways::Device) assert(!offer.addPanel() && !offer.addAC() && !offer.expansion() && !q.UpgradePlan);
+                screen(q);
+            }
+            ++reached[k];
+        }
+        // Outside the page the input is not consumed. Escape returns to the installation.
+        auto idle=std::make_unique<ASolarPawn>(p);
+        idle->UpgradeGuide=false;
+        assert(ways::input(*idle,true,ways::card(0).center(),ways::card(0).mid(),false,0)==-2 && idle->AppView==6);
+        auto leave=std::make_unique<ASolarPawn>(p);
+        assert(ways::input(*leave,false,0,0,true,0)==-1 && !leave->AppView && !leave->UpgradeGuide);
+        auto back=std::make_unique<ASolarPawn>(p);
+        assert(ways::input(*back,true,catalog::back.center(),catalog::back.mid(),false,0)==-1 && !back->AppView);
+    }
+    for(int k=0;k<ways::count;++k) assert(reached[k]>0);
+    std::printf("Optimieren overview OK: %d systems, ways reached %d/%d/%d/%d/%d/%d (modules, AC storage, device, surface, packs, Tigo)\n",
+                pages,reached[0],reached[1],reached[2],reached[3],reached[4],reached[5]);
 }
 void batteryBundles()
 {
@@ -1303,6 +1406,7 @@ void limits()
 int main()
 {
     connectNew();
+    waysOverview();
     limits();
     acStorage();
     replacementPlan();

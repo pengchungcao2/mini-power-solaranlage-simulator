@@ -1,6 +1,7 @@
 #pragma once
 #include "SolarReplacementPlan.inl"
 #include "SolarOfferControls.inl"
+#include "SolarUpgradeWays.inl"
 
 // Shared by the input handler and the HUD. Coordinates are in 1440 × 810.
 namespace solarupgrade

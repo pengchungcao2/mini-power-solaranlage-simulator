@@ -326,6 +326,8 @@ public:
     FString EnvNote;
     int TigoPanel=0;
     bool TigoConfirm=false, UpgradeComparing=false;
+    // First page of Optimieren: the ways to change the system (SolarUpgradeWays.inl).
+    bool UpgradeGuide=false;
     int UpgradeChoice=0, UpgradeSpot=-1;
     int UpgradePlan=0, UpgradePanelSlot=0;
     bool BranchDraft=false;
