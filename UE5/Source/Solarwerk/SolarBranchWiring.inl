@@ -6,8 +6,11 @@ void YPlug(FVector End,FVector Axis,int Polarity,int Status)
     Beam(End-Axis*.48,End+Axis*.42,1.05,Alloy,true);
     Beam(End,End+Axis*3.13,1.54,Graphite,true);
     Beam(End+Axis*.24,End+Axis*.84,1.82,Status,true);
-    for(double Z:{1.23,1.8,2.37})
-        Beam(End+Axis*Z,End+Axis*(Z+.31),1.79,0x35383c,true);
+    // Cap nut with twelve flutes, as on the other couplers.
+    const auto Q=FRotationMatrix::MakeFromZX(Axis,std::abs(Axis.Z)<.9?FVector::UpVector:FVector::ForwardVector).ToQuat();
+    Beam(End+Axis*1.2,End+Axis*2.7,1.64,0x202328,true);
+    for(int F=0;F<3;++F)
+        Part(End+Axis*1.95,FVector(1.255,1.255,1.26),0x34373a,Q*FQuat(FVector::UpVector,F*UE_PI/6.));
     Beam(End+Axis*2.83,End+Axis*3.31,1.65,Band,true);
     Beam(End+Axis*3.29,End+Axis*3.74,1.03,Rubber,true);
 }
@@ -39,7 +42,7 @@ void YAssembly(const solar::routing::BranchPair& Pair)
         YConnector(Root,Q,Pair.ways,Pole);
         const auto Coupling=Root-Axis*YCommonReach;
         const bool Male=Pole<0;
-        YHousing(Coupling,Q,1.,Male,1.);
+        YHousing(Coupling,Q,1.,Male,1.,0,Pole);
         const auto Tail=Coupling-Axis*HMSLength(Male);
         const auto Common=P(Pair.center)+YOffset(Pole)-Axis*YJacketJoin;
         SolixCurve(Tail,Tail-Axis*1.65,Common+Axis*.61,Common,.73,Pole>0?0xa03223:Rubber,5);
@@ -72,7 +75,7 @@ void YLeg(const solar::Build& B,const solar::routing::JacketClearance& Clearance
             }
             const auto Tip=P(Pair.inlet(Slot,Pole,Open));
             const bool Male=Pole>0;
-            YHousing(Tip,Q,-1.,Male,1.,Band);
+            YHousing(Tip,Q,-1.,Male,1.,Band,Pole);
             const auto Path=Pair.approach(Line.points[J-1],Slot,Pole,Open,HMSLength(Male));
             auto Last=A;
             Path.trace([&](solar::V Point){
