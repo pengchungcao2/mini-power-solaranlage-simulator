@@ -116,6 +116,21 @@ auto DrawObject=[&](solar::NoPanelZone Area,int Id)
 for(int I=0;I<B.zones;++I) DrawObject(B.zone[I],solar::capacity+I);
 for(int I=0;I<B.items;++I) DrawObject(Design.rect(B,I),I);
 if(Design.drawing && Design.dragging) DrawObject(Design.preview(),solar::capacity+solar::maxZones);
+// Eight handles on the selection: corners and edge centres. The one under
+// the pointer, or the one being pulled, is filled.
+if(Selected && !Design.drawing && Chosen.at.face==Design.face)
+{
+    const float Reach=solar::roofHandleReach(Chosen,Drawing);
+    const int Hot=Design.handle>=0?Design.handle:Design.dragging?-1:solar::roofHandle(Design,B,Drawing,HotX,HotY);
+    for(int K=0;K<8;++K)
+    {
+        const auto At=solar::HouseEditor::handleAt(Chosen,K);
+        const float HX=Drawing.x(At.v),HY=Drawing.y(At.u);
+        const float Half=K==Hot?Reach*.78f:Reach*.56f;
+        Box(HX-Half-1.5f,HY-Half-1.5f,2*Half+3,2*Half+3,Snow);
+        Box(HX-Half,HY-Half,2*Half,2*Half,K==Hot?Gold:rgb(0xffffff));
+    }
+}
 const bool BadInput=RoofInput && Editor.numberError;
 Label(538,659,BadInput?(!solar::Decor::validRoofSide(Editor.exactValue(true))?
         TEXT("0,30 bis 5,00 m eingeben. Bis zu zwei Nachkommastellen."):

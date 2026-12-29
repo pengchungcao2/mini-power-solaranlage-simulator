@@ -50,7 +50,8 @@ if(SiteEdit.dragging)
         {
             auto& Saved=Editor.roofDrag[0];
             const auto Was=SiteEdit.rect(Saved.build,SiteEdit.selected),Now=SiteEdit.rect(B,SiteEdit.selected);
-            if(Saved.build.zones!=B.zones || Was.at.u!=Now.at.u || Was.at.v!=Now.at.v)
+            if(Saved.build.zones!=B.zones || Was.at.u!=Now.at.u || Was.at.v!=Now.at.v ||
+               Was.halfU!=Now.halfU || Was.halfV!=Now.halfV)
             {
                 Editor.remember(std::move(Saved));
                 RefreshHouseModel();
@@ -201,6 +202,15 @@ if(SiteEdit.roofObject(B)) for(int Axis=0;Axis<2;++Axis) if(Tapped(hp::roofSize(
         TEXT("Nicht genug Platz. Dachobjekt zuerst verschieben."));
     return;
 }
+// A handle of the selection changes its size. It may lie on the edge of the
+// drawing, so test it before the surface itself.
+if(Click && SiteEdit.selected>=0 && !SiteEdit.drawing)
+    if(const int Handle=solar::roofHandle(SiteEdit,B,Drawing,X,Y);Handle>=0 && SiteEdit.grab(B,Handle))
+    {
+        Editor.roofDrag.clear();
+        Editor.roofDrag.push_back(SaveState());
+        return;
+    }
 if(Click && Drawing.inside(X,Y))
 {
     SiteEdit.start(B,Drawing.pick(X,Y));

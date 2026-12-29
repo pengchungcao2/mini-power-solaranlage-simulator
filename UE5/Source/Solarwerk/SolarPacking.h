@@ -14,6 +14,8 @@ struct Result
 {
     int count=0;
     Slot slots[energy::maxPanels]{};
+    // Modules the surface itself takes, without the limit of one installation.
+    int surface=0;
 };
 struct Sheet
 {
@@ -48,8 +50,8 @@ struct Sheet
             if(fit>0)
             {
                 const double centre=.5*(left+right),u=start+.5*shape.depth;
-                for(int j=0;j<fit;++j)
-                    out[n++]={u,centre+(j-.5*(fit-1))*stride,shape.turned};
+                for(int j=0;j<fit;++j,++n)
+                    if(out) out[n]={u,centre+(j-.5*(fit-1))*stride,shape.turned};
             }
             if(i<used) left=std::max(left,holes[i].right);
         }
@@ -99,6 +101,44 @@ struct Sheet
             n=step.prev;
         }
         return result;
+    }
+
+    // The same search without positions and without the limit of forty
+    // modules: how many the surface takes. A large roof holds more than
+    // one installation can connect, and the customer should see both.
+    static constexpr int ceiling=600;
+    int count(const Row* shapes,int kinds) const
+    {
+        if(bounds.lo>=bounds.hi || bounds.left>=bounds.right) return 0;
+        double edge[ceiling+1];
+        bool reached[ceiling+1]{};
+        edge[0]=bounds.lo;
+        reached[0]=true;
+        int most=0;
+        for(int n=0;n<ceiling;++n)
+        {
+            if(!reached[n]) continue;
+            const double low=edge[n]+(n?rowGap:0.);
+            for(int j=0;j<kinds;++j)
+            {
+                const auto shape=shapes[j];
+                if(shape.depth<=0. || shape.width<=0.) continue;
+                for(int i=-1;i<used;++i)
+                {
+                    const double start=i<0?low:holes[i].hi;
+                    const double end=start+shape.depth;
+                    if(start<low-.0001 || end>bounds.hi+.0001) continue;
+                    const int placed=row(start,shape,nullptr,ceiling-n);
+                    if(!placed) continue;
+                    const int target=n+placed;
+                    if(reached[target] && edge[target]<=end+.0001) continue;
+                    edge[target]=end;
+                    reached[target]=true;
+                    most=std::max(most,target);
+                }
+            }
+        }
+        return most;
     }
 };
 }

@@ -117,6 +117,7 @@ inline int Build::fillSurface(int& areaCount,packing::Result* preview)
     };
     const packing::Row shapes[]={{height()*scale,width(),false},{width()*scale,height(),true}};
     packing::Result layout{};
+    int surface=0;
     if(vertical())
     {
         for(const auto& shape:shapes)
@@ -130,13 +131,18 @@ inline int Build::fillSurface(int& areaCount,packing::Result* preview)
             obstacles();
             auto trial=sheet.arrange(&shape,1,maxCount());
             if(trial.count>layout.count) layout=trial;
+            surface=std::max(surface,sheet.count(&shape,1));
         }
     }
     else
     {
         obstacles();
         layout=sheet.arrange(shapes,2,maxCount());
+        surface=sheet.count(shapes,2);
     }
+    // The preview and the placement stop at the limit of one installation.
+    // The surface count does not: it is what the roof itself would take.
+    layout.surface=surface;
     areaCount=layout.count;
     if(preview) *preview=layout;
     // Recompute input capacity for each count: some devices change to
