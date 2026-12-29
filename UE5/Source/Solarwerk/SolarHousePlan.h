@@ -147,9 +147,9 @@ struct HouseEditor
             const double room=(dir>0?high-fixed:fixed-low)/per;
             const double fit=std::min(most,std::floor(room/resizeStep+1.e-6)*resizeStep);
             // A reserved patch needs 10 cm in plan, which is more on the slope.
-            const double floor=object?least:std::ceil(least/per/resizeStep-1.e-6)*resizeStep;
+            const double smallest=object?least:std::ceil(least/per/resizeStep-1.e-6)*resizeStep;
             double size=std::round((dir>0?pointer-fixed:fixed-pointer)/per/resizeStep)*resizeStep;
-            size=std::clamp(size,floor,std::max(floor,fit));
+            size=std::clamp(size,smallest,std::max(smallest,fit));
             cm=int(std::lround(size));
             half=.5*size*per;
             centre=fixed+dir*half;

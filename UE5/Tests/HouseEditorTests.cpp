@@ -422,6 +422,61 @@ void roofDimensions()
     }
     std::puts("Roof dimensions OK: independent controls, cm, projections, shade, margins and undo");
 }
+// Handles and position counters, through the same pointer code as the game.
+void roofHandles()
+{
+    using namespace solarfront;
+    for(auto kind:{solar::Item::Chimney,solar::Item::Skylight})
+    {
+        begin(0);
+        kind==solar::Item::Skylight?hit(homeWindow):hit(homeChimney);
+        assert(e.roofObject(editorBuild));
+        const int i=e.selected;
+        const solar::HouseMap map(editorBuild,e.face);
+        const auto first=editorBuild.decor[i];
+        auto r=e.rect(editorBuild,i);
+        const auto steps=e.tools.past.size();
+        // Right edge, 61 cm outwards: the width grows by 60, the length stays.
+        auto grip=solar::HouseEditor::handleAt(r,3);
+        drag(map.x(grip.v),map.y(grip.u),map.x(grip.v+61.),map.y(grip.u));
+        assert(e.selected==i && e.handle<0 && !e.dragging);
+        assert(editorBuild.decor[i].roofWidth()==(first.roofWidth()+61)/5*5 && editorBuild.decor[i].roofLength()==first.roofLength());
+        assert(e.tools.past.size()==steps+1 && e.valid(editorBuild));
+        auto now=e.rect(editorBuild,i);
+        assert(std::abs((now.at.v-now.halfV)-(r.at.v-r.halfV))<.001);
+        hit(hp::undo); assert(editorBuild.decor[i].roofWidth()==first.roofWidth() && editorBuild.decor[i].at.v==first.at.v);
+        hit(hp::redo); assert(editorBuild.decor[i].roofWidth()==(first.roofWidth()+61)/5*5);
+        // A click on the body still moves, and a click that does not move
+        // adds no undo step.
+        r=e.rect(editorBuild,i);
+        const auto before=e.tools.past.size();
+        drag(map.x(r.at.v),map.y(r.at.u),map.x(r.at.v),map.y(r.at.u));
+        assert(e.tools.past.size()==before && e.selected==i);
+        // The two counters move by 10 cm: to the right and down the slope.
+        hit(hp::roofPlace(0),1);
+        assert(std::abs(e.rect(editorBuild,i).at.v-r.at.v-10.)<.001);
+        hit(hp::roofPlace(1),1);
+        assert(std::abs(e.rect(editorBuild,i).at.u-(r.at.u-10.*map.cosine))<.001);
+        hit(hp::roofPlace(0),-1); hit(hp::roofPlace(1),-1);
+        assert(std::abs(e.rect(editorBuild,i).at.v-r.at.v)<.001 && std::abs(e.rect(editorBuild,i).at.u-r.at.u)<.001);
+        assert(ui.shows(L"Von links") && ui.shows(L"Von oben"));
+    }
+    // Reserved patch: drawn, then widened by its left edge.
+    begin(0);
+    input(0,0,EKeys::Three);
+    drag(885,392,1020,456);
+    assert(editorBuild.zones==1 && e.selected==solar::capacity);
+    const solar::HouseMap map(editorBuild,e.face);
+    const auto patch=editorBuild.zone[0];
+    const auto grip=solar::HouseEditor::handleAt(patch,7);
+    drag(map.x(grip.v),map.y(grip.u),map.x(grip.v-42.),map.y(grip.u));
+    const auto wide=editorBuild.zone[0];
+    assert(editorBuild.zonesOK() && wide.halfV>patch.halfV+15. && wide.halfU==patch.halfU);
+    assert(std::abs((wide.at.v+wide.halfV)-(patch.at.v+patch.halfV))<.001);
+    assert(std::abs(2.*wide.halfV/5.-std::round(2.*wide.halfV/5.))<.0001);
+    hit(hp::undo); assert(editorBuild.zone[0].halfV==patch.halfV);
+    std::puts("Roof handles OK: edge drag in 5 cm steps, fixed opposite edge, undo, body drag and position counters");
+}
 void rooms()
 {
     hit(hp::tab(2)); assert(d.custom && d.valid(editorBuild) && !e.floor);
@@ -995,6 +1050,7 @@ int main()
     connection();
     zendureConnection();
     roofDimensions();
+    roofHandles();
     roofAndColour(); rooms(); furnishings();
     furnitureTurns();
     doorOpening(); doorClearance(); planNavigation();
