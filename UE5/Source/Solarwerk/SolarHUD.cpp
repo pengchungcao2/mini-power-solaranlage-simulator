@@ -2678,7 +2678,6 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
         Stat(78,291,TEXT("CO2 vermieden"),Value(Used*solar::kgPerKWh,TEXT(" kg")));
         Stat(287,291,TEXT("Ersparnis / Jahr"),Available?Num(Credit,2)+TEXT(" €"):FString(TEXT("…")),true);
     }
-    Label(78,355,TEXT("Schätzung im Spiel, keine Messwerte"),16,Soft,396);
     Box(78,389,398,1,Edge);
     Coin(93,420,12,CoinGold);
     Typeface(119,408,PlayerView.CareerMode && Score>=70?Medals[int(B.site)]:TEXT("Münzen verdient"),21,Snow,250,false,1);

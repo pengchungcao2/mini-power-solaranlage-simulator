@@ -401,10 +401,10 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
         {
             const float Cloud=Weather.cloud;
             // Thin enough for the low sun to reach the facades through it.
-            Mist->SetFogDensity((.019f+.106f*Cloud+.05f*Weight)*solarlook::Scene.FogGain);
+            Mist->SetFogDensity((.019f+.062f*Cloud+.05f*Weight)*solarlook::Scene.FogGain);
             Mist->SetFogHeightFalloff(.28f-.17f*Cloud+.27f*Weight);
             Mist->SetStartDistance(FMath::Lerp((2050.f-1600.f*Cloud)*solarlook::Scene.FogReach,1930.f,Weight));
-            Mist->SetFogMaxOpacity(.63f+.24f*Cloud+.25f*Weight);
+            Mist->SetFogMaxOpacity(.63f+.14f*Cloud+.25f*Weight);
             Mist->SetVolumetricFogStartDistance(380.f+1550.f*Weight);
             Mist->SetVolumetricFogNearFadeInDistance(950.f+850.f*Weight);
             Mist->SetVolumetricFogExtinctionScale(.31f+.75f*Weight);
@@ -1164,7 +1164,10 @@ public:
             // The top of the backing board and the membrane used to be
             // coplanar. Keep both behind the exposed timber in the reveal.
             Part(At(Span*.5,Off,-14.6),FVector(Span+2.,Run-2.,22.),0x574438,Pitch);
-            Part(At(Span*.5,Off,-4.15),FVector(Span+.5,Run,1.8),Roof==Brick?0x6d3b2b:Dark,Pitch);
+            // The deck under clay tiles has the tone of the tiles. The dark
+            // one showed in every joint, and from above the joints read as a
+            // net of scan lines that crawled when the camera moved.
+            Part(At(Span*.5,Off,-4.15),FVector(Span+.5,Run,1.8),Roof==Brick?0x94452e:Dark,Pitch);
             if(Close)
             {
                 for(int I=0;I<Rows;++I)
@@ -2443,6 +2446,41 @@ public:
     // and Harness draws every lead on its paid route as before.
     struct LeadHopTable { int Count=0; solar::V At[10]; solar::V Up[10]; };
     LeadHopTable LeadHops[solar::energy::maxPanels];
+    // Several modules share the last metres down the wall to the unit. Two
+    // jackets in one place fought over every pixel, and that stretch of the
+    // run flickered in pieces. Of a finished run only the part that no
+    // earlier run of this pass covers is drawn. Display only.
+    TArray<TPair<FVector,FVector>> LeadRunsDrawn;
+    template<class LeadPaint> void FreshLeadRun(FVector LeadFrom,FVector LeadTo,LeadPaint&& PaintLead)
+    {
+        TArray<TPair<FVector,FVector>,TInlineAllocator<8>> LeadOpen;
+        LeadOpen.Emplace(LeadFrom,LeadTo);
+        for(const auto& LeadDone:LeadRunsDrawn)
+        {
+            const FVector LeadAxis=LeadDone.Value-LeadDone.Key;
+            const double LeadSpan=LeadAxis.Size();
+            if(LeadSpan<.5)continue;
+            const FVector LeadDir=LeadAxis/LeadSpan;
+            for(int32 LeadK=LeadOpen.Num()-1;LeadK>=0;--LeadK)
+            {
+                const FVector PieceFrom=LeadOpen[LeadK].Key,PieceTo=LeadOpen[LeadK].Value;
+                const FVector RelFrom=PieceFrom-LeadDone.Key,RelTo=PieceTo-LeadDone.Key;
+                const double AlongFrom=FVector::DotProduct(RelFrom,LeadDir),AlongTo=FVector::DotProduct(RelTo,LeadDir);
+                // Within 6 mm of the earlier run over its whole length.
+                if((RelFrom-LeadDir*AlongFrom).SizeSquared()>.36 || (RelTo-LeadDir*AlongTo).SizeSquared()>.36)continue;
+                const double AlongLow=FMath::Min(AlongFrom,AlongTo),AlongHigh=FMath::Max(AlongFrom,AlongTo);
+                const double CutLow=FMath::Max(AlongLow,0.),CutHigh=FMath::Min(AlongHigh,LeadSpan);
+                if(CutHigh-CutLow<.2)continue;
+                auto PieceAt=[&](double Along){ return PieceFrom+(PieceTo-PieceFrom)*((Along-AlongFrom)/(AlongTo-AlongFrom)); };
+                const FVector HeadEnd=PieceAt(CutLow),TailStart=PieceAt(CutHigh),HeadStart=PieceAt(AlongLow),TailEnd=PieceAt(AlongHigh);
+                LeadOpen.RemoveAtSwap(LeadK);
+                if(CutLow-AlongLow>.2)LeadOpen.Emplace(HeadStart,HeadEnd);
+                if(AlongHigh-CutHigh>.2)LeadOpen.Emplace(TailStart,TailEnd);
+            }
+        }
+        for(const auto& LeadPiece:LeadOpen)PaintLead(LeadPiece.Key,LeadPiece.Value);
+        LeadRunsDrawn.Emplace(LeadFrom,LeadTo);
+    }
     void CrossLeads(const solar::Build& B)
     {
         for(auto& Table:LeadHops)Table.Count=0;
@@ -2606,13 +2644,24 @@ public:
         const double Diameter=Plan && Active?(Draft?3.7:1.72):1.26;
         auto CableSegment=[&](FVector Start,FVector End){
             const solar::V A{Start.X,Start.Y,Start.Z},Z{End.X,End.Y,End.Z};
-            if(!Split && !Micro){JacketBeam(Clearance,A,Z,Diameter,Color);return;}
+            if(!Split && !Micro){
+                if(Active){JacketBeam(Clearance,A,Z,Diameter,Color);return;}
+                FreshLeadRun(Start,End,[&](FVector PieceA,FVector PieceZ){
+                    JacketBeam(Clearance,solar::V{PieceA.X,PieceA.Y,PieceA.Z},solar::V{PieceZ.X,PieceZ.Y,PieceZ.Z},Diameter,Color);
+                });
+                return;
+            }
             // A finished pair is one dark run of 14 mm. Seen in the engine:
             // the two 6 mm leads, one of them red, broke up into flickering
             // dashes on the tiles and the wall from the operation camera.
             // The lead in hand and the planning view keep both poles.
             // The planning view from above draws it a little heavier still.
-            if(!Active){JacketBeam(Clearance,A,Z,Plan?2.:1.4,Line.valid?Rubber:Color);return;}
+            if(!Active){
+                FreshLeadRun(Start,End,[&](FVector PieceA,FVector PieceZ){
+                    JacketBeam(Clearance,solar::V{PieceA.X,PieceA.Y,PieceA.Z},solar::V{PieceZ.X,PieceZ.Y,PieceZ.Z},Plan?2.:1.4,Line.valid?Rubber:Color);
+                });
+                return;
+            }
             const auto Offset=Split?YOffset(1):HMSPair(1);
             const double Width=Plan && Active?Diameter*.67:Split?.78:.62;
             for(int Pole:{-1,1}){

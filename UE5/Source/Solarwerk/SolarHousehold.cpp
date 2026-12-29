@@ -1155,8 +1155,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             Label(380,588,FString::Printf(TEXT("%d %%"),Percent),19,Shade,69,true);
         }
         else Box(CardL,617,CardR-CardL,1,Edge);
-        Label(CardL,630,TEXT("Schätzung im Spiel, keine Messwerte."),15,Soft,352);
-        Label(CardL,651,B.storage()>0.?TEXT("PV inkl. Ladung · AC-Limit am Hausnetz"):
+        Label(CardL,640,B.storage()>0.?TEXT("PV inkl. Ladung · AC-Limit am Hausnetz"):
             TEXT("Wetter und Strompreis sind Annahmen."),15,Soft,352);
         const auto PhoneEntry=solarphone::launch;
         const bool Pending=L.incident();
