@@ -9,10 +9,49 @@ namespace solarfront
 struct Rect
 {
     float x,y,w,h;
-    bool hit(float X,float Y) const { return X>=x && X<x+w && Y>=y && Y<y+h; }
+    // Follows the dock plan below, like the HUD primitives that draw it.
+    bool hit(float X,float Y) const;
     float center() const { return x+w*.5f; }
     float mid() const { return y+h*.5f; }
 };
+// High-resolution density. The cards of a docked screen are drawn smaller
+// and pulled towards their window corner, so a 1080p window shows type at
+// the size of the art-direction mock. A window 810 px tall or less keeps the
+// 1.008 size. A group is a region of the 1440 x 810 layout with the corner
+// (ax, ay) it hangs from. The HUD primitives and Rect::hit look a shape up by
+// its centre, so layout code and replays keep their coordinates.
+struct DockGroup { float x0,y0,x1,y1,ax,ay; };
+struct DockPlan
+{
+    int count=0;
+    DockGroup groups[6]{};
+    float scale=1.f,left=0.f,top=0.f,right=1440.f,bottom=810.f;
+    int find(float X,float Y) const
+    {
+        if(scale>.999f) return -1;
+        for(int I=0;I<count;++I)
+            if(X>=groups[I].x0 && X<groups[I].x1 && Y>=groups[I].y0 && Y<groups[I].y1) return I;
+        return -1;
+    }
+    void place(int G,float& X,float& Y) const
+    {
+        const auto& D=groups[G];
+        X=left+D.ax*(right-left)+scale*(X-D.ax*1440.f);
+        Y=top+D.ay*(bottom-top)+scale*(Y-D.ay*810.f);
+    }
+};
+inline DockPlan dockPlan;
+inline float dockScale(float W,float H)
+{
+    const float Tall=FMath::Min(W/1440.f,H/810.f)*810.f;
+    return FMath::Clamp(1.f-(Tall-810.f)/270.f*.22f,.78f,1.f);
+}
+inline bool Rect::hit(float X,float Y) const
+{
+    float U=x,V=y,S=1.f;
+    if(const int G=dockPlan.find(x+w*.5f,y+h*.5f);G>=0) { dockPlan.place(G,U,V); S=dockPlan.scale; }
+    return X>=U && X<U+w*S && Y>=V && Y<V+h*S;
+}
 constexpr int menuOrder(int I) { return I<2?I:5-I; }
 constexpr Rect classicEntry(int I) { return {76,434.f+75.f*menuOrder(I),378,62}; }
 // Home screen in the art-direction layout. Lengths are in em. 86 em span a

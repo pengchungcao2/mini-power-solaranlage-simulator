@@ -348,6 +348,13 @@ void CutPanel(UCanvas* Surface,FVector2D Origin,FVector2D Span,double Cut,FLinea
 
 void ASolarHUD::Shade(float X,float Y,float W,float H,const FLinearColor& From,const FLinearColor& To)
 {
+    // Dock plan (SolarFront.h). Full-frame fades stay where they are.
+    if(!(W>700.f && H>500.f))
+        if(const int Dock=solarfront::dockPlan.find(X+W*.5f,Y+H*.5f);Dock>=0)
+        {
+            solarfront::dockPlan.place(Dock,X,Y);
+            W*=solarfront::dockPlan.scale; H*=solarfront::dockPlan.scale;
+        }
     const FVector2D A(LeftMargin+Unit*X,TopMargin+Unit*Y), B(Unit*W,0), C(0,Unit*H);
     TArray<FCanvasUVTri> List;
     List.Reserve(2);
@@ -359,6 +366,13 @@ void ASolarHUD::Shade(float X,float Y,float W,float H,const FLinearColor& From,c
 void ASolarHUD::Round(float X,float Y,float W,float H,float Radius,const FLinearColor& Color)
 {
     if(W<=0 || H<=0) return;
+    // Dock plan (SolarFront.h). Full-frame fades stay where they are.
+    if(!(W>700.f && H>500.f))
+        if(const int Dock=solarfront::dockPlan.find(X+W*.5f,Y+H*.5f);Dock>=0)
+        {
+            solarfront::dockPlan.place(Dock,X,Y);
+            W*=solarfront::dockPlan.scale; H*=solarfront::dockPlan.scale; Radius*=solarfront::dockPlan.scale;
+        }
     if(Radius<=.1f)
     {
         DrawRect(Color,LeftMargin+Unit*X,TopMargin+Unit*Y,Unit*W,Unit*H);
@@ -424,6 +438,12 @@ void ASolarHUD::Box(float X,float Y,float W,float H,const FLinearColor& Color)
 
 void ASolarHUD::Line(float X1,float Y1,float X2,float Y2,float Weight,const FLinearColor& Color)
 {
+    if(const int Dock=solarfront::dockPlan.find((X1+X2)*.5f,(Y1+Y2)*.5f);Dock>=0)
+    {
+        solarfront::dockPlan.place(Dock,X1,Y1);
+        solarfront::dockPlan.place(Dock,X2,Y2);
+        Weight*=solarfront::dockPlan.scale;
+    }
     DrawLine(LeftMargin+Unit*X1,TopMargin+Unit*Y1,LeftMargin+Unit*X2,TopMargin+Unit*Y2,Color,Unit*Weight);
 }
 void ASolarHUD::Arrow(float X,float Y,float R,const FLinearColor& Tint,bool Left)
@@ -483,6 +503,11 @@ void ASolarHUD::Typeface(float X,float Y,const FString& Value,float Height,const
 void ASolarHUD::DrawFace(float X,float Y,const FString& Value,float Height,const FLinearColor& Tint,float Width,bool Center,int Weight)
 {
     if(Value.IsEmpty()) return;
+    if(const int Dock=solarfront::dockPlan.find(X,Y+Height*.5f);Dock>=0)
+    {
+        solarfront::dockPlan.place(Dock,X,Y);
+        Height*=solarfront::dockPlan.scale; Width*=solarfront::dockPlan.scale;
+    }
     const float Pixels=FMath::Max(8.f,Unit*Height);
     // FCanvasSimpleTextItem checks the UFont's cache policy before using
     // the composite face from SlateFontInfo, even for file-backed fonts.
@@ -684,6 +709,8 @@ void ASolarHUD::HomeSheet(const ASolarPawn& P)
     {
         const auto R=L.info;
         Hover(R.x,R.y,R.w,R.h,.9f*E);
+        // White on the scene: a soft plate keeps it readable on pale plaster.
+        Round(R.x,R.y,R.w,R.h,.9f*E,rgb(0x10283a,.34f));
         Typeface(R.center(),R.mid()-Small*.5f,TEXT("Impressum & Datenschutz"),Small,Chalk,R.w-1.2f*E,true,0);
     }
     Pill(L.quit);
@@ -2192,19 +2219,45 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
 
 void ASolarHUD::Hover(float X,float Y,float W,float H,float Radius)
 {
-    if(HotX>=X && HotX<X+W && HotY>=Y && HotY<Y+H)
+    // Round places the wash. Compare against the same docked rectangle.
+    if(solarfront::Rect{X,Y,W,H}.hit(HotX,HotY))
         Round(X,Y,W,H,Radius,solarui::HoverWash);
 }
 
 void ASolarHUD::Chip(float X,float Y,float W,float H,const FString& Title,bool Primary,bool Selected)
 {
     using namespace solarui;
-    const float Corner=Primary?13.f:7.f;
+    // Pill of the art-direction mock: soft round ends, semibold caption, and
+    // a trailing shortcut (" · B", " · F9", " · Tab") in its own key cap.
+    const float Corner=FMath::Min(H*.36f,16.f);
     Round(X,Y,W,H,Corner,Primary?Gold:Selected?Teal:Sub);
-    if(Selected && !Primary) Box(X,Y+H*.25f,3,H*.5f,Mint);
     Hover(X,Y,W,H,Corner);
     const float TextHeight=FMath::Min(H*.45f,Primary?25.f:22.f);
-    Typeface(X+W*.5f,Y+(H-TextHeight)*.5f,Title,TextHeight,Primary?OnAccent:Selected?Mint:Snow,W-22,true,1);
+    const auto Tint=Primary?OnAccent:Selected?Mint:Snow;
+    const int Face=Primary?1:0;
+    const FString Caption=Local(Title);
+    int32 Cut=INDEX_NONE;
+    FString Name,Hint;
+    if(Caption.FindLastChar(TCHAR(0x00b7),Cut) && Cut>0 && Cut<Caption.Len()-1)
+    {
+        Name=Caption.Left(Cut).TrimEnd();
+        Hint=Caption.Mid(Cut+1).TrimStartAndEnd();
+    }
+    const bool Shortcut=!Name.IsEmpty() && ((Hint.Len()==1 && (FChar::IsUpper(Hint[0]) || FChar::IsDigit(Hint[0]))) ||
+        Hint==TEXT("Tab") || Hint==TEXT("Esc") ||
+        (Hint.Len()>=2 && Hint.Len()<=3 && Hint[0]==TEXT('F') && FChar::IsDigit(Hint[1]) && FChar::IsDigit(Hint[Hint.Len()-1])));
+    const float CapText=TextHeight*.72f;
+    const float CapW=Shortcut?FMath::Max(H*.56f,FaceWidth(Hint,CapText,0)+H*.3f):0.f;
+    if(!Shortcut || W<CapW*2.6f)
+    {
+        DrawFace(X+W*.5f,Y+(H-TextHeight)*.5f,Caption,TextHeight,Tint,W-22,true,Face);
+        return;
+    }
+    const float CapH=H*.52f,CapX=X+W-CapW-H*.24f;
+    Round(CapX,Y+(H-CapH)*.5f,CapW,CapH,CapH*.26f,Primary?rgb(0x04121c,.13f):rgb(0x16242e,.09f));
+    DrawFace(CapX+CapW*.5f,Y+(H-CapText)*.5f,Hint,CapText,Primary?OnAccent:Selected?Mint:Soft,CapW-4,true,0);
+    const float Room=CapX-X-H*.12f;
+    DrawFace(X+Room*.5f+H*.06f,Y+(H-TextHeight)*.5f,Name,TextHeight,Tint,Room-14,true,Face);
 }
 
 void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
@@ -2683,10 +2736,23 @@ void ASolarHUD::DrawHUD()
     Unit=FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f);
     LeftMargin=(Canvas->SizeX-Unit*1440.f)*.5f;
     TopMargin=(Canvas->SizeY-Unit*810.f)*.5f;
-    {
-        static const bool Classic=FParse::Param(FCommandLine::Get(),TEXT("SolarClassicHome"));
-        solarfront::homeLayout=solarfront::planHome(float(Canvas->SizeX),float(Canvas->SizeY),Classic);
-    }
+    static const bool Classic=FParse::Param(FCommandLine::Get(),TEXT("SolarClassicHome"));
+    solarfront::homeLayout=solarfront::planHome(float(Canvas->SizeX),float(Canvas->SizeY),Classic);
+    // Live overview: dashboard to the top left, actions to the top right,
+    // view switch and the tab bar to the bottom centre. Other pages and all
+    // dialogs keep the plain frame until each has been laid out.
+    solarfront::DockPlan LiveDock;
+    LiveDock.scale=Classic?1.f:solarfront::dockScale(float(Canvas->SizeX),float(Canvas->SizeY));
+    LiveDock.left=-LeftMargin/Unit; LiveDock.right=1440.f+LeftMargin/Unit;
+    LiveDock.top=-TopMargin/Unit; LiveDock.bottom=810.f+TopMargin/Unit;
+    LiveDock.count=4;
+    LiveDock.groups[0]={-4000.f,-4000.f,470.f,705.f,0.f,0.f};
+    LiveDock.groups[1]={500.f,-4000.f,5000.f,230.f,1.f,0.f};
+    LiveDock.groups[2]={470.f,590.f,5000.f,5000.f,.5f,1.f};
+    LiveDock.groups[3]={-4000.f,705.f,5000.f,5000.f,.5f,1.f};
+    const bool LiveSheet=PlayerView->Life.active && PlayerView->AppView==0 && !PlayerView->UpgradeComparing;
+    solarfront::dockPlan=LiveSheet && !PlayerView->SettingsOpen && !PlayerView->MaterialsOpen &&
+        PlayerView->CityChoice<0 && !PlayerView->StartTime.open?LiveDock:solarfront::DockPlan{};
     float MX=-1.f,MY=-1.f;
     auto* PC=GetOwningPlayerController();
     const bool Pointing=PC && PC->bShowMouseCursor && solarrun::Pointer(PC,MX,MY);
@@ -2705,7 +2771,13 @@ void ASolarHUD::DrawHUD()
     {
         HotX=HotY=-1.f;
         if(PlayerView->AppView==8) TestBenchPanel(*PlayerView);
-        else LifeScreen(*PlayerView);
+        else
+        {
+            // The dashboard behind the dialog keeps its docked size.
+            if(LiveSheet) solarfront::dockPlan=LiveDock;
+            LifeScreen(*PlayerView);
+            solarfront::dockPlan=solarfront::DockPlan{};
+        }
         HotX=Pointing?MX:-1.f;
         HotY=Pointing?MY:-1.f;
         StartTimePanel(*PlayerView);
