@@ -30,9 +30,17 @@ constexpr Rect loadStep(int Line,int Field,int Dir)
 }
 constexpr float left(int Col) { return 24.f+468.f*Col; }
 constexpr Rect view(int Col){return {left(Col),204,456,251};}
-constexpr Rect pairView(int Col){return {39.f+708.f*Col,243,654,290};}
-// Before and after in figures, on the same screen below the two views.
-constexpr Rect pairFigures{24,574,1392,198};
+// Quoted comparison: the two views and the figures below them scroll as one
+// sheet between the tab row and the bottom line. Lift is the scroll offset
+// in logical pixels; drawing and input pass the same value.
+constexpr float pairTravel=42.f;
+constexpr Rect pairView(int Col,float Lift=0.f){return {39.f+708.f*Col,243.f-Lift,654,340};}
+constexpr Rect pairFigures(float Lift=0.f){return {24,620.f-Lift,1392,198};}
+constexpr Rect pairHead{0,154,1440,42},pairFoot{0,780,1440,30},pairMore{1190,783,226,24};
+// Unscrolled, the head of the figures and their first lines show above the
+// bottom line; fully scrolled, the views stay clear of the tab row.
+static_assert(pairView(0,pairTravel).y>=pairHead.y+pairHead.h && pairFigures().y+80<=pairFoot.y &&
+              pairFigures(pairTravel).y+pairFigures().h<=pairFoot.y);
 constexpr Rect restore(int Col){return {left(Col)+329,213,117,34};}
 constexpr Rect control(int Col,int Dir,int Row)
 {

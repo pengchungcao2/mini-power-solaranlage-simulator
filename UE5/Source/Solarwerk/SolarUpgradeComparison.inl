@@ -208,7 +208,7 @@ void ASolarHUD::UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double G
     Q.Exact=true;
     if(Optimizer) Q.Tigo=G.tigoQuote(L,Pawn.TigoPanel);
     else Q.Offer=G.upgradeOffer(Pawn.UpgradeChoice);
-    const auto Sheet=solartestui::pairFigures;
+    const auto Sheet=solartestui::pairFigures(Pawn.PairLift);
     Round(Sheet.x,Sheet.y+3,Sheet.w,Sheet.h,18,rgb(0x1e3c5a,.10f));
     Round(Sheet.x,Sheet.y,Sheet.w,Sheet.h,16,Ink);
     const auto* E=Read(Pawn,Q);
