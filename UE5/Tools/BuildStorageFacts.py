@@ -59,7 +59,8 @@ def main():
         '// ID, nominal Wh, warranty years, warranted capacity %, Wh per warranted unit, MWh per unit,',
         '// warranted cycles, cycles in the data sheet, capacity % after those, standby grid W,',
         '// standby battery W, share of the nominal capacity at the grid %, capacity fade % a year,',
-        '// capacity fade % per 100 full cycles, discharge floor %, AC to AC %. Minus one is not known.',
+        '// capacity fade % per 100 full cycles, discharge floor %, AC to AC %, and where fade, standby',
+        '// and AC to AC come from: 1 the model itself, 2 brand mean, 3 class mean. Minus one is not known.',
     ]
     count = 0
     for key, age in aging.items():
@@ -77,6 +78,13 @@ def main():
             grid_idle = number(idle.get('pair_grid_w'))
         if battery_idle < 0 and paired:
             battery_idle = number(idle.get('pair_battery_w'))
+        fade_basis = {'warranty': 1., 'measured': 1., 'fallback_brand': 2.}.get(fade.get('basis'), 3.)
+        own = number(idle.get('grid_idle_w')) >= 0 or number(idle.get('battery_idle_w')) >= 0
+        idle_basis = 1. if own or idle.get('pair_basis') == 'measured' else \
+            {'brand_mean': 2., 'class_mean': 3.}.get(idle.get('pair_basis'), -1.)
+        way = trip.get(key, {}).get('basis', '')
+        trip_basis = -1. if number(trip.get(key, {}).get('ac_roundtrip_filled_pct')) < 0 else \
+            1. if way == 'gemessen' else 2. if way == 'Markenmittel' else 3.
         share = number(use.get('grid_share_pct')) if use.get('grid_basis') in ('measured', 'brand_mean', 'class_mean') else -1.
         row = [number(age.get('nominal_wh')), warranty, retention,
                number(age.get('unit_wh')) if retention >= 0 else -1.,
@@ -87,7 +95,8 @@ def main():
                number(fade.get('calendar_fade_pct_per_year')),
                number(fade.get('cycle_fade_pct_per_100_cycles')),
                floor(soc.get(key, {})),
-               number(trip.get(key, {}).get('ac_roundtrip_filled_pct'))]
+               number(trip.get(key, {}).get('ac_roundtrip_filled_pct')),
+               fade_basis, idle_basis, trip_basis]
         lines.append('    {"%s",%s},' % (key, ','.join(short(v) for v in row)))
         count += 1
     missing = [key for key in filled if key not in aging]

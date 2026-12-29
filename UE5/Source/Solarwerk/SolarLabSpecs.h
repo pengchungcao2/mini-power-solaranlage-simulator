@@ -19,6 +19,9 @@ struct Fact
     float nominalWh,warrantyYears,retentionPct,unitWh,throughputMWh,limitCycles;
     float specCycles,specFloorPct,standbyGridW,standbyBatteryW,gridSharePct;
     float fadeYearPct,fadeCyclesPct,floorPct,acTripPct;
+    // Where fade, standby and AC to AC come from: 1 the model itself (terms
+    // or a test), 2 the mean of its brand, 3 the mean of its class.
+    float fadeBasis,idleBasis,tripBasis;
 };
 inline constexpr Fact facts[]={
 #include "SolarStorageFacts.inl"
