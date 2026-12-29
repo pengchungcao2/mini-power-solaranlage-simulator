@@ -2839,7 +2839,8 @@ void ASolarSet::Environment(const solar::Build& B)
 {
     // Do not generate and diff thousands of identical transforms on every
     // click in the planner, on commissioning or on a same-house reload.
-    const FSolarExteriorStamp Next(B);
+    FSolarExteriorStamp Next(B);
+    Next.Scenery=solarlook::Scene.Surroundings;
     if(OpenPans.IsEmpty() && LastExterior.IsSet() && LastExterior.GetValue()==Next) return;
     LastExterior=Next;
     FSolarPainter Painter(*this);

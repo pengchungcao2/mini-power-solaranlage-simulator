@@ -19,6 +19,30 @@ static void SolarApplyResolution(const solarsettings::Preferences& S,bool Automa
     }
 }
 
+// Scenery picked in the game, an optional key of the preferences file. A
+// -SolarUmgebung= start parameter wins for its session and is not stored
+// unless the player picks another scenery in that session.
+static int32 SolarStoredSurroundings=-1;
+static bool SolarSurroundingsPicked=false;
+static bool SolarSurroundingsForced()
+{
+    FString Name;
+    return FParse::Value(FCommandLine::Get(),TEXT("-SolarUmgebung="),Name);
+}
+int32 ASolarPawn::SurroundingsKind() const { return solarlook::Scene.Surroundings; }
+void ASolarPawn::ChooseSurroundings(int32 Kind)
+{
+    Kind=FMath::Clamp(Kind,0,2);
+    if(Kind==solarlook::Scene.Surroundings) return;
+    solarlook::Scene.Surroundings=Kind;
+    SolarSurroundingsPicked=true;
+    SavePreferences();
+    // The exterior stamp carries the scenery, so this rebuilds the village.
+    // The snow layer is laid again on the next tick, as after an edit.
+    if(Yard) Yard->Environment(Session.cfg);
+    LastCover=-1;
+}
+
 bool ASolarPawn::LoadPreferences()
 {
     using solarsettings::Preferences;
@@ -45,6 +69,17 @@ bool ASolarPawn::LoadPreferences()
     int32 Window=0;
     if(Found && FParse::Value(*Data,TEXT("Resolution="),Window) && Window>=0 && Window<int32(UE_ARRAY_COUNT(solarsettings::Resolutions)))
         Read.resolution=Window;
+    // Optional since 1.009. Without the key the start-up scenery stays.
+    int32 Scenery=-1;
+    if(Found && FParse::Value(*Data,TEXT("Surroundings="),Scenery) && Scenery>=0 && Scenery<=2)
+    {
+        SolarStoredSurroundings=Scenery;
+        if(!SolarSurroundingsForced() && !SolarSurroundingsPicked && solarlook::Scene.Surroundings!=Scenery)
+        {
+            solarlook::Scene.Surroundings=Scenery;
+            if(Yard) Yard->Environment(Session.cfg);
+        }
+    }
     Settings=Found?Read:Preferences{};
     SolarApplyResolution(Settings,Tour.IsValid() || CaptureIndex>=0);
     SavedPreferences=Settings;
@@ -64,7 +99,10 @@ bool ASolarPawn::SavePreferences()
         Written.quality=SavedPreferences.quality;
         Written.scale=SavedPreferences.scale;
     }
-    if(Written==SavedPreferences && !SettingsWriteFailed) return true;
+    const int32 Scenery=SolarSurroundingsForced() && !SolarSurroundingsPicked?SolarStoredSurroundings:solarlook::Scene.Surroundings;
+    // A file without the key and the village as built are the same state.
+    const bool SameScenery=Scenery==SolarStoredSurroundings || (Scenery<=0 && SolarStoredSurroundings<=0);
+    if(Written==SavedPreferences && !SettingsWriteFailed && SameScenery) return true;
     const FString Data=FString::Printf(TEXT("[Solarwerk]\nVersion=1\nMainVolume=%d\nEffectVolume=%d\nRadioVolume=%d\nQuality=%d\nRenderScale=%d\nResolution=%d\nLanguage=%s\n"),
         Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale,Written.resolution,
         UTF8_TO_TCHAR(solartext::codes[Written.language]));
@@ -72,7 +110,8 @@ bool ASolarPawn::SavePreferences()
     const FString Temporary=PreferencesFile+TEXT(".tmp");
     const FString Directory=FPaths::GetPath(PreferencesFile);
     SettingsWriteFailed=!((Files.DirectoryExists(*Directory) || Files.MakeDirectory(*Directory,true)) &&
-        FFileHelper::SaveStringToFile(Data,*Temporary,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) &&
+        FFileHelper::SaveStringToFile(Scenery>=0?Data+FString::Printf(TEXT("Surroundings=%d\n"),Scenery):Data,
+            *Temporary,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) &&
         Files.Move(*PreferencesFile,*Temporary,true));
     if(SettingsWriteFailed)
     {
@@ -80,6 +119,7 @@ bool ASolarPawn::SavePreferences()
         return false;
     }
     SavedPreferences=Written;
+    if(Scenery>=0) SolarStoredSurroundings=Scenery;
     UE_LOG(LogTemp,Display,TEXT("SolarSettings saved qa=%d main=%d effects=%d radio=%d quality=%d scale=%d"),
         int32(Tour.IsValid()),Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale);
     return true;

@@ -771,7 +771,7 @@ void ASolarPawn::CityInput(APlayerController* PC)
     const bool Click=Press(EKeys::LeftMouseButton) && solarrun::Pointer(PC,X,Y);
     auto& Coords=CityCoordinates;
     auto On=[&](solarfront::Rect R){return Click && R.hit(X,Y);};
-    if(Press(EKeys::Escape) || (!Coords.entering && Press(EKeys::BackSpace)) || On(solarcity::cancel))
+    if(Press(EKeys::Escape) || (!Coords.entering && !Coords.map && Press(EKeys::BackSpace)) || On(solarcity::cancel))
     {
         Coords={};
         CityChoice=-1;
@@ -781,10 +781,45 @@ void ASolarPawn::CityInput(APlayerController* PC)
     if(On(solarcity::toggle) || Press(EKeys::K))
     {
         Coords.entering=!Coords.entering;
+        Coords.map=false;
         return;
     }
+    // Map of Europe: the same weather cells as the coordinate fields.
+    if(On(solarcity::mapSwitch) || Press(EKeys::M))
+    {
+        if(Coords.map) Coords.map=false;
+        else Coords.openMap(AppView==8?TestBench.city():Session.cfg.city);
+        return;
+    }
+    static const FKey Digits[]={EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,
+        EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::NumPadZero,EKeys::NumPadOne,
+        EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,EKeys::NumPadFive,EKeys::NumPadSix,
+        EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine};
     int Region=-1;
-    if(Coords.entering)
+    if(Coords.map)
+    {
+        for(int I=0;I<2;++I) if(On(solarcity::mapInput(I))) { Coords.field=I; return; }
+        if(Press(EKeys::Tab)) { Coords.field=1-Coords.field; return; }
+        const int DX=int(Press(EKeys::Right))-int(Press(EKeys::Left));
+        const int DY=int(Press(EKeys::Down))-int(Press(EKeys::Up));
+        if(DX || DY) { Coords.step(DX,DY); return; }
+        int MapCol=-1,MapRow=-1;
+        if(Click && solarcity::mapAt(X,Y,MapCol,MapRow))
+        {
+            // Open water is not offered by the pointer. Typed positions
+            // still reach every cell with weather data.
+            if(solarcity::europe::isLand(MapCol,MapRow)) Coords.pick(MapCol,MapRow);
+            return;
+        }
+        if(Press(EKeys::BackSpace)) { Coords.type('\b'); return; }
+        if(Press(EKeys::Delete)) { Coords.type('x'); return; }
+        if(Press(EKeys::Period) || Press(EKeys::Decimal) || Press(EKeys::Comma)) Coords.type('.');
+        if(Press(EKeys::Hyphen) || Press(EKeys::Subtract)) Coords.type('-');
+        for(int I=0;I<20;++I) if(Press(Digits[I])) Coords.type(char('0'+I%10));
+        if(!On(solarcity::mapApply) && !Press(EKeys::Enter)) return;
+        Region=Coords.station;
+    }
+    else if(Coords.entering)
     {
         for(int I=0;I<2;++I) if(On(solarcity::input(I))) { Coords.field=I; return; }
         if(Press(EKeys::Tab) || Press(EKeys::Up) || Press(EKeys::Down) || (Press(EKeys::Enter) && !Coords.field))
@@ -793,10 +828,6 @@ void ASolarPawn::CityInput(APlayerController* PC)
         if(On(solarcity::clear) || Press(EKeys::Delete)) { Coords.type('x'); return; }
         if(Press(EKeys::Period) || Press(EKeys::Decimal) || Press(EKeys::Comma)) Coords.type('.');
         if(Press(EKeys::Hyphen) || Press(EKeys::Subtract)) Coords.type('-');
-        static const FKey Digits[]={EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,
-            EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::NumPadZero,EKeys::NumPadOne,
-            EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,EKeys::NumPadFive,EKeys::NumPadSix,
-            EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine};
         for(int I=0;I<20;++I) if(Press(Digits[I])) Coords.type(char('0'+I%10));
         for(int I=0;I<12;++I) if(On(solarcity::key(I))) Coords.type(solarcity::keys[I]);
         if(!On(solarcity::apply) && !Press(EKeys::Enter)) return;
@@ -1045,6 +1076,13 @@ void ASolarPawn::Config(APlayerController* PC)
                 Spin(height,3); Spin(heading,4);
                 if(funds.hit(X,Y)) {BudgetDrag=true; Row=9;}
                 if(block.hit(X,Y)) {Row=10; By=1;}
+                // Scenery only: no build value changes, so no row is stepped.
+                if(!CareerMode && !B.emptyLot)
+                    for(int I=0;I<2;++I) if(scenery(I).hit(X,Y))
+                    {
+                        ChooseSurroundings(SurroundingsKind()==I+1?0:I+1);
+                        return;
+                    }
                 if(!CareerMode)
                 {
                     if(shellReset.hit(X,Y))
