@@ -100,7 +100,7 @@ struct Levels
         t.gain=gain[t.hour];
     }
 };
-inline void levels(const Life& house,const double* loads,Levels& out)
+inline void householdLevels(const Life& house,const double* loads,Levels& out)
 {
     out.fine=loadseconds::enabled();
     if(!out.fine) return;
@@ -412,7 +412,7 @@ inline Comparison annual(const Build& b,const Life& house,Window window={},const
     double loads[24]{};
     for(int h=0;h<24;++h) loads[h]=detail::demand(house,h);
     const auto fine=std::make_unique<detail::Levels>();
-    detail::levels(house,loads,*fine);
+    detail::householdLevels(house,loads,*fine);
     int index=0,dayIndex=0;
     for(int m=0;m<12;++m)
     {

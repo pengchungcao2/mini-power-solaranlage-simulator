@@ -312,7 +312,7 @@ inline Year annual(const Build& b,const Life& house,Plan plan,gridcharge::Window
     double loads[24]{};
     for(int h=0;h<24;++h) loads[h]=gd::demand(house,h);
     auto in=std::make_unique<Input>();
-    gd::levels(house,loads,in->levels);
+    gd::householdLevels(house,loads,in->levels);
     int index=0,dayIndex=0;
     {
         // The car follows the solar-only export, as in the grid comparison.
