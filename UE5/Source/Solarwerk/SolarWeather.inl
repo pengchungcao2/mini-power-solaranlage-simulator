@@ -70,7 +70,7 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
         Color=Color*(1.f-(Field?.21f:.49f)*Rain);
         const FLinearColor IceTint=Field?FLinearColor(1.61f,1.93f,3.8f):
                                    Clay?FLinearColor(1.44f,3.63f,6.12f):FLinearColor(.88f,.95f,1.08f);
-        Color=FMath::Lerp(Color,IceTint,Snow*(Wood?.08f:Clay?(Ref.Value.R>.66f?1.f:.89f):.89f));
+        Color=FMath::Lerp(Color,IceTint,Snow*(Wood?.08f:Clay?(Ref.Value.R>.66f?1.f:.96f):.89f));
         Color.A=1.f;
         MID->SetVectorParameterValue(TEXT("Color"),Color);
         MID->SetScalarParameterValue(TEXT("Roughness"),FMath::Lerp(Ref.Value.A,Field?.64f:.26f,Rain));

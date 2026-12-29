@@ -45,6 +45,9 @@ constexpr Finish finish(int rgb)
         if(!i) continue;
         if(rgb==tiles[i] || rgb==tint(tiles[i],-8) || rgb==tint(tiles[i],6) || rgb==tint(tiles[i],-14))
             return Finish::Clay;
+        // The slope uses a narrower range than the ridge and verge above.
+        if(rgb==tint(tiles[i],-5) || rgb==tint(tiles[i],4) || rgb==tint(tiles[i],-9))
+            return Finish::Clay;
         if(rgb==tint(tiles[i],2) || rgb==tint(tiles[i],-3)) return Finish::Mineral;
     }
     return Finish::Existing;

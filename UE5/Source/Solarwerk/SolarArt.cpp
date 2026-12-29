@@ -196,6 +196,9 @@ void ASolarSet::Lighting()
     Sun->SetMobility(EComponentMobility::Movable);
     Sun->SetupAttachment(GetRootComponent());
     Sun->SetAtmosphereSunLight(true);
+    // Sun and moon are both directional. Name the one that feeds forward
+    // shading, translucency and the fog volume, or the engine warns on screen.
+    Sun->SetForwardShadingPriority(1);
     Sun->SetLightSourceAngle(solarlook::Scene.SunWidth);
     Sun->SetVolumetricScatteringIntensity(Sun->VolumetricScatteringIntensity*solarlook::Scene.VolumeGain);
     // Keep fine contact shadows local to the junction, even in a wide view.
@@ -678,9 +681,13 @@ public:
                     {
                         // Fired batches differ in hue as well as value: a bleached
                         // orange, the common red, a browner red and a sooty old pan.
+                        // All three stay within about a seventh of the common red.
+                        // At a third the roof read as a chequerboard from above.
                         SurfaceColor=Tint==Brick?FLinearColor(.68f,.44f,.38f):
-                            Tint==0xb05d43?FLinearColor(.80f,.51f,.40f):
-                            Tint==0x94452e?FLinearColor(.59f,.37f,.335f):FLinearColor(.46f,.34f,.32f);
+                            Tint==0xb05d43?FLinearColor(.734f,.472f,.389f):
+                            Tint==0x94452e?FLinearColor(.64f,.408f,.36f):FLinearColor(.58f,.395f,.353f);
+                        // Half the facade-scale stain stored in the material.
+                        Mat->SetScalarParameterValue(TEXT("Patina"),.28f);
                         if(Tint==Slate) SurfaceColor=FLinearColor(.115f,.32f,.74f);
                     }
                     // The source scans are coloured, especially the dark
@@ -1085,13 +1092,14 @@ public:
                         const double U=(I+.5)*Depth;
                         const double Lift=Rng.FRandRange(-.13f,.12f);
                         const int Batch=(Roof==Brick || CustomRoof)?Rng.RandRange(0,39):0;
-                        // No roof ages evenly. A slow drift across the slope moves
-                        // whole patches towards the darker or the bleached batch,
-                        // on top of the tile-by-tile scatter.
-                        const double Drift=std::sin(I*.61+J*.173+Y*.011)+std::sin(J*.437-I*.293+1.7);
-                        const int Aged=Batch+int(Drift*4.5);
-                        const int Tone=CustomRoof?solar::exterior::tint(Roof,Aged<2?-14:Aged<9?-8:Aged>=34?6:0):Roof!=Brick?Roof:
-                            Aged<(I==0?6:2)?0x894834:Aged<14?0x94452e:Aged>=33?0xb05d43:Brick;
+                        // No roof ages evenly, but the drift is slight and turns
+                        // within a few tiles. A slow one over the whole slope
+                        // gathered the darker and the bleached batches into
+                        // square patches. Two thirds of the tiles are the common red.
+                        const double Drift=std::sin(I*1.93+J*.81+Y*.011)+std::sin(J*1.37-I*1.09+1.7);
+                        const int Aged=Batch+int(Drift*1.6);
+                        const int Tone=CustomRoof?solar::exterior::tint(Roof,Aged<1?-9:Aged<9?-5:Aged>=35?4:0):Roof!=Brick?Roof:
+                            Aged<(I==0?4:1)?0x894834:Aged<9?0x94452e:Aged>=35?0xb05d43:Brick;
                         if(Exterior && Side<0. && Y==0.)
                         {
                             ClayPan(At(U,V,0.),Pitch,Depth,Spacing,Lift,Tone,(I<<16)|J);
