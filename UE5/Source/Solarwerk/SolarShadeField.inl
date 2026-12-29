@@ -63,6 +63,32 @@ struct ShadowField
     bool operator==(const ShadowField&) const=default;
     bool active() const { return items>0 || panels.size()>1; }
     double beamCover(int i,Sun sun) const { return sun.up<directUp?0.:cover(i,sun); }
+    // Beam opacity at each sampling point, 0..255 at (u+2)*5+(v+2). The cell
+    // groups of a module need to know where the shadow lies, not only its area.
+    void cells(int i,Sun sun,unsigned char* out) const
+    {
+        std::fill_n(out,25,static_cast<unsigned char>(0));
+        if(!active() || i<0 || i>=int(panels.size()) || sun.up<directUp) return;
+        const auto& p=panels[i];
+        const double sx=-sun.south*c-sun.west*s,sy=sun.south*s-sun.west*c;
+        Footprints fields;
+        if(panels.size()>1) fields.project(panels,i,sx,sy,sun.up);
+        const bool rows=fields.area()>0.;
+        for(int u=-2;u<=2;++u) for(int v=-2;v<=2;++v)
+        {
+            const double x=p.x+p.ux*u+p.vx*v, y=p.y+p.uy*u+p.vy*v, z=p.z+p.uz*u;
+            double shade=0.;
+            for(int j=0;j<items && shade<1.;++j) shade=std::max(shade,objects[j].opacity(x,y,z,sx,sy,sun.up));
+            const double open=(rows?fields.openCell(u,v):1.)*(1.-shade);
+            out[(u+2)*5+v+2]=static_cast<unsigned char>(std::lround(255.*std::clamp(1.-open,0.,1.)));
+        }
+    }
+    bool longU(int i) const
+    {
+        if(i<0 || i>=int(panels.size())) return true;
+        const auto& p=panels[i];
+        return p.ux*p.ux+p.uy*p.uy+p.uz*p.uz>=p.vx*p.vx+p.vy*p.vy;
+    }
     double cover(int i,Sun sun) const
     {
         if(!active() || i<0 || i>=int(panels.size()) || sun.up<=0.) return 0.;
