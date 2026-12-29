@@ -1266,12 +1266,13 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             Line(Leaf.x+Leaf.w-11,Leaf.mid()+4,Leaf.x+Leaf.w-7,Leaf.mid(),1.5f,Soft);
             if(WeatherPage)
             {
-                // aWATTar with the chosen strategy, once on the five-year
-                // mean of every date and once on a single year with its
-                // bright and dull days. Monthly irradiation is the same.
+                // aWATTar with the chosen strategy. The five-year mean of
+                // every date is the result and stands first; a single year
+                // with its bright and dull days stands beside it for
+                // reference only. Monthly irradiation is the same.
                 constexpr const TCHAR* Heads[]={TEXT("Fünfjahresmittel"),TEXT("Einzeljahr"),TEXT("Differenz")};
                 constexpr const TCHAR* Names[]={TEXT("Ertrag"),TEXT("Eigenverbrauch"),TEXT("Netzbezug"),TEXT("Ersparnis")};
-                for(int Kind=0;Kind<3;++Kind) DrawFace(yearColumn(Col,Kind),562,Local(Heads[Kind]),13.5f,Kind<2?Snow:Soft,100,true,1);
+                for(int Kind=0;Kind<3;++Kind) DrawFace(yearColumn(Col,Kind),562,Local(Heads[Kind]),13.5f,Kind?Soft:Snow,100,true,Kind?0:1);
                 const bool Both=Rates && Rates->Weather[0].valid && Rates->Weather[1].valid;
                 const int Picked=Both && Rates->Weather[0].supported?Chosen:0;
                 double Figures[2][4]{};
@@ -1292,7 +1293,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
                     const FString Suffix=Item==3?TEXT(" €"):TEXT(" kWh");
                     for(int Kind=0;Kind<2;++Kind)
                         DrawFace(yearColumn(Col,Kind),At,Both?Num(Figures[Kind][Item],0)+Suffix:FString(Rates?TEXT("–"):TEXT("…")),
-                            16.5f,Both?Snow:Soft,100,true,Both && Kind==1?1:0);
+                            16.5f,Both && !Kind?Snow:Soft,100,true,Both && !Kind?1:0);
                     if(!Both) continue;
                     // More purchase is the worse direction, more of the rest the better.
                     const double Gap=Figures[1][Item]-Figures[0][Item];
