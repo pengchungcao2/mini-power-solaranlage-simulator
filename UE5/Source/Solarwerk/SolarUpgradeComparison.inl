@@ -208,13 +208,13 @@ void ASolarHUD::UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double G
     Q.Exact=true;
     if(Optimizer) Q.Tigo=G.tigoQuote(L,Pawn.TigoPanel);
     else Q.Offer=G.upgradeOffer(Pawn.UpgradeChoice);
-    const auto Area=solartestui::pairFigures;
-    Round(Area.x,Area.y+3,Area.w,Area.h,18,rgb(0x1e3c5a,.10f));
-    Round(Area.x,Area.y,Area.w,Area.h,16,Ink);
+    const auto Sheet=solartestui::pairFigures;
+    Round(Sheet.x,Sheet.y+3,Sheet.w,Sheet.h,18,rgb(0x1e3c5a,.10f));
+    Round(Sheet.x,Sheet.y,Sheet.w,Sheet.h,16,Ink);
     const auto* E=Read(Pawn,Q);
     if(!E || !E->Change.valid)
     {
-        Label(720,Area.y+86,E?TEXT("Diese Variante ist derzeit nicht berechenbar."):
+        Label(720,Sheet.y+86,E?TEXT("Diese Variante ist derzeit nicht berechenbar."):
             TEXT("Beide Anlagen werden für dasselbe Jahr simuliert …"),20,Soft,1120,true);
         return;
     }
@@ -227,23 +227,23 @@ void ASolarHUD::UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double G
     const double Before=Valid?100.*SavedBefore/Original:0.,After=Valid?100.*SavedAfter/Future:0.;
     const auto Signed=[](double N)
     { return (N>=.005?FString(TEXT("+")):FString())+Num(std::abs(N)<.005?0.:N,2); };
-    const float Pitch=23.f,Half=692.f;
+    const float Pitch=23.f,BlockWidth=692.f;
     for(int Block=0;Block<2;++Block)
     {
-        const float X=Area.x+22.f+Half*Block;
+        const float X=Sheet.x+22.f+BlockWidth*Block;
         FaceTracking=95;
-        DrawFace(X,Area.y+10,Local(TEXT("Jahresvergleich")).ToUpper(),13.5f,Soft,230,false,1);
-        DrawFace(X+322,Area.y+10,Local(TEXT("Vorher")).ToUpper(),13.5f,Soft,118,true,1);
-        DrawFace(X+446,Area.y+10,Local(TEXT("Nachher")).ToUpper(),13.5f,Mint,118,true,1);
-        DrawFace(X+596,Area.y+10,Local(TEXT("Differenz")).ToUpper(),13.5f,Soft,132,true,1);
+        DrawFace(X,Sheet.y+10,Local(TEXT("Jahresvergleich")).ToUpper(),13.5f,Soft,230,false,1);
+        DrawFace(X+322,Sheet.y+10,Local(TEXT("Vorher")).ToUpper(),13.5f,Soft,118,true,1);
+        DrawFace(X+446,Sheet.y+10,Local(TEXT("Nachher")).ToUpper(),13.5f,Mint,118,true,1);
+        DrawFace(X+596,Sheet.y+10,Local(TEXT("Differenz")).ToUpper(),13.5f,Soft,132,true,1);
         FaceTracking=0;
-        Box(X,Area.y+29,662,1,Edge);
+        Box(X,Sheet.y+29,662,1,Edge);
     }
     // One row per figure, six to a block. The arrow shows the direction of
     // the change, its colour whether that direction helps the household.
     auto Row=[&](int I,const TCHAR* Caption,const FString& A,const FString& B,const FString& Change,int Direction,int Verdict)
     {
-        const float X=Area.x+22.f+Half*(I/6),Y=Area.y+34.f+Pitch*(I%6);
+        const float X=Sheet.x+22.f+BlockWidth*(I/6),Y=Sheet.y+34.f+Pitch*(I%6);
         const auto Tone=Verdict>0?Mint:Verdict<0?Coral:Soft;
         Label(X,Y+1,Caption,16,Snow,236);
         Label(X+322,Y,A,16.5f,Soft,118,true);
@@ -298,7 +298,7 @@ void ASolarHUD::UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double G
             Valid?Num(After,2)+TEXT(" %"):FString(TEXT("–")),Valid?Signed(After-Before)+TEXT(" %-Punkte"):FString(TEXT("–")),
             !Valid || Same?0:After>Before?1:-1,!Valid || Same?0:After>Before?1:-1);
     }
-    Box(Area.x+22,Area.y+173,Area.w-44,1,Edge);
+    Box(Sheet.x+22,Sheet.y+173,Sheet.w-44,1,Edge);
     // Where the saving of either side gains from charging by price.
     if(GainBefore>.005 || GainAfter>.005)
     {
@@ -307,10 +307,10 @@ void ASolarHUD::UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double G
         {
             return Local(Side)+TEXT("  ")+(Gain>.005 && Offer>=0 && Offer<4?FString(Tariffs[Offer])+TEXT("  ")+Money(Gain,true):FString(TEXT("–")));
         };
-        DrawFace(Area.x+22,Area.y+178,Local(TEXT("Gesparte Stromkosten"))+TEXT("  ·  ")+Local(TEXT("Intelligent"))+TEXT(":   ")+
+        DrawFace(Sheet.x+22,Sheet.y+178,Local(TEXT("Gesparte Stromkosten"))+TEXT("  ·  ")+Local(TEXT("Intelligent"))+TEXT(":   ")+
             Share(TEXT("Vorher"),GainBefore,OfferBefore)+TEXT("   ·   ")+Share(TEXT("Nachher"),GainAfter,OfferAfter),15.5f,Mint,820,false,1);
     }
     const double Balance=D.net+FMath::Max(0.,GainAfter)-FMath::Max(0.,GainBefore);
-    Label(Area.x+1110,Area.y+178,TEXT("Saldo des Ausbaus nach dem ersten Jahr"),15.5f,Soft,340,true);
-    Typeface(Area.x+1330,Area.y+176,Money(Balance,true),17,Balance<-.005?Coral:Mint,110,true,1);
+    Label(Sheet.x+1110,Sheet.y+178,TEXT("Saldo des Ausbaus nach dem ersten Jahr"),15.5f,Soft,340,true);
+    Typeface(Sheet.x+1330,Sheet.y+176,Money(Balance,true),17,Balance<-.005?Coral:Mint,110,true,1);
 }
