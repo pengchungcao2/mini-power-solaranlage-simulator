@@ -117,6 +117,9 @@ FString SheetText(const solar::labspecs::Line& Row,const solar::labspecs::Cell& 
 struct TariffSet
 {
     solar::tariff::Year Plan[solar::tariff::planCount];
+    // aWATTar once more under both kinds of weather year: 0 the five-year
+    // mean of every date, 1 a single year with its bright and dull days.
+    solar::tariff::Year Weather[2];
 };
 struct TariffKey
 {
@@ -125,13 +128,13 @@ struct TariffKey
     unsigned char Car[sizeof(solar::EVConfig)]{};
     int From=0,Until=0;
     double IdleGrid=0.,IdleBattery=0.;
-    bool Temperature=true,Active=false;
+    bool Temperature=true,Active=false,SingleYear=false;
     bool operator==(const TariffKey& Other) const
     {
         return Layout==Other.Layout && std::memcmp(Loads,Other.Loads,sizeof(Loads))==0 &&
                std::memcmp(Car,Other.Car,sizeof(Car))==0 && From==Other.From && Until==Other.Until &&
                IdleGrid==Other.IdleGrid && IdleBattery==Other.IdleBattery &&
-               Temperature==Other.Temperature && Active==Other.Active;
+               Temperature==Other.Temperature && Active==Other.Active && SingleYear==Other.SingleYear;
     }
 };
 const TariffSet* LabTariffs(const ASolarPawn& P,int Col)
@@ -155,6 +158,7 @@ const TariffSet* LabTariffs(const ASolarPawn& P,int Col)
     Now.From=P.LabWindowFrom; Now.Until=P.LabWindowUntil;
     Now.Temperature=solar::storagecycle::temperatureEnabled();
     Now.Active=Home.active;
+    Now.SingleYear=solar::weather::spread::enabled();
     // Standby of the unit from the device table, beside the bill.
     const auto Rest=solar::labspecs::standby(solar::labspecs::fact(solar::labspecs::storageId(Test.setup(Col))));
     Now.IdleGrid=Rest.gridW; Now.IdleBattery=Rest.batteryW;
@@ -171,11 +175,21 @@ const TariffSet* LabTariffs(const ASolarPawn& P,int Col)
     const solar::gridcharge::Window Window{P.LabWindowFrom,P.LabWindowUntil};
     S.Pending=Async(EAsyncExecution::ThreadPool,
         [Build=std::make_shared<const solar::Build>(Test.setup(Col)),House=std::make_shared<const solar::Life>(Home),Window,
-         Idle=solar::tariff::Idle{Rest.gridW,Rest.batteryW}]()
+         Idle=solar::tariff::Idle{Rest.gridW,Rest.batteryW},Single=Now.SingleYear]()
         {
             TariffSet Out;
-            for(int I=0;I<solar::tariff::planCount;++I)
-                Out.Plan[I]=solar::tariff::annual(*Build,*House,solar::tariff::Plan(I),Window,Idle);
+            {
+                // The table follows the year the game runs on.
+                const solar::weather::spread::Own Kind(Single);
+                for(int I=0;I<solar::tariff::planCount;++I)
+                    Out.Plan[I]=solar::tariff::annual(*Build,*House,solar::tariff::Plan(I),Window,Idle);
+            }
+            Out.Weather[Single?1:0]=Out.Plan[0];
+            {
+                // The other kind of year on this thread alone.
+                const solar::weather::spread::Own Kind(!Single);
+                Out.Weather[Single?0:1]=solar::tariff::annual(*Build,*House,solar::tariff::Plan::Awattar,Window,Idle);
+            }
             return Out;
         });
     return nullptr;
@@ -650,6 +664,9 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
         {
             if(On(agingKey(Col)) && TestBench.agingKnown(Col)) { TestBench.toggleAging(Col); return; }
             if(LabAdvanced) continue;
+            // The head line turns the page: tariffs, then the two weather years.
+            if(On(balanceTurn(Col))) { LabBalancePage=(LabBalancePage+1)%2; return; }
+            if(LabBalancePage) continue;
             for(int Dir:{-1,1})
             {
                 if(!On(windowStep(Col,Dir))) continue;
@@ -1237,79 +1254,137 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             Box(X+1,552,454,1,Border);
             const auto* Rates=LabTariffs(PlayerView,Col);
             const int Chosen=FMath::Clamp(PlayerView.LabStrategy[Col],0,solar::tariff::strategyCount-1);
+            // The head line turns the page: the tariff table, then the same
+            // year under both kinds of weather.
+            const bool WeatherPage=PlayerView.LabBalancePage==1;
+            const auto Leaf=balanceTurn(Col);
+            Hover(Leaf.x,Leaf.y,Leaf.w,Leaf.h,6);
             FaceTracking=95;
-            DrawFace(X+15,563,Local(TEXT("Tarif 2025")).ToUpper(),13.5f,Soft,118,false,1);
+            DrawFace(X+15,563,Local(WeatherPage?TEXT("Wetterjahr"):TEXT("Tarif 2025")).ToUpper(),13.5f,Soft,98,false,1);
             FaceTracking=0;
-            constexpr const TCHAR* Short[]={TEXT("aWATTar"),TEXT("Rheine"),TEXT("aWATTar *"),TEXT("Rheine *")};
-            for(int I=0;I<solar::tariff::planCount;++I) DrawFace(tariffColumn(Col,I),561,Short[I],16,I<2?Snow:Soft,76,true,1);
-            for(int Way=0;Way<solar::tariff::strategyCount;++Way)
+            Line(Leaf.x+Leaf.w-11,Leaf.mid()-4,Leaf.x+Leaf.w-7,Leaf.mid(),1.5f,Soft);
+            Line(Leaf.x+Leaf.w-11,Leaf.mid()+4,Leaf.x+Leaf.w-7,Leaf.mid(),1.5f,Soft);
+            if(WeatherPage)
             {
-                const auto Band=tariffRow(Col,Way);
-                if(Way==Chosen) Round(Band.x,Band.y,Band.w,Band.h,6,Selected);
-                Hover(Band.x,Band.y,Band.w,Band.h,6);
-                const float At=Band.y+2;
-                if(Way==1)
-                {
-                    for(int Dir:{-1,1})
+                // aWATTar with the chosen strategy, once on the five-year
+                // mean of every date and once on a single year with its
+                // bright and dull days. Monthly irradiation is the same.
+                constexpr const TCHAR* Heads[]={TEXT("Fünfjahresmittel"),TEXT("Einzeljahr"),TEXT("Differenz")};
+                constexpr const TCHAR* Names[]={TEXT("Ertrag"),TEXT("Eigenverbrauch"),TEXT("Netzbezug"),TEXT("Ersparnis")};
+                for(int Kind=0;Kind<3;++Kind) DrawFace(yearColumn(Col,Kind),562,Local(Heads[Kind]),13.5f,Kind<2?Snow:Soft,100,true,1);
+                const bool Both=Rates && Rates->Weather[0].valid && Rates->Weather[1].valid;
+                const int Picked=Both && Rates->Weather[0].supported?Chosen:0;
+                double Figures[2][4]{};
+                if(Both)
+                    for(int Kind=0;Kind<2;++Kind)
                     {
-                        const auto Step=windowStep(Col,Dir);
-                        Line(Step.center()-Dir*3,Step.mid()-5,Step.center()+Dir*2,Step.mid(),1.7f,Snow);
-                        Line(Step.center()-Dir*3,Step.mid()+5,Step.center()+Dir*2,Step.mid(),1.7f,Snow);
+                        const auto& Annual=Rates->Weather[Kind].rows[Picked].energy;
+                        Figures[Kind][0]=Annual.pvKWh;
+                        Figures[Kind][1]=Annual.pvKWh-Annual.exportKWh;
+                        Figures[Kind][2]=Annual.importKWh;
+                        Figures[Kind][3]=Rates->Weather[Kind].gridOnlyEuro-Annual.costEuro;
                     }
-                    DrawFace(X+67,At,FString::Printf(TEXT("%d–%d h"),PlayerView.LabWindowFrom,
-                        PlayerView.LabWindowUntil?PlayerView.LabWindowUntil:24),16,Snow,70,true,Way==Chosen?1:0);
-                }
-                else DrawFace(X+15,At,Local(Way?TEXT("Intelligent"):TEXT("Nur Solarstrom")),16,Snow,116,false,Way==Chosen?1:0);
-                for(int I=0;I<solar::tariff::planCount;++I)
+                for(int Item=0;Item<4;++Item)
                 {
-                    FString Figure=Rates?TEXT("–"):TEXT("…");
-                    FLinearColor Paint=Soft;
-                    if(Rates && Rates->Plan[I].valid)
-                    {
-                        const auto& Annual=Rates->Plan[I].rows[Way].energy;
-                        if(!Way)
-                        {
-                            Figure=Num(Annual.costEuro,0)+TEXT(" €");
-                            Paint=Snow;
-                        }
-                        else if(Rates->Plan[I].supported)
-                        {
-                            Figure=(Annual.savedEuro>.005?FString(TEXT("+")):FString())+Num(Annual.savedEuro,1)+TEXT(" €");
-                            Paint=Annual.savedEuro<-.005?Caution:Annual.savedEuro>.005?LocalBar:Soft;
-                        }
-                    }
-                    DrawFace(tariffColumn(Col,I),At,Figure,16.5f,Paint,76,true,Way==Chosen?1:0);
+                    const float At=yearLine(Item)+2;
+                    if(Item) Box(X+15,yearLine(Item)-1,426,1,Well);
+                    DrawFace(X+15,At,Local(Names[Item]),16,Snow,118,false,0);
+                    const FString Suffix=Item==3?TEXT(" €"):TEXT(" kWh");
+                    for(int Kind=0;Kind<2;++Kind)
+                        DrawFace(yearColumn(Col,Kind),At,Both?Num(Figures[Kind][Item],0)+Suffix:FString(Rates?TEXT("–"):TEXT("…")),
+                            16.5f,Both?Snow:Soft,100,true,Both && Kind==1?1:0);
+                    if(!Both) continue;
+                    // More purchase is the worse direction, more of the rest the better.
+                    const double Gap=Figures[1][Item]-Figures[0][Item];
+                    const bool Level=FMath::Abs(Gap)<.5,Gain=Item==2?Gap<0.:Gap>0.;
+                    DrawFace(yearColumn(Col,2),At,Level?FString(TEXT("0"))+Suffix:(Gap>0.?FString(TEXT("+")):FString())+Num(Gap,0)+Suffix,
+                        16.5f,Level?Soft:Gain?LocalBar:Caution,100,true,0);
                 }
+                FString Basis;
+                if(!Rates) Basis=Local(TEXT("Berechnung …"));
+                else if(!Both) Basis=Local(TEXT("Nicht verfügbar"));
+                else
+                {
+                    Basis=FString(TEXT("aWATTar 2025   ·   "))+(Picked==1?FString::Printf(TEXT("%d–%d h"),PlayerView.LabWindowFrom,
+                        PlayerView.LabWindowUntil?PlayerView.LabWindowUntil:24):Local(Picked?TEXT("Intelligent"):TEXT("Nur Solarstrom")));
+                }
+                DrawFace(X+15,659,Basis,13.5f,Soft,426,false,0);
+                Label(X+15,672,TEXT("Einzeljahr: helle und trübe Tage nach der Verteilung des Klarheitsindex,"),12,Soft,426);
+                Label(X+15,684,TEXT("Monatssummen der Einstrahlung wie im Mittel der Jahre 2021 bis 2025."),12,Soft,426);
             }
-            FString Detail,Rest;
-            if(!Rates) Detail=Local(TEXT("Berechnung …"));
-            else if(!Rates->Plan[0].valid) Detail=Local(TEXT("Nicht verfügbar"));
-            else if(!Rates->Plan[0].supported) Detail=Local(TEXT("Kein Laden aus dem Netz"));
             else
             {
-                const auto& Pick=Rates->Plan[0].rows[Chosen];
-                Detail=FString(TEXT("aWATTar   ·   "))+Local(TEXT("Netz → Akku"))+TEXT(" ")+Num(Pick.energy.gridChargeKWh,0)+
-                    TEXT(" kWh   ·   ")+Num(Pick.energy.cycles,0)+TEXT(" ")+Local(TEXT("Zyklen"))+
-                    TEXT("   ·   SOC ")+Num(Pick.socMin*100.,0)+TEXT("–")+Num(Pick.socMax*100.,0)+TEXT(" %");
-            }
-            if(Rates && Rates->Plan[0].valid && C.wh)
-            {
-                // Standby of the unit over the year, beside the bill above:
-                // hours without charging or discharging, energy at the grid
-                // and from the battery, and what both cost under aWATTar.
-                const auto& Pick=Rates->Plan[0].rows[Rates->Plan[0].supported?Chosen:0];
-                Rest=Local(TEXT("Standby im Jahr"))+TEXT("   ·   ");
-                if(Pick.idleHours>0.)
+                constexpr const TCHAR* Short[]={TEXT("aWATTar"),TEXT("Rheine"),TEXT("aWATTar *"),TEXT("Rheine *")};
+                for(int I=0;I<solar::tariff::planCount;++I) DrawFace(tariffColumn(Col,I),561,Short[I],16,I<2?Snow:Soft,76,true,1);
+                for(int Way=0;Way<solar::tariff::strategyCount;++Way)
                 {
-                    Rest+=Num(Pick.idleHours,0)+TEXT(" h   ·   ")+Local(TEXT("Netz"))+TEXT(" ")+Num(Pick.idleGridKWh,1)+TEXT(" kWh   ·   ")+
-                        Local(TEXT("Akku"))+TEXT(" ")+Num(Pick.idleBatteryKWh,1)+TEXT(" kWh   ·   ")+Num(Pick.idleEuro,2)+TEXT(" €");
+                    const auto Band=tariffRow(Col,Way);
+                    if(Way==Chosen) Round(Band.x,Band.y,Band.w,Band.h,6,Selected);
+                    Hover(Band.x,Band.y,Band.w,Band.h,6);
+                    const float At=Band.y+2;
+                    if(Way==1)
+                    {
+                        for(int Dir:{-1,1})
+                        {
+                            const auto Step=windowStep(Col,Dir);
+                            Line(Step.center()-Dir*3,Step.mid()-5,Step.center()+Dir*2,Step.mid(),1.7f,Snow);
+                            Line(Step.center()-Dir*3,Step.mid()+5,Step.center()+Dir*2,Step.mid(),1.7f,Snow);
+                        }
+                        DrawFace(X+67,At,FString::Printf(TEXT("%d–%d h"),PlayerView.LabWindowFrom,
+                            PlayerView.LabWindowUntil?PlayerView.LabWindowUntil:24),16,Snow,70,true,Way==Chosen?1:0);
+                    }
+                    else DrawFace(X+15,At,Local(Way?TEXT("Intelligent"):TEXT("Nur Solarstrom")),16,Snow,116,false,Way==Chosen?1:0);
+                    for(int I=0;I<solar::tariff::planCount;++I)
+                    {
+                        FString Figure=Rates?TEXT("–"):TEXT("…");
+                        FLinearColor Paint=Soft;
+                        if(Rates && Rates->Plan[I].valid)
+                        {
+                            const auto& Annual=Rates->Plan[I].rows[Way].energy;
+                            if(!Way)
+                            {
+                                Figure=Num(Annual.costEuro,0)+TEXT(" €");
+                                Paint=Snow;
+                            }
+                            else if(Rates->Plan[I].supported)
+                            {
+                                Figure=(Annual.savedEuro>.005?FString(TEXT("+")):FString())+Num(Annual.savedEuro,1)+TEXT(" €");
+                                Paint=Annual.savedEuro<-.005?Caution:Annual.savedEuro>.005?LocalBar:Soft;
+                            }
+                        }
+                        DrawFace(tariffColumn(Col,I),At,Figure,16.5f,Paint,76,true,Way==Chosen?1:0);
+                    }
                 }
-                else Rest+=TEXT("–");
+                FString Detail,Rest;
+                if(!Rates) Detail=Local(TEXT("Berechnung …"));
+                else if(!Rates->Plan[0].valid) Detail=Local(TEXT("Nicht verfügbar"));
+                else if(!Rates->Plan[0].supported) Detail=Local(TEXT("Kein Laden aus dem Netz"));
+                else
+                {
+                    const auto& Pick=Rates->Plan[0].rows[Chosen];
+                    Detail=FString(TEXT("aWATTar   ·   "))+Local(TEXT("Netz → Akku"))+TEXT(" ")+Num(Pick.energy.gridChargeKWh,0)+
+                        TEXT(" kWh   ·   ")+Num(Pick.energy.cycles,0)+TEXT(" ")+Local(TEXT("Zyklen"))+
+                        TEXT("   ·   SOC ")+Num(Pick.socMin*100.,0)+TEXT("–")+Num(Pick.socMax*100.,0)+TEXT(" %");
+                }
+                if(Rates && Rates->Plan[0].valid && C.wh)
+                {
+                    // Standby of the unit over the year, beside the bill above:
+                    // hours without charging or discharging, energy at the grid
+                    // and from the battery, and what both cost under aWATTar.
+                    const auto& Pick=Rates->Plan[0].rows[Rates->Plan[0].supported?Chosen:0];
+                    Rest=Local(TEXT("Standby im Jahr"))+TEXT("   ·   ");
+                    if(Pick.idleHours>0.)
+                    {
+                        Rest+=Num(Pick.idleHours,0)+TEXT(" h   ·   ")+Local(TEXT("Netz"))+TEXT(" ")+Num(Pick.idleGridKWh,1)+TEXT(" kWh   ·   ")+
+                            Local(TEXT("Akku"))+TEXT(" ")+Num(Pick.idleBatteryKWh,1)+TEXT(" kWh   ·   ")+Num(Pick.idleEuro,2)+TEXT(" €");
+                    }
+                    else Rest+=TEXT("–");
+                }
+                DrawFace(X+15,643,Detail,13.5f,Soft,426,false,0);
+                if(!Rest.IsEmpty()) DrawFace(X+15,657,Rest,13.5f,Soft,426,false,0);
+                Label(X+15,672,TEXT("* Zeitvariables Netzentgelt nach § 14a EnWG (Modul 3): nur mit steuerbarer"),12,Soft,426);
+                Label(X+15,684,TEXT("Verbrauchseinrichtung über 4,2 kW, intelligentem Messsystem (iMSys) und Modul 1."),12,Soft,426);
             }
-            DrawFace(X+15,643,Detail,13.5f,Soft,426,false,0);
-            if(!Rest.IsEmpty()) DrawFace(X+15,657,Rest,13.5f,Soft,426,false,0);
-            Label(X+15,672,TEXT("* Zeitvariables Netzentgelt nach § 14a EnWG (Modul 3): nur mit steuerbarer"),12,Soft,426);
-            Label(X+15,684,TEXT("Verbrauchseinrichtung über 4,2 kW, intelligentem Messsystem (iMSys) und Modul 1."),12,Soft,426);
         }
         else
         {

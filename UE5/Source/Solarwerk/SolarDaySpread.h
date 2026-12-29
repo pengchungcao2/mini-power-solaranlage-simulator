@@ -37,7 +37,11 @@
 namespace solar::weather::spread
 {
 inline std::atomic<bool> useSpread{false};
-inline bool enabled() { return useSpread.load(std::memory_order_relaxed); }
+// One thread may calculate with the other kind of year while the rest of
+// the program keeps its choice: -1 follows the program, 0 the five-year
+// mean, 1 the single year.
+inline thread_local signed char ownChoice=-1;
+inline bool enabled() { return ownChoice<0?useSpread.load(std::memory_order_relaxed):ownChoice>0; }
 inline void setEnabled(bool on) { useSpread.store(on); }
 // Run one calculation with the other kind of year and restore the choice.
 struct Scope
@@ -47,6 +51,16 @@ struct Scope
     ~Scope() { setEnabled(before); }
     Scope(const Scope&)=delete;
     Scope& operator=(const Scope&)=delete;
+};
+// The same for the calling thread alone. A worker that calculates both
+// kinds of year side by side never changes what the game itself shows.
+struct Own
+{
+    signed char before;
+    explicit Own(bool on):before(ownChoice) { ownChoice=on?1:0; }
+    ~Own() { ownChoice=before; }
+    Own(const Own&)=delete;
+    Own& operator=(const Own&)=delete;
 };
 
 inline constexpr int first[]={0,31,59,90,120,151,181,212,243,273,304,334,365};

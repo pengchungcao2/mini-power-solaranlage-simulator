@@ -34,3 +34,27 @@ Jackery HomePower 2000 Ultra 80,1 %（同品牌另一型号的实测）；priwat
 - 直流缓冲式设备（Solarbank E1600、PV Hub 组合等）没有交流往返效率，表里留空。
 - 机架式和高压电池没有可套用的待机实测，待机两行留空，全年待机不计。
 - 待机功率正在逐台核实，结果会写进 `standby-filled.csv`；届时把脚本的待机来源换成那张表。
+
+## Wetterjahr: Fünfjahresmittel und Einzeljahr
+
+Bilanz has a second page (click on the head line "TARIF 2025"): the year
+2025 under aWATTar with the chosen charging strategy, once with every date
+as the mean of 2021-2025 and once as a single year with bright and dull days
+(`SolarDaySpread.h`). Lines: yield, own use (yield minus export), purchase,
+saving; columns: five-year mean, single year, difference. The saving is the
+cost of the same consumption (car included) bought from the grid alone,
+`tariff::Year::gridOnlyEuro`, minus the bill of the row.
+
+Both years come from one worker per column, `LabTariffs` in
+`SolarTestBench.cpp`. The table of the first page follows the year the game
+runs on; the other kind is calculated with `weather::spread::Own`, which
+changes the choice for the calling thread only, so the live game never sees
+it. One more replay per column, no more when the page is turned.
+
+The report carries the same four lines under "Wetterjahr: Fünfjahresmittel
+und Einzeljahr" on the page "Berechnungsgrundlagen" (solar only), on a
+continuation sheet when the first one is full.
+
+Flat roof, four modules, Solarbank 3 Pro, Munich, solar only
+(`TariffPlanTests`): yield 1974.2 / 1881.0 kWh, own use 1841.0 / 1693.5 kWh,
+purchase 1469.8 / 1610.0 kWh, saving 433.57 / 397.39 euro.

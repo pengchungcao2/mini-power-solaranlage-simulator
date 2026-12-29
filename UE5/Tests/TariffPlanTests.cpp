@@ -230,5 +230,33 @@ int main()
     assert(none.valid && !none.supported && none.rows[2].energy.gridChargeKWh==0. &&
            none.rows[2].energy.costEuro==none.rows[0].energy.costEuro);
     assert(!tf::annual(b,*home,tf::Plan::Rheine,{12,12}).valid);
+
+    // 4. Both kinds of weather year on one thread, as the comparison shows
+    // them side by side. Without modules the household buys the same in
+    // both. The single year keeps the monthly irradiation, so the yield
+    // moves only where a limit cuts a clear day, and less of it stays in
+    // the house: clear days overflow, dull days fall short.
+    {
+        namespace ws=solar::weather::spread;
+        const bool program=ws::enabled();
+        tf::Year kinds[2];
+        for(int k=0;k<2;++k)
+        {
+            const ws::Own own(k==1);
+            assert(ws::enabled()==(k==1));
+            kinds[k]=tf::annual(b,*home,tf::Plan::Awattar);
+        }
+        assert(ws::enabled()==program && ws::ownChoice<0);
+        for(const auto& y:kinds) assert(y.valid && y.gridOnlyEuro>y.rows[0].energy.costEuro);
+        assert(std::abs(kinds[0].gridOnlyEuro-kinds[1].gridOnlyEuro)<1.e-9);
+        const auto& mean=kinds[0].rows[0].energy;
+        const auto& single=kinds[1].rows[0].energy;
+        assert(std::abs(mean.loadKWh-single.loadKWh)<1.e-6 && mean.pvKWh>0.);
+        assert(single.pvKWh!=mean.pvKWh && std::abs(single.pvKWh/mean.pvKWh-1.)<.08);
+        assert(single.pvKWh-single.exportKWh<mean.pvKWh-mean.exportKWh && single.importKWh>mean.importKWh);
+        std::printf("weather years, solar only: yield %.1f / %.1f kWh, own use %.1f / %.1f kWh, purchase %.1f / %.1f kWh, saving %.2f / %.2f euro\n",
+            mean.pvKWh,single.pvKWh,mean.pvKWh-mean.exportKWh,single.pvKWh-single.exportKWh,mean.importKWh,single.importKWh,
+            kinds[0].gridOnlyEuro-mean.costEuro,kinds[1].gridOnlyEuro-single.costEuro);
+    }
     std::puts("PASS: tariff table and charging strategies");
 }

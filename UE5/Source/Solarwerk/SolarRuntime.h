@@ -321,6 +321,8 @@ public:
     // each column (0 solar, 1 daily window, 2 planned by price) and the window.
     int LabSheetPage=0,LabStrategy[3]{2,2,2};
     int LabWindowFrom=12,LabWindowUntil=15;
+    // Bilanz, never saved: 0 the tariff table, 1 the two weather years.
+    int LabBalancePage=0;
     double LabPrice=-1.;
     double LabYaw=0.,LabPitch=0.,LabZoom=1.,LabWait=0.;
     FVector2D LabPointer{0.,0.};

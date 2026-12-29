@@ -52,6 +52,12 @@ constexpr float tariffLine(int Strategy){return 578.f+21.f*Strategy;}
 constexpr Rect tariffRow(int Col,int Strategy){return {left(Col)+8,tariffLine(Strategy),440,20};}
 constexpr Rect windowStep(int Col,int Dir){return {left(Col)+(Dir<0?10.f:104.f),tariffLine(1),20,20};}
 constexpr float tariffColumn(int Col,int Plan){return left(Col)+172.f+80.f*Plan;}
+// Bilanz: the head line turns between the tariff table and the two weather
+// years. There the lines are yield, own use, purchase and saving, and the
+// columns the five-year mean, the single year and their difference.
+constexpr Rect balanceTurn(int Col){return {left(Col)+8,555,124,21};}
+constexpr float yearLine(int Line){return 578.f+20.f*Line;}
+constexpr float yearColumn(int Col,int Kind){return left(Col)+188.f+104.f*Kind;}
 constexpr Rect agingKey(int Col){return {left(Col)+17,417,422,22};}
 
 // Leave at least four logical pixels around neighbouring inputs. The per-lane
@@ -79,5 +85,9 @@ static_assert(above(control(0,1,1),sheetStep(0,1)) && before(sheetStep(0,-1),she
               above(control(0,1,1),tariffRow(0,0)) && tariffRow(0,2).y+tariffRow(0,2).h<=642.f &&
               tariffRow(0,0).y+tariffRow(0,0).h<=tariffRow(0,1).y && before(windowStep(0,-1),windowStep(0,1)) &&
               tariffColumn(0,3)+40.f<=left(0)+456.f && agingKey(0).y+agingKey(0).h<=455.f &&
+              above(control(0,1,1),balanceTurn(0)) && balanceTurn(0).y+balanceTurn(0).h<=tariffRow(0,0).y &&
+              balanceTurn(0).x+balanceTurn(0).w<=tariffColumn(0,0)-38.f &&
+              balanceTurn(0).x+balanceTurn(0).w<=yearColumn(0,0)-50.f &&
+              yearLine(3)+19.f<=662.f && yearColumn(0,2)+50.f<=left(0)+456.f &&
               above(agingKey(0),control(0,-1,0)));
 }
