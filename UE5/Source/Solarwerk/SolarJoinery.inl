@@ -211,8 +211,11 @@
         // behind the drapery and the ledge, inside the lining.
         constexpr int Deep=0x2b3033,MidTone=0x41474a,Soft=0x5a5f5e,Shade=0x7d7a70;
         const double Rest=-H*.5+.3,Top=H*.5-.3,Reach=W*.5-1.;
+        // Every piece stands half a centimetre into the rear surface. With
+        // all backs on one free plane just in front of it, pieces of two
+        // tones shared that plane wherever they overlapped.
         const auto Piece=[&](double V,double U,double Thick,double Wide,double Tall,int Tone)
-        { Part(Point(-45.6+Thick*.5,V,U),FVector(Thick,Wide,Tall),Tone,Q); };
+        { Part(Point(-46.5+(Thick+.9)*.5,V,U),FVector(Thick+.9,Wide,Tall),Tone,Q); };
         // Ceiling zone in two steps, each a little further forward.
         Piece(0.,Top-H*.05,.5,2.*Reach,H*.1,Deep);
         Piece(0.,Top-H*.14,.3,2.*Reach,H*.08,MidTone);
@@ -261,7 +264,8 @@
             // High back of an armchair and a floor lamp.
             const double Wide=std::min(W*.4,62.),Tall=std::min(H*.46,96.);
             Piece(Lean*(Reach-Wide*.5-6.),Rest+Tall*.5,3.8,Wide,Tall,MidTone);
-            Piece(Lean*(Reach-Wide*.5-6.),Rest+Tall*.3,4.4,Wide+9.,Tall*.6,Deep);
+            // The arms end a finger above the foot of the back, not on its plane.
+            Piece(Lean*(Reach-Wide*.5-6.),Rest+Tall*.3+.4,4.4,Wide+9.,Tall*.6-.8,Deep);
             const double Post=-Lean*(Reach-14.);
             const double Pole=std::min(H*.7,150.);
             Piece(Post,Rest+Pole*.5,1.2,1.4,Pole,Deep);
