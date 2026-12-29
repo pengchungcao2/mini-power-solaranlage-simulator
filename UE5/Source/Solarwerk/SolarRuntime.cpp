@@ -397,6 +397,32 @@ void ASolarPawn::StudioInput(APlayerController* PC,float X,float Y,bool Cursor)
 {
     auto& H=Session.houseEdit;
     H.tools.hit={};
+    // Knobs of the outline on the 3D model of "Außen" (SolarHouseShape.h).
+    // A held knob keeps the screen axis it had when it was taken.
+    if(!H.shell.solid())
+    {
+        int32 ShellWide=0,ShellHigh=0;
+        PC->GetViewportSize(ShellWide,ShellHigh);
+        const double ShellScale=FMath::Min(ShellWide/1440.,ShellHigh/810.);
+        for(int ShellIndex=0;ShellIndex<solar::ShellDrag::knobs;++ShellIndex)
+        {
+            auto& ShellSpot=H.shell.view[ShellIndex];
+            ShellSpot.shown=false;
+            if(H.page!=1 || ShellScale<=0.) continue;
+            const auto ShellAxis=solar::ShellKnob::of(Session.cfg,ShellIndex);
+            FVector2D ShellAt,ShellNext;
+            if(!ShellAxis.offered ||
+               !PC->ProjectWorldLocationToScreen(FVector(ShellAxis.x,ShellAxis.y,ShellAxis.z),ShellAt) ||
+               !PC->ProjectWorldLocationToScreen(FVector(ShellAxis.x+100.*ShellAxis.ax,ShellAxis.y+100.*ShellAxis.ay,
+                   ShellAxis.z+100.*ShellAxis.az),ShellNext)) continue;
+            ShellSpot.x=float((ShellAt.X-ShellWide*.5)/ShellScale+720.);
+            ShellSpot.y=float((ShellAt.Y-ShellHigh*.5)/ShellScale+405.);
+            ShellSpot.dx=float((ShellNext.X-ShellAt.X)/ShellScale);
+            ShellSpot.dy=float((ShellNext.Y-ShellAt.Y)/ShellScale);
+            ShellSpot.shown=ShellSpot.x>=530.f && ShellSpot.x<1390.f && ShellSpot.y>=150.f && ShellSpot.y<655.f &&
+                ShellSpot.dx*ShellSpot.dx+ShellSpot.dy*ShellSpot.dy>=4.f;
+        }
+    }
     const int Scroll=int(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp))-int(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown));
     if(H.page>=2 && !H.tools.preview)
     {
@@ -730,6 +756,7 @@ void ASolarPawn::ReturnToMenu()
     DialDrag=BudgetDrag=false;
     if(Session.houseEdit.active)
     {
+        if(Session.houseEdit.shell.active()) {Session.houseEdit.shell.cancel(); return;}
         if(Session.houseEdit.tools.cancel()) {RefreshHouseModel(); return;}
         if(Session.houseEdit.drawing || Session.houseEdit.dragging)
         { Session.houseEdit.tools.cancelRoof(Session.cfg); Session.houseEdit.drawing=Session.houseEdit.dragging=false; RefreshHouseModel(); return; }
