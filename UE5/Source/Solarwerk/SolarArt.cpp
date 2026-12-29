@@ -655,10 +655,14 @@ public:
                 if(Custom)
                 {
                     // Crowns of the garden trees, the street lime and apple
-                    // (107, 109), their finer and far meshes (111 to 121).
+                    // (107, 109), their finer and far meshes (111 to 121),
+                    // birch (123, 125), Norway maple, pine and cherry (31 to
+                    // 39 and 59).
                     const bool Canopy=(Shape>=61 && Shape<=69 && Shape%2==1) || Shape==94 || Shape==95 ||
-                        Shape==107 || Shape==109 || (Shape>=111 && Shape<=121 && Shape%2==1);
-                    const bool Needles=Shape==67 || Shape==69 || Shape==95 || Shape==117 || Shape==119;
+                        Shape==107 || Shape==109 || (Shape>=111 && Shape<=125 && Shape%2==1) ||
+                        (Shape>=31 && Shape<=39 && Shape%2==1) || Shape==59;
+                    const bool Needles=Shape==67 || Shape==69 || Shape==95 || Shape==117 || Shape==119 ||
+                        Shape==35 || Shape==37;
                     const bool Seasonal=ReceivesWeather && (Canopy || Shape==90);
                     if(Seasonal || Tint!=0xffffff || Shape==43 || Needles || (Shape>=99 && Shape<=104))
                     {

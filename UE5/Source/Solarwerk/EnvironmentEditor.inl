@@ -5,6 +5,14 @@ inline const TCHAR* Name(solar::Item Kind)
 {
     return Kind==solar::Item::Maple?TEXT("Laubbaum"):Kind==solar::Item::Fir?TEXT("Tanne"):TEXT("Nachbarhaus");
 }
+// Name of the tree kind (solar::Decor::kind). Kind 0 keeps the old labels.
+inline const TCHAR* KindName(const solar::Decor& D)
+{
+    static const TCHAR* Leaf[]={TEXT("Laubbaum"),TEXT("Birke"),TEXT("Spitzahorn"),TEXT("Kirsche"),TEXT("Linde"),TEXT("Apfelbaum")};
+    if(D.item==solar::Item::Maple) return Leaf[D.kind()];
+    if(D.item==solar::Item::Fir) return D.kind()==1?TEXT("Kiefer"):TEXT("Tanne");
+    return Name(D.item);
+}
 inline int Pick(const solar::Build& Draft,const FVector& Origin,const FVector& Ray,double& Height)
 {
     // Test the whole object from the roof/crown down to the ground. A thin
@@ -138,6 +146,13 @@ void ASolarPawn::EditEnvironment(APlayerController* PC)
             Refresh(G.removeEnvironment(),TEXT("Dieses Objekt bleibt bestehen."));
             return;
         }
+        // Another kind of tree in the same place. The shade stays the same.
+        const int Kind=D.tree()?int(On(envKind(1)) || Press(EKeys::K))-int(On(envKind(-1))):0;
+        if(Kind)
+        {
+            Refresh(G.kindEnvironment(Kind),TEXT(""));
+            return;
+        }
         const int Size=int(On(envSize(1)) || Press(EKeys::R))-int(On(envSize(-1)) || Press(EKeys::Q));
         const int Height=int(On(envHeight(1)) || Press(EKeys::PageUp))-int(On(envHeight(-1)) || Press(EKeys::PageDown));
         if(Size || Height)
@@ -258,7 +273,7 @@ void ASolarHUD::EnvironmentPanel(const ASolarPawn& Pawn)
     if(Pick)
     {
         const auto& D=B.decor[Env.selected];
-        Label(1214,218,FString::Printf(TEXT("%s   %d / %d"),solarenvui::Name(D.item),Pick,Count),20,Snow,240,true);
+        Label(1214,218,FString::Printf(TEXT("%s   %d / %d"),*Local(solarenvui::KindName(D)),Pick,Count),20,Snow,240,true);
         Label(1039,277,FString::Printf(TEXT("%s   ·   %d–%d %%"),D.tree()?TEXT("Kronendurchmesser"):
             TEXT("Breite × Tiefe"),solar::Decor::minScale,D.maxScale()),17,Soft,346);
         Key(envSize(-1),TEXT("−"),false,D.scalePct>solar::Decor::minScale);
@@ -269,8 +284,19 @@ void ASolarHUD::EnvironmentPanel(const ASolarPawn& Pawn)
         Key(envHeight(-1),TEXT("−"),false,D.height()>D.minHeight());
         Key(envHeight(1),TEXT("+"),false,D.height()<D.maxHeight());
         Label(1214,401,Num(D.height()*.01,1)+TEXT(" m"),21,Snow,236,true);
-        Label(1039,454,D.tree()?TEXT("Position auf dem Grundstück"):TEXT("Position   ·   bis ±100 m"),17,Soft,350);
-        Label(1039,482,FString::Printf(TEXT("X   %s m          Y   %s m"),*Num(D.at.u*.01,2),*Num(D.at.v*.01,2)),20,Snow,348);
+        if(D.tree())
+        {
+            // One line for the place, the row below changes the kind of tree.
+            Label(1039,452,FString::Printf(TEXT("X   %s m          Y   %s m"),*Num(D.at.u*.01,2),*Num(D.at.v*.01,2)),18,Soft,348);
+            Key(envKind(-1),TEXT("‹"));
+            Key(envKind(1),TEXT("›"));
+            Label(1214,493,solarenvui::KindName(D),21,Snow,236,true);
+        }
+        else
+        {
+            Label(1039,454,TEXT("Position   ·   bis ±100 m"),17,Soft,350);
+            Label(1039,482,FString::Printf(TEXT("X   %s m          Y   %s m"),*Num(D.at.u*.01,2),*Num(D.at.v*.01,2)),20,Snow,348);
+        }
         Key(envFocus,TEXT("Zentrieren  ·  F"));
         Key(envRemove,TEXT("Entfernen"));
     }

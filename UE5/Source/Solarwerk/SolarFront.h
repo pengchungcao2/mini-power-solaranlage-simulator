@@ -310,6 +310,8 @@ constexpr Rect envPick(int Dir) { return {Dir<0?1039.f:1344.f,207,46,46}; }
 constexpr Rect envSize(int Dir) { return {Dir<0?1039.f:1344.f,304,46,45}; }
 constexpr Rect envHeight(int Dir) { return {Dir<0?1039.f:1344.f,390,46,45}; }
 constexpr Rect envFocus{1039,535,179,44},envRemove{1226,535,164,44};
+// Tree kind of the selected tree, between the position line and the two buttons.
+constexpr Rect envKind(int Dir) { return {Dir<0?1039.f:1344.f,482,46,44}; }
 // The same two sceneries in the surroundings editor of the live view.
 constexpr Rect envScenery(int I) { return {1039.f+179*I,608,172,36}; }
 constexpr Rect envCancel{1039,708,154,53},envApply{1201,708,189,53};

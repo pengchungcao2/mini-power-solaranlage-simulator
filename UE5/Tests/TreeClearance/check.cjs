@@ -13,7 +13,7 @@ if(!nature.includes('LimeBed(-1490.')||!nature.includes('X=Lane-285.'))throw Err
 const gitHash=b=>crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex')
 const inputs={tree:gitHash(Buffer.from(src('SourceArt/Models/tree.json').toString().replaceAll('\r\n','\n'))),nature:gitHash(Buffer.from(nature))}
 console.log(inputs)
-if(inputs.nature!=='8a6693630201a1acc77a97b7e236735b6492f357'||inputs.tree!=='399a5de0ca47707c75054b4522f223faa5a835af') console.warn('Input has changed. Check placement and fixture extraction manually.')
+if(inputs.nature!=='c9480178037b4d31d4b579d6e2e8c149998a7eec'||inputs.tree!=='2ae69b7562befe7503d9a29ef44152db3e0b702d') console.warn('Input has changed. Check placement and fixture extraction manually.')
 const round=x=>Math.round(x*100)/100
 const gap=(a,b)=>Math.max(a[0]-b[3],a[1]-b[4],a[2]-b[5],b[0]-a[3],b[1]-a[4],b[2]-a[5])
 const gap2=(a,b)=>Math.max(a[0]-b[3],a[1]-b[4],b[0]-a[3],b[1]-a[4])

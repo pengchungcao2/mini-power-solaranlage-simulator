@@ -720,9 +720,10 @@ inline bool Build::seedEnvironment()
     place(Item::House,3070.,1810.,9);
     place(Item::Maple,1076.,-1088.,14,694.);
     place(Item::Fir,1460.,-1415.,15,513.);
-    if(!pair) place(Item::Maple,1276.,1165.,16,627.);
+    // The cherry and the birch of the neighbours keep their kind as objects.
+    if(!pair) place(Item::Maple,1276.,1165.,16+3*Decor::kindStep,627.);
     place(Item::Maple,-404.,pair?2115.:1365.,23,543.);
-    place(Item::Maple,-2125.,-875.,24,633.);
+    place(Item::Maple,-2125.,-875.,24+Decor::kindStep,633.);
     place(Item::Fir,-3201.,720.,25,748.);
     place(Item::Fir,3649.,-972.,28,900.);
     place(Item::Maple,2848.,887.,29,672.);
@@ -733,7 +734,8 @@ inline int Build::addItem(Item item)
     if(items>=(customEnvironment?capacity:buildPlanCapacity)) return -1;
     auto& d=decor[items++];
     d={item,{}};
-    for(int k=0;k<items-1;++k) d.variant=std::max(d.variant,decor[k].variant+1);
+    // The serial stays below the tree kind kept in the thousands.
+    for(int k=0;k<items-1;++k) d.variant=std::max(d.variant,(decor[k].variant%Decor::kindStep+1)%Decor::kindStep);
     if(d.rooftop())
     {
         for(Face f:{Face::Roof,Face::Rear})
