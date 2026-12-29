@@ -2292,6 +2292,31 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     const bool Next=PlayerView.CareerMode && G.score()>=70 && int(B.site)<5;
     auto Button=[&](solarfront::Rect R,const FString& Title,bool Main=false,bool Green=false)
     { Chip(R.x,R.y,R.w,R.h,Title,Main,Green); };
+    // Score card after research/art/direction (screen s4): tracked caps for
+    // the labels, figures in the display face with a quiet unit.
+    const auto Caps=[&](float X,float Y,const FString& Text,float Height,const FLinearColor& Tint,float Width)
+    {
+        FaceTracking=95;
+        DrawFace(X,Y,Local(Text).ToUpper(),Height,Tint,Width,false,1);
+        FaceTracking=0;
+    };
+    const auto Figure=[&](float X,float Y,const FString& Reading,float Height,const FLinearColor& Tint,float Width)
+    {
+        const FString Text=Local(Reading);
+        int32 Cut=INDEX_NONE;
+        for(int32 K=Text.Len()-1;K>0;--K)
+            if(Text[K]==TEXT(' ') || Text[K]==TCHAR(0x00a0)) { Cut=K; break; }
+        bool Plain=Cut<=0 || Cut>=Text.Len()-1;
+        for(int32 K=Cut+1;!Plain && K<Text.Len();++K) Plain=FChar::IsDigit(Text[K]);
+        if(Plain) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
+        const FString Digits=Text.Left(Cut).TrimEnd(),Tail=Text.Mid(Cut+1);
+        const float TailHeight=Height*.58f,Gap=Height*.2f;
+        const float Need=FaceWidth(Digits,Height,3)+Gap+FaceWidth(Tail,TailHeight,1);
+        const float Fit=Need>Width && Need>0.f?Width/Need:1.f;
+        const float DigitsWidth=FaceWidth(Digits,Height,3)*Fit;
+        DrawFace(X,Y,Digits,Height,Tint,DigitsWidth,false,3);
+        DrawFace(X+DigitsWidth+Gap*Fit,Y+Height*.34f,Tail,TailHeight,Soft,FaceWidth(Tail,TailHeight,1)*Fit,false,1);
+    };
     if(PlayerView.ReviewPage==ASolarPawn::Report::Months)
     {
         Box(52,36,1336,725,Ink);
@@ -2316,14 +2341,14 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
             Label(X,486,Months[I],19,Current?Mint:Soft,89,true);
         }
         Box(84,536,1268,1,Edge);
-        Label(87,561,TEXT("Erzeugung"),20,Soft,253);
-        Label(402,561,TEXT("Eigenverbrauch"),20,Soft,278);
-        Label(716,561,TEXT("Ersparnis"),20,Soft,249);
-        Label(1033,561,TEXT("CO2 vermieden"),20,Soft,280);
-        Label(87,588,Num(Generated,0)+TEXT(" kWh"),41,Snow,282);
-        Label(402,588,Num(Used,0)+TEXT(" kWh"),41,Snow,278);
-        Label(716,588,Num(Credit,Year?2:0)+TEXT(" €"),41,Mint,279);
-        Label(1033,588,Num(Used*solar::kgPerKWh,0)+TEXT(" kg"),41,Snow,272);
+        Caps(87,563,TEXT("Erzeugung"),15,Soft,253);
+        Caps(402,563,TEXT("Eigenverbrauch"),15,Soft,278);
+        Caps(716,563,TEXT("Ersparnis"),15,Soft,249);
+        Caps(1033,563,TEXT("CO2 vermieden"),15,Soft,280);
+        Figure(86,588,Num(Generated,0)+TEXT(" kWh"),42,Snow,282);
+        Figure(401,588,Num(Used,0)+TEXT(" kWh"),42,Snow,278);
+        Figure(715,588,Num(Credit,Year?2:0)+TEXT(" €"),42,Mint,279);
+        Figure(1032,588,Num(Used*solar::kgPerKWh,0)+TEXT(" kg"),42,Snow,272);
         Label(87,688,FString::Printf(TEXT("Monatswerte in kWh    /    Modellbedarf %s kWh pro Jahr    /    NASA POWER 2021–2025    /    Keine Ertragsgarantie"),*Num(Year?Year->annualLoad:solar::energy::annualDemandKWh,0)),18,Soft,1255);
         return;
     }
@@ -2331,8 +2356,8 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     const FString Location=B.park()?FString::Printf(TEXT("SOLARPARK   /   %d FELDER   ·   %d MODULE"),G.farm.groups,G.farm.groups*B.count):
         PlayerView.CareerMode?FString::Printf(TEXT("AUFTRAG %d   /   %s"),int(B.site)+1,Sites[int(B.site)]):
         FString::Printf(TEXT("FREIES SPIEL   /   %s"),Sites[int(B.site)]);
-    Typeface(78,62,Location,17,Mint,291,false,1);
-    Typeface(76,88,TEXT("Anlage in Betrieb"),39,Snow,288,false,1);
+    Caps(78,63,Location,14.5f,Mint,291);
+    DrawFace(76,86,Local(TEXT("Anlage in Betrieb")),40,Snow,290,false,3);
     Label(78,141,FString::Printf(TEXT("%d × %d Wp    /    %s"),B.count,B.watts(),*solarcity::name(B.city)),18,Soft,285);
     // A single mesh for the score, with a gap under the denominator.
     const int Score=G.score();
@@ -2362,14 +2387,13 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     PaintScoreArc(0.,Fill,ScoreTint);
     PaintScoreArc(Fill,1.,Sub);
     solarui::Translucent(Canvas,MoveTemp(Gauge));
-    Typeface(426,88,FString::FromInt(Score),44,Snow,72,true,1);
+    DrawFace(426,90,FString::FromInt(Score),41,Snow,72,true,3);
     Label(427,133,TEXT("von 100"),15,Soft,61,true);
     Box(78,186,398,1,Edge);
-    Box(274,208,1,122,Edge);
-    auto Stat=[&](float X,float Y,const TCHAR* Caption,const FString& Reading)
+    auto Stat=[&](float X,float Y,const TCHAR* Caption,const FString& Reading,bool Accent=false)
     {
-        Label(X,Y,Caption,17,Soft,184);
-        Typeface(X,Y+21,Reading,32,Snow,184,false,1);
+        Caps(X,Y+2,Caption,13.5f,Soft,184);
+        Figure(X-1,Y+21,Reading,32,Accent?Mint:Snow,184);
     };
     Stat(78,213,B.park()?TEXT("Ertrag je Feld / Jahr"):TEXT("Erzeugung / Jahr"),Value(Generated,TEXT(" kWh")));
     Stat(287,213,TEXT("Selbst genutzt"),Value(Used,TEXT(" kWh")));
@@ -2378,29 +2402,27 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
         Stat(287,291,TEXT("Parkguthaben"),Num(G.farm.budget,0)+TEXT(" Punkte"));
     }else{
         Stat(78,291,TEXT("CO2 vermieden"),Value(Used*solar::kgPerKWh,TEXT(" kg")));
-        Stat(287,291,TEXT("Ersparnis / Jahr"),Available?Num(Credit,2)+TEXT(" €"):FString(TEXT("…")));
+        Stat(287,291,TEXT("Ersparnis / Jahr"),Available?Num(Credit,2)+TEXT(" €"):FString(TEXT("…")),true);
     }
     Label(78,355,TEXT("Schätzung im Spiel, keine Messwerte"),16,Soft,396);
     Box(78,389,398,1,Edge);
     Coin(93,420,12,CoinGold);
     Typeface(119,408,PlayerView.CareerMode && Score>=70?Medals[int(B.site)]:TEXT("Münzen verdient"),21,Snow,250,false,1);
-    Label(432,402,FString::Printf(TEXT("+%d"),PlayerView.Award),32,CoinGold,86,true);
+    DrawFace(432,401,FString::Printf(TEXT("+%d"),PlayerView.Award),32,CoinGold,86,true,3);
     const TCHAR* Tip=!PlayerView.SaveOk?TEXT("Spielstand konnte nicht gespeichert werden."):
         G.score()<70?TEXT("Ab 70 Punkten gibt es Münzen."):
         PlayerView.CareerMode && int(B.site)==5?TEXT("Alle sechs Aufträge geschafft."):
         TEXT("Nur der Zuwachs zählt als Belohnung.");
     Label(78,452,Tip,15,PlayerView.SaveOk?Soft:Warn,394);
-    Round(simulate.x,simulate.y,simulate.w,simulate.h,14,Gold);
-    Hover(simulate.x,simulate.y,simulate.w,simulate.h,14);
+    Round(simulate.x,simulate.y,simulate.w,simulate.h,16,Gold);
+    Hover(simulate.x,simulate.y,simulate.w,simulate.h,16);
     Typeface(simulate.x+18,simulate.mid()-12,B.park()?TEXT("Musterfeld simulieren"):
         TEXT("Dauerbetrieb starten"),24,OnAccent,310,false,1);
     Arrow(simulate.x+simulate.w-29,simulate.mid(),9,OnAccent);
-    for(const auto& R:{day,phone,annual}) Hover(R.x,R.y,R.w,R.h,6);
-    Typeface(day.center(),day.mid()-11,TEXT("Sonnenlauf & Vergleich"),22,Snow,day.w-20,true,1);
-    Box(78,599,398,1,Edge);
-    Box(277,610,1,32,Edge);
-    Typeface(phone.center(),phone.mid()-10,TEXT("Solar-App"),20,Snow,phone.w-12,true,1);
-    Typeface(annual.center(),annual.mid()-10,TEXT("12 Monate"),20,Snow,annual.w-12,true,1);
+    // Secondary actions as quiet pills, as on the mock.
+    Button(day,TEXT("Sonnenlauf & Vergleich"));
+    Button(phone,TEXT("Solar-App"));
+    Button(annual,TEXT("12 Monate"));
     Button(newPlan,B.park()?FString(TEXT("Nächstes Betriebsjahr   ·   Enter")):
         Next?FString::Printf(TEXT("Weiter  ·  %s"),Sites[int(B.site)+1]):FString(TEXT("Zur Anlage")));
     Button(saveLab,TEXT("Testen   ·   L"));
