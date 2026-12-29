@@ -494,18 +494,30 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
     double x=sum>0.?usable:0.;
     for(double delta:request) x=std::clamp(x+delta,0.,usable);
     double used=0.;
+    const bool owns=cap>0. && active.awakeW>0.;
     for(int t=0;t<24*samples;++t)
     {
         auto& row=rows[t];
         const double before=x;
         x=std::clamp(x+request[t],0.,usable);
         const double delta=(x-before)*samples;
+        // A step without a flow still feeds the electronics: from the cells
+        // and the socket while charge is left, from the socket at the floor.
+        double own=0.;
+        if(owns && delta==0.)
+        {
+            const auto idle=storagecycle::idle(active,x<=0.);
+            x-=std::min(x,idle.batteryW/samples);
+            own=idle.gridW;
+        }
         row.battery=delta<0.?-delta*flowLeg[t]:-delta/flowLeg[t];
         row.stored=x+floorWh;
         row.captured=std::min(row.captureW,std::max(0.,-row.battery));
-        const double net=row.pv+row.captured+row.battery-homeW(t/samples);
+        const double net=row.pv+row.captured+row.battery-homeW(t/samples)-own;
         row.grid=std::max(0.,-net);
         row.feed=std::max(0.,net);
+        // What the storage buys for itself is part of the purchase, so the
+        // benefit below is net of it.
         used+=homeW(t/samples)-row.grid;
     }
     return used*.001/samples;

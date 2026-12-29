@@ -154,7 +154,19 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
             soc.grid-=before-portion;
         }
     }
-    const double net=t.load+f.gridCharge+f.pvCharge-f.solar-f.output;
+    // An hour without any flow through the storage: its electronics draw
+    // from the cells while charge is left and from the socket at the floor.
+    double own=0.;
+    if(s.storage.awakeW>0. && f.gridCharge==0. && f.pvCharge==0. && f.output==0.)
+    {
+        const auto idle=storagecycle::idle(s.storage,soc.level()<=1.e-8);
+        const double cells=std::min(soc.level(),idle.batteryW);
+        const double fromSun=std::min(soc.sun,cells);
+        soc.sun-=fromSun;
+        soc.grid-=cells-fromSun;
+        own=idle.gridW;
+    }
+    const double net=t.load+own+f.gridCharge+f.pvCharge-f.solar-f.output;
     f.bought=std::max(0.,net);
     f.sold=std::max(0.,-net);
     return f;
