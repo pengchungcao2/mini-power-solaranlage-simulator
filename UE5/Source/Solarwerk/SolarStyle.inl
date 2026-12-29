@@ -10,6 +10,24 @@ static void SelectSurroundings()
     Scene.Surroundings=Name.Equals(TEXT("Lindenallee"),ESearchCase::IgnoreCase)?1:
         Name.Equals(TEXT("Streuobstwiese"),ESearchCase::IgnoreCase)?2:0;
 }
+// Picture of the three Anlagentest views. Read once at start.
+static void SelectLab()
+{
+    auto Number=[&](const TCHAR* Key,float& Value,float Low,float High)
+    {
+        float Parsed=0.f;
+        if(GConfig->GetFloat(TEXT("Solarwerk"),Key,Parsed,GGameIni) && FMath::IsFinite(Parsed) && Parsed>=Low && Parsed<=High) Value=Parsed;
+    };
+    Number(TEXT("LabFill"),Scene.LabFill,0.f,2.f);
+    Number(TEXT("LabContrast"),Scene.LabContrast,.5f,2.f);
+    Number(TEXT("LabSaturation"),Scene.LabSaturation,0.f,2.f);
+    Number(TEXT("LabExposure"),Scene.LabExposure,-4.f,4.f);
+    Number(TEXT("LabSharpen"),Scene.LabSharpen,0.f,4.f);
+    Number(TEXT("LabScale"),Scene.LabScale,1.f,3.f);
+    int32 Flag=0;
+    if(GConfig->GetInt(TEXT("Solarwerk"),TEXT("LabGamma"),Flag,GGameIni) && Flag>=0 && Flag<=2) Scene.LabGamma=Flag;
+    if(GConfig->GetInt(TEXT("Solarwerk"),TEXT("LabFog"),Flag,GGameIni) && Flag>=0 && Flag<=1) Scene.LabFog=Flag;
+}
 // Read once before spawning any light or building the HUD. No save/settings writes.
 static void SelectStyle()
 {

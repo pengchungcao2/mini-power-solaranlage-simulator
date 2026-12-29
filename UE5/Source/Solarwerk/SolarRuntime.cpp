@@ -182,6 +182,7 @@ void ASolarPawn::BeginPlay()
     solar::storagecycle::setTemperatureEnabled(!FParse::Param(FCommandLine::Get(),TEXT("SolarNoBatteryTemperature")));
     solarlook::SelectStyle();
     solarlook::SelectSurroundings();
+    solarlook::SelectLab();
     ConfigureSolarLighting();
 #if !UE_BUILD_SHIPPING
     if(FParse::Param(FCommandLine::Get(),TEXT("SolarExposureCheck")))
@@ -3565,6 +3566,56 @@ void ASolarPawn::Animate()
     }
 }
 
+// The grade of the player camera. The Anlagentest previews use the same
+// values so that the three small views match the main picture at any hour.
+void ASolarPawn::WorldGrade(FPostProcessSettings& Grade,bool Exterior) const
+{
+    Grade.bOverride_ColorSaturation=true;
+    Grade.ColorSaturation=FVector4(1.,1.,1.,.96);
+    Grade.bOverride_ColorContrast=true;
+    Grade.ColorContrast=FVector4(1.,1.,1.,1.025);
+    Grade.bOverride_FilmShoulder=true;
+    Grade.FilmShoulder=.30f;
+    if(Exterior)
+    {
+        // Keep sky, plaster and the dark side of the installation within
+        // the same frame. Grade the world before the UI and user's F12
+        // trim, leaving isolated product lighting and the cutaway alone.
+        const float Wet=FMath::Max(CloudLevel,FMath::Max(RainLevel,FlakeLevel));
+        const float Warm=(1.f-Wet)*(Yard?1.f-Yard->DuskLevel():1.f);
+        Grade.bOverride_ColorGammaShadows=true;
+        const double Twilight=Yard?Yard->DuskLevel():0.;
+        // Only a trace of extra blue in the dusk shadows: the light is blue already.
+        Grade.ColorGammaShadows=FVector4(1.015+.009*Twilight,1.034+.016*Twilight,1.058+.020*Twilight,1.);
+        Grade.bOverride_ColorGainHighlights=true;
+        Grade.ColorGainHighlights=FVector4(1.+.037*Warm,1.+.009*Warm,1.-.032*Warm,1.);
+        Grade.bOverride_LocalExposureHighlightContrastScale=true;
+        Grade.LocalExposureHighlightContrastScale=.86f;
+        Grade.bOverride_LocalExposureShadowContrastScale=true;
+        Grade.LocalExposureShadowContrastScale=.84f;
+        Grade.bOverride_LocalExposureDetailStrength=true;
+        Grade.LocalExposureDetailStrength=1.06f;
+        Grade.ColorContrast.W=1.018-Wet*.018;
+        Grade.ColorSaturation.W=.976-Wet*.094;
+        Grade.FilmShoulder=.276f;
+    }
+    Grade.bOverride_VignetteIntensity=true;
+    Grade.VignetteIntensity=.16f;
+    Grade.bOverride_BloomIntensity=true;
+    Grade.BloomIntensity=.24f;
+    Grade.bOverride_AmbientOcclusionRadiusInWS=true;
+    Grade.AmbientOcclusionRadiusInWS=true;
+    Grade.bOverride_AmbientOcclusionRadius=true;
+    Grade.AmbientOcclusionRadius=38.f;
+    Grade.bOverride_AmbientOcclusionIntensity=true;
+    Grade.AmbientOcclusionIntensity=.63f;
+    if(Settings.quality==4)
+    {
+        Grade.bOverride_LumenSceneLightingQuality=true;
+        Grade.LumenSceneLightingQuality=1.15f;
+    }
+}
+
 void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
 {
     ON_SCOPE_EXIT { solarlook::Scene.Grade(OutResult.PostProcessSettings,OutResult.FOV,Session.acView()); };
@@ -3575,53 +3626,9 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
     // Restrained full-frame grade. The HUD is composited afterwards.
     OutResult.PostProcessBlendWeight=1.f;
     {
-        auto& Grade=OutResult.PostProcessSettings;
-        Grade.bOverride_ColorSaturation=true;
-        Grade.ColorSaturation=FVector4(1.,1.,1.,.96);
-        Grade.bOverride_ColorContrast=true;
-        Grade.ColorContrast=FVector4(1.,1.,1.,1.025);
-        Grade.bOverride_FilmShoulder=true;
-        Grade.FilmShoulder=.30f;
         const bool Exterior=!StudioRoom && !(Life.active && AppView==1) && !Session.detail &&
             !Session.acView() && !Session.cablePending() && !Session.mountView() && !Session.linkView();
-        if(Exterior)
-        {
-            // Keep sky, plaster and the dark side of the installation within
-            // the same frame. Grade the world before the UI and user's F12
-            // trim, leaving isolated product lighting and the cutaway alone.
-            const float Wet=FMath::Max(CloudLevel,FMath::Max(RainLevel,FlakeLevel));
-            const float Warm=(1.f-Wet)*(Yard?1.f-Yard->DuskLevel():1.f);
-            Grade.bOverride_ColorGammaShadows=true;
-            const double Twilight=Yard?Yard->DuskLevel():0.;
-            // Only a trace of extra blue in the dusk shadows: the light is blue already.
-            Grade.ColorGammaShadows=FVector4(1.015+.009*Twilight,1.034+.016*Twilight,1.058+.020*Twilight,1.);
-            Grade.bOverride_ColorGainHighlights=true;
-            Grade.ColorGainHighlights=FVector4(1.+.037*Warm,1.+.009*Warm,1.-.032*Warm,1.);
-            Grade.bOverride_LocalExposureHighlightContrastScale=true;
-            Grade.LocalExposureHighlightContrastScale=.86f;
-            Grade.bOverride_LocalExposureShadowContrastScale=true;
-            Grade.LocalExposureShadowContrastScale=.84f;
-            Grade.bOverride_LocalExposureDetailStrength=true;
-            Grade.LocalExposureDetailStrength=1.06f;
-            Grade.ColorContrast.W=1.018-Wet*.018;
-            Grade.ColorSaturation.W=.976-Wet*.094;
-            Grade.FilmShoulder=.276f;
-        }
-        Grade.bOverride_VignetteIntensity=true;
-        Grade.VignetteIntensity=.16f;
-        Grade.bOverride_BloomIntensity=true;
-        Grade.BloomIntensity=.24f;
-        Grade.bOverride_AmbientOcclusionRadiusInWS=true;
-        Grade.AmbientOcclusionRadiusInWS=true;
-        Grade.bOverride_AmbientOcclusionRadius=true;
-        Grade.AmbientOcclusionRadius=38.f;
-        Grade.bOverride_AmbientOcclusionIntensity=true;
-        Grade.AmbientOcclusionIntensity=.63f;
-        if(Settings.quality==4)
-        {
-            Grade.bOverride_LumenSceneLightingQuality=true;
-            Grade.LumenSceneLightingQuality=1.15f;
-        }
+        WorldGrade(OutResult.PostProcessSettings,Exterior);
     }
     if(Session.acView() && CaptureIndex<0)
     {

@@ -201,6 +201,7 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
+    void WorldGrade(struct FPostProcessSettings& Grade,bool Exterior) const;
     // Reflected offsets are 16-bit. Keep object references before large simulation buffers.
     UPROPERTY() TObjectPtr<USolarProgress> Save;
 private:

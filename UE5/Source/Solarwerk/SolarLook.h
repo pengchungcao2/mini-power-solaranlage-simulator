@@ -13,6 +13,10 @@ struct FProfile
     float HudCut=0.f, HudFontScale=.636f, NoticeSeconds=2.25f, BannerSeconds=2.35f;
     // Scenery around the village: 0 as built, 1 Lindenallee, 2 Streuobstwiese.
     int32 Surroundings=0;
+    // Anlagentest previews. [Solarwerk] Lab...= in Game.ini overrides each.
+    // LabScale renders the three views larger than shown for clean edges.
+    float LabFill=.60f, LabContrast=1.06f, LabSaturation=1.03f, LabExposure=0.f, LabSharpen=.5f, LabScale=1.5f;
+    int32 LabGamma=0, LabFog=1;
     const TCHAR* HudFonts[3]={TEXT("Solarwerk/Fonts/Manrope-SemiBold.ttf"),
         TEXT("Solarwerk/Fonts/Manrope-ExtraBold.ttf"),TEXT("Solarwerk/Fonts/BarlowCondensed-BoldItalic.ttf")};
     int32 HudFaces[3]={0,1,2};

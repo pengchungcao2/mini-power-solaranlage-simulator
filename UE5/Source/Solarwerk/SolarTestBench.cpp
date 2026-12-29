@@ -137,7 +137,10 @@ void ASolarPawn::UpdateLab(double Dt)
     int32 W=0,H=0;
     if(!Baseline)
         if(auto* PC=Cast<APlayerController>(GetController())) PC->GetViewportSize(W,H);
-    const int Allocated=LabImages[0]?LabImages[0]->SizeY:0;
+    // The three views are drawn smaller than they are rendered. Quarter
+    // steps keep the shown size an exact divisor of the target.
+    const int Sharp=FMath::Clamp(FMath::RoundToInt(solarlook::Scene.LabScale*4.f),4,12);
+    const int Allocated=LabImages[0]?LabImages[0]->SizeY*4/Sharp:0;
     const auto Extent=solar::TestBench::previewSize(W,H,Allocated);
     const bool Resize=Allocated && Allocated!=Extent.height;
     const auto& Clock=TestBench.live();
@@ -181,7 +184,7 @@ void ASolarPawn::UpdateLab(double Dt)
     LabFill->SetWorldRotation(FRotator(-47.,24.+LabYaw,0.));
     // The three isolated views have no sky bounce to balance a strong fill;
     // above 1.10 the tiles and modules wash out.
-    LabFill->SetIntensity((LabDevice?13000.f:17500.f-14500.f*Yard->DuskLevel())*FMath::Min(solarlook::Scene.SkyGain,1.10f));
+    LabFill->SetIntensity((LabDevice?13000.f:17500.f-14500.f*Yard->DuskLevel())*FMath::Min(solarlook::Scene.SkyGain,1.10f)*solarlook::Scene.LabFill);
     // Diagnostic ablation on offscreen QA captures only.
     if(CaptureGroup==6 && (CaptureLabel==TEXT("06-no-fill") || CaptureLabel==TEXT("06-neither")))
         LabFill->SetIntensity(0.f);
@@ -205,10 +208,12 @@ void ASolarPawn::UpdateLab(double Dt)
         {
             LabImages[I]=NewObject<UTextureRenderTarget2D>(this);
             auto* Texture=LabImages[I].Get();
-            Texture->RenderTargetFormat=RTF_RGBA8;
-            Texture->TargetGamma=2.2f;
+            // LabGamma 1 stores the picture as sRGB, 2 leaves the gamma to
+            // the engine. 0 is the encoding used so far.
+            Texture->RenderTargetFormat=solarlook::Scene.LabGamma==1?RTF_RGBA8_SRGB:RTF_RGBA8;
+            Texture->TargetGamma=solarlook::Scene.LabGamma==0?2.2f:0.f;
             Texture->ClearColor=FLinearColor(.025f,.055f,.085f);
-            Texture->InitAutoFormat(Extent.width,Extent.height);
+            Texture->InitAutoFormat(Extent.width*Sharp/4,Extent.height*Sharp/4);
             Texture->UpdateResourceImmediate(true);
             LabCameras[I]=NewObject<USceneCaptureComponent2D>(this);
             auto* Camera=LabCameras[I].Get();
@@ -222,23 +227,17 @@ void ASolarPawn::UpdateLab(double Dt)
             Camera->ShowFlags.SetMotionBlur(false);
             Camera->ShowFlags.SetTemporalAA(false);
             Camera->ShowFlags.SetDepthOfField(false);
-            if(CaptureGroup==6 && (CaptureLabel==TEXT("06-no-fog") || CaptureLabel==TEXT("06-neither")))
+            if(!solarlook::Scene.LabFog || (CaptureGroup==6 && (CaptureLabel==TEXT("06-no-fog") || CaptureLabel==TEXT("06-neither"))))
             {
                 Camera->ShowFlags.SetFog(false);
                 Camera->ShowFlags.SetVolumetricFog(false);
             }
-            auto& Post=Camera->PostProcessSettings;
-            Post.bOverride_AutoExposureMinBrightness=true;
-            Post.bOverride_AutoExposureMaxBrightness=true;
-            Post.bOverride_AutoExposureBias=true;
-            Post.AutoExposureBias=0.f;
             Camera->PostProcessBlendWeight=1.f;
-            solarlook::Scene.Grade(Post,Camera->FOVAngle,false);
             Camera->RegisterComponent();
             LabModels[I]=GetWorld()->SpawnActor<ASolarSet>();
             LabModels[I]->EquipmentFinish=true;
         }
-        else if(Resize) LabImages[I]->ResizeTarget(Extent.width,Extent.height);
+        else if(Resize) LabImages[I]->ResizeTarget(Extent.width*Sharp/4,Extent.height*Sharp/4);
         auto* Camera=LabCameras[I].Get();
         if(NewView || (LabDirty&(1<<I)))
         {
@@ -320,7 +319,24 @@ void ASolarPawn::UpdateLab(double Dt)
         const auto Angle=FRotator(Elev,180.+(LabDevice?20.:11.)+LabYaw,0.);
         const auto From=Center+Frame.RotateVector(Angle.Vector())*(Distance*LabZoom);
         Camera->SetWorldLocationAndRotation(From,(Center-From).Rotation());
+        // Same grade as the player camera at this hour, rebuilt for every
+        // capture because the look profile multiplies into it. No vignette
+        // on a tile this small, a little more contrast for the flat
+        // off-screen light, and a sharpened, larger target.
+        Camera->PostProcessSettings=FPostProcessSettings();
         auto& Post=Camera->PostProcessSettings;
+        Post.bOverride_AutoExposureMinBrightness=true;
+        Post.bOverride_AutoExposureMaxBrightness=true;
+        Post.bOverride_AutoExposureBias=true;
+        Post.AutoExposureBias=solarlook::Scene.LabExposure;
+        WorldGrade(Post,!LabDevice);
+        float LabFov=53.f;
+        solarlook::Scene.Grade(Post,LabFov,false);
+        Post.VignetteIntensity=0.f;
+        Post.ColorContrast.W*=solarlook::Scene.LabContrast;
+        Post.ColorSaturation.W*=solarlook::Scene.LabSaturation;
+        Post.bOverride_Sharpen=true;
+        Post.Sharpen=solarlook::Scene.LabSharpen;
         const float Exposure=LabDevice?12.7f:12.45f-.8f*Yard->DuskLevel();
         Post.AutoExposureMinBrightness=Post.AutoExposureMaxBrightness=Exposure;
         Camera->CaptureScene();
