@@ -198,7 +198,10 @@ inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
     }
     const double input=std::max(0.,std::min(surplusW,climate.chargeW));
     const double output=std::max(0.,std::min(demandW,climate.dischargeW));
-    if(!p.count) return {input,output,legacyLeg*climate.leg,legacyLeg*climate.leg,0.};
+    // Without a cycle record the generic leg holds from a quarter of the
+    // discharge limit upwards. Below, the fixed draw takes a growing share.
+    if(!p.count) return {input,output,legacyLeg*climate.leg,
+        standby::smallLoadLeg(legacyLeg,p.awakeW,output,standby::rackFloorShare*outLimit)*climate.leg,0.};
 
     double normal=0.,peak=0.,delivered=0.;
     for(int i=0;i<p.count;++i)

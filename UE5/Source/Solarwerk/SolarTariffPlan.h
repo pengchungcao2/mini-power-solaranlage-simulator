@@ -118,8 +118,7 @@ inline View look(const gd::System& sys,gd::Store& sun,double gridStock,const gd:
     gd::Store trial{sun.sun,gridStock};
     const auto f=gd::step(sys,trial,t,0.,true,0.);
     sun.sun=trial.sun;
-    const auto& s=sys.spec;
-    const double need=t.extra>0.?0.:std::max(0.,std::min(t.load-t.solar,s.busLimitW()-t.solar));
+    const double need=gd::demand(sys,t);
     const auto ac=sys.gridPoint(t.outdoor,std::max(0.,sys.gridW-f.pvCharge),need);
     View v;
     v.price=t.price;
@@ -174,6 +173,8 @@ struct Input
     double expected[8760]{};
     float sun[8760]{},capture[8760]{};
     bool forecastSun=false;
+    // Power levels of the household by local hour. The slots point here.
+    detail::gd::Levels levels;
     double car[8760]{};
     unsigned char day[8760]{};
     short dayIndex[8760]{};
@@ -311,6 +312,7 @@ inline Year annual(const Build& b,const Life& house,Plan plan,gridcharge::Window
     double loads[24]{};
     for(int h=0;h<24;++h) loads[h]=gd::demand(house,h);
     auto in=std::make_unique<Input>();
+    gd::householdLevels(house,loads,in->levels);
     int index=0,dayIndex=0;
     {
         // The car follows the solar-only export, as in the grid comparison.
@@ -330,6 +332,7 @@ inline Year annual(const Build& b,const Life& house,Plan plan,gridcharge::Window
                     const int h=gd::localHour(dayIndex,i);
                     const auto& row=profile.h[h];
                     in->slots[index]={h,price(plan,index),loads[h],row.pv,spec.dcChargeW>0.?row.captureW:0.,profile.celsius[h]};
+                    in->levels.attach(in->slots[index]);
                     in->expected[index]=usual.celsius[h];
                     in->sun[index]=float(usual.h[h].pv);
                     in->capture[index]=float(spec.dcChargeW>0.?usual.h[h].captureW:0.);

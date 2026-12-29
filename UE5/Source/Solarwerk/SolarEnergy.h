@@ -42,6 +42,8 @@ struct ArraySpec
     int panelTilt[maxPanels]{};
     int strings=0;
     unsigned long long optimized=0;
+    // What each fitted optimizer takes from its own module while it delivers, W.
+    double optimizerW=0.;
     ShadowField shadows{};
     // The E2700 Pro, E5000 Pro and STREAM 5000 have four independent parallel
     // inputs. A legacy installation with individual heads keeps its wiring.
@@ -126,7 +128,7 @@ struct ArraySpec
         if(inputs!=b.inputs || applyLimits!=b.applyLimits || city!=b.city || tilt!=b.tilt || watts!=b.watts || count!=b.count ||
            acLimitW!=b.acLimitW || storageWh!=b.storageWh || strings!=b.strings ||
            cellStrings!=b.cellStrings || peakScan!=b.peakScan || module!=b.module ||
-           storage!=b.storage || optimized!=b.optimized || inputLimitW!=b.inputLimitW || conversion!=b.conversion || batteryLeg!=b.batteryLeg ||
+           storage!=b.storage || optimized!=b.optimized || optimizerW!=b.optimizerW || inputLimitW!=b.inputLimitW || conversion!=b.conversion || batteryLeg!=b.batteryLeg ||
            batteryLimitW!=b.batteryLimitW || dcInputW!=b.dcInputW || dcChargeW!=b.dcChargeW || acChargeW!=b.acChargeW ||
            backupLimitW!=b.backupLimitW || !(shadows==b.shadows)) return false;
         if(inputLimitW && !std::equal(mppt,mppt+12,b.mppt)) return false;
@@ -527,6 +529,10 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
             }
             if(b.cellStrings) shadedInputs(b,shape,k,watts,rest,b.optimized);
             else b.applyStrings(watts);
+            // A fitted optimizer runs on its module, converting or passing through.
+            if(b.optimized && b.optimizerW>0.)
+                for(int j=0;j<b.count;++j)
+                    if((b.optimized>>j&1) && watts[j]>0.) watts[j]=std::max(0.,watts[j]-b.optimizerW);
             // The dated path clips each MPPT once, after interpolation in
             // meterDay. Clipping the knots as well loses energy near the limit.
             if(raw) for(int j=0;j<b.count;++j) raw->outputW[c][j][k]=watts[j];

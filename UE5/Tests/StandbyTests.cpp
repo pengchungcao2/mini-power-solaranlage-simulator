@@ -18,14 +18,15 @@ void table()
     int n=0;
     for(const auto& d:standby::draws)
     {
-        assert(!d.id.empty() && d.awakeW>0. && d.restW>0. && d.restW<=d.awakeW+1.e-12);
+        // The optimizer runs on its module and draws nothing at night.
+        assert(!d.id.empty() && d.awakeW>0. && (d.restW>0. || d.id=="ts4ao") && d.restW<=d.awakeW+1.e-12);
         assert(d.gridShare>=0. && d.gridShare<=1. && d.basis<=3);
         near(d.gridW()+d.batteryW(),d.awakeW);
         // One row per ID.
         for(const auto& other:standby::draws) assert(&other==&d || other.id!=d.id);
         ++n;
     }
-    assert(n==134);
+    assert(n==135);
     // Every storage with a cycle record, every installable device and every
     // expansion pack has its row.
     for(const auto& r:sc::records) assert(standby::find(r.id));
@@ -160,5 +161,5 @@ int main()
     profiles();
     live();
     annual();
-    std::puts("Standby: 134 rows, small-load leg, profiles, live ledger and planning year OK.");
+    std::puts("Standby: 135 rows, small-load leg, profiles, live ledger and planning year OK.");
 }

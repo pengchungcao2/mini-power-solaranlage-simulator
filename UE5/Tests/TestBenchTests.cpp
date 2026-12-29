@@ -30,7 +30,12 @@ static void balance(const TestBench& test)
         if(!b.spec().storage.count && !b.spec().storage.thermal)
         {
             const double leg=std::sqrt(c.cycle.roundTrip);
-            assert(near(c.startWh*.001+c.charge*leg-c.discharge/leg,s.stored*.001));
+            // The generic leg holds on the way in, and on the way out from a
+            // quarter of the discharge limit. Below that the awake draw of
+            // the unit takes a share, so the cells give at least this much.
+            assert(near(s.acceptedWh*.001,c.charge*leg));
+            if(b.spec().storage.awakeW>0.) assert(s.withdrawnWh*.001+1.e-9>=c.discharge/leg);
+            else assert(near(c.startWh*.001+c.charge*leg-c.discharge/leg,s.stored*.001));
         }
         double self=0.,grid=0.;
         for(int i=0;i<test.slices();++i)

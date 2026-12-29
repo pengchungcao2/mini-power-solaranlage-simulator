@@ -133,3 +133,4 @@ hit10lg3,inverter,Hoymiles,Hoymiles HIT-10L-G3,hybrid,0,5.50,5.50,0.00,5.50,clas
 hit12lg3,inverter,Hoymiles,Hoymiles HIT-12L-G3,hybrid,0,5.50,5.50,0.00,5.50,class_mean,2,sun2000map0|sun2000mb0,HWD|HWN|HIT,不带电池时的夜间功耗，取已知混合逆变器数据表值；数据表与手册未列待机
 hit15lg3,inverter,Hoymiles,Hoymiles HIT-15L-G3,hybrid,0,5.50,5.50,0.00,5.50,class_mean,2,sun2000map0|sun2000mb0,HWD|HWN|HIT,不带电池时的夜间功耗，取已知混合逆变器数据表值；数据表与手册未列待机
 hit20lg3,inverter,Hoymiles,Hoymiles HIT-20L-G3,hybrid,0,5.50,5.50,0.00,5.50,class_mean,2,sun2000map0|sun2000mb0,HWD|HWN|HIT,不带电池时的夜间功耗，取已知混合逆变器数据表值；数据表与手册未列待机
+ts4ao,optimizer,Tigo,Tigo TS4-A-O,optimizer,0,0.50,0.00,0.50,0.00,class_mean,1,ZHAW 2022,TS4|ZHAW,数据表没有自耗一栏；取 ZHAW 对另一家优化器实测折合的固定损耗 0.1–0.8 W 的中间值，只在组件有输出时扣

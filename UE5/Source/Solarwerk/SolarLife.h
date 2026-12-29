@@ -732,6 +732,63 @@ public:
         for(int i=0;i<n;++i) s.add(parts[i],mode);
         return s;
     }
+    // What the meter reads right now. `windowS` is the span of game seconds
+    // one reading covers: a second at walking pace, more when time runs fast.
+    // Within the span the household stands on its real power levels, so a
+    // kettle shows as a purchase while the modules still deliver. A span
+    // beyond momentLimitS returns the means of the step, with the purchase
+    // and the delivery that happen side by side within it.
+    struct Moment { double pv=0.,load=0.,gridIn=0.,gridOut=0.,charge=0.,discharge=0.; };
+    static constexpr double momentLimitS=120.;
+    Moment moment(double windowS) const
+    {
+        Moment m{pv,load,gridIn,gridOut,charge,discharge};
+        if(!levelled || outage()) return m;
+        if(!(windowS<=momentLimitS) || loadseconds::meter()!=loadseconds::Meter::Balanced)
+        {
+            m.gridIn+=burst;
+            m.gridOut+=burst;
+            return m;
+        }
+        loadseconds::Part parts[loadPartLimit];
+        const int n=loadParts(parts);
+        const std::uint64_t seed=loadseconds::mix(std::uint64_t(spec.city)+1,std::uint64_t(installed));
+        const long long span=std::max(1LL,(long long)windowS);
+        const long long now=(long long)days*86400+(long long)(hour*3600.);
+        // Readings change at the edges of the span, like a display that
+        // refreshes at a fixed pace.
+        const long long from=now-now%span;
+        const int shots=int(std::min<long long>(span,24));
+        const double outLimit=gridBatteryW(), bus=spec.busLimitW(), celsius=batteryCelsius();
+        m=Moment{};
+        for(int k=0;k<shots;++k)
+        {
+            const double w=loadseconds::at(parts,n,seed,from+span*k/shots);
+            double c=0.,d=0.,t=0.;
+            if(levelCharge || levelDischarge)
+            {
+                const double need=levelExtra<=0.?std::max(0.,std::min(w-levelSunW,bus-levelSunW)):0.;
+                const auto point=storagecycle::dispatch(spec.storage,celsius,batteryLeg,levelInLimit,outLimit,
+                    std::max(0.,levelSunW-w)+levelExtra,need);
+                if(levelCharge)
+                {
+                    c=point.chargeW;
+                    t=levelExtra>0.?std::min(c,levelExtra):0.;
+                }
+                if(levelDischarge && levelSunW<w && point.dischargeW>0. && point.outLeg>0.) d=point.dischargeW;
+            }
+            const double sun=levelSunW+t, ac=sun-c+d, home=w+ownDrawW;
+            double in=std::max(0.,home-ac), out=std::max(0.,ac-home);
+            // The car takes the surplus it was given first, the rest from the grid.
+            const double toCar=std::min(out,ev.solarW);
+            out-=toCar;
+            in+=ev.gridW+(ev.solarW-toCar);
+            m.pv+=sun; m.load+=home+ev.watts; m.gridIn+=in; m.gridOut+=out; m.charge+=c; m.discharge+=d;
+        }
+        const double each=1./shots;
+        m.pv*=each; m.load*=each; m.gridIn*=each; m.gridOut*=each; m.charge*=each; m.discharge*=each;
+        return m;
+    }
 private:
     // Dispatch on every power level of the spread. Storage follows the meter
     // within its limits, so it may charge and discharge in the same interval.
@@ -744,6 +801,8 @@ private:
         const bool mayCharge=storing && stored<spec.storageWh-epsilon;
         const bool mayDischarge=storing && extra<=0. && stored>reserveWh()+epsilon;
         const double sunW=pv, outLimit=gridBatteryW(), bus=spec.busLimitW(), celsius=batteryCelsius();
+        levelSunW=sunW; levelExtra=extra; levelInLimit=inLimit;
+        levelCharge=mayCharge; levelDischarge=mayDischarge;
         double in=0.,cell=0.,out=0.,drawn=0.,taken=0.,bought=0.;
         for(int i=0;i<s.size;++i)
         {
@@ -911,6 +970,9 @@ private:
     // Set by sample() for the current interval. Rebuilt after loading.
     double burst=0.;
     bool levelled=false;
+    // What the level dispatch started from, for moment(). Display only.
+    double levelSunW=0., levelExtra=0., levelInLimit=0.;
+    bool levelCharge=false, levelDischarge=false;
     std::shared_ptr<loadseconds::Cache> spreads;
     double beamEdges[2]{};
     std::vector<energy::Hour> diffuse;

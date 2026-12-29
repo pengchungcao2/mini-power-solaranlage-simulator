@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include "SolarEnergy.h"
+#include "SolarPeakScan.h"
 #include "SolarPacking.h"
 #include "SolarLabModels.h"
 #include "SolarMeterChoice.h"
@@ -778,6 +779,9 @@ struct Build
         // Shadows act on the cell groups of each module and on its MPPT input.
         values.cellStrings=true;
         values.module=panel;
+        // An AC-coupled comparison storage leaves the modules on the inverter.
+        if(const auto* model=labModel();model && model->coupling!=1) values.peakScan=peakscan::sweeps(std::string_view(model->key));
+        else values.peakScan=peakscan::sweeps(unit);
         for(int i=0;i<count;++i)
         {
             values.azimuth[i]=(angle(i)+headingDeg+540)%360-180;
@@ -867,6 +871,7 @@ struct Build
                 for(int i=0;i<count;++i)
                     values.seriesSlot[i]=static_cast<unsigned char>(1+std::clamp(lines[i].port,0,count-1));
             if(tigoLayoutOK(*this)) values.optimized=tigoMask;
+            if(values.optimized && storagecycle::ownDrawEnabled()) values.optimizerW=standby::optimizerW();
         }
         // A rack can cast a shadow in an otherwise empty garden. Skip the
         // geometry entirely when every panel lies on the same flat plane.

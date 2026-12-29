@@ -1094,12 +1094,17 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
                 Round(X-Node+2.4f,Y-Node+2.4f,2*Node-4.8f,2*Node-4.8f,Node-2.4f,rgb(0xffffff));
                 DrawFace(X,Y-7.5f,Local(Name),14.5f,Snow,2*Node-8,true,1);
             };
-            const double Battery=L.charge-L.discharge;
-            const bool Sun=L.pv>.05,Out=L.gridOut>.05,In=L.gridIn>.05;
+            // The reading follows the appliances that run this moment, not the
+            // mean of the step: half a second of the player's time per reading,
+            // so the figures hold still at speed. Far faster, the step's means.
+            const auto Now=L.moment(L.running?FMath::Max(1.,L.effectiveSpeed()*.5):1.);
+            const double Battery=Now.charge-Now.discharge;
+            const bool Sun=Now.pv>.05,Out=Now.gridOut>.05,In=Now.gridIn>.05;
+            const int GridWay=Out && Now.gridOut>=Now.gridIn?1:In?-1:0;
             Dash(West+Node,Top,Fork,Top,Sun?1:0,Sun);
-            Dash(Fork,Top,East-Node,Top,L.load>.05?1:0,L.load>.05);
-            Dash(Fork,Top+3,Fork,Low,Out?1:In?-1:0,Out || In);
-            Dash(Fork,Low,East-Node,Low,Out?1:In?-1:0,Out || In);
+            Dash(Fork,Top,East-Node,Top,Now.load>.05?1:0,Now.load>.05);
+            Dash(Fork,Top+3,Fork,Low,GridWay,Out || In);
+            Dash(Fork,Low,East-Node,Low,GridWay,Out || In);
             if(Store)
             {
                 Dash(West+Node,Low,Fork,Low,Battery>.05?-1:Battery<-.05?1:0,FMath::Abs(Battery)>.05);
@@ -1110,15 +1115,15 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             Disc(East,Low,TEXT("Netz"));
             const auto Watts=[&](float X,float Y,double Value,const FLinearColor& Tint,float Width,bool Centre=false)
             {DrawFace(X,Y,White(Value,TEXT("W")),15.5f,Tint,Width,Centre,1);};
-            Watts(West+Node+10,Top-24,L.pv,Sun?Mint:Snow,118);
+            Watts(West+Node+10,Top-24,Now.pv,Sun?Mint:Snow,118);
             {
-                const FString Text=White(L.load,TEXT("W"));
+                const FString Text=White(Now.load,TEXT("W"));
                 const float Wide=FMath::Min(118.f,FaceWidth(Text,15.5f,1));
                 DrawFace(East-Node-10-Wide,Top-24,Text,15.5f,Snow,Wide,false,1);
             }
             const float Mid=(Fork+East-Node)*.5f;
-            DrawFace(Mid,Low-23,Local(TEXT("Abgabe"))+TEXT(" ")+White(L.gridOut,TEXT("W")),15,Out?Snow:Soft,East-Node-Fork-12,true,Out?1:0);
-            DrawFace(Mid,Low+7,Local(TEXT("Bezug"))+TEXT(" ")+White(L.gridIn,TEXT("W")),15,In?Snow:Soft,East-Node-Fork-12,true,In?1:0);
+            DrawFace(Mid,Low-23,Local(TEXT("Abgabe"))+TEXT(" ")+White(Now.gridOut,TEXT("W")),15,Out?Snow:Soft,East-Node-Fork-12,true,Out?1:0);
+            DrawFace(Mid,Low+7,Local(TEXT("Bezug"))+TEXT(" ")+White(Now.gridIn,TEXT("W")),15,In?Snow:Soft,East-Node-Fork-12,true,In?1:0);
             if(Store)
             {
                 const float Half=(West+Node+Fork)*.5f;
