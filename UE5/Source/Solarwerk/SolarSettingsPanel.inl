@@ -160,12 +160,12 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     LanguageChip(languageButton,S.language,P.SettingsRow==8);
     Chip(done.x,done.y,done.w,done.h,TEXT("Fertig"),true,P.SettingsRow==9);
     // What the calculation takes into account. Blue is on.
-    Caps(285,735,TEXT("Rechnung"),15.5f,106);
+    Caps(285,735,TEXT("Berechnung"),15.5f,106);
     Option(model(0),TEXT("Smart-Tarif"),solar::TestBench::smartTariffOn);
     Option(model(1),TEXT("Akku-Alterung"),solar::TestBench::storageAgingOn);
     Option(model(2),TEXT("Modul-Alterung"),solar::TestBench::moduleAgingOn);
     Option(model(3),TEXT("Akku-Temperatur"),solar::storagecycle::temperatureEnabled());
-    const TCHAR* ThermalHint=P.ReportWrite?TEXT("Rechnung nach PDF-Ausgabe ändern"):TEXT("Rechnung: gilt für diese Sitzung");
+    const TCHAR* ThermalHint=P.ReportWrite?TEXT("Berechnung nach PDF-Ausgabe ändern"):TEXT("Berechnung: gilt für diese Sitzung");
     const TCHAR* FooterHint=P.SettingsWriteFailed?TEXT("Speichern fehlgeschlagen"):
         S.quality==4 && !S.scale?TEXT("3D dynamisch · Menüs in voller Auflösung"):TEXT("Menüs bleiben in voller Auflösung.");
     Label(footer.center(),footer.y,FString(FooterHint)+TEXT(" · ")+ThermalHint,
