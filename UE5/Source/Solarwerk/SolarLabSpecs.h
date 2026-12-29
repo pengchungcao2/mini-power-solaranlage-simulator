@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SolarGridCharging.h"
+#include "SolarStandby.h"
 #include <algorithm>
 #include <cmath>
 #include <string_view>
@@ -87,8 +88,9 @@ constexpr Health health(Fade rate,double years,double cycles)
 }
 
 // Standby of a storage unit: watts drawn at the grid and from the battery
-// while it neither charges nor discharges. research/spec/storage-standby.csv,
-// the reading of the model or the mean the sheet carries for it.
+// while it neither charges nor discharges. The row of SolarStandby.h, which
+// the year, the live game and the test also charge over time; the older
+// sheet research/spec/storage-standby.csv only where that table has no row.
 struct Standby
 {
     bool known=false;
@@ -96,7 +98,9 @@ struct Standby
 };
 constexpr Standby standby(const Fact* f)
 {
-    if(!f || (f->standbyGridW<0.f && f->standbyBatteryW<0.f)) return {};
+    if(!f) return {};
+    if(const auto* d=solar::standby::find(f->id)) return {true,d->gridW(),d->batteryW()};
+    if(f->standbyGridW<0.f && f->standbyBatteryW<0.f) return {};
     return {true,f->standbyGridW>0.f?f->standbyGridW:0.,f->standbyBatteryW>0.f?f->standbyBatteryW:0.};
 }
 

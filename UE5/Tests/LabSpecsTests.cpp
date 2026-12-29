@@ -53,10 +53,11 @@ void tables()
     // Outside the table: the mean of the brands with terms. Never below zero.
     assert(!ls::fact("no-such-unit") && near(ls::fade(nullptr).year,3.069) && near(ls::fade(nullptr).cycles,.581));
     assert(ls::health(ls::fade(nullptr),50.,0.).share==0. && ls::health(ls::fade(nullptr),-1.,-5.).share==1.);
-    // Standby: the reading of the model, else the mean its sheet carries.
+    // Standby: the row of SolarStandby.h, the same figures the year charges.
     const auto idle=ls::standby(anker);
-    assert(idle.known && near(idle.gridW,9.5,1.e-6) && near(idle.batteryW,3.31,1.e-6));
-    assert(!ls::standby(ls::fact("sb1")).known && !ls::standby(nullptr).known);
+    assert(idle.known && near(idle.gridW,8.6,1.e-6) && near(idle.batteryW,0.,1.e-6));
+    const auto first=ls::standby(ls::fact("sb1"));
+    assert(first.known && near(first.gridW,0.,1.e-6) && near(first.batteryW,7.95,1.e-6) && !ls::standby(nullptr).known);
     // AC in to AC out for the Maxxicharge is the Techtest reading; 85.2 % is its PV path.
     assert(near(ls::fact("maxxicharge5v2")->acTripPct,78.1,1.e-5) && near(ls::fact("sbmax")->acTripPct,84.2,1.e-5));
     // Modules: one percent in the first year, then 0.40, 0.35 or 0.383 a year.
@@ -84,7 +85,7 @@ void sheets()
     assert(a.cells[35].a==6000. && a.cells[36].a==70.);
     assert(a.cells[37].a==1. && near(a.cells[38].a,.35) && near(a.cells[39].a,90.6) && a.cells[43].a==30.); // AIKO
     assert(a.cells[40].a==10. && !a.cells[41].known && !a.cells[42].known);
-    assert(near(a.cells[44].a,9.5,1.e-6) && near(a.cells[45].a,3.31,1.e-6) && near(a.cells[46].a,3.31*24.*100./2688.,1.e-6));
+    assert(near(a.cells[44].a,8.6,1.e-6) && near(a.cells[45].a,0.,1.e-6) && near(a.cells[46].a,0.,1.e-6));
     assert(!a.cells[47].known);
     // Without the running hour and the test cycle those lines stay empty.
     const auto plain=ls::sheet(pro3,800,1200);
