@@ -1107,6 +1107,8 @@ public:
             ClayTile.Rest[K+2]=Rolls[ClayTile.Roll+K];
         }
     }
+    // Clear distance between the two shells of a pair. Set by Setting().
+    double PartyGap=4.;
     void Gable(const solar::Home& H,double Y,int Wall,int Roof,bool Close,int SharedEnd=0,FExterior* Exterior=nullptr)
     {
         using namespace solarpaint;
@@ -1115,6 +1117,12 @@ public:
         const double Angle=H.slope*solar::rad;
         const double Span=(H.right-H.left)*.5/std::cos(Angle);
         const double Width=H.halfWidth*2.+40.;
+        // Each half of a pair used to run 20 cm past its own wall and so
+        // into the other roof: fascias of two colours in one plane, a stop
+        // end inside the other gutter, both verges through the tiles. The
+        // first half keeps its full roof. The second starts where it ends.
+        const double Trim=SharedEnd<0?FMath::Max(0.,40.-PartyGap):0.;
+        const double Run=Width-Trim,Off=Trim*.5,Start=-Width*.5+Trim;
         const double Peak=H.roofZ(H.ridge());
         const bool Boarding=!Close && Wall!=Klinker && (Roof==Brick || Roof==0x94452e);
         const int Fascia=Exterior && Exterior->Scheme.material==5?solar::exterior::oak:
@@ -1136,8 +1144,8 @@ public:
             { return Edge+Pitch.RotateVector(FVector(-Side*U,V,N)); };
             // The top of the backing board and the membrane used to be
             // coplanar. Keep both behind the exposed timber in the reveal.
-            Part(At(Span*.5,0.,-14.6),FVector(Span+2.,Width-2.,22.),0x574438,Pitch);
-            Part(At(Span*.5,0.,-4.15),FVector(Span+.5,Width,1.8),Roof==Brick?0x6d3b2b:Dark,Pitch);
+            Part(At(Span*.5,Off,-14.6),FVector(Span+2.,Run-2.,22.),0x574438,Pitch);
+            Part(At(Span*.5,Off,-4.15),FVector(Span+.5,Run,1.8),Roof==Brick?0x6d3b2b:Dark,Pitch);
             if(Close)
             {
                 for(int I=0;I<Rows;++I)
@@ -1160,44 +1168,54 @@ public:
                             ClayPan(At(U,V,0.),Pitch,Depth,Spacing,Lift,Tone,(I<<16)|J);
                             continue;
                         }
-                        Part(At(U,V,-1.98+Lift),FVector(Depth+.46,Spacing-.24,2.7),Tone,Pan);
+                        // The column on the party line is cut to the part
+                        // on this half. A sliver narrower than a roll is left out.
+                        const double Low=FMath::Max(V-Spacing*.5,Start);
+                        const double Wide=V+Spacing*.5-Low;
+                        if(Wide<6.5) continue;
+                        const double Mid=Low+Wide*.5;
+                        Part(At(U,Mid,-1.98+Lift),FVector(Depth+.46,Wide-.24,2.7),Tone,Pan);
                         // The lower edge and both rolls belong to the same
                         // casting. A bevel replaces the former bright stripe.
                         for(double Offset:{-.425,.075})
                         {
                             const double Ridge=V+Spacing*Offset;
+                            if(Ridge-3.2<Low) continue;
                             Beam(At(U-.508*Depth,Ridge,-1.84+Lift),At(U+.5*Depth,Ridge,-3.22+Lift),6.02,Tone,true);
                         }
-                        Part(At(U-.493*Depth,V,-.43+Lift),FVector(1.35,Spacing-.36,.83),Tone,Nose);
+                        Part(At(U-.493*Depth,Mid,-.43+Lift),FVector(1.35,Wide-.36,.83),Tone,Nose);
                     }
             }
             else
             {
                 for(int I=0;I<Rows;++I)
-                    Part(At((I+.5)*Depth,0.,-1.6),FVector(Depth-.52,Width,3.),Roof,Pitch);
+                    Part(At((I+.5)*Depth,Off,-1.6),FVector(Depth-.52,Run,3.),Roof,Pitch);
                 for(int J=0;J<Cols*2;++J)
                 {
                     const double V=(J+.5)*Spacing*.5-Width*.5;
+                    if(V-2.8<Start) continue;
                     Beam(At(0.,V,-1.7),At(Span,V,-1.7),5.1,Roof,true);
                 }
             }
             for(double End:{-1.,1.})
             {
+                // The first half's verge already closes the party line.
+                if(Trim>0. && End<0.) continue;
                 Part(At(Span*.5,End*Width*.5,-12.),FVector(Span+4.,3.,24.),Fascia,Pitch);
                 Part(At(Span*.5,End*(Width*.5+1.6),-5.),FVector(Span+3.2,1.,3.4),Dark,Pitch);
                 if(Close && End!=SharedEnd)
                 {
                     // Individual verge pieces wrap over the exposed bargeboard.
-                    Part(At(Span*.5,End*(Width*.5+.5),-2.8),FVector(Span+3.,5.8,2.8),Dark,Pitch);
+                    Part(At(Span*.5,End*(Width*.5+.5),-2.8),FVector(Span+3.,5.6,2.8),Dark,Pitch);
                     for(int I=0;I<Rows;++I)
                     {
                         const int Tone=I%5!=1?Roof:CustomRoof?solar::exterior::tint(Roof,-8):Roof==Brick?0x94452e:Roof;
                         // Alternate courses differ slightly in width. Equal ones
                         // overlapped with their outer faces in one plane.
-                        Part(At((I+.5)*Depth,End*(Width*.5+.5),-1.6),FVector(Depth+.76,6.+.4*(I%2),6.1),Tone,Pan);
+                        Part(At((I+.5)*Depth,End*(Width*.5+.5),-1.6),FVector(Depth+.9,6.+.4*(I%2),6.1),Tone,Pan);
                     }
                 }
-                else Part(At(Span*.5,End*(Width*.5+.5),-.7),FVector(Span+3.6,6.,6.),Roof,Pitch);
+                else Part(At(Span*.5,End*(Width*.5+.5),-.7),FVector(Span+3.2,6.,6.),Roof,Pitch);
             }
             // The triangular wall infill terminates inside the roof build-up.
             // From outside the edge profile is continuous at any roof pitch.
@@ -1220,12 +1238,14 @@ public:
                     if(Tall>1.) Box(H.ridge()+U,Y+Side*(H.halfWidth+.43),H.edgeZ+Tall*.5,
                                    14.5,1.5,Tall,Timber);
                 }
-                Box(H.ridge(),Y+Side*H.halfWidth,H.edgeZ-2.,H.back-H.front,4.,5.,Dark);
+                Box(H.ridge(),Y+Side*H.halfWidth,H.edgeZ-2.,H.back-H.front-.8,4.,5.,Dark);
             }
-            Box(Edge.X-Side*5.,Y,H.edgeZ-17.,12.,Width-3.,18.,Fascia);
+            // Eave parts of the second half of a pair start on the party line.
+            const double EaveY=Y+Off;
+            Box(Edge.X-Side*5.,EaveY,H.edgeZ-17.,12.,Run-3.,18.,Fascia);
             // Shorter than the fascia, whose end faces it shared at all four corners.
-            Box(Edge.X-Side*1.5,Y,H.edgeZ-24.,5.8,Width-3.4,2.8,Iron);
-            const FVector Trough(Edge.X+Side*6.,Y,H.edgeZ-13.);
+            Box(Edge.X-Side*1.5,EaveY,H.edgeZ-24.,5.8,Run-3.8,2.8,Iron);
+            const FVector Trough(Edge.X+Side*6.,EaveY,H.edgeZ-13.);
             if(Close)
             {
                 // Open half-round gutter, visible from the ladder and roof.
@@ -1234,40 +1254,45 @@ public:
                 {
                     const double Bend=30.*I-75.,A=Bend*solar::rad;
                     const FVector Seat=Trough+FVector(Side*5.94*std::sin(A),0.,-5.94*std::cos(A));
-                    Part(Seat,FVector(3.32,Width,.49),Zinc,Tilt(Side*Bend));
+                    Part(Seat,FVector(3.32,Run,.49),Zinc,Tilt(Side*Bend));
                 }
-                Box(Trough.X+Side*6.02,Y,Trough.Z+2.42,.51,Width,5.18,Zinc);
-                Box(Trough.X-Side*6.02,Y,Trough.Z+2.68,.54,Width-.6,5.72,Iron);
+                Box(Trough.X+Side*6.02,EaveY,Trough.Z+2.42,.51,Run,5.18,Zinc);
+                Box(Trough.X-Side*6.02,EaveY,Trough.Z+2.68,.54,Run-.6,5.72,Iron);
                 const FVector Lip=Trough+FVector(Side*6.1,0.,5.14);
-                Beam(Lip-FVector(0.,Width*.5,0.),Lip+FVector(0.,Width*.5,0.),1.74,Zinc,true);
+                Beam(Lip-FVector(0.,Run*.5,0.),Lip+FVector(0.,Run*.5,0.),1.74,Zinc,true);
                 for(double End:{-1.,1.})
                 {
-                    Box(Trough.X,Y+End*(Width*.5-.26),Trough.Z+1.24,12.41,.57,8.05,Zinc);
-                    Box(Trough.X,Y+End*(Width*.5-.26),Trough.Z-3.98,7.67,.57,3.51,Zinc);
+                    // One gutter runs over both halves. No stop end on the party line.
+                    if(Trim>0. && End<0.) continue;
+                    Box(Trough.X,EaveY+End*(Run*.5-.26),Trough.Z+1.24,12.41,.57,8.05,Zinc);
+                    Box(Trough.X,EaveY+End*(Run*.5-.26),Trough.Z-3.98,7.67,.57,3.51,Zinc);
                 }
                 // Return the underside of the overhang to the actual wall.
                 const double Reach=Side<0.?H.front-H.left:H.right-H.back;
                 if(Reach>11.)
                 {
-                    Box(Edge.X-Side*(Reach+10.)*.5,Y,H.edgeZ-24.65,Reach-10.,Width-5.,2.1,Fascia);
-                    Box(Edge.X-Side*(Reach-1.68),Y,H.edgeZ-25.91,3.25,Width-5.4,.96,Iron);
+                    Box(Edge.X-Side*(Reach+10.)*.5,EaveY,H.edgeZ-24.65,Reach-10.,Run-5.,2.1,Fascia);
+                    Box(Edge.X-Side*(Reach-2.),EaveY,H.edgeZ-25.91,3.25,Run-5.4,.96,Iron);
                 }
             }
             else
             {
-                Beam(Trough-FVector(0,Width*.5,0),Trough+FVector(0,Width*.5,0),12.8,Zinc,true);
+                Beam(Trough-FVector(0,Run*.5,0),Trough+FVector(0,Run*.5,0),12.8,Zinc,true);
                 const FVector Lip=Trough+FVector(Side*5.1,0.,4.7);
-                Beam(Lip-FVector(0,Width*.5,0),Lip+FVector(0,Width*.5,0),2.3,Iron,true);
+                Beam(Lip-FVector(0,Run*.5,0),Lip+FVector(0,Run*.5,0),2.3,Iron,true);
             }
             for(double V=-Width*.5+17.;V<Width*.5;V+=78.)
             {
+                // Brackets keep their spacing. Those over the other half's gutter go.
+                if(V-3.<Start) continue;
+                const FVector Hang(Trough.X,Y+V,Trough.Z);
                 if(Close)
                 {
                     Box(Edge.X+Side*2.7,Y+V,H.edgeZ-19.72,13.2,2.95,1.05,Iron);
-                    Part(Trough+FVector(Side*4.74,V,-4.76),FVector(6.23,2.95,1.02),Iron,Tilt(Side*45.));
+                    Part(Hang+FVector(Side*4.74,0.,-4.76),FVector(6.23,2.95,1.02),Iron,Tilt(Side*45.));
                     Box(Trough.X+Side*6.44,Y+V,Trough.Z+.99,.9,2.95,7.62,Iron);
                 }
-                else Beam(Trough+FVector(0,V-1.6,0),Trough+FVector(0,V+1.6,0),14.,Iron,true);
+                else Beam(Hang+FVector(0,-1.6,0),Hang+FVector(0,1.6,0),14.,Iron,true);
             }
             const double DownX=(Side<0.?H.front:H.back)+Side*7.;
             const double DownY=Y+Side*(H.halfWidth-12.);
@@ -1327,7 +1352,7 @@ public:
             }
             else Beam(FVector(DownX,DownY,12.),FVector(DownX+Side*17.,DownY,1.),9.8,Zinc,true);
         }
-        for(double V=-Width*.5;V<Width*.5;V+=40.)
+        for(double V=Start;V<Width*.5;V+=40.)
         {
             Beam(FVector(H.ridge(),Y+V,Peak-3.),FVector(H.ridge(),Y+std::min(V+39.6,Width*.5),Peak-3.),
                  19.,CustomRoof?solar::exterior::tint(Roof,-14):Roof==Brick?0x894834:Roof,true);
@@ -1381,7 +1406,7 @@ public:
             Box(Front+S*1.1,V,Z,3.,Wide,16.,Klinker);
             const int Count=int(Wide/8.);
             for(int I=1;I<Count;++I)
-                Box(Front+S*2.7,V+Wide*(double(I)/Count-.5),Z,.36,.91,15.9,0xa59f93);
+                Box(Front+S*2.7,V+Wide*(double(I)/Count-.5),Z,.36,.91,15.5,0xa59f93);
         };
         for(int Floor=0;Floor<Floors;++Floor)
             for(int J=-1;J<=1;++J)
@@ -1507,6 +1532,7 @@ public:
         FWallJoinery Openings;
         Openings.Height=Home.edgeZ-(B.roof() && !B.tile()?20.:12.);
         Joinery=&Openings;
+        PartyGap=Twin-ShellWidth;
         if(B.roof())
         {
             const double Height=Openings.Height;
@@ -1519,7 +1545,8 @@ public:
                 Box(Mid,Twin,17.,ShellDepth+2.,ShellWidth+3.,34.,0x92979a);
                 SideRooms(Home,Twin,2,true,-1);
                 if(B.tile()) Gable(Home,Twin,0xd8c6b0,Brick,true,-1);
-                else Box(Mid,Twin,Height+10.,Home.right,ShellWidth+20.,25.,0x969493);
+                // The second flat roof starts at the first one's upstand instead of running through it.
+                else Box(Mid,Twin+13.,Height+10.,Home.right,ShellWidth-6.,25.,0x969493);
                 for(double Y:{Twin-277.,Twin+12.,Twin+279.}) for(double Z:{154.,438.})
                     Window(Home.front,Y,Z,147.,164.,false,true,false,true);
                 Door(Home.front,Twin+468.,145.,240.,false,Shutter,16);
@@ -1612,7 +1639,8 @@ public:
                 if(B.homeStyle==2)
                 {
                     House(ShellX,Twin,2,Klinker,Slate,true,B.extra(),-1,&Home);
-                    Box(Home.front-16.,Twin*.5,(555.+B.extra())*.5,42.,22.,555.+B.extra(),0xaaa79c);
+                    // The pier between the two doors stops under the eaves. Its face is in the fascia's plane.
+                    Box(Home.front-16.,Twin*.5,(541.4+B.extra())*.5,42.,22.,541.4+B.extra(),0xaaa79c);
                 }
             }
             for(int X=0;X<11;++X) Box(661.-92.*X,-542.,-.9,82.,84.,2.,0xb8b8b2);
