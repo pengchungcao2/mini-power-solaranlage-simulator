@@ -30,9 +30,12 @@
             Design.apps[Picked].floor==Floor?Picked:-1;
         const bool Down=Life.active && Life.outage() && Life.unmet>1.e-7;
         auto Occupied=[&](int I){ return !Custom && (!Life.active || Life.apps[I].builtIn(B,I)); };
-        constexpr int Clay=0xba6446, Linen=0xe6d6be, Oat=0xc4ad91, Oak=0xb58a60,
-                      Sage=0x789688, Forest=0x405e56, Berry=0x993c36, Brass=0xc49555,
-                      Warm=0xffdb79, Sand=0xb9b4a9, Flint=0x8c9493, Teal=0x26767b,
+        // Quiet room: cloth, clay and glaze sit close to the plaster so the
+        // equipment is the strongest thing on the floor. Oak keeps its
+        // swatch, which selects the timber material.
+        constexpr int Clay=0xa98670, Linen=0xe3dccf, Oat=0xc3b8a6, Oak=0xb58a60,
+                      Sage=0x8d9a93, Forest=0x5b6a65, Berry=0x8c6a63, Brass=0xb3a17f,
+                      Warm=0xffdb79, Sand=0xb9b4a9, Flint=0x8c9493, Teal=0x5d7e80,
                       Porcelain=0xf9f6ec, Alert=0xf04a30;
         const int Cloth=Upper?Teal:Forest;
         const int DoorTone=Upper?Sage:White;
@@ -106,14 +109,9 @@
                     Handle(598.,Y,10.+(I+1.)*Span-5.,32.);
                 }
             }
+            // One plain splash panel. Sixty separate tiles were the busiest
+            // thing in the room.
             Block(664.,-185.,123.,2.5,300.,65.,Sand);
-            for(int I=0;I<5;++I)
-                for(int J=0;J<12;++J)
-                {
-                    const double Y=-322.5+25.*J;
-                    if(Y>-241. && Y<-122. && I>0) continue;
-                    Block(662.,Y,96.5+I*13.,1.8,24.5,12.5,White);
-                }
             for(double Y:{-305.,-245.,-65.})
             {
                 Block(647.,Y,182.,34.,59.5,58.,DoorTone);
@@ -129,11 +127,6 @@
             Beam(At(651.,-185.,90.),At(651.,-185.,122.),3.8,Alloy,true);
             Beam(At(651.,-185.,121.),At(628.,-185.,121.),3.8,Alloy,true);
             Beam(At(629.,-185.,122.),At(629.,-185.,114.),3.8,Alloy,true);
-            Block(624.,-127.,90.8,31.,39.,1.6,Timber);
-            Disc(630.,-131.,92.6,19.,19.,2.,Porcelain);
-            for(int K=-1;K<=1;++K)
-                Ellipsoid(At(628.+K*4.,-131.+K*K*4.,96.),FVector(7.,7.,8.),K==0?Gold:Berry);
-            Pot(643.,-308.,90.,18.,26.);
 
             // Laundry alcove with a front-loading washer and a slatted basket.
             Block(354.,-327.,76.,12.,156.,152.,Shell);
@@ -144,23 +137,9 @@
             Handle(279.,-294.,72.,36.);
             Block(308.,-324.,86.5,74.,134.,3.,Oak);
             Block(330.,-324.,131.,34.,134.,4.,Oak);
+            // Three folded towels on the counter. No jars, no basket.
             for(int I=0;I<3;++I)
-            {
-                Disc(333.,-370.+I*17.,142.,14.,14.,18.,I==1?Teal:White);
-                Disc(333.,-370.+I*17.,153.,7.,7.,5.,I==1?Gold:Blue);
-                Block(325.8,-370.+I*17.,143.,1.,8.,6.,I==1?White:Blue);
                 Block(311.,-295.,91.+I*6.,30.,41.,6.,I==1?Oat:White);
-            }
-            Disc(131.,-353.,3.,43.,43.,6.,Timber);
-            for(int K=0;K<17;++K)
-            {
-                const double A=K*2.*UE_PI/17.;
-                const FVector D(std::cos(A),std::sin(A),0.);
-                Beam(At(131.,-353.,3.)+D*20.,At(131.,-353.,51.)+D*24.,6.,Oak);
-            }
-            for(double Z:{10.,40.,50.}) Disc(131.,-353.,Z,44.+Z*.13,44.+Z*.13,2.,Timber);
-            Ellipsoid(At(131.,-353.,51.),FVector(43.,44.,13.),Oat);
-            Ellipsoid(At(125.,-355.,55.),FVector(26.,31.,16.),White);
 
         }
         if(!Custom)
@@ -181,16 +160,7 @@
             }
             Block(192.,-140.,74.,122.,80.,5.,Oak);
             Block(192.,-140.,76.8,38.,79.,.6,Linen);
-            for(double S:{-1.,1.})
-            {
-                const double X=192.+S*31.,Y=-140.+S*17.;
-                Disc(X,Y,77.,30.,30.,1.,Cloth);
-                Disc(X,Y,78.2,24.,24.,1.7,Porcelain);
-                Disc(X,Y,79.2,18.,18.,.53,Linen);
-                Disc(X-S*27.,Y,82.,9.,9.,10.,White);
-                Disc(X-S*27.,Y,87.2,7.,7.,.7,Timber);
-                for(double A:{-1.,1.}) Block(X+A*18.,Y,77.3,1.4,18.,1.2,Alloy);
-            }
+            // A runner and one plant: the table is laid for nobody.
             Pot(192.,-140.,77.2,14.,19.);
 
             // Low oak media console with books and a pot plant.
@@ -202,9 +172,8 @@
                 if(J) Block(602.5,TY+J*44.,42.,1.8,18.,1.6,Dark);
             }
             Block(633.,TY,52.,57.,224.,4.,Oak);
-            for(int J=0;J<6;++J)
+            for(int J=0;J<3;++J)
                 Block(629.,TY-97.+J*4.,64.+J%2,16.,3.7,20.+J%2*2.,J%3==0?Clay:J%3==1?Linen:Cloth);
-            Pot(630.,TY+90.,54.,17.,24.);
             Pot(582.,355.,0.,34.,95.);
 
             if(Living)
@@ -230,10 +199,12 @@
                 for(int K=0;K<3;++K)
                 {
                     Block(641.,TY,77.+K*35.,40.,162.,4.,Oak);
-                    for(int J=0;J<18;++J)
+                    // A few volumes at one end and a gap: a shelf in use,
+                    // not a wall of spines.
+                    for(int J=0;J<6;++J)
                     {
                         const double H=18.+(J*5+K*3)%11;
-                        Block(639.,TY-75.+J*8.6,79.+K*35.+H*.5,27.,7.8,H,
+                        Block(639.,TY+(K==1?32.:-75.)+J*8.6,79.+K*35.+H*.5,27.,7.8,H,
                               J%4==0?Clay:J%3==0?Forest:J%2?Oat:White);
                     }
                 }
@@ -244,12 +215,9 @@
             Block(255.,206.,.15,302.,294.,.3,Linen);
             for(double S:{-1.,1.})
             {
-                for(int K=0;K<3;++K)
-                {
-                    Block(255.+S*(137.-K*4.),206.,.323,2.1,278.,.039,K==0?Cloth:Oat);
-                    Block(255.,206.+S*(137.-K*4.),.345,278.,2.1,.04,K==0?Cloth:Oat);
-                }
-                for(int K=0;K<34;++K) Block(255.+S*154.,74.+K*8.,.14,7.,2.7,.28,Oat);
+                // One woven border. The fringe of 68 tufts is gone.
+                Block(255.+S*137.,206.,.323,2.1,278.,.039,Oat);
+                Block(255.,206.+S*137.,.345,278.,2.1,.04,Oat);
                 for(double X:{91.,165.}) Block(X,206.+S*102.,8.,8.,7.,16.,Timber);
                 Block(128.,206.+S*109.,39.,99.,17.,50.,Cloth);
                 Beam(At(79.,206.+S*109.,64.),At(177.,206.+S*109.,64.),17.,Cloth,true);
@@ -274,21 +242,11 @@
             }
             Block(153.,151.,51.,58.,40.,2.,Linen);
             Block(182.4,151.,35.,2.,40.,32.,Linen);
-            for(int I=0;I<5;++I)
-            {
-                Block(153.,137.+7.*I,52.3,58.,2.,.7,Oat);
-                Block(183.7,137.+7.*I,35.,.75,2.,30.,Oat);
-            }
             for(double S:{-1.,1.}) for(double D:{-1.,1.})
                 Beam(At(289.+D*24.,213.+S*46.,.3),At(289.+D*18.,213.+S*38.,36.),4.,Graphite,true);
             Disc(289.,213.,37.,79.,133.,5.,Oak);
             Part(At(286.,238.,41.),FVector(29.,21.,3.),Forest,FRotator(0.,-13.,0.).Quaternion());
             Part(At(286.,238.,43.),FVector(27.,20.,2.),Linen,FRotator(0.,-13.,0.).Quaternion());
-            Disc(290.,187.,41.,20.,20.,2.,Porcelain);
-            Disc(290.,187.,46.,10.,10.,9.,White);
-            Disc(290.,187.,50.65,8.4,8.4,.5,Timber);
-            Block(290.,194.,47.,3.,5.,3.,White);
-            Block(270.,211.,40.8,16.,5.,2.5,Graphite);
         }
 
         // Ribbed radiator and thermostat beside the lounge window.
@@ -521,7 +479,7 @@
                 {
                     const bool Hot=Running && (X==613. || Y>HY);
                     Disc(X,Y,91.85,21.,21.,.55,Hot?Alert:Iron);
-                    Disc(X,Y,92.24,18.,18.,.36,Hot?Berry:Graphite);
+                    Disc(X,Y,92.24,18.,18.,.36,Hot?0x993c36:Graphite);
                 }
                 Disc(638.,HY-13.,98.,19.,19.,12.,Alloy);
                 Disc(638.,HY-13.,104.3,20.,20.,1.5,Iron);
