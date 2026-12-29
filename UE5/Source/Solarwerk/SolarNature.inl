@@ -1547,18 +1547,23 @@
             }
             return;
         }
-        auto Grass=[&](double U,double Y,int Count,double Near,double Far)
+        auto Grass=[&](double U,double Y,int Count,int Keep,double Near,double Far)
         {
-            // Uncut grass under and between the crowns.
+            // Uncut grass under and between the crowns. Each tuft has close to
+            // four thousand triangles, and at full count they cost as much as the trees.
+            // Draw every tuft from the stream so the trees stay where they
+            // are, but place only Keep of each Count, a little larger.
             if(!HasModel(97)) return;
+            const float Grow=Keep<Count?1.2f:1.f;
             for(int K=0;K<Count;++K)
             {
                 const double A=K*6.283185/Count+R.FRandRange(-.4f,.4f);
                 const double D=R.FRandRange(float(Near),float(Far));
-                Model(97,FVector(U+D*std::cos(A),Y+D*std::sin(A),-1.),
-                    FRotator(0.,R.FRandRange(0.f,360.f),0.).Quaternion(),
-                    FVector(R.FRandRange(1.5f,2.1f),R.FRandRange(1.5f,2.1f),R.FRandRange(1.2f,1.7f)),
-                    K%3?0xf3dfac:0xe6f0c0);
+                const float Yaw=R.FRandRange(0.f,360.f);
+                const float Wide=R.FRandRange(1.5f,2.1f),Deep=R.FRandRange(1.5f,2.1f),Tall=R.FRandRange(1.2f,1.7f);
+                if(K*Keep%Count>=Keep) continue;
+                Model(97,FVector(U+D*std::cos(A),Y+D*std::sin(A),-1.),FRotator(0.,Yaw,0.).Quaternion(),
+                    FVector(Wide*Grow,Deep*Grow,Tall),K%3?0xf3dfac:0xe6f0c0);
             }
         };
         // Beside the plot, where the default cameras look across the lawn.
@@ -1570,7 +1575,7 @@
         {
             const double Height=R.FRandRange(440.f,520.f);
             Apfel(Beside[I].X,Beside[I].Y,Height,++Seed*3);
-            Grass(Beside[I].X,Beside[I].Y,6,120.,300.);
+            Grass(Beside[I].X,Beside[I].Y,6,4,120.,300.);
         }
         // Rows on the level margins behind both rows of houses. Skip the
         // field shrubs at every 17.1 m and the tall trees already there.
@@ -1591,7 +1596,7 @@
                 if(!Free) continue;
                 const double Height=R.FRandRange(450.f,560.f);
                 Apfel(U,Y,Height,Seed*3);
-                Grass(U,Y,5,150.,330.);
+                Grass(U,Y,5,2,150.,330.);
             }
     }
 
