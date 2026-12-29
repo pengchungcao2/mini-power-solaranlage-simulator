@@ -81,7 +81,7 @@ void ASolarPawn::ExportMaterials(int Offer,int Optimizer)
     MaterialsOpen=true;
     MaterialsFile.Reset();
     MaterialsStatus.Reset();
-    const auto Data=solar::report::materials(Session,Life,Offer,Optimizer);
+    const auto Data=solar::report::materials(Session,Life,Offer,Optimizer,Settings.language);
     if(Data.empty())
     {
         MaterialsStatus=TEXT("Bitte die Auswahl und den Montageplatz prüfen und dann erneut exportieren.");

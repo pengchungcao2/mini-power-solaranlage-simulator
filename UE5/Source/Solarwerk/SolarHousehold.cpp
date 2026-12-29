@@ -28,15 +28,17 @@ struct FSolarReportWrite
 {
     const solar::Game Contract;
     const solar::Life Home;
+    // Game language at the click, a column of solartext::codes.
+    const int Language;
     const FString Root,Path;
-    FSolarReportWrite(const solar::Game& Game,const solar::Life& Life)
-        : Contract(Game),Home(Life),Root(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Berichte"))),
+    FSolarReportWrite(const solar::Game& Game,const solar::Life& Life,int InLanguage)
+        : Contract(Game),Home(Life),Language(InLanguage),Root(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Berichte"))),
           Path(Root/FDateTime::Now().ToString(TEXT("Anlagenbericht-%Y%m%d-%H%M%S-%s.pdf"))) {}
     enum class EResult { Empty,Failed,Saved };
     EResult Write(bool Trace=false) const
     {
         const double Begin=Trace?FPlatformTime::Seconds():0.;
-        const auto Data=solar::report::pdf(Contract,Home);
+        const auto Data=solar::report::pdf(Contract,Home,Language);
         const double Produced=Trace?FPlatformTime::Seconds():0.;
         if(Data.empty()) return EResult::Empty;
         auto& Files=IFileManager::Get();
@@ -55,7 +57,7 @@ void ASolarPawn::ExportReport(bool FinalArtifact)
 {
     if(ReportWrite) return;
     const double Started=FPlatformTime::Seconds();
-    ReportWrite=MakeShared<FSolarReportWrite,ESPMode::ThreadSafe>(Session,Life);
+    ReportWrite=MakeShared<FSolarReportWrite,ESPMode::ThreadSafe>(Session,Life,Settings.language);
     auto Complete=[OwnerRef=TWeakObjectPtr<ASolarPawn>(this),Job=ReportWrite,Started](FSolarReportWrite::EResult Result)
     {
         // A new game or accepted save detaches the old request. Never show
