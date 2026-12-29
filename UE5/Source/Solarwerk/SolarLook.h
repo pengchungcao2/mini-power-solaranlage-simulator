@@ -101,4 +101,33 @@ struct FProfile
 // The local preview supplies the ungraded reference here, then applies the
 // editable profile exactly once. Regular builds have no editor or IPC.
 extern FProfile Scene;
+
+// Picture style chosen by the player in the settings: 0 Wohnlicht, the
+// default; 1 Miniatur, stronger colour, a firmer sun and a tilt-shift
+// focus. HoldPicture() keeps the profile the game started with (default
+// or -SolarStyle=); ChoosePicture() builds the chosen style from that
+// copy, so switching back restores every value.
+extern int32 Picture;
+void HoldPicture();
+void ChoosePicture(int32 Kind);
+
+// Tilt-shift focus of the Miniatur style. The sensor width follows the
+// focus distance, so the blur away from the focus plane is the same share
+// of the frame from a close-up to the view of the whole house.
+inline void Miniature(FPostProcessSettings& Post,float FocusCm,float FovDeg,float Blur)
+{
+    if(Picture!=1 || FocusCm<=1.f || Blur<=0.f) return;
+    const float HalfTan=FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(FovDeg,20.f,115.f))*.5f);
+    const float Lens=.5f/HalfTan;
+    Post.bOverride_DepthOfFieldEnabled=true;
+    Post.DepthOfFieldEnabled=true;
+    Post.bOverride_DepthOfFieldFocalDistance=true;
+    Post.DepthOfFieldFocalDistance=FocusCm;
+    Post.bOverride_DepthOfFieldFstop=true;
+    Post.DepthOfFieldFstop=1.2f;
+    Post.bOverride_DepthOfFieldMinFstop=true;
+    Post.DepthOfFieldMinFstop=1.2f;
+    Post.bOverride_DepthOfFieldSensorWidth=true;
+    Post.DepthOfFieldSensorWidth=FMath::Clamp(Blur*1.2f*FocusCm*10.f/(Lens*Lens),4.f,1000.f);
+}
 }

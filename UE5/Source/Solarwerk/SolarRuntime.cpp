@@ -41,6 +41,34 @@
 
 #include "Misc/ConfigCacheIni.h"
 solarlook::FProfile solarlook::Scene{};
+int32 solarlook::Picture=0;
+static solarlook::FProfile SolarPictureBase{};
+static bool SolarPictureHeld=false;
+void solarlook::HoldPicture()
+{
+    SolarPictureBase=Scene;
+    SolarPictureHeld=true;
+}
+void solarlook::ChoosePicture(int32 Kind)
+{
+    if(!SolarPictureHeld) HoldPicture();
+    // The scenery is picked on its own and is not part of a picture style.
+    const int32 Scenery=Scene.Surroundings;
+    Scene=SolarPictureBase;
+    Scene.Surroundings=Scenery;
+    Picture=Kind==1?1:0;
+    if(Picture!=1) return;
+    // Miniatur on top of the started profile: toy-like colour, a firmer
+    // sun against a weaker sky, little haze, a touch brighter.
+    Scene.SatGain=FMath::Min(Scene.SatGain*1.22f,1.8f);
+    Scene.ContrastGain=FMath::Min(Scene.ContrastGain*1.06f,1.4f);
+    Scene.SunGain=FMath::Min(Scene.SunGain*1.20f,2.5f);
+    Scene.SkyGain*=.86f;
+    Scene.FogGain*=.55f;
+    Scene.ShadowGamma=FMath::Max(Scene.ShadowGamma*.94f,.8f);
+    Scene.ExposureEV=FMath::Min(Scene.ExposureEV+.10f,3.f);
+    Scene.BloomGain*=.9f;
+}
 #include "SolarStyle.inl"
 
 namespace solarrun
@@ -188,6 +216,7 @@ void ASolarPawn::BeginPlay()
     solarlook::SelectStyle();
     solarlook::SelectSurroundings();
     solarlook::SelectLab();
+    solarlook::HoldPicture();
     ConfigureSolarLighting();
 #if !UE_BUILD_SHIPPING
     if(FParse::Param(FCommandLine::Get(),TEXT("SolarExposureCheck")))
@@ -3658,7 +3687,26 @@ void ASolarPawn::WorldGrade(FPostProcessSettings& Grade,bool Exterior) const
 
 void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
 {
-    ON_SCOPE_EXIT { solarlook::Scene.Grade(OutResult.PostProcessSettings,OutResult.FOV,Session.acView()); };
+    ON_SCOPE_EXIT
+    {
+        solarlook::Scene.Grade(OutResult.PostProcessSettings,OutResult.FOV,Session.acView());
+        if(solarlook::Picture==1 && CaptureIndex<0)
+        {
+            // Miniatur: focus where the view meets the scene. Looking down
+            // from above that is roof height, at eye level a table height.
+            // Controls, wiring, gauges and the house editor keep the full
+            // depth range; rooms and the work on site get a lighter blur.
+            const bool TiltOff=Session.detail || Session.acView() || Session.cablePending() || Session.meterPending() ||
+                Session.mountView() || Session.linkView() || Session.houseEdit.active || Session.editing;
+            const bool TiltRoom=Life.active && AppView==1;
+            const FVector TiltAxis=OutResult.Rotation.Vector();
+            const double TiltPlane=FMath::Clamp(OutResult.Location.Z*.45,0.,650.);
+            double TiltReach=1200.;
+            if(TiltAxis.Z<-.04) TiltReach=FMath::Clamp((OutResult.Location.Z-TiltPlane)/-TiltAxis.Z,120.,20000.);
+            solarlook::Miniature(OutResult.PostProcessSettings,float(TiltReach),OutResult.FOV,
+                TiltOff?0.f:TiltRoom?.0030f:Life.active || Session.finished()?.0075f:.0045f);
+        }
+    };
     OutResult.Location=Eye;
     OutResult.Rotation=Look;
     const auto& Studio=Session.houseEdit;
