@@ -2,6 +2,7 @@
 
 #include "SolarLayout.h"
 #include "SolarEV.h"
+#include "SolarLoadSeconds.h"
 #include <chrono>
 #include <memory>
 #include <string_view>
@@ -677,6 +678,113 @@ private:
         for(const auto& a:trialLoads) if(a.on(hour)) power+=a.watts;
         return power;
     }
+public:
+    // The same running entries as homeLoad(), each with its two power levels.
+    static constexpr int loadPartLimit=3+roomCapacity+64;
+    int loadParts(loadseconds::Part* out) const
+    {
+        const double dayW=baseShare*energy::annualDemandKWh*1000./8760.;
+        int n=loadseconds::base(baseShare*energy::homeW(int(hour)),dayW,out);
+        for(int i=0;i<installed;++i)
+            if(on(i)) out[n++]=loadseconds::part(roomIds[apps[i].kind],apps[i].watts,i);
+        int extra=installed;
+        for(const auto& a:trialLoads)
+        {
+            if(a.on(hour) && n<loadPartLimit) out[n++]=loadseconds::part(roomIds[a.kind],a.watts,extra);
+            ++extra;
+        }
+        return n;
+    }
+    // Household W in this very second. The curve depends on the equipment and
+    // the calendar alone, so a loaded game shows the same seconds again.
+    double secondLoad() const
+    {
+        loadseconds::Part parts[loadPartLimit];
+        const int n=loadParts(parts);
+        const long long second=(long long)days*86400+(long long)(hour*3600.);
+        return loadseconds::at(parts,n,loadseconds::mix(std::uint64_t(spec.city)+1,std::uint64_t(installed)),second);
+    }
+    // Power levels of the current load state and how often each occurs.
+    const loadseconds::Spread& spread()
+    {
+        const auto mode=loadseconds::meter();
+        std::uint64_t key=loadseconds::mix(std::uint64_t(int(hour))+1,std::uint64_t(mode)+7);
+        key=loadseconds::mix(key,std::uint64_t(baseShare*1.e9));
+        for(int i=0;i<installed;++i)
+            if(on(i)) key=loadseconds::mix(key,(std::uint64_t(i)<<40)^(std::uint64_t(apps[i].kind)<<24)^std::uint64_t(apps[i].watts));
+        int extra=installed;
+        for(const auto& a:trialLoads)
+        {
+            if(a.on(hour)) key=loadseconds::mix(key,(std::uint64_t(extra)<<40)^(std::uint64_t(a.kind)<<24)^std::uint64_t(a.watts));
+            ++extra;
+        }
+        if(!key) key=1;
+        if(!spreads) spreads=std::make_shared<loadseconds::Cache>();
+        else if(spreads.use_count()>1) spreads=std::make_shared<loadseconds::Cache>(*spreads);
+        if(auto* hit=spreads->find(key)) return *hit;
+        loadseconds::Part parts[loadPartLimit];
+        const int n=loadParts(parts);
+        auto& s=spreads->store(key);
+        for(int i=0;i<n;++i) s.add(parts[i],mode);
+        return s;
+    }
+private:
+    // Dispatch on every power level of the spread. Storage follows the meter
+    // within its limits, so it may charge and discharge in the same interval.
+    // Returns false for a steady load, where the plain dispatch is exact.
+    bool spreadDispatch(const energy::Hour& row,double scale,double extra,double inLimit)
+    {
+        const auto& s=spread();
+        if(s.steady()) return false;
+        const bool storing=policy!=Policy::Direct;
+        const bool mayCharge=storing && stored<spec.storageWh-epsilon;
+        const bool mayDischarge=storing && extra<=0. && stored>reserveWh()+epsilon;
+        const double sunW=pv, outLimit=gridBatteryW(), bus=spec.busLimitW(), celsius=batteryCelsius();
+        double in=0.,cell=0.,out=0.,drawn=0.,taken=0.,bought=0.;
+        for(int i=0;i<s.size;++i)
+        {
+            if(s.p[i]<=0.) continue;
+            const double w=s.e[i]/s.p[i], p=s.p[i];
+            double c=0.,d=0.,t=0.;
+            if(mayCharge || mayDischarge)
+            {
+                const double need=extra<=0.?std::max(0.,std::min(w-sunW,bus-sunW)):0.;
+                const auto point=storagecycle::dispatch(spec.storage,celsius,batteryLeg,inLimit,outLimit,
+                    std::max(0.,sunW-w)+extra,need);
+                if(mayCharge)
+                {
+                    c=point.chargeW;
+                    t=extra>0.?std::min(c,extra):0.;
+                    cell+=p*c*point.inLeg;
+                }
+                if(mayDischarge && sunW<w && point.dischargeW>0. && point.outLeg>0.)
+                {
+                    d=point.dischargeW;
+                    drawn+=p*d/point.outLeg;
+                }
+            }
+            in+=p*c;
+            out+=p*d;
+            taken+=p*t;
+            bought+=p*std::max(0.,w-(sunW+t-c+d));
+        }
+        charge=in;
+        discharge=out;
+        batteryPoint.chargeW=in;
+        batteryPoint.dischargeW=out;
+        if(in>0.) batteryPoint.inLeg=cell/in;
+        if(out>0.) batteryPoint.outLeg=out/drawn;
+        if(taken>0.)
+        {
+            pv+=taken;
+            const double fraction=scale*taken/extra;
+            for(int i=0;i<spec.count;++i)
+                module[i]+=row.capturePart[i]*fraction*(faulted && fault==Fault::Shade && i==affected?.55:1.);
+        }
+        burst=std::max(0.,bought+s.other-std::max(0.,load-(pv-charge+discharge)));
+        levelled=true;
+        return true;
+    }
     double invested=0.;
     int investedCents=0;
     PlaybackBudget playback{}; // display-only, rebuilt after loading
@@ -737,8 +845,12 @@ private:
             // Stop DC capture the instant the pack is full. Only genuine AC
             // surplus is available to an EV or to the grid after this point.
             if(charge>0. && (ev.cfg.enabled || spec.dcChargeW>0.))
-                boundary=std::min(boundary,hour+std::max(epsilon,
-                    (spec.storageWh-stored)/(charge*batteryPoint.inLeg)));
+            {
+                // With power levels the pack may give and take in one
+                // interval. Only the net flow fills it.
+                const double net=charge*batteryPoint.inLeg-(levelled && discharge>0.?discharge/batteryPoint.outLeg:0.);
+                if(net>0.) boundary=std::min(boundary,hour+std::max(epsilon,(spec.storageWh-stored)/net));
+            }
             if(autoEvents && calendarFree()) boundary=std::min(boundary,nextFault-days*24.);
             const bool timedOutage=outage() && (called || repairMinutes>0.);
             if(timedOutage) boundary=std::min(boundary,hour+repairMinutes/60.);
@@ -792,6 +904,10 @@ private:
     energy::Irradiance trialSky=energy::Irradiance::Typical;
     double trialHours=0.;
     double dawn=0., dusk=24., baseShare=1., nextFault=0.;
+    // Set by sample() for the current interval. Rebuilt after loading.
+    double burst=0.;
+    bool levelled=false;
+    std::shared_ptr<loadseconds::Cache> spreads;
     double beamEdges[2]{};
     std::vector<energy::Hour> diffuse;
     int lastWinter=0, lastHail=0;
@@ -1049,7 +1165,8 @@ private:
             pv+=module[i];
             if(coupled) extra+=row.capturePart[i]*factor;
         }
-        charge=discharge=gridIn=gridOut=unmet=0.;
+        charge=discharge=gridIn=gridOut=unmet=burst=0.;
+        levelled=false;
         const double inLimit=coupled?spec.dcChargeW:spec.acChargeW>0. && !isolated?spec.acChargeW:gridBatteryW();
         const double need=extra<=0.?std::max(0.,std::min(load-pv,spec.busLimitW()-pv)):0.;
         // During an outage the independent socket supplies the entire load or
@@ -1063,7 +1180,8 @@ private:
             unmet=load-discharge;
             return;
         }
-        if(policy!=Policy::Direct)
+        if(loadseconds::enabled() && spreadDispatch(row,scale,extra,inLimit)) {}
+        else if(policy!=Policy::Direct)
         {
             if(stored<spec.storageWh-epsilon)
                 charge=batteryPoint.chargeW;
@@ -1094,8 +1212,9 @@ private:
         // stops charging or the reserve is reached. The balance goes to the
         // grid, or to unmet demand during an outage. Start with an empty pack.
         const double before=total.euro();
-        const double input=std::min(charge*dt,std::max(0.,spec.storageWh-stored)/batteryPoint.inLeg);
         const double output=std::min(discharge*dt,std::max(0.,stored-reserveWh())*batteryPoint.outLeg);
+        const double input=std::min(charge*dt,(std::max(0.,spec.storageWh-stored)+
+            (levelled?output/batteryPoint.outLeg:0.))/batteryPoint.inLeg);
         acceptedWh+=input*batteryPoint.inLeg;
         withdrawnWh+=output/batteryPoint.outLeg;
         stored=std::clamp(stored+input*batteryPoint.inLeg-output/batteryPoint.outLeg,0.,spec.storageWh);
@@ -1104,7 +1223,10 @@ private:
         if(snow) snowWh+=generated*snowLoss()/(1.-snowLoss());
         // Charging the home battery and importing for the car can happen
         // together. The PV assigned to storage cannot also serve the car.
-        const double served=std::min(demand,std::max(0.,generated-input)+output);
+        // `burst` is the mean power that the levels above the PV and storage
+        // limits take from the grid while the same amount leaves unused.
+        const double plain=std::min(demand,std::max(0.,generated-input)+output);
+        const double served=levelled?std::max(0.,plain-burst*dt):plain;
         auto book=[&](Totals& ledger)
         {
             ledger.load+=demand*.001;
@@ -1118,7 +1240,7 @@ private:
             else
             {
                 ledger.gridIn+=(demand-served)*.001;
-                ledger.gridOut+=std::max(0.,generated-served-input)*.001;
+                ledger.gridOut+=std::max(0.,levelled?generated+output-served-input:generated-served-input)*.001;
             }
             for(int i=0;i<spec.count;++i) ledger.module[i]+=module[i]*dt*.001;
             // A battery reaching its reserve mid-interval supplies the entire
@@ -1140,7 +1262,7 @@ private:
                 const double t=.5*(lo+hi);
                 const double available=std::max(0.,pv*t-std::min(input,charge*t))+
                     std::min(output,discharge*t);
-                const double saved=std::min(load*t,available)*.001*tariff+t*correction;
+                const double saved=std::max(0.,std::min(load*t,available)-burst*t)*.001*tariff+t*correction;
                 if(before+saved<invested) lo=t;
                 else hi=t;
             }

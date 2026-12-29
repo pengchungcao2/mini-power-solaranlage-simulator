@@ -180,6 +180,8 @@ void ASolarPawn::BeginPlay()
 {
     Super::BeginPlay();
     solar::storagecycle::setTemperatureEnabled(!FParse::Param(FCommandLine::Get(),TEXT("SolarNoBatteryTemperature")));
+    // Appliance power levels within each interval, see SolarLoadSeconds.h.
+    solar::loadseconds::setEnabled(!FParse::Param(FCommandLine::Get(),TEXT("SolarPlainLoad")));
     solarlook::SelectStyle();
     solarlook::SelectSurroundings();
     solarlook::SelectLab();
