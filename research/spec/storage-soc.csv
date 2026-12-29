@@ -1,0 +1,121 @@
+id,brand,model,min_soc_pct,max_soc_pct,default_reserve_pct,low_temperature_charging,basis,sources,checked,notes
+sb1,Anker SOLIX,Anker SOLIX Solarbank E1600 (A17C03A2),,,15,充电 0～55 °C，放电 −20～55 °C，无加热,measured,https://computerbase.de/2023-08/anker-solix-solarbank-e1600-test-stromspeicher-mini-pv,2026-12-29,测评中约 15% 以下不再放电，设置无法改低。
+sb2pro,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Pro (A17C1),5,,5 或 10,,fallback_brand,https://www.notebookcheck.com/Anker-Solix-Solarbanks-erhalten-spannende-neue-Features-via-Update.1279558.0.html,2026-12-29,放电下限原先只有 5% 和 10% 两档；App 3.19.0 起所有 Solarbank 可自定义，并新增充电上限，范围未公布。
+sb2plus,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Plus (A17C3),5,,5 或 10,,fallback_brand,https://www.notebookcheck.com/Anker-Solix-Solarbanks-erhalten-spannende-neue-Features-via-Update.1279558.0.html,2026-12-29,放电下限原先只有 5% 和 10% 两档；App 3.19.0 起所有 Solarbank 可自定义，并新增充电上限，范围未公布。
+sb2ac,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 AC (A17C2),5,,5 或 10,,fallback_brand,https://www.notebookcheck.com/Anker-Solix-Solarbanks-erhalten-spannende-neue-Features-via-Update.1279558.0.html,2026-12-29,放电下限原先只有 5% 和 10% 两档；App 3.19.0 起所有 Solarbank 可自定义，并新增充电上限，范围未公布。
+sb3pro,Anker SOLIX,Anker SOLIX Solarbank 3 E2700 Pro (A17C5),5,,5 或 10,约 80 W 加热膜，有光伏输入且电芯低于 20 °C 时开，25 °C 关,brand_statement,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,App 3.19.0 起下限可自定义并新增充电上限，范围未公布；备电保留仅此型号。
+sb4pro,Anker SOLIX,Anker SOLIX Solarbank 4 E5000 Pro (AE103),1,,5 或 10,内置加热，运行 −20～55 °C，开关阈值未公布,measured,https://priwatt.de/blog/sunenergyxt-500-pro-vs-anker-solarbank-4-pro/,2026-12-29,独立放电测试从 100% 放到 1%，得 4.74 kWh。
+sbmax,Anker SOLIX,Anker SOLIX Solarbank Max (AE111),5,,5 或 10,,fallback_brand,https://www.notebookcheck.com/Anker-Solix-Solarbanks-erhalten-spannende-neue-Features-via-Update.1279558.0.html,2026-12-29,放电下限原先只有 5% 和 10% 两档；App 3.19.0 起所有 Solarbank 可自定义，并新增充电上限，范围未公布。
+sbmaxac,Anker SOLIX,Anker SOLIX Solarbank Max AC (A17E2),5,,5 或 10,,fallback_brand,https://www.notebookcheck.com/Anker-Solix-Solarbanks-erhalten-spannende-neue-Features-via-Update.1279558.0.html,2026-12-29,放电下限原先只有 5% 和 10% 两档；App 3.19.0 起所有 Solarbank 可自定义，并新增充电上限，范围未公布。
+stream5000,EcoFlow,EcoFlow STREAM 5000,,,,低温充电功能在 10 °C 以下启动,brand_statement,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,
+streamac5000,EcoFlow,EcoFlow STREAM AC 5000,,,,低温充电功能在 10 °C 以下启动,brand_statement,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,
+sf800plus,Zendure,Zendure SolarFlow 800 Plus (ZDSF800PLS),,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+sf1600acplus,Zendure,Zendure SolarFlow 1600 AC+,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+sf2400ac,Zendure,Zendure SolarFlow 2400 AC + 1 × AB3000X,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+sf2400acplus,Zendure,Zendure SolarFlow 2400 AC+ (ZDSF2400AC+),,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+sf2400pro,Zendure,Zendure SolarFlow 2400 Pro (ZDSF2400P),,,10,充电 0～55 °C，放电 −20～55 °C，自动自加热,brand_statement,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,厂家支持建议冬季最低 10%，社区用户建议 30～50%。
+sf3000mixacplus,Zendure,Zendure SolarFlow 3000 Mix AC+ (ZDA2601),,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+sf4000mixacplus,Zendure,Zendure SolarFlow 4000 Mix AC+ (ZDA2502),,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+sf4000mixpro,Zendure,Zendure SolarFlow 4000 Mix Pro (ZDA2501),,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+hb4020x,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+hb4020ac,Hoymiles,Hoymiles HiBattery 4020 AC (HB-4020-AC),,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+hb1920ac,Hoymiles,Hoymiles HiBattery 1920 AC (HB-1920-AC-SV),,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+streamacpro,EcoFlow,EcoFlow STREAM AC Pro,,,,自加热，低温充电 ≤5 °C 启动，运行 −20～55 °C,datasheet,https://www.zajadacz.de/files/AZ/DB/90/9057006-datenblatt-stream-ac-pro.pdf,2026-12-29,
+streamultra,EcoFlow,EcoFlow STREAM Ultra,,,,低温充电功能在 5 °C 及以下启动，运行 −20～55 °C,brand_statement,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,
+streamultrax,EcoFlow,EcoFlow STREAM Ultra X,,,,有自加热，温度阈值未公布,brand_statement,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,
+sf800,Zendure,Zendure SolarFlow 800 + 1 × AB2000X,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+sf800pro,Zendure,Zendure SolarFlow 800 Pro (ZDSF800P),,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+sf800pro2,Zendure,Zendure SolarFlow 800 Pro 2 (ZDA2503),,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+hyper2000,Zendure,Zendure Hyper 2000 + 1 × AB2000X,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+aio2400,Zendure,Zendure AIO 2400,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+sxt500,SunEnergyXT,SunEnergyXT 500,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+sxt500pro,SunEnergyXT,SunEnergyXT 500 PRO,5,,5,,measured,https://priwatt.de/blog/sunenergyxt-500-pro-vs-anker-solarbank-4-pro/,2026-12-29,UPS 模式预设 5% 应急保留；100%→5% 放出 4.52 kWh。
+aura5000,Growatt,Growatt AURA 5000 AC,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+msa2,Hoymiles,Hoymiles MicroStorage MS-A2,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+b2500d,Marstek,Marstek SATURN B2500-D,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+jupiterc,Marstek,Marstek JUPITER C,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+jupitere,Marstek,Marstek JUPITER E,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+jupitercplus,Marstek,Marstek JUPITER C Plus (MST-HIE2.5-0800),,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+venusa,Marstek,Marstek VENUS A,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+venusc,Marstek,Marstek VENUS C,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+venuse2,Marstek,Marstek VENUS E 2.0,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+venuse3,Marstek,Marstek VENUS E 3.0,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+bp1600,Anker SOLIX,Anker SOLIX BP1600 (A17C13Z1-85),5,,5 或 10,,fallback_brand,https://www.notebookcheck.com/Anker-Solix-Solarbanks-erhalten-spannende-neue-Features-via-Update.1279558.0.html,2026-12-29,放电下限原先只有 5% 和 10% 两档；App 3.19.0 起所有 Solarbank 可自定义，并新增充电上限，范围未公布。
+bp2700,Anker SOLIX,Anker SOLIX BP2700 (A17C53Z1-85),5,,5 或 10,,fallback_brand,https://www.notebookcheck.com/Anker-Solix-Solarbanks-erhalten-spannende-neue-Features-via-Update.1279558.0.html,2026-12-29,放电下限原先只有 5% 和 10% 两档；App 3.19.0 起所有 Solarbank 可自定义，并新增充电上限，范围未公布。
+bp5000,Anker SOLIX,Anker SOLIX BP5000 (AE1033Z1-85),5,,5 或 10,,fallback_brand,https://www.notebookcheck.com/Anker-Solix-Solarbanks-erhalten-spannende-neue-Features-via-Update.1279558.0.html,2026-12-29,放电下限原先只有 5% 和 10% 两档；App 3.19.0 起所有 Solarbank 可自定义，并新增充电上限，范围未公布。
+bp7000,Anker SOLIX,Anker SOLIX BP7000 (A17E23Z1-80),5,,5 或 10,,fallback_brand,https://www.notebookcheck.com/Anker-Solix-Solarbanks-erhalten-spannende-neue-Features-via-Update.1279558.0.html,2026-12-29,放电下限原先只有 5% 和 10% 两档；App 3.19.0 起所有 Solarbank 可自定义，并新增充电上限，范围未公布。
+stream5000ext,EcoFlow,EcoFlow STREAM Erweiterungsbatterie 5000,,,,低温充电功能在 10 °C 以下启动,brand_statement,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,
+ab2000x,Zendure,Zendure AB2000X (ZDAB2000X),,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+ab2000l,Zendure,Zendure AB2000L,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+ab3000x,Zendure,Zendure AB3000X,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+ab3000l,Zendure,Zendure AB3000L (ZDB2503),,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+hb4020s,Hoymiles,Hoymiles HiBattery 4020 S (HB-4020-S),,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+sxtb500,SunEnergyXT,SunEnergyXT B500,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+jupitercplusext,Marstek,Marstek JUPITER C Plus Zusatzakku (MST-E2.5ST),,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+lb16dg3,Hoymiles,Hoymiles LB-16D-G3,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+lb15dg3,Hoymiles,Hoymiles LB-15D-G3,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+lb6dg3,Hoymiles,Hoymiles LB-6D-G3,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+hione8bg3,Hoymiles,Hoymiles HiOne-8B-G3,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna1071s11,Huawei,Huawei LUNA2000-107-1S11,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna1612s11,Huawei,Huawei LUNA2000-161-2S11,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna2152s10,Huawei,Huawei LUNA2000-215-2S10,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna5s0,Huawei,Huawei LUNA2000-5-S0,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna7s1,Huawei,Huawei LUNA2000-7-S1,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna10s0,Huawei,Huawei LUNA2000-10-S0,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna14s1,Huawei,Huawei LUNA2000-14-S1,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna15s0,Huawei,Huawei LUNA2000-15-S0,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna21s1,Huawei,Huawei LUNA2000-21-S1,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna5e0,Huawei,Huawei LUNA2000-5-E0,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna7e1,Huawei,Huawei LUNA2000-7-E1,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna5e1,Huawei,Huawei LUNA2000-5-E1,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+fla48206wg1eu,Felicity,Felicity FLA48206WG1-EU,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+flb48230wg1h,Felicity,Felicity FLB48230WG1-H,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+flb48100wg1h,Felicity,Felicity FLB48100WG1-H,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+fla48230eu,Felicity,Felicity FLA48230-EU,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+fla48280tg2eu,Felicity,Felicity FLA48280TG2-EU,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+fla48460tg2eu,Felicity,Felicity FLA48460TG2-EU,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+flb48314tg1h,Felicity,Felicity FLB48314TG1-H,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+fla48280eu,Felicity,Felicity FLA48280-EU,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+flb48314tg1,Felicity,Felicity FLB48314TG1,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luxe48100lg04,Felicity,Felicity LUX-E-48100LG04,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+us3000c,Pylontech,Pylontech US3000C,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+us2000c,Pylontech,Pylontech US2000C,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+us5000c,Pylontech,Pylontech US5000C,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+sef5proc,Deye,Deye SE-F5 Pro-C,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+seg51prob,Deye,Deye SE-G5.1 Pro-B,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+bosg51pro,Deye,Deye BOS-G Pack 5.1 Pro,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+sbr096,Sungrow,Sungrow SBR096,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+tbat58v2,SolaX,SolaX T-BAT H 5.8 V2 Master,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+hv11550v2,SolaX,SolaX HV11550 V2 Slave,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+tbhs51,SolaX,SolaX TB-HS51,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+axe50l,Growatt,Growatt AXE 5.0L,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+apx5p,Growatt,Growatt APX 5.0P mit 98034-P2,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+apx10p,Growatt,Growatt APX 10.0P mit 98034-P2,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+apx15p,Growatt,Growatt APX 15.0P mit 98034-P2,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+apx50pb1,Growatt,Growatt APX 5.0P-B1 · Einzelmodul,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+hbp80,Haier,Haier Smart Cube HBP-8.0,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+hbp50,Haier,Haier Smart Cube HBP-5.0,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+venusd,Marstek,Marstek VENUS D (MST-HI-2200),,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+venusdext,Marstek,Marstek VENUS D MST-E2.5ST-D,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+ab1000,Zendure,Zendure SolarFlow AB1000 (ZDAB1000),,,,无加热，结霜温度下不能充电,brand_statement,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,
+ab2000,Zendure,Zendure SolarFlow AB2000 (ZDAB2000),,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+ab2000s,Zendure,Zendure SolarFlow AB2000S (ZDAB2000S),,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+pvhub1200,Zendure,Zendure SolarFlow PVHub 1200 + AB1000,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+pvhub1200ab2000,Zendure,Zendure SolarFlow PVHub 1200 + AB2000,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+pvhub2000ab1000,Zendure,Zendure SolarFlow PVHub 2000 + AB1000,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+pvhub2000,Zendure,Zendure SolarFlow PVHub 2000 + AB2000,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+pvhub2000s,Zendure,Zendure SolarFlow PVHub 2000 + 2 × AB2000S,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+venusaext,Marstek,Marstek VENUS A MST-E2.0ST,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+hp2000ultra,Jackery,Jackery HomePower 2000 Ultra,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+avocadoorbitm,priwatt,priwatt Avocado Orbit M · Fox ESS,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+conowcbe2000pro,CONOW,CONOW CBE2000 Pro,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+conowlyra2500pro,CONOW,CONOW Lyra 2500 Pro,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+indevolt3000pro,Indevolt,Indevolt SolidFlex 3000 Hybrid Pro,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+solakonone,Solakon,Solakon ONE,10,40,10,加热默认关闭，厂家建议室外低于 5 °C 时开启,brand_statement,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,最低电量可设 10～40%，出厂 10%；低于设定值 5 个百分点时可自动从电网补电。
+maxxicharge5v2,Maxxisun,Maxxisun Maxxicharge 5.0 V2 + CCU V2 2300 W,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+solmate3,EET,EET SolMate 3,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+hallhyper2000,Zendure,Zendure Hyper 2000 + AB2000,,,10,,fallback_brand,https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html,2026-12-29,同品牌 SolarFlow 2400 Pro 的说法：厂家支持建议冬季最低 10%。
+bosg25pro,Deye,Deye BOS-G25-Pro · Referenzsystem,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+ths102,SolaX,SolaX T-HS10.2 · Referenzsystem,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+luna2000-2mwh-2h1,Huawei,LUNA2000-2.0MWH-2H1,,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。
+hit-unassigned,Hoymiles,HIT-10/12/15/20L-G3 + 10 kWh (电池型号待确认),,,10,,fallback_class,,2026-12-29,没有找到该品牌的设定范围；出厂保留电量按已知设备中最常见的 10% 填。温度范围见 storage-thermal-coverage.md。

@@ -41,7 +41,9 @@ FString Stamp(int Y,int M,int D,double Hour)
 }
 FString CycleText(const solar::TestBench::StorageCycle& Rate)
 {
-    const bool AC=Rate.calibrated?Rate.reference[0]=='A':Rate.source!=solar::TestBench::StorageCycle::Standard;
+    // A lab reference measured from the PV input to the AC side is the storage path.
+    const bool AC=Rate.calibrated?Rate.reference[0]=='A':Rate.source!=solar::TestBench::StorageCycle::Standard &&
+        !FCStringAnsi::Strstr(Rate.reference,"DC-AC");
     return FString(AC?TEXT("AC-Rundlauf   "):TEXT("Speicherpfad   "))+solarui::Num(Rate.roundTrip*100.,2)+TEXT(" %");
 }
 
@@ -60,17 +62,23 @@ const solar::labspecs::Sheet* LabSheets(const ASolarPawn& P)
 {
     static solar::labspecs::Sheet Sheets[3];
     static LayoutKey Keys[3];
-    static int Limits[3][2]{{-1,-1},{-1,-1},{-1,-1}};
+    static int Limits[3][4]{{-1,-1,-1,-9999},{-1,-1,-1,-9999},{-1,-1,-1,-9999}};
     const auto& Test=P.TestBench;
     for(int Col=0;Col<3;++Col)
     {
         const auto& B=Test.setup(Col);
         const LayoutKey Now(B);
-        const int Watts=Test.columns[Col].ac,Top=Test.acMaximum(Col);
-        if(Now==Keys[Col] && Limits[Col][0]==Watts && Limits[Col][1]==Top) continue;
+        const auto& Result=Test.columns[Col];
+        const int Watts=Result.ac,Top=Test.acMaximum(Col);
+        // The storage cycle of the test and the outdoor temperature of the
+        // running hour, in steps of a hundredth of a percent and half a degree.
+        const double Trip=Result.wh?Result.cycle.roundTrip:-1.;
+        const double Outdoor=FMath::RoundToDouble(Test.live(Col).batteryCelsius()*2.)*.5;
+        const int TripKey=FMath::RoundToInt(Trip*10000.),HeatKey=FMath::RoundToInt(Outdoor*2.);
+        if(Now==Keys[Col] && Limits[Col][0]==Watts && Limits[Col][1]==Top && Limits[Col][2]==TripKey && Limits[Col][3]==HeatKey) continue;
         Keys[Col]=Now;
-        Limits[Col][0]=Watts; Limits[Col][1]=Top;
-        Sheets[Col]=solar::labspecs::sheet(B,Watts,Top);
+        Limits[Col][0]=Watts; Limits[Col][1]=Top; Limits[Col][2]=TripKey; Limits[Col][3]=HeatKey;
+        Sheets[Col]=solar::labspecs::sheet(B,Watts,Top,Trip,Outdoor);
     }
     return Sheets;
 }
@@ -89,6 +97,8 @@ FString SheetText(const solar::labspecs::Line& Row,const solar::labspecs::Cell& 
         case Form::VoltRange: return Trim(Cell.a)+TEXT("–")+Trim(Cell.b)+TEXT(" V");
         case Form::Amps: return Trim(Cell.a)+TEXT(" A");
         case Form::Percent: return Num(Cell.a,1)+TEXT(" %");
+        case Form::PercentFine: return Num(Cell.a,2)+TEXT(" %");
+        case Form::Celsius: return Num(Cell.a,1)+TEXT(" °C");
         case Form::PercentWhole: return Num(Cell.a,0)+TEXT(" %");
         case Form::PercentRange: return Num(Cell.a,0)+TEXT("–")+Num(Cell.b,0)+TEXT(" %");
         case Form::KWh: return Num(Cell.a,2)+TEXT(" kWh");
@@ -114,11 +124,13 @@ struct TariffKey
     double Loads[24]{};
     unsigned char Car[sizeof(solar::EVConfig)]{};
     int From=0,Until=0;
+    double IdleGrid=0.,IdleBattery=0.;
     bool Temperature=true,Active=false;
     bool operator==(const TariffKey& Other) const
     {
         return Layout==Other.Layout && std::memcmp(Loads,Other.Loads,sizeof(Loads))==0 &&
                std::memcmp(Car,Other.Car,sizeof(Car))==0 && From==Other.From && Until==Other.Until &&
+               IdleGrid==Other.IdleGrid && IdleBattery==Other.IdleBattery &&
                Temperature==Other.Temperature && Active==Other.Active;
     }
 };
@@ -143,6 +155,9 @@ const TariffSet* LabTariffs(const ASolarPawn& P,int Col)
     Now.From=P.LabWindowFrom; Now.Until=P.LabWindowUntil;
     Now.Temperature=solar::storagecycle::temperatureEnabled();
     Now.Active=Home.active;
+    // Standby of the unit from the device table, beside the bill.
+    const auto Rest=solar::labspecs::standby(solar::labspecs::fact(solar::labspecs::storageId(Test.setup(Col))));
+    Now.IdleGrid=Rest.gridW; Now.IdleBattery=Rest.batteryW;
     if(S.Pending.IsValid())
     {
         if(!S.Pending.IsReady()) return nullptr;
@@ -155,11 +170,12 @@ const TariffSet* LabTariffs(const ASolarPawn& P,int Col)
     S.Asked=Now;
     const solar::gridcharge::Window Window{P.LabWindowFrom,P.LabWindowUntil};
     S.Pending=Async(EAsyncExecution::ThreadPool,
-        [Build=std::make_shared<const solar::Build>(Test.setup(Col)),House=std::make_shared<const solar::Life>(Home),Window]()
+        [Build=std::make_shared<const solar::Build>(Test.setup(Col)),House=std::make_shared<const solar::Life>(Home),Window,
+         Idle=solar::tariff::Idle{Rest.gridW,Rest.batteryW}]()
         {
             TariffSet Out;
             for(int I=0;I<solar::tariff::planCount;++I)
-                Out.Plan[I]=solar::tariff::annual(*Build,*House,solar::tariff::Plan(I),Window);
+                Out.Plan[I]=solar::tariff::annual(*Build,*House,solar::tariff::Plan(I),Window,Idle);
             return Out;
         });
     return nullptr;
@@ -1249,7 +1265,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
                     DrawFace(tariffColumn(Col,I),At,Figure,16.5f,Paint,76,true,Way==Chosen?1:0);
                 }
             }
-            FString Detail;
+            FString Detail,Rest;
             if(!Rates) Detail=Local(TEXT("Berechnung …"));
             else if(!Rates->Plan[0].valid) Detail=Local(TEXT("Nicht verfügbar"));
             else if(!Rates->Plan[0].supported) Detail=Local(TEXT("Kein Laden aus dem Netz"));
@@ -1260,9 +1276,24 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
                     TEXT(" kWh   ·   ")+Num(Pick.energy.cycles,0)+TEXT(" ")+Local(TEXT("Zyklen"))+
                     TEXT("   ·   SOC ")+Num(Pick.socMin*100.,0)+TEXT("–")+Num(Pick.socMax*100.,0)+TEXT(" %");
             }
-            DrawFace(X+15,650,Detail,14.5f,Soft,426,false,0);
-            Label(X+15,667,TEXT("* Zeitvariables Netzentgelt nach § 14a EnWG (Modul 3): nur mit steuerbarer"),12.5f,Soft,426);
-            Label(X+15,681,TEXT("Verbrauchseinrichtung über 4,2 kW, intelligentem Messsystem (iMSys) und Modul 1."),12.5f,Soft,426);
+            if(Rates && Rates->Plan[0].valid && C.wh)
+            {
+                // Standby of the unit over the year, beside the bill above:
+                // hours without charging or discharging, energy at the grid
+                // and from the battery, and what both cost under aWATTar.
+                const auto& Pick=Rates->Plan[0].rows[Rates->Plan[0].supported?Chosen:0];
+                Rest=Local(TEXT("Standby im Jahr"))+TEXT("   ·   ");
+                if(Pick.idleHours>0.)
+                {
+                    Rest+=Num(Pick.idleHours,0)+TEXT(" h   ·   ")+Local(TEXT("Netz"))+TEXT(" ")+Num(Pick.idleGridKWh,1)+TEXT(" kWh   ·   ")+
+                        Local(TEXT("Akku"))+TEXT(" ")+Num(Pick.idleBatteryKWh,1)+TEXT(" kWh   ·   ")+Num(Pick.idleEuro,2)+TEXT(" €");
+                }
+                else Rest+=TEXT("–");
+            }
+            DrawFace(X+15,643,Detail,13.5f,Soft,426,false,0);
+            if(!Rest.IsEmpty()) DrawFace(X+15,657,Rest,13.5f,Soft,426,false,0);
+            Label(X+15,672,TEXT("* Zeitvariables Netzentgelt nach § 14a EnWG (Modul 3): nur mit steuerbarer"),12,Soft,426);
+            Label(X+15,684,TEXT("Verbrauchseinrichtung über 4,2 kW, intelligentem Messsystem (iMSys) und Modul 1."),12,Soft,426);
         }
         else
         {

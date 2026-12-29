@@ -1,4 +1,5 @@
 #include "../Source/Solarwerk/SolarTestBench.h"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -25,62 +26,104 @@ void show(const char* name,const ls::Sheet& s)
 }
 void tables()
 {
-    // Anker states a warranty period, but no capacity floor: no projection.
+    // Every row of the table fades, by the year and by its cycles.
+    int rows=0;
+    for(const auto& f:ls::facts)
+    {
+        ++rows;
+        assert(f.fadeYearPct>0.f && f.fadeYearPct<6.f && f.fadeCyclesPct>0.f && f.fadeCyclesPct<1.5f);
+        assert(f.floorPct<=40.f && f.acTripPct<=100.f && f.gridSharePct<=100.f);
+    }
+    assert(rows==120);
+    // Anker states a warranty period, but no capacity floor: the fade is the
+    // mean of the brands with written terms, the cycles are from its sheet.
     const auto* anker=ls::fact("sb3pro");
     assert(anker && anker->warrantyYears==10.f && !ls::warranted(anker) && anker->specCycles==6000.f && anker->specFloorPct==70.f);
-    assert(!ls::health(anker,2688.,5.,1000.,2000.).known);
-    // SunEnergyXT: 70 % after ten years or 40.192 MWh per 5024 Wh unit.
+    assert(near(ls::fade(anker).year,3.069,1.e-6) && near(ls::fade(anker).cycles,.5,1.e-6) && anker->floorPct==5.f);
+    assert(near(ls::health(ls::fade(anker),5.,1000.).share,1.-.03069*5.,1.e-6)); // five years outweigh 1000 cycles
+    assert(near(ls::health(ls::fade(anker),1.,3000.).share,.85,1.e-6));          // 3000 cycles outweigh one year
+    // SunEnergyXT: 70 % after ten years in the written terms.
     const auto* sxt=ls::fact("sxt500");
-    assert(ls::warranted(sxt));
-    assert(near(ls::health(sxt,5024.,5.,0.,0.).share,.85));
-    assert(near(ls::health(sxt,5024.,1.,0.,20096.).share,.85)); // half the throughput in one year
-    assert(near(ls::health(sxt,10048.,1.,0.,20096.).share,.925)); // two units share it
-    assert(near(ls::health(sxt,5024.,0.,0.,0.).share,1.));
-    // MS-A2: ten years or 6000 cycles.
+    assert(ls::warranted(sxt) && near(ls::fade(sxt).year,3.,1.e-6));
+    assert(near(ls::health(ls::fade(sxt),5.,0.).share,.85) && near(ls::health(ls::fade(sxt),0.,0.).share,1.));
+    assert(near(ls::health(ls::fade(sxt),1.,4000.).share,.85)); // 0.375 % per 100 cycles
+    // MS-A2: ten years or 6000 cycles to 70 %.
     const auto* ms=ls::fact("msa2");
-    assert(ls::warranted(ms) && near(ls::health(ms,2240.,1.,3000.,0.).share,.85));
-    assert(!ls::fact("no-such-unit") && !ls::health(nullptr,1.,1.,1.,1.).known);
-    // Modules: one percent in the first year, then 0.40 or 0.35 a year.
+    assert(ls::warranted(ms) && near(ls::health(ls::fade(ms),1.,3000.).share,.85));
+    // Outside the table: the mean of the brands with terms. Never below zero.
+    assert(!ls::fact("no-such-unit") && near(ls::fade(nullptr).year,3.069) && near(ls::fade(nullptr).cycles,.581));
+    assert(ls::health(ls::fade(nullptr),50.,0.).share==0. && ls::health(ls::fade(nullptr),-1.,-5.).share==1.);
+    // Standby: the reading of the model, else the mean its sheet carries.
+    const auto idle=ls::standby(anker);
+    assert(idle.known && near(idle.gridW,9.5,1.e-6) && near(idle.batteryW,3.31,1.e-6));
+    assert(!ls::standby(ls::fact("sb1")).known && !ls::standby(nullptr).known);
+    // AC in to AC out for the Maxxicharge is the Techtest reading; 85.2 % is its PV path.
+    assert(near(ls::fact("maxxicharge5v2")->acTripPct,78.1,1.e-5) && near(ls::fact("sbmax")->acTripPct,84.2,1.e-5));
+    // Modules: one percent in the first year, then 0.40, 0.35 or 0.383 a year.
     assert(near(ls::moduleShare(0,0.),1.) && near(ls::moduleShare(0,.5),.995) && near(ls::moduleShare(0,1.),.99));
     assert(near(ls::moduleShare(0,11.),.95) && near(ls::moduleShare(1,11.),.955) && near(ls::moduleShare(2,2.),.986));
-    assert(ls::moduleShare(3,10.)==1. && !ls::panel(3).known() && ls::moduleShare(7,3.)==1.);
+    assert(ls::panel(3).known() && near(ls::moduleShare(3,25.),.898,1.e-4) && ls::moduleShare(7,3.)==1.);
+    assert(near(ls::moduleShare(0,25.),.894) && near(ls::moduleShare(1,25.),.906));
 }
 void sheets()
 {
     solar::Build pro3{solar::Site::Flat,1,2,4};
     pro3.resetPose();
-    const auto a=ls::sheet(pro3,800,1200);
+    const auto a=ls::sheet(pro3,800,1200,.835,-5.);
     assert(a.cells[0].known && a.cells[0].a==4. && a.cells[2].a==900. && a.cells[3].a==60. && a.cells[6].a==32. && a.cells[7].a==40.);
     assert(!a.cells[4].known && !a.cells[5].known); // no MPPT window in the table for this unit
     assert(a.cells[8].a==800. && a.cells[9].a==1200. && near(a.cells[12].a,2.688));
-    assert(a.cells[13].known && near(a.cells[13].a,10.) && a.cells[13].b==100.);
-    assert(near(a.cells[14].a,100.*2303.5/2688.) && a.cells[15].a==800. && a.cells[17].a==1200.);
-    assert(near(a.cells[18].a,81.3) && near(a.cells[19].a,64.3) && near(a.cells[20].a,83.5));
-    assert(a.cells[21].known && a.cells[21].a<a.cells[16].a && a.cells[23].a>0.);
-    assert(a.cells[24].a==10. && !a.cells[25].known && !a.cells[26].known && a.cells[27].a==6000. && a.cells[28].a==70.);
-    assert(near(a.cells[29].a,9.5) && !a.cells[30].known && !a.cells[31].known);
+    assert(a.cells[13].known && near(a.cells[13].a,10.) && a.cells[13].b==100. && a.cells[14].a==5.);
+    assert(near(a.cells[15].a,100.*2303.5/2688.,1.e-3) && a.cells[16].a==800. && a.cells[18].a==1200.);
+    assert(near(a.cells[19].a,81.3) && near(a.cells[20].a,64.3) && near(a.cells[21].a,83.5));
+    assert(near(a.cells[22].a,83.5) && near(a.cells[23].a,.165));
+    // Five below zero outdoors: less charging power, the heater runs, cells lose efficiency.
+    assert(a.cells[24].a==-5. && a.cells[25].a<a.cells[17].a && a.cells[26].a<=a.cells[16].a && a.cells[27].a<100. && a.cells[28].a>0.);
+    assert(near(a.cells[25].a,a.cells[30].a) && near(a.cells[28].a,a.cells[31].a) && a.cells[29].a>a.cells[30].a);
+    assert(near(a.cells[32].a,3.069,1.e-5) && near(a.cells[33].a,.5,1.e-6) && near(a.cells[34].a,69.31,1.e-5));
+    assert(a.cells[35].a==6000. && a.cells[36].a==70.);
+    assert(a.cells[37].a==1. && near(a.cells[38].a,.35) && near(a.cells[39].a,90.6) && a.cells[43].a==30.); // AIKO
+    assert(a.cells[40].a==10. && !a.cells[41].known && !a.cells[42].known);
+    assert(near(a.cells[44].a,9.5,1.e-6) && near(a.cells[45].a,3.31,1.e-6) && near(a.cells[46].a,3.31*24.*100./2688.,1.e-6));
+    assert(!a.cells[47].known);
+    // Without the running hour and the test cycle those lines stay empty.
+    const auto plain=ls::sheet(pro3,800,1200);
+    for(int i=22;i<29;++i) assert(!plain.cells[i].known);
+    assert(plain.cells[29].known && plain.cells[32].known);
     show("Solarbank 3 Pro",a);
 
     solar::Build bare{solar::Site::Flat,1,1,4};
     bare.resetPose();
-    const auto b=ls::sheet(bare,800,1600);
+    const auto b=ls::sheet(bare,800,1600,-1.,12.);
     assert(b.cells[0].a==4. && b.cells[3].a==65. && b.cells[4].a==16. && b.cells[4].b==60. && b.cells[5].a==22.);
-    for(int i=12;i<31;++i) if(i!=13) assert(!b.cells[i].known);
+    for(int i=12;i<ls::lineCount;++i) assert(b.cells[i].known==(i==37 || i==38 || i==39 || i==43));
     show("HMS-1600-4T",b);
 
     solar::Build sxt{solar::Site::Flat,1,22,4};
     sxt.resetPose();
-    const auto c=ls::sheet(sxt,800,2400);
-    assert(c.cells[25].known && c.cells[25].a==70. && near(c.cells[26].a,40.192*sxt.storage()/5024.,1.e-4) && c.cells[24].a==10.);
+    const auto c=ls::sheet(sxt,800,2400,.82,20.);
+    assert(c.cells[41].known && c.cells[41].a==70. && near(c.cells[42].a,40.192*sxt.storage()/5024.,1.e-4) && c.cells[40].a==10.);
+    assert(near(c.cells[32].a,3.,1.e-6) && near(c.cells[34].a,70.,1.e-5) && c.cells[24].a==20. && c.cells[28].a==0.);
     show("SunEnergyXT 500",c);
+
+    // Every lab unit with storage has fade, floor and, unless it is a DC buffer, AC in to AC out.
+    for(int i=0;i<solar::labModelCount;++i)
+    {
+        const auto& m=solar::labModels[i];
+        if(!m.wh) continue;
+        const auto* f=ls::fact(m.key);
+        assert(f && f->fadeYearPct>0.f && f->floorPct>=0.f);
+        assert((f->acTripPct>0.f)==(m.coupling!=2));
+    }
 
     // Best value marks: more inputs, lower start voltage, nothing when alone.
     const ls::Sheet all[3]={a,b,c};
     assert(ls::best(all,3,3)==(1<<2)); // 100 V
     assert(ls::best(all,3,8)==0);      // the test setting is not a quality
     assert(ls::best(all,3,5)==(1<<2) || ls::best(all,3,5)==(1<<1) || ls::best(all,3,5)==((1<<1)|(1<<2)));
-    assert(ls::best(all,3,29)==0);     // one reading only
+    assert(ls::best(all,3,42)==0);     // one reading only
     assert(ls::best(all,2,0)==0);      // both have four inputs
+    assert(ls::best(all,3,32)==(1<<2)); // SunEnergyXT fades a little slower
 }
 void years()
 {
@@ -110,21 +153,24 @@ void years()
     assert(fresh.modules==1. && fresh.health==-1. && !fresh.aging && aged.aging);
     // Less module power over the whole run, but by less than the final loss.
     assert(aged.pv<fresh.pv*.9995 && aged.pv>fresh.pv*.98);
-    // Ten years or the throughput to 70 %: at least three tenths of the way by time.
-    assert(aged.health>0. && aged.health<=1.-.3*years/10.+1.e-3 && aged.health>.80);
+    // Three percent a year or 0.375 % per 100 cycles, whichever is worse.
+    assert(near(aged.health,1.-std::max(.03*years,.0000375*aged.cycles),6.e-4) && aged.health>.80);
     assert(aged.cycles>100. && fresh.cycles>100.);
     // Switching it back on replays the column to the same result.
     assert(bench->toggleAging(1) && near(bench->columns[1].pv,aged.pv,1.e-6) && near(bench->columns[1].health,aged.health,1.e-9));
-    // The flexible module and a unit without written terms have nothing to age.
+    // The flexible module and a Solarbank age as well: the class mean of the
+    // modules and the mean of the storage brands with written terms.
     solar::Build flex{solar::Site::Balcony,3,2,2};
     flex.resetPose();
     auto bench2=std::make_unique<TestBench>();
     auto home2=std::make_unique<solar::Life>();
     home2->begin(flex,solar::Policy::Self,2027,1,1,0.);
     bench2->open(flex,solar::Policy::Self,*home2,false,4,2,0,365);
-    assert(!bench2->agingKnown(0));
+    assert(bench2->agingKnown(0));
     bench2->finish();
-    assert(bench2->columns[0].modules==1. && bench2->columns[0].health==-1.);
+    const double span=bench2->elapsed/8760.;
+    assert(near(bench2->columns[0].modules,ls::moduleShare(3,span),3.e-4) && bench2->columns[0].modules<1.);
+    assert(bench2->columns[0].health>.9 && bench2->columns[0].health<1.);
 }
 }
 int main()
@@ -132,5 +178,5 @@ int main()
     tables();
     sheets();
     years();
-    std::puts("PASS: data sheet lines, warranty ageing and module degradation");
+    std::puts("PASS: data sheet lines, storage fade, standby and module degradation");
 }

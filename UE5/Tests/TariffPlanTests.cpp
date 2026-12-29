@@ -201,8 +201,30 @@ int main()
         const double flexible=tf::annual(b,*home,tf::Plan::RheineModul3).rows[2].energy.savedEuro;
         assert(rheine>1. && rheine<4. && flexible>8. && flexible<20. && flexible>rheine);
     }
+    // Standby beside the bill: 9.5 W at the grid and 3.31 W from the battery
+    // in every hour without charging or discharging. The replay itself is untouched.
+    {
+        const auto plain=tf::annual(b,*home,tf::Plan::Awattar);
+        const auto rest=tf::annual(b,*home,tf::Plan::Awattar,{},tf::Idle{9.5,3.31});
+        for(int s=0;s<3;++s)
+        {
+            const auto& r=rest.rows[s];
+            assert(plain.rows[s].idleHours==0. && plain.rows[s].idleEuro==0.);
+            assert(r.energy.costEuro==plain.rows[s].energy.costEuro && r.energy.cycles==plain.rows[s].energy.cycles);
+            assert(r.idleHours>1000. && r.idleHours<8760.);
+            // Every idle hour draws 9.5 W at the grid; the battery's 3.31 W move there when it is empty.
+            assert(std::abs(r.idleGridKWh+r.idleBatteryKWh-r.idleHours*.01281)<1.e-6);
+            assert(r.idleGridKWh>=r.idleHours*.0095-1.e-9 && r.idleBatteryKWh<=r.idleHours*.00331+1.e-9);
+            assert(r.idleEuro>.15*(r.idleGridKWh+r.idleBatteryKWh) && r.idleEuro<.45*(r.idleGridKWh+r.idleBatteryKWh));
+            std::printf("standby, strategy %d: %.0f h, grid %.1f kWh, battery %.1f kWh, %.2f euro\n",
+                s,r.idleHours,r.idleGridKWh,r.idleBatteryKWh,r.idleEuro);
+        }
+        // Planned charging keeps the unit busier than solar alone.
+        assert(rest.rows[2].idleHours<=rest.rows[0].idleHours);
+    }
     assert(home->day==1 && home->hour==0. && home->stored==stored);
-    // A bare inverter has nothing to plan.
+    // A bare inverter has nothing to plan, and no standby either.
+    assert(tf::annual(solar::Build{solar::Site::Flat,1,1,4},*home,tf::Plan::Awattar,{},tf::Idle{9.5,3.31}).rows[0].idleHours==0.);
     const solar::Build bare{solar::Site::Flat,1,1,4};
     const auto none=tf::annual(bare,*home,tf::Plan::Awattar);
     assert(none.valid && !none.supported && none.rows[2].energy.gridChargeKWh==0. &&

@@ -69,7 +69,7 @@ struct TestBench
         double charge=0., discharge=0., unmet=0., startWh=0., gridCost=0.;
         double local[30]{}, grid[30]{};
         // Ageing over the test: equivalent full cycles, remaining storage
-        // capacity (minus one without written warranty terms) and module power.
+        // capacity (minus one without storage) and module power.
         double cycles=0., health=-1., modules=1.;
         bool aging=true;
         double coverage() const { return demand>0.?used*100./demand:0.; }
@@ -809,7 +809,7 @@ public:
     {
         if(!valid(col)) return false;
         const auto& b=setup(col);
-        return labspecs::panel(b.panel).known() || labspecs::warranted(labspecs::fact(labspecs::storageId(b)));
+        return b.storage()>0 || (b.count>0 && labspecs::panel(b.panel).known());
     }
     bool toggleAging(int col)
     {
@@ -839,8 +839,8 @@ private:
         bool aging=agingDefault;
         void clearPacks() { for(int& p:preferred) p=-1; }
     };
-    // Ageing of one column after `hours` of the test. Storage follows the
-    // written warranty terms, modules their linear power warranty.
+    // Ageing of one column after `hours` of the test. Storage fades by the
+    // year or by its cycles, whichever is worse; modules by their linear warranty.
     struct Wear
     {
         double cycles=0.,modules=1.;
@@ -853,7 +853,7 @@ private:
         const double wh=t.system.storage();
         const auto& sum=t.home.total;
         if(wh>0.) w.cycles=(sum.charge+sum.discharge)*1000./(2.*wh);
-        w.storage=labspecs::health(labspecs::fact(labspecs::storageId(t.system)),wh,years,w.cycles,sum.discharge);
+        if(wh>0.) w.storage=labspecs::health(labspecs::fade(labspecs::fact(labspecs::storageId(t.system))),years,w.cycles);
         w.modules=labspecs::moduleShare(t.system.panel,years);
         return w;
     }

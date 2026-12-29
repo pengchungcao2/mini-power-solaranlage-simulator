@@ -134,12 +134,23 @@ inline View look(const gd::System& sys,gd::Store& sun,double gridStock,const gd:
 }
 }
 
+// Standby of the storage unit in watts, at the grid and from the battery.
+struct Idle
+{
+    double gridW=0.,batteryW=0.;
+};
 struct Row
 {
     gridcharge::Result energy{};
     // Share of the nominal capacity, sampled at the end of every hour.
     double socMin=0.,socMax=0.,socMean=0.;
     int chargeDays=0;
+    // Hours in which the unit neither charged nor discharged and what it
+    // drew meanwhile. Beside the bill: `energy` stays the replay without it.
+    // An empty battery cannot feed its own standby, the grid then covers both.
+    // Grid standby is billed at the price of its hour, the battery's share
+    // at the mean price paid for imports in this row.
+    double idleHours=0.,idleGridKWh=0.,idleBatteryKWh=0.,idleEuro=0.;
 };
 struct Year
 {
@@ -190,7 +201,7 @@ inline void forecast(Input& in,Plan plan)
     }
 }
 
-inline void run(const detail::gd::System& sys,const Input& in,Strategy strategy,gridcharge::Window window,Row& out,int horizon=36)
+inline void run(const detail::gd::System& sys,const Input& in,Strategy strategy,gridcharge::Window window,Row& out,int horizon=36,Idle idle={})
 {
     using namespace detail;
     gd::Store soc{};
@@ -252,6 +263,15 @@ inline void run(const detail::gd::System& sys,const Input& in,Strategy strategy,
         const double gridBefore=soc.grid;
         const auto f=gd::step(sys,soc,t,buyLimit,hold,draw);
         gd::book(out.energy,sys,t,f,in.car[i]);
+        if((idle.gridW>0. || idle.batteryW>0.) && f.added<eps && f.taken<eps)
+        {
+            const bool stock=soc.level()>eps;
+            const double grid=idle.gridW+(stock?0.:idle.batteryW);
+            out.idleHours+=1.;
+            out.idleGridKWh+=grid*.001;
+            out.idleBatteryKWh+=stock?idle.batteryW*.001:0.;
+            out.idleEuro+=grid*.001*t.price;
+        }
         const double level=nominal>0.?soc.level()/nominal:0.;
         out.socMin=std::min(out.socMin,level);
         out.socMax=std::max(out.socMax,level);
@@ -269,11 +289,12 @@ inline void run(const detail::gd::System& sys,const Input& in,Strategy strategy,
         }
     }
     out.socMean=mean/8760.;
+    if(out.energy.importKWh>0.) out.idleEuro+=out.idleBatteryKWh*out.energy.costEuro/out.energy.importKWh;
     out.energy.netStoredKWh=soc.level()*.001;
 }
 
 // The household of the comparison column under one tariff, three strategies.
-inline Year annual(const Build& b,const Life& house,Plan plan,gridcharge::Window window={})
+inline Year annual(const Build& b,const Life& house,Plan plan,gridcharge::Window window={},Idle idle={})
 {
     using namespace detail;
     Year result;
@@ -324,7 +345,8 @@ inline Year annual(const Build& b,const Life& house,Plan plan,gridcharge::Window
     in->forecastSun=true;
     forecast(*in,plan);
     const int count=unit.supported?strategyCount:1;
-    for(int s=0;s<count;++s) run(sys,*in,Strategy(s),window,result.rows[s]);
+    if(spec.storageWh<=0.) idle={};
+    for(int s=0;s<count;++s) run(sys,*in,Strategy(s),window,result.rows[s],36,idle);
     for(int s=count;s<strategyCount;++s) result.rows[s]=result.rows[0];
     for(auto& row:result.rows)
     {
