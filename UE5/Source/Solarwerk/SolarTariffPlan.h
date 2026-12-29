@@ -158,6 +158,8 @@ struct Year
     gridcharge::Window window{};
     // Technical floor of the unit as a share of nominal capacity.
     double floor=0.;
+    // The same consumption, car included, bought from the grid alone.
+    double gridOnlyEuro=0.;
     Row rows[strategyCount]{};
 };
 
@@ -345,6 +347,7 @@ inline Year annual(const Build& b,const Life& house,Plan plan,gridcharge::Window
         }
     }
     if(index!=8760 || dayIndex!=365) return result;
+    for(int i=0;i<8760;++i) result.gridOnlyEuro+=(in->slots[i].load+in->car[i])*.001*in->slots[i].price;
     in->forecastSun=true;
     forecast(*in,plan);
     const int count=unit.supported?strategyCount:1;

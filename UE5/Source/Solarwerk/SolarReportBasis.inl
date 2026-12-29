@@ -139,7 +139,67 @@ void Book::basis()
         note("* Mit zeitvariablem Netzentgelt nach § 14a EnWG (Modul 3): nur mit steuerbarer Verbrauchseinrichtung über 4,2 kW,");
         note("intelligentem Messsystem (iMSys) und Modul 1. Die Werte stehen zum Vergleich daneben und gelten nicht automatisch.");
     }
+    // The same year once more with the other kind of weather: every date
+    // as the mean of five years, and a single year with bright and dull
+    // days. aWATTar, storage on solar power alone. Calculated on this
+    // thread only, the household and the game keep their year.
+    const bool singleYear=weather::spread::enabled();
+    tariff::Year kinds[2];
+    if(replayed)
+    {
+        kinds[singleYear?1:0]=year[0];
+        const weather::spread::Own otherKind(!singleYear);
+        kinds[singleYear?0:1]=tariff::annual(b,l,tariff::Plan::Awattar,{},idle);
+    }
+    const bool compared=kinds[0].valid && kinds[1].valid;
+    constexpr int weatherBlock=156,closingLines=29,lowest=792;
+    auto weatherYears=[&](Page& q,int top)
+    {
+        int at=top+19;
+        q.text(38,at,"Wetterjahr: Fünfjahresmittel und Einzeljahr",13,519,ink,true);
+        at+=6;
+        q.line(at);
+        at+=3;
+        const int edge[]={398,478,551};
+        const char* titles[]={"Fünfjahresmittel","Einzeljahr","Differenz"};
+        q.box(38,at,519,16,ink);
+        q.text(44,at+11.5,wh>0.?"aWATTar 2025, Speicher nur mit Solarstrom":"aWATTar 2025",9,270,white,true);
+        for(int i=0;i<3;++i) q.amount(edge[i],at+11.5,titles[i],74,white,true,9);
+        at+=16;
+        const auto& mean=kinds[0].rows[0].energy;
+        const auto& single=kinds[1].rows[0].energy;
+        struct Figure { const char* title; double usual,lone; int places; };
+        const Figure figures[]={
+            {"Ertrag der Anlage, kWh",mean.pvKWh,single.pvKWh,0},
+            {"Eigenverbrauch, kWh",mean.pvKWh-mean.exportKWh,single.pvKWh-single.exportKWh,0},
+            {"Netzbezug, kWh",mean.importKWh,single.importKWh,0},
+            {"Ersparnis gegenüber Netzbezug allein, Euro",kinds[0].gridOnlyEuro-mean.costEuro,kinds[1].gridOnlyEuro-single.costEuro,2}};
+        int stripe=0;
+        for(const auto& f:figures)
+        {
+            if(stripe++%2==0) q.box(38,at,519,15,fog);
+            q.text(44,at+11,f.title,9,270);
+            q.amount(edge[0],at+11,num(f.usual,f.places),74,ink,true,9);
+            q.amount(edge[1],at+11,num(f.lone,f.places),74,ink,true,9);
+            const double gap=f.lone-f.usual;
+            const bool level=std::abs(gap)<(f.places?.005:.5);
+            q.amount(edge[2],at+11,level?Text("0"):(gap>0.?"+":"")+num(gap,f.places),74,ink,false,9);
+            at+=15;
+        }
+        at+=4;
+        q.text(38,at+=12,"Fünfjahresmittel: jeder Kalendertag mit dem Mittel der Jahre 2021 bis 2025. Einzeljahr: dieselben Monatssummen der Einstrahlung,",8.5,519,slate);
+        q.text(38,at+=12,"die Tage aber heller oder trüber nach der Verteilung des täglichen Klarheitsindex (Hollands und Huget 1983). An klaren Tagen",8.5,519,slate);
+        q.text(38,at+=12,"begrenzen Wechselrichter und Speicher mehr, an trüben fehlt Ertrag; im Mittel der fünf Jahre gleicht sich beides aus.",8.5,519,slate);
+        q.text(38,at+=12,"Ersparnis: Kosten desselben Verbrauchs allein aus dem Netz abzüglich der Stromkosten mit Anlage, Tarif aWATTar HOURLY 2025.",8.5,519,slate);
+        return at;
+    };
+    const bool sameSheet=compared && y+weatherBlock+closingLines<=lowest;
+    if(sameSheet) y=weatherYears(p,y);
     y+=5;
     p.text(38,y+=12,"Simulation. Messwerte stammen aus unabhängigen Tests und Datenblättern. Wo für ein Modell keiner vorliegt, gilt das Mittel",8.5,519,slate);
     p.text(38,y+=12,"der Marke oder der Geräteklasse. Die Alterung folgt den Garantiebedingungen und ist damit eher vorsichtig angesetzt.",8.5,519,slate);
+    // A full sheet continues on the next one. `p` is not used after this:
+    // a new page may move the pages in memory.
+    if(compared && !sameSheet)
+        weatherYears(page("Berechnungsgrundlagen","Fortsetzung: dasselbe Jahr mit gemittelten Tagen und mit dem Wetterwechsel eines einzelnen Jahres"),119);
 }
