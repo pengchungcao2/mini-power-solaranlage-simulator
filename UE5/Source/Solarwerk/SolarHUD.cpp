@@ -1789,19 +1789,38 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
     }
     const bool Transit=G.stage==solar::Stage::Delivery;
     const double T=G.freightT;
-    Box(32,28,345,84,Ink);
-    Label(52,41,TEXT("RESTBUDGET     /     BEZAHLT"),16,Mint,301);
-    Label(52,66,Euros(G.balanceCents),28,Snow,301);
+    // Same card language as the install HUD: round card, tracked caps and
+    // the amount in the display face with a quiet currency sign.
+    Round(32,31,345,86,26,rgb(0x1e3c5a,.10f));
+    Round(32,28,345,84,24,Ink);
+    FaceTracking=95;
+    DrawFace(54,43,Local(TEXT("RESTBUDGET     /     BEZAHLT")).ToUpper(),13.5f,Mint,301,false,1);
+    FaceTracking=0;
+    {
+        const FString Amount=Local(Euros(G.balanceCents));
+        FString Digits,Tail;
+        if(SolarSplitReading(Amount,Digits,Tail))
+        {
+            const float Wide=FMath::Min(250.f,FaceWidth(Digits,30,3));
+            DrawFace(53,65,Digits,30,Snow,Wide,false,3);
+            DrawFace(53+Wide+7,76,Tail,18,Soft,40,false,1);
+        }
+        else DrawFace(53,65,Amount,30,Snow,301,false,3);
+    }
     if(Transit)
     {
-        Box(258,673,924,112,Ink);
+        Round(258,676,924,114,30,rgb(0x1e3c5a,.10f));
+        Round(258,673,924,112,28,Ink);
         const TCHAR* StepName=T<.22?TEXT("Der Lkw trifft ein"):T<.32?TEXT("Die Ladeklappe öffnet sich"):
             T<.50?TEXT("Die Ladung rollt auf die Bühne"):T<.64?TEXT("Die Hebebühne senkt sich"):
             T<.82?TEXT("Der Hubwagen setzt zurück"):TEXT("Die Lieferung kommt in den Hof");
         Label(285,692,StepName,25,Snow,640);
         Label(957,694,FString::Printf(TEXT("%.0f %%     /     P   Pause"),T*100.),18,Mint,196);
-        Box(285,743,867,6,Teal);
-        Box(285,743,867.f*float(T),6,Accent);
+        Round(285,743,867,6,3,Teal);
+        {
+            const float Done=867.f*float(FMath::Clamp(T,0.,1.));
+            if(Done>0.f) Round(285,743,Done,6,FMath::Min(3.f,Done*.5f),Accent);
+        }
         return;
     }
     using namespace solarfront;
@@ -1812,7 +1831,8 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
     const auto ModuleCount=FString::Printf(TEXT("%d %s"),Sheets.Count,Sheets.Count==1?TEXT("Modul"):TEXT("Module"));
     int Entries=0;
     for(int I=0;I<Bill.size;++I) if(solartruck::Parcel(Bill.rows[I].kind)==Active) ++Entries;
-    Round(28,133,389,Active?118+41*Entries:246,16,Ink);
+    Round(28,136,389,(Active?118+41*Entries:246)+2,24,rgb(0x1e3c5a,.10f));
+    Round(28,133,389,Active?118+41*Entries:246,22,Ink);
     if(Active==1)
     {
         const auto Dimensions=Num(Sheets.LongSide,1)+TEXT(" × ")+Num(Sheets.ShortSide,1)+TEXT(" cm");
@@ -1842,8 +1862,8 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
             const bool Selected=PlayerView.FreightRow==I;
             if(Ready)
             {
-                Round(R.x,R.y,R.w,R.h,6,Selected?Teal:Sub);
-                Hover(R.x,R.y,R.w,R.h,6);
+                Round(R.x,R.y,R.w,R.h,10,Selected?Teal:Sub);
+                Hover(R.x,R.y,R.w,R.h,10);
             }
             const auto Quantity=Stock.byLength()?Num(Stock.amount*.5)+TEXT(" m"):FString::Printf(TEXT("%d ×"),Stock.amount);
             Label(R.x+7,R.y+8,Quantity,16,Mint,66);
@@ -1851,12 +1871,13 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
         }
         Label(49,213+41*Rank,Ready?TEXT("Eintrag für Nahansicht wählen"):TEXT("Noch verpackt"),16,Soft,347);
     }
-    Round(26,682,1388,98,15,Ink);
+    Round(26,685,1388,100,28,rgb(0x1e3c5a,.10f));
+    Round(26,682,1388,98,26,Ink);
     for(int K=0;K<=4;++K)
     {
         const auto R=carton(K);
-        Round(R.x,R.y,R.w,R.h,9,K==Active?Teal:Sub);
-        Hover(R.x,R.y,R.w,R.h,9);
+        Round(R.x,R.y,R.w,R.h,14,K==Active?Teal:Sub);
+        Hover(R.x,R.y,R.w,R.h,14);
         const auto Title=FString::Printf(TEXT("%d   %s"),K,K==1?*ModuleCount:K?ParcelName(G.cfg,K-1):TEXT("Übersicht"));
         Label(R.center(),R.y+15,Title,18,K==Active?Mint:Snow,R.w-14,true);
         if(K && G.opening>K-1) Box(R.x+6,R.y+R.h-5,(R.w-12)*float(FMath::Clamp(G.opening-K+1.,0.,1.)),4,Mint);
@@ -1866,7 +1887,7 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
         FString::Printf(TEXT("E   Paket %d auspacken"),G.boxes+1);
     Chip(unpackNext.x,unpackNext.y,unpackNext.w,unpackNext.h,Action,!Busy,false);
     Chip(unpackReset.x,unpackReset.y,unpackReset.w,unpackReset.h,TEXT("F   Ansicht zurücksetzen"),false,false);
-    Round(28,611,389,48,9,Ink);
+    Round(28,611,389,48,22,Ink);
     Label(222,624,TEXT("Ziehen   Drehen    ·    Mausrad   Zoomen"),17,Snow,366,true);
 }
 
@@ -1888,8 +1909,8 @@ void ASolarHUD::Celebrate(const ASolarPawn& PlayerView)
     {
         const float Y=189.f+float(65.*std::exp(-Seconds*6.)*std::cos(Seconds*14.));
         const float CX=PlayerView.Session.phone?939.f:720.f;
-        Round(CX-317,Y,634,132,18,Ink);
-        Shade(CX-317,Y,617,3,Gold,rgb(0x00a9ed,.04f));
+        Round(CX-317,Y+4,634,134,32,rgb(0x1e3c5a,.12f));
+        Round(CX-317,Y,634,132,30,Ink);
         const auto& Plant=PlayerView.Session.cfg;
         const bool Finale=PlayerView.CareerMode && PlayerView.Profile.unlocked()>=6 && int(Plant.site)==5;
         Typeface(CX,Y+12,FString::Printf(TEXT("%d Wp    ·    %d %s    ·    %d / 100 Punkte"),
