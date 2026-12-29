@@ -427,24 +427,29 @@ inline void shadedInputs(const ArraySpec& b,const MonthShape& shape,int k,double
         shadestring::Tracker tracker{b.peakScan,0.};
         if(tracked && b.inputs.valid(input[first]) && b.inputs.hasTracker(input[first]))
             tracker.vMin=pvdata::devices[b.inputs.routes[input[first]].row].limits.mpptMin;
-        double share[maxPanels];
-        shadestring::solve(curve,cells,panel,n,tracker,share);
         // An optimizer passes its module through where converting would not
-        // pay. Fitting one never lowers the input's output. Differences
-        // below the spacing of the solver's current steps are not a gain.
-        bool fitted=false;
-        for(int j=0;j<n;++j) fitted=fitted || panel[j].optimizer;
-        if(fitted)
+        // pay. Take them one by one and keep each only where the input gains
+        // more than the spacing of the solver's current steps. Fitting one
+        // more never lowers the input's output, and none changes an input
+        // without a shadow.
+        bool fitted[maxPanels];
+        for(int j=0;j<n;++j) { fitted[j]=panel[j].optimizer; panel[j].optimizer=false; }
+        double share[maxPanels],trial[maxPanels];
+        shadestring::solve(curve,cells,panel,n,tracker,share);
+        auto output=[&](const double* part)
         {
-            double bare[maxPanels],with=0.,without=0.;
-            for(int j=0;j<n;++j) panel[j].optimizer=false;
-            shadestring::solve(curve,cells,panel,n,tracker,bare);
-            for(int j=0;j<n;++j)
-            {
-                with+=watts[member[j]]*share[j];
-                without+=watts[member[j]]*bare[j];
-            }
-            if(with<=without*1.0005) std::copy_n(bare,n,share);
+            double sum=0.;
+            for(int j=0;j<n;++j) sum+=watts[member[j]]*part[j];
+            return sum;
+        };
+        double best=output(share);
+        for(int j=0;j<n;++j) if(fitted[j])
+        {
+            panel[j].optimizer=true;
+            shadestring::solve(curve,cells,panel,n,tracker,trial);
+            const double gain=output(trial);
+            if(gain>best*1.0005) { best=gain; std::copy_n(trial,n,share); }
+            else panel[j].optimizer=false;
         }
         for(int j=0;j<n;++j) watts[member[j]]*=share[j];
     }

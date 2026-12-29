@@ -2,7 +2,7 @@
 
 状态：模型和测试在 `work/shade`，未经 UE 编译，未在引擎里看过。
 代码：`UE5/Source/Solarwerk/SolarShadeString.h`（电学模型），`SolarShadeField.inl`（每块组件 25 个采样点的阴影图），`SolarEnergy.h`（`shadedInputs`，接进发电计算），`SolarLayout.h`（游戏里的方案默认启用）。
-测试：`UE5/Tests/ShadeStringTests.cpp`，加参数 `table` 打印下面的对比表。
+测试：`UE5/Tests/ShadeStringTests.cpp`，加参数 `table` 打印下面的对比表。原有的 ShadeTests、PanelShadeTests、LifeTests、EconomicsTests、UpgradeTests、UpgradeTrialTests、UpgradePanelTests、TestBenchTests、HouseLifeTests、ModelTests、PVYearTests、TrackerStudyTests、ParkTests 用 clang++ 重跑通过，没有改它们的期望值。ArchiveTests 单独链接不过（缺别的源文件，和这次改动无关）。
 
 ## 以前怎么算
 
@@ -17,7 +17,7 @@
 5. **组串和并联**。串联的组件电流相同、电压相加；同一路 MPPT 上并联的支路（Y 型接头、一路两插口）电压相同、电流相加，支路低于自己开路电压才出电流。
 6. **MPPT**。每一路输入单独求功率曲线。`peakScan = true` 时取全局最大点（带遮挡管理、会定时全程扫描的逆变器）；`false` 时从开路电压一侧往下爬到第一个峰就停（只会爬坡的跟踪器）。数据表里有 MPPT 下限电压的，低于下限的峰够不着，跟踪器停在下限上。
 7. **优化器**（Tigo TS4-A-O，按组件选装）。装了优化器的组件自己停在自己的最大点；组串电流比它的最佳电流大时，优化器降压升流跟上去，效率取数据表的最高值 99.6 %；组串电流更小时直通。没有优化器的组件照常。
-   优化器在不划算的时候直通：同一路输入装和不装各算一次，差别小于求解步长的精度（万分之五）就按不装算。所以没有阴影时装 Tigo 结果不变，装了也不会比不装低。
+   优化器在不划算的时候直通：同一路输入先按都不装算，再一个一个加上，哪个带来的增益超过求解步长的精度（万分之五）才算它在工作。所以没有阴影时装 Tigo 结果不变，多装一个也不会比少装一个低。
 8. **AIKO ABC**。电池反向软击穿电压低，被挡的电池自己当旁路。按每片 2.5 V 计：挡一片损失 7.7 %，挡三片 26 %，挡到四片时旁路二极管接手，和普通组件一样少三分之一。这正好对上官方说的“挡一片只损失个位数百分比，挡四片二极管才动作”。
 9. 结果只给出“这块组件占自己无遮挡最大功率的几成”，乘回原来算好的无遮挡功率。温度、弱光、换流效率、0.945 这些原有项都不动。没有阴影、组件又完全一样的输入，结果和以前逐位相同（测试里有这一条）。
 
