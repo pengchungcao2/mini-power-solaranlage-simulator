@@ -656,7 +656,10 @@ public:
                     {
                         // A weak, view-dependent sky return: no room light on glass.
                         SurfaceColor=Ink;
-                        Mat->SetScalarParameterValue(TEXT("SkyReturn"),Tint==PanelLip?3.5f:Tint==CellDeep?1.13f:1.28f);
+                        // The return is emitted, so it does not fade with the
+                        // daylight. Keep it faint on the glass and off on the
+                        // anodised frame, whose thin lips glowed at dusk.
+                        Mat->SetScalarParameterValue(TEXT("SkyReturn"),Tint==PanelLip?0.f:Tint==CellDeep?.28f:.32f);
                     }
                     if(Pane && Textured)
                     {
@@ -714,12 +717,13 @@ public:
                     // material, Nanite permutation and instance keys in the PAK.
                     // Module glass has an anti-reflective, lightly textured face and
                     // the frame is anodised, not polished: both scatter the sun more
-                    // than window glass or bare zinc.
+                    // than window glass or bare zinc. At .36 the sun gives a broad,
+                    // dim sheen across the array instead of a moving glint.
                     const bool ModuleFace=Tint==0x101a22 || Tint==0x121c25 || Tint==Encapsulant || Tint==FineGrid ||
                         Tint==Cell || Tint==CellDeep || Tint==CellSoft;
                     const bool ModuleFrame=Tint==PanelLip || Tint==Rim;
                     const float RawRoughness=Coating.roughness>0.f?Coating.roughness:
-                        Pane?.105f:ModuleFace?.23f:Polished?.175f:ModuleFrame?.46f:Metal?.32f:Textured?.88f:.73f;
+                        Pane?.105f:ModuleFace?.36f:Polished?.175f:ModuleFrame?.46f:Metal?.32f:Textured?.88f:.73f;
                     Mat->SetScalarParameterValue(TEXT("Roughness"),
                         Set.EquipmentFinish?solarlook::Scene.Finish(RawRoughness):RawRoughness);
                     if(Coating.roughness>0.f)
@@ -1733,8 +1737,13 @@ public:
             Part(At(X,Y,Z),FVector(A,L,D),R,Rot);
         };
         // Full laminate below its lip. No hole, fastener or texture decal on the active area.
+        // Every pixel of the front shows exactly one surface. The backing lies
+        // a few millimetres below the cell tops instead of 0.6 mm, and nothing
+        // is laid on top of the cells: layers that close fought for the depth
+        // buffer from a few metres away and flickered in the long shots.
         const double Face=Flexible?.065:1.28;
-        Plate(0,0,Face-(Flexible?.1:.16),H-.35,W-.35,Flexible?.19:.31,Encapsulant);
+        const double Front=Face+.0575,Deep=Flexible?.13:.33,Sheet=Flexible?.11:.14;
+        Plate(0,0,Front-Deep-Sheet*.5,H-.35,W-.35,Sheet,Encapsulant);
         // The flexible panel uses six cells along the long axis and ten along the short one.
         const bool Portrait=B.portrait(I);
         const int LongCells=Flexible?6:18, ShortCells=Flexible?10:6;
@@ -1751,17 +1760,12 @@ public:
                 const bool Fleck=((Seed^(Seed>>13))&31u)==0;
                 const int Tone=Flexible?(Fleck?0x121c25:0x101a22):
                     B.panel==1?CellDeep:Fleck?CellSoft:Cell;
-                Plate(U,V,Face+.03,DH-Gap,DW-Gap,.055,Tone);
+                Plate(U,V,Front-Deep*.5,DH-Gap,DW-Gap,Deep,Tone);
             }
         // Dark encapsulant between cells. No bright centre ribbon or silver
-        // overlay on the front of the back-contact module. Other full-black
-        // variants carry just a fine, low-contrast print within each cell.
-        if(B.panel!=1 && !Flexible)
-        {
-            for(int J=0;J<Cols;++J)
-                for(double D:{-.31,.31})
-                    Plate(0.,(J+.5-Cols*.5+D)*DW,Face+.059,H-Border*2.-.08,.014,.003,FineGrid);
-        }
+        // overlay on the front of any module. The 0.14 mm print lines that
+        // used to lie 0.03 mm above the cells are gone: they were far below
+        // a pixel and only produced sparkle.
         for(double S:{-1.,1.})
         {
             if(Flexible)
@@ -1780,8 +1784,6 @@ public:
             const double Lip=B.flange();
             Plate(S*(H*.5-.5*Lip),0.,-1.39,Lip,W,.22,Graphite);
             Plate(0.,S*(W*.5-.5*Lip),-1.39,H-2.*Lip,Lip,.22,Graphite);
-            Plate(S*(H*.5-.21),0.,1.51,.055,W,.015,Rim);
-            Plate(0.,S*(W*.5-.21),1.51,H-.28,.055,.015,Rim);
         }
         if(!Flexible)
         {
