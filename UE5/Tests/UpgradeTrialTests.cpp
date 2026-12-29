@@ -322,6 +322,10 @@ int main()
 {
     // These checks follow the installation's exact trace: no ageing of storage or modules.
     solar::TestBench::agingDefault=false;
+
+    // The reference figures below describe conversion alone. The storage's
+    // own draw has its own test, StandbyTests.
+    solar::storagecycle::setOwnDrawEnabled(false);
     dcCapture();
     solar::storagecycle::setTemperatureEnabled(true);
     movedStorage();

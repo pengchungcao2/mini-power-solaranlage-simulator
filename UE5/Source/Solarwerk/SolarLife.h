@@ -461,6 +461,8 @@ struct Life
     // Effective one-way factors for this instant, including any heater load.
     // Transient cell-side diagnostics, excluded from persistent ledgers.
     double acceptedWh=0.,withdrawnWh=0.;
+    // Own draw of the storage in steps without a flow, since begin(). Not saved.
+    double ownDrawWh=0.;
     double chargeEfficiency() const { return batteryPoint.inLeg; }
     double dischargeEfficiency() const { return batteryPoint.outLeg; }
     // The MAX simulation places the active home loads on the backup
@@ -645,6 +647,8 @@ private:
         return s;
     }
     storagecycle::Point batteryPoint{0.,0.,efficiency,efficiency,0.};
+    // What the storage takes for itself in a step without a flow, W. Not saved.
+    double ownDrawW=0.;
     static double dailyWh(const Appliance& a)
     {
         if(a.mode<0) return 0.;
@@ -1165,7 +1169,7 @@ private:
             pv+=module[i];
             if(coupled) extra+=row.capturePart[i]*factor;
         }
-        charge=discharge=gridIn=gridOut=unmet=burst=0.;
+        charge=discharge=gridIn=gridOut=unmet=burst=ownDrawW=0.;
         levelled=false;
         const double inLimit=coupled?spec.dcChargeW:spec.acChargeW>0. && !isolated?spec.acChargeW:gridBatteryW();
         const double need=extra<=0.?std::max(0.,std::min(load-pv,spec.busLimitW()-pv)):0.;
@@ -1196,6 +1200,11 @@ private:
             if(extra<=0. && pv<load && stored>reserveWh()+epsilon)
                 discharge=batteryPoint.dischargeW;
         }
+        // Neither charging nor discharging: the electronics still draw, one
+        // more load in the home.
+        ownDrawW=spec.storageWh>0. && charge<=0. && discharge<=0.?
+            storagecycle::idleW(spec.storage,stored<=reserveWh()+epsilon):0.;
+        load+=ownDrawW;
         const double ac=pv-charge+discharge;
         gridIn=std::max(0.,load-ac);
         gridOut=std::max(0.,ac-load);
@@ -1218,7 +1227,18 @@ private:
         acceptedWh+=input*batteryPoint.inLeg;
         withdrawnWh+=output/batteryPoint.outLeg;
         stored=std::clamp(stored+input*batteryPoint.inLeg-output/batteryPoint.outLeg,0.,spec.storageWh);
-        const double demand=load*dt, generated=pv*dt;
+        // A pack that fills up or reaches its reserve inside the interval is
+        // idle for the remainder. Book the own draw for exactly that part, so
+        // the result does not depend on where a run is cut into steps.
+        double ownClipWh=0.;
+        if(spec.storage.awakeW>0. && dt>0. && !outage())
+        {
+            if(discharge>0.) ownClipWh=spec.storage.restW*dt*(1.-output/(discharge*dt));
+            else if(charge>0.) ownClipWh=spec.storage.awakeW*dt*(1.-input/(charge*dt));
+        }
+        const double ownWh=ownDrawW*dt+std::max(0.,ownClipWh);
+        ownDrawWh+=ownWh;
+        const double demand=load*dt+std::max(0.,ownClipWh), generated=pv*dt;
         ev.book(dt,tariff);
         if(snow) snowWh+=generated*snowLoss()/(1.-snowLoss());
         // Charging the home battery and importing for the car can happen
@@ -1235,6 +1255,10 @@ private:
             ledger.discharge+=output*.001;
             ledger.used+=served*.001;
             ledger.evRateCorrection+=ev.solarW*dt*.001*(ev.rate(tariff)-tariff);
+            // The storage's own draw is metered as load. It is no household
+            // use, so take its value out of the benefit again. The existing
+            // correction term carries it without a new saved field.
+            ledger.evRateCorrection-=ownWh*.001*tariff;
             ledger.evGridCorrection+=ev.gridW*dt*.001*(ev.rate(tariff)-tariff);
             if(outage()) ledger.unmet+=(demand-served)*.001;
             else

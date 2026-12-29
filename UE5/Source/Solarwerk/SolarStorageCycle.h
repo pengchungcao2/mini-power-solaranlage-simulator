@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cmath>
 #include <string_view>
+#include "SolarStandby.h"
 
 namespace solar::storagecycle
 {
@@ -27,6 +28,11 @@ constexpr const Record* find(std::string_view id)
 inline std::atomic<bool> useTemperature{true};
 inline void setTemperatureEnabled(bool on) { useTemperature.store(on); }
 inline bool temperatureEnabled() { return useTemperature.load(); }
+// Session switch for a before and after comparison. Captured by the profile
+// like the temperature choice, never written to a save.
+inline std::atomic<bool> useOwnDraw{true};
+inline void setOwnDrawEnabled(bool on) { useOwnDraw.store(on); }
+inline bool ownDrawEnabled() { return useOwnDraw.load(); }
 
 enum class Path { DirectPV, AC };
 struct Profile
@@ -40,6 +46,11 @@ struct Profile
     // A lab unit can have cell data without a calibrated conversion record.
     // LabModel::key has static storage. No profile is written to a save.
     std::string_view thermalOnly{};
+    // Own consumption of everything installed, W. Awake while switched on
+    // without a flow, of which awakeGridW comes from the socket. Rest is
+    // the draw at the floor. See SolarStandby.h.
+    double awakeW=0.,awakeGridW=0.,restW=0.;
+    double awakeBatteryW() const { return awakeW-awakeGridW; }
     bool operator==(const Profile&) const = default;
 };
 constexpr const Record* installed(int unit)
@@ -60,15 +71,42 @@ constexpr const Record* installed(int unit)
         default: return nullptr; // Includes high voltage / rack equipment.
     }
 }
-template<class B> inline Profile forBuild(const B& b)
+// A profile without a cycle record still carries what the unit takes for itself.
+template<class B> inline Profile ownDraw(const B& b)
 {
     Profile p;
-    const auto wh=b.storage();
-    if(wh<=0) return {};
+    if(!ownDrawEnabled()) return p;
+    const auto add=[&p](const standby::Draw* d,int units=1){
+        if(!d || units<=0) return;
+        p.awakeW+=units*d->awakeW;
+        p.awakeGridW+=units*d->gridW();
+        p.restW+=units*d->restW;
+    };
     if(b.hasACStore())
     {
         constexpr std::string_view acIds[]={"streamac5000","sf2400ac","sf2400acplus","sbmaxac"};
-        if(b.acStore<0 || b.acStore>=int(sizeof(acIds)/sizeof(acIds[0]))) return {};
+        if(b.acStore>=0 && b.acStore<int(sizeof(acIds)/sizeof(acIds[0]))) add(standby::find(acIds[b.acStore]));
+        if(b.packs>0) add(standby::forPack(b.pack),b.packs);
+    }
+    else if(const auto* model=b.labModel()) add(standby::find(model->key));
+    else for(int s=0;s<b.stationCount();++s)
+    {
+        if(b.stationWh(s)<=0) continue;
+        add(standby::forUnit(b.stationUnit(s)));
+        add(standby::forPack(b.stationPack(s)),b.stationPacks(s));
+    }
+    return p;
+}
+template<class B> inline Profile forBuild(const B& b)
+{
+    const auto wh=b.storage();
+    if(wh<=0) return {};
+    const Profile own=ownDraw(b);
+    Profile p=own;
+    if(b.hasACStore())
+    {
+        constexpr std::string_view acIds[]={"streamac5000","sf2400ac","sf2400acplus","sbmaxac"};
+        if(b.acStore<0 || b.acStore>=int(sizeof(acIds)/sizeof(acIds[0]))) return own;
         p.device[0]=find(acIds[b.acStore]);
         p.path=Path::AC;
         p.count=1;
@@ -94,13 +132,13 @@ template<class B> inline Profile forBuild(const B& b)
             const int part=b.stationWh(s);
             if(part<=0) continue;
             const auto* r=installed(b.stationUnit(s));
-            if(!r || p.count>=3) return {};
+            if(!r || p.count>=3) return own;
             if(!r->pv) p.path=Path::AC;
             p.device[p.count]=r;
             p.share[p.count++]=double(part)/wh;
         }
     }
-    if((!p.count || !p.device[0]) && p.thermalOnly.empty()) return {};
+    if((!p.count || !p.device[0]) && p.thermalOnly.empty()) return own;
     if(!b.hasACStore() && b.unit<12 && !b.packs && !b.paired())
         p.column=b.unit==2?1:b.unit==4?5:(b.unit==5 || b.unit==6)?7:3;
     using FaceType=decltype(b.unitAnchor().face);
@@ -139,6 +177,15 @@ struct Point
 {
     double chargeW,dischargeW,inLeg,outLeg,floor;
 };
+// Own draw in a step without charge or discharge, W at the AC side. Above
+// the floor the unit stays awake, at the floor it rests. Units that feed
+// their electronics from the cells have to put that energy back later. It
+// is metered where it is paid for, so the stored energy keeps its exact
+// step boundaries and a run does not depend on how it is cut into steps.
+inline double idleW(const Profile& p,bool atFloor)
+{
+    return atFloor?p.restW:p.awakeW;
+}
 inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
     double inLimit,double outLimit,double surplusW,double demandW)
 {
@@ -169,7 +216,9 @@ inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
     // (1-floor)*normalOut = delivered. Policy reserves overlap this floor.
     const double normalOut=std::clamp(std::sqrt(normal),delivered,normal/peak);
     const double inLeg=normal/normalOut;
-    const double outLeg=roundTrip(p,output)/inLeg;
+    // Below the lowest test point the fixed draw of the electronics takes a
+    // growing share of what leaves the cells.
+    const double outLeg=standby::smallLoadLeg(roundTrip(p,output)/inLeg,p.awakeW,output);
     const double floor=1.-delivered/normalOut;
     // Heater consumption belongs to the available charging supply. If there
     // is not enough surplus to sustain it, defer charging, never import silently.
@@ -177,4 +226,16 @@ inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
     const double net=charging?1.-climate.heatW/input:1.;
     return {charging?input:0.,output,inLeg*climate.leg*net,outLeg*climate.leg,floor};
 }
+// AC out per Wh taken from the cells at a steady output, 20 °C. For the
+// data sheet view: 50, 100, 200 and 800 W show how the fixed draw weighs.
+inline double outputLeg(const Profile& p,double outputW,double legacyLeg=.95)
+{
+    if(outputW<=0.) return 0.;
+    Profile calm=p;
+    calm.thermal=false;
+    return dispatch(calm,20.,legacyLeg,0.,outputW,0.,outputW).outLeg;
+}
+// Hours a year in each state are counted by the caller. This is the plain
+// arithmetic for a table: kWh a year for a draw in W over the given hours.
+constexpr double yearKWh(double watts,double hours=8760.) { return watts*hours*.001; }
 }

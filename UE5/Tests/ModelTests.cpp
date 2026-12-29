@@ -793,6 +793,9 @@ void crewChecks()
 
 int main()
 {
+    // The reference figures below describe conversion alone. The storage's
+    // own draw has its own test, StandbyTests.
+    solar::storagecycle::setOwnDrawEnabled(false);
     toolChecks();
     rigChecks();
     crewChecks();
