@@ -2160,7 +2160,7 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
     if(G.live() && !G.editing)
     {
         const bool InApp=G.finished() && G.phone && ReviewPage==Report::App && !G.review.compare && !Life.active;
-        if(G.finished() && !InApp && Press(EKeys::L) && !Life.room.editWatts) { OpenTestBench(); return; }
+        if(G.finished() && !InApp && Press(EKeys::L) && !Life.room.editWatts) { solarfront::labVisited=true; OpenTestBench(); return; }
         if(Life.active) { Household(PC,Dt); return; }
         using namespace solarfront;
         float CX=0.f,CY=0.f;

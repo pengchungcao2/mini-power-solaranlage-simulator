@@ -518,7 +518,7 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         else AppView=0;
         return;
     }
-    if(On(labLive)) { if(Tour.IsValid()) ExportTourProject(); OpenTestBench(); return; }
+    if(On(labLive)) { labVisited=true; if(Tour.IsValid()) ExportTourProject(); OpenTestBench(); return; }
     if(AppView==5 && Click && solargarage::click(L,X,Y,ClockStep)) return;
     if((AppView==0 || AppView==5) && (Press(EKeys::G) || On(AppView==5?garageBack:garageLive))) {View(5); return;}
     if((AppView==0 && Press(EKeys::U)) || On(liveTab(3)))
@@ -1346,12 +1346,12 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         Round(X,Y+3,W,H+2,26,rgb(0x1e3c5a,.10f));
         Round(X,Y,W,H,24,Ink);
     };
-    Tray(29,717,753,69);
+    Tray(29,717,694,69);
     const TCHAR* MenuText[]={TEXT("Haus"),TEXT("Geräte"),TEXT("Service  ·  M"),TEXT("Umgebung")};
     for(int I=0;I<4;++I) Control(liveTab(I),MenuText[I],I<3 && I+1==Page);
-    if(L.incident() && Page!=3) Round(liveTab(2).x+124,liveTab(2).y+3,12,12,6,Gold);
+    if(L.incident() && Page!=3) Round(liveTab(2).x+liveTab(2).w-17,liveTab(2).y+3,12,12,6,Gold);
     Control(moduleLive,TEXT("Module  ·  T"),Page==4);
-    Tray(788,717,314,69);
+    Tray(729,717,282,69);
     Control(pauseLive,L.running?TEXT("Pause"):TEXT("Start"),false,true);
     Round(slowerLive.x,slowerLive.y,slowerLive.w,slowerLive.h,14,Sub);
     Hover(slowerLive.x,slowerLive.y,slowerLive.w,slowerLive.h,14);
@@ -1367,6 +1367,36 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
                         15,Mint,rateLive.w-24,true);
     if(Page==0 && (!L.faulted || Offline)) Control(upgradeLive,TEXT("Optimieren  ·  B"),false,true);
     if(Page==0 || Page==5) Control(Page==5?garageBack:garageLive,Page==5?TEXT("Zurück  ·  G"):TEXT("E-Auto  ·  G"),Page==5);
-    Control(labLive,TEXT("Testen · L"));
+    // The system test puts the variants side by side over a year. Its own
+    // tile in the brand colour, two lines and a mark of three bars, so it
+    // reads as the place to compare and not as one more grey pill.
+    {
+        const auto R=labLive;
+        const float Corner=24.f;
+        if(!labVisited)
+        {
+            const float Time=GetWorld()?float(GetWorld()->GetTimeSeconds()):0.f;
+            const float Wave=.5f+.5f*FMath::Sin(Time*2.1f),Out=1.5f+3.5f*Wave;
+            Round(R.x-Out,R.y-Out,R.w+2*Out,R.h+2*Out,Corner+Out,rgb(0x00a8ea,.34f-.22f*Wave));
+        }
+        Round(R.x,R.y+3,R.w,R.h+2,Corner+2,rgb(0x1e3c5a,.14f));
+        Round(R.x,R.y,R.w,R.h,Corner,Gold);
+        Hover(R.x,R.y,R.w,R.h,Corner);
+        const float Mark=40.f,MarkX=R.x+13.f,MarkY=R.y+(R.h-Mark)*.5f;
+        Round(MarkX,MarkY,Mark,Mark,Mark*.5f,rgb(0xffffff));
+        const float Bars[]={.50f,.86f,.66f};
+        for(int I=0;I<3;++I)
+        {
+            const float Tall=21.f*Bars[I];
+            Round(MarkX+9.5f+I*8.f,MarkY+30.5f-Tall,5.f,Tall,1.6f,I==1?Mint:rgb(0x16242e,.70f));
+        }
+        const float TextX=MarkX+Mark+10.f,Room=R.x+R.w-TextX-12.f;
+        Typeface(TextX,R.y+13.f,TEXT("Testen & vergleichen"),16.5f,OnAccent,Room,false,1);
+        const float Cap=19.f,CapX=R.x+R.w-12.f-Cap,CapY=R.y+38.f;
+        DrawFace(TextX,R.y+40.f,Local(TEXT("Varianten"))+TEXT("  A · B · C"),13.f,rgb(0x04121c,.80f),CapX-TextX-8.f,false,0);
+        Round(CapX,CapY,Cap,Cap,5.f,rgb(0x04121c,.62f));
+        Round(CapX+1.3f,CapY+1.3f,Cap-2.6f,Cap-2.6f,3.7f,Gold);
+        DrawFace(CapX+Cap*.5f,CapY+3.f,TEXT("L"),12.5f,OnAccent,Cap-4.f,true,1);
+    }
     Control(leaveLive,Page?TEXT("Zur Anlage"):TEXT("Speichern / Laden"));
 }

@@ -6214,3 +6214,4 @@
 {"Eingabefeld","Input field","Indtastningsfelt","Campo de entrada","Champ de saisie","Beviteli mező","Campo di immissione","Invoerveld","Pole wpisywania","Campo de entrada","Câmp de introducere","Поле введення"},
 {"Lindenallee","Lime avenue","Lindeallé","Avenida de tilos","Allée de tilleuls","Hársfasor","Viale di tigli","Lindelaan","Aleja lipowa","Alameda de tílias","Alee de tei","Липова алея"},
 {"Streuobstwiese","Orchard meadow","Frugteng","Prado de frutales","Pré-verger","Gyümölcsös rét","Prato frutteto","Hoogstamboomgaard","Łąka z sadem","Pomar tradicional","Livadă cu pomi","Луговий сад"},
+{"Testen & vergleichen","Test & compare","Test og sammenlign","Probar y comparar","Tester et comparer","Teszt és összevetés","Prova e confronta","Testen & vergelijken","Testuj i porównuj","Testar e comparar","Testează și compară","Тестуй і порівнюй"},

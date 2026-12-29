@@ -302,7 +302,7 @@ constexpr Rect startAdjust(int i,int delta)
 }
 constexpr Rect startCancel{350,587,190,54},startReview{790,587,297,54};
 constexpr Rect startEdit{790,587,297,54},startApply{790,460,297,56};
-constexpr Rect liveTab(int Index) { return {35.f+150.f*Index,726,141,51}; }
+constexpr Rect liveTab(int Index) { return {35.f+138.f*Index,726,130,51}; }
 constexpr Rect moduleLive=liveTab(4),moduleBack{1161,196,192,42};
 constexpr Rect envViewport{20,94,988,602};
 constexpr Rect envAdd(int I) { return {1039.f+119*I,122,113,47}; }
@@ -320,8 +320,11 @@ constexpr Rect envZoom(int Dir) { return {Dir<0?374.f:428.f,719,46,46}; }
 constexpr Rect tigoRow(int I,bool Wide=false) { return {49.f+444*(I/10),264.f+40*(I%10),Wide?877.f:433.f,37}; }
 constexpr Rect tigoPage(int Dir) { return {Dir<0?706.f:878.f,185,48,41}; }
 constexpr Rect tigoBuy{985,615,396,53},tigoPay{766,504,264,55},tigoBack{412,504,238,55};
-constexpr Rect pauseLive{790,726,110,51},slowerLive{909,726,37,51},rateLive{951,726,142,51};
-constexpr Rect leaveLive{1248,726,156,51},labLive{1112,726,126,51};
+constexpr Rect pauseLive{731,726,100,51},slowerLive{840,726,37,51},rateLive{882,726,120,51};
+// The system test has its own tile in the bar, as tall as the trays.
+constexpr Rect leaveLive{1248,726,156,51},labLive{1019,717,221,69};
+// The tile draws attention until the test has been opened once in this run.
+inline bool labVisited=false;
 constexpr Rect advance(int Index) { return {350.f+187.f*Index,726,176,45}; }
 constexpr Rect moduleInfo{65,185,1310,510};
 constexpr float northX=1298,northY=134,compassR=87;
