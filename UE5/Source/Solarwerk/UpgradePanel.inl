@@ -22,8 +22,9 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         if(R.h>43) {Chip(R.x,R.y,R.w,R.h,Title,Primary);return;}
         // Keep the entire cell clickable, even when it contains just one digit.
         const float Height=R.w<=80?24.f:21.f;
-        Box(R.x,R.y,R.w,R.h,Primary?Gold:Sub);
-        Hover(R.x,R.y,R.w,R.h);
+        const float Corner=FMath::Min(R.h*.36f,14.f);
+        Round(R.x,R.y,R.w,R.h,Corner,Primary?Gold:Sub);
+        Hover(R.x,R.y,R.w,R.h,Corner);
         Typeface(R.center(),R.mid()-Height*.5f,Title,Height,Primary?OnAccent:Snow,R.w-14,true,1);
     };
     auto wh=[](int Wh) {return FString::Printf(TEXT("%d Wh"),Wh);};
@@ -88,19 +89,38 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         return Weight+TEXT(" kg");
     };
     // Keep the radio in the upper right and the animated installation clear.
-    Box(30,30,1036,94,Ink);
+    // Header after research/art/direction (screen s7): one round bar, the
+    // title in the display face, the balance as a figure on the right.
+    Round(30,33,1036,96,30,rgb(0x1e3c5a,.10f));
+    Round(30,30,1036,94,28,Ink);
     if(Shopping || S==Stage::Done)
         key(backTo,S==Stage::Done?TEXT("Weiter einkaufen  ·  B"):
             Quoted?(Pawn.UpgradeConfirm?TEXT("Angebot  ·  Esc"):TEXT("Plan ändern  ·  Esc")):
             Changing?TEXT("Verwerfen   ·   Esc"):Planning || Pawn.UpgradeConfirm?TEXT("Zum Shop    ·    Esc"):TEXT("Zur Anlage    ·    Esc"),false);
     else Label(48,65,TEXT("Dauerbetrieb"),21,Mint,214);
-    Label(294,45,Changing?TEXT("Standort wählen"):Planning?TEXT("Standort planen"):Quoted?TEXT("Angebot prüfen"):Shopping?TEXT("Optimieren"):S==Stage::Done?TEXT("Ausbau abgeschlossen"):
-          S==Stage::Mail?TEXT("Neue E-Mail"):S<=Stage::Unpack?TEXT("Lieferung"):TEXT("Montage"),25,Snow,Shopping?253.f:480.f);
-    Box(294,84,5,17,Gold);
-    Box(304,84,5,17,Gold);
-    Label(322,82,TEXT("Pausiert   ·   Montagelicht"),20,Mint,225);
-    Label(932,45,TEXT("Guthaben"),19,Soft,226,true);
-    Label(932,74,Euros(G.balanceCents),26,Mint,226,true);
+    DrawFace(294,43,Local(Changing?TEXT("Standort wählen"):Planning?TEXT("Standort planen"):Quoted?TEXT("Angebot prüfen"):Shopping?TEXT("Optimieren"):S==Stage::Done?TEXT("Ausbau abgeschlossen"):
+          S==Stage::Mail?TEXT("Neue E-Mail"):S<=Stage::Unpack?TEXT("Lieferung"):TEXT("Montage")),27,Snow,Shopping?253.f:480.f,false,3);
+    Round(294,85,5,16,2.5f,Gold);
+    Round(304,85,5,16,2.5f,Gold);
+    Label(322,82,TEXT("Pausiert   ·   Montagelicht"),19,Mint,225);
+    {
+        const float RightEdge=1044.f;
+        const FString Head=Local(TEXT("Guthaben")).ToUpper();
+        FaceTracking=95;
+        const float HeadWide=FMath::Min(200.f,FaceWidth(Head,13.5f,1));
+        DrawFace(RightEdge-HeadWide,47,Head,13.5f,Soft,HeadWide,false,1);
+        FaceTracking=0;
+        const FString Amount=Local(Euros(G.balanceCents));
+        FString Digits,Tail;
+        if(solarui::splitReading(Amount,Digits,Tail))
+        {
+            const float TailWide=FaceWidth(Tail,17,1);
+            const float DigitsWide=FMath::Min(196.f,FaceWidth(Digits,29,3));
+            DrawFace(RightEdge-TailWide-6-DigitsWide,68,Digits,29,Mint,DigitsWide,false,3);
+            DrawFace(RightEdge-TailWide,79,Tail,17,Soft,TailWide,false,1);
+        }
+        else Label(932,74,Amount,26,Mint,226,true);
+    }
     Box(30,173,324,527,Ink);
     Box(1022,173,388,527,Ink);
     const bool ShowRack=(ACOnly || O.extendAC()) && O.acStoreOffset!=0;

@@ -320,7 +320,8 @@ void ASolarHUD::UpgradeReturns(const ASolarPawn& Pawn)
        (Pawn.UpgradeSpot>=0 && (!Q.Offer.expansion() || Q.Offer.station!=Pawn.UpgradeSpot)) ||
        (Q.Offer.includesMeter() && !G.replacementFits(Pawn.UpgradeChoice,&Pawn.Life))) return;
     const auto* E=Read(Pawn,Q);
-    Round(369,568,638,126,12,Ink);
+    Round(369,571,638,128,26,rgb(0x1e3c5a,.10f));
+    Round(369,568,638,126,24,Ink);
     const auto R=solarupgrade::catalog::compare;
     Chip(R.x,R.y,R.w,R.h,TEXT("Vergleichen   ·   V"),false,true);
     if(E && E->CheckInputs && E->Inputs.unsafe())
@@ -337,8 +338,11 @@ void ASolarHUD::UpgradeReturns(const ASolarPawn& Pawn)
     const auto& D=E->Change;
     const auto Tone=D.annual<-.005?rgb(0xff9f73):Mint;
     auto Column=[&](float X,const TCHAR* Caption,const FString& Value,const FLinearColor& Tint){
-        Label(X,577,Caption,19,Snow,190,true);
-        Label(X,601,Value,25,Tint,190,true);
+        // Tracked caps over a figure in the display face, as on the cards.
+        FaceTracking=95;
+        DrawFace(X,580,Local(Caption).ToUpper(),13.5f,Soft,190,true,1);
+        FaceTracking=0;
+        DrawFace(X,600,Local(Value),26,Tint,190,true,3);
     };
     Column(477,TEXT("Nettokosten"),Money(D.cost),Snow);
     Column(686,TEXT("Mehrersparnis/Jahr"),Money(D.annual,true),Tone);

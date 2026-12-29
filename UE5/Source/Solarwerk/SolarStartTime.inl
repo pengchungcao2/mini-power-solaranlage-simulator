@@ -102,18 +102,22 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
         Chip(R.x,R.y,R.w,R.h,Caption,Main,false);
     };
     Box(0,0,1440,810,Dim);
-    Round(307,139,826,539,22,rgb(0x1e3c5a,.14f));
-    Round(307,131,826,539,22,rgb(0xffffff));
-    Label(350,164,Trial?TEXT("TESTSTAND    /    PAUSIERT"):TEXT("DAUERBETRIEB    /    PAUSIERT"),16,Mint,440);
-    Typeface(349,196,F.confirm?(Trial?TEXT("Vergleich neu starten?"):TEXT("Wieder bei Tag 1 starten?")):
-        TEXT("Startzeit festlegen"),34,Snow,738,false,1);
+    Round(307,139,826,539,30,rgb(0x1e3c5a,.14f));
+    Round(307,131,826,539,28,rgb(0xffffff));
+    FaceTracking=95;
+    DrawFace(350,165,Local(Trial?TEXT("TESTSTAND    /    PAUSIERT"):TEXT("DAUERBETRIEB    /    PAUSIERT")).ToUpper(),14,Mint,440,false,1);
+    FaceTracking=0;
+    DrawFace(349,193,Local(F.confirm?(Trial?TEXT("Vergleich neu starten?"):TEXT("Wieder bei Tag 1 starten?")):
+        TEXT("Startzeit festlegen")),36,Snow,738,false,3);
     Box(350,563,737,1,Edge);
     Button(startCancel,TEXT("Abbrechen · Esc"));
     if(F.confirm)
     {
-        Round(350,260,737,104,13,Teal);
-        Label(376,278,Trial?TEXT("NEUER TESTBEGINN"):TEXT("TAG 1"),16,Mint,645);
-        Typeface(375,307,When,31,Snow,685,false,1);
+        Round(350,260,737,104,20,Teal);
+        FaceTracking=95;
+        DrawFace(376,279,Local(Trial?TEXT("NEUER TESTBEGINN"):TEXT("TAG 1")).ToUpper(),14,Mint,645,false,1);
+        FaceTracking=0;
+        DrawFace(375,305,Local(When),32,Snow,685,false,3);
         Label(350,388,Trial?TEXT("Alle Testreihen starten gemeinsam mit leeren Zählern."):
             TEXT("Die Zähler starten bei null. Ereignisse werden neu geplant."),21,Snow,737);
         Label(350,423,Trial?TEXT("Dein laufender Haushalt und die Spielstände bleiben unverändert."):
@@ -136,19 +140,22 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
         const auto R=startField(I);
         const bool Chosen=F.focus==I;
         const auto Accent=F.valid(I)?Mint:Coral;
-        Label(R.center(),268,Captions[I],18,Chosen?Accent:Soft,R.w,true);
+        FaceTracking=95;
+        DrawFace(R.center(),270,Local(Captions[I]).ToUpper(),13.5f,Chosen?Accent:Soft,R.w,true,1);
+        FaceTracking=0;
         for(int Sign:{1,-1})
         {
             const auto K=startAdjust(I,Sign);
-            Round(K.x,K.y,K.w,K.h,8,Sub);
-            Hover(K.x,K.y,K.w,K.h,8);
+            const float Bend=FMath::Min(K.h*.5f,14.f);
+            Round(K.x,K.y,K.w,K.h,Bend,Sub);
+            Hover(K.x,K.y,K.w,K.h,Bend);
             Label(K.center(),K.y+6,Sign>0?TEXT("+"):TEXT("−"),23,Snow,K.w,true);
         }
-        if(Chosen || !F.valid(I)) Round(R.x-2,R.y-2,R.w+4,R.h+4,11,Accent);
-        Round(R.x,R.y,R.w,R.h,9,Chosen?Teal:Panel);
-        Hover(R.x,R.y,R.w,R.h);
+        if(Chosen || !F.valid(I)) Round(R.x-2,R.y-2,R.w+4,R.h+4,16,Accent);
+        Round(R.x,R.y,R.w,R.h,14,Chosen?Teal:Panel);
+        Hover(R.x,R.y,R.w,R.h,14);
         const FString Value=I==Form::Year?FString::Printf(TEXT("%04d"),Year):FString::Printf(TEXT("%02d"),F.value[I]);
-        Typeface(R.center(),R.y+13,Value,35,F.valid(I)?Snow:Coral,R.w-12,true,1);
+        DrawFace(R.center(),R.y+12,Value,36,F.valid(I)?Snow:Coral,R.w-12,true,3);
     }
     Label(467,369,TEXT("."),26,Soft,13,true);
     Label(592,369,TEXT("."),26,Soft,13,true);
@@ -168,7 +175,7 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
     if(F.valid()) Button(startReview,TEXT("Weiter · Enter"),true);
     else
     {
-        Box(startReview.x,startReview.y,startReview.w,startReview.h,Sub);
+        Round(startReview.x,startReview.y,startReview.w,startReview.h,FMath::Min(startReview.h*.36f,16.f),Sub);
         Label(startReview.center(),602,TEXT("Eingabe prüfen"),20,Soft,startReview.w-12,true);
     }
     if(!Trial)

@@ -157,8 +157,10 @@ void ASolarHUD::MaterialsPanel(const ASolarPawn& P)
     auto Button=[&](solarfront::Rect R,const TCHAR* Caption,bool Main=false)
     { Chip(R.x,R.y,R.w,R.h,Caption,Main,false); };
     Box(0,0,1440,810,Dim);
-    Round(285,161,870,Links?485.f:293.f,16,Ink);
-    Typeface(323,193,Saved?TEXT("Materialliste gespeichert"):TEXT("Keine Materialliste verfügbar"),34,Snow,796,false,1);
+    // Dialog in the card language of the art direction.
+    Round(285,169,870,Links?485.f:293.f,30,rgb(0x1e3c5a,.14f));
+    Round(285,161,870,Links?485.f:293.f,28,rgb(0xffffff));
+    DrawFace(323,191,Local(Saved?TEXT("Materialliste gespeichert"):TEXT("Keine Materialliste verfügbar")),36,Snow,796,false,3);
     if(Saved)
     {
         Typeface(323,251,FString(TEXT("Saved/Berichte/"))+FPaths::GetCleanFilename(P.MaterialsFile),20,Mint,796,false,1);
@@ -180,12 +182,12 @@ void ASolarHUD::MaterialsPanel(const ASolarPawn& P)
         const auto Products=solarmaterials::products::current(P);
         if(Products.count)
         {
-            Round(285,634,870,Products.count>2?126.f:75.f,16,Ink);
+            Round(285,634,870,Products.count>2?126.f:75.f,26,rgb(0xffffff));
             for(int I=0;I<Products.count;++I)
             {
                 const auto R=Products.button(I);
-                Round(R.x,R.y,R.w,R.h,8,Teal);
-                Hover(R.x,R.y,R.w,R.h,8);
+                Round(R.x,R.y,R.w,R.h,FMath::Min(R.h*.36f,16.f),Teal);
+                Hover(R.x,R.y,R.w,R.h,FMath::Min(R.h*.36f,16.f));
                 DrawFace(R.center(),R.mid()-9.5f,Products.items[I]->title,19,Mint,R.w-18,true,1);
             }
         }

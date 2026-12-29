@@ -1,8 +1,11 @@
 void ASolarHUD::LanguageChip(const solarfront::Rect& Bounds,int Language,bool Focused)
 {
     using namespace solarui;
-    Round(Bounds.x,Bounds.y,Bounds.w,Bounds.h,9,Focused?Teal:Ink);
-    Hover(Bounds.x,Bounds.y,Bounds.w,Bounds.h);
+    // A quiet frame keeps the white pill readable on a white sheet.
+    const float Corner=FMath::Min(Bounds.h*.36f,16.f);
+    Round(Bounds.x-1.2f,Bounds.y-1.2f,Bounds.w+2.4f,Bounds.h+2.4f,Corner+1.2f,Focused?rgb(0x0077b8,.45f):rgb(0x16242e,.18f));
+    Round(Bounds.x,Bounds.y,Bounds.w,Bounds.h,Corner,Focused?rgb(0xd6efff):rgb(0xffffff));
+    Hover(Bounds.x,Bounds.y,Bounds.w,Bounds.h,Corner);
     // A globe remains identifiable even before the player can read the UI.
     const float X=Bounds.x+26,Y=Bounds.mid();
     for(int I=0;I<24;++I)
@@ -22,26 +25,45 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     using namespace solarsettings;
     const auto& S=P.Settings;
     DrawRect(Dim,0,0,float(Canvas->SizeX),float(Canvas->SizeY));
-    Round(248,64,944,680,16,Ink);
+    // Sheet in the card language of the art direction: round corners, a
+    // soft shadow, the title in the display face, framed options.
+    Round(248,70,944,682,30,rgb(0x1e3c5a,.14f));
+    Round(248,64,944,680,28,rgb(0xffffff,.97f));
     Box(285,161,869,1,Edge);
-    Typeface(285,94,P.LanguageOpen?TEXT("Sprache auswählen"):P.InfoOpen?TEXT("Spielhinweise"):TEXT("Einstellungen"),
-        45,Snow,P.LanguageOpen?656:365,false,1);
-    Label(981,112,TEXT("Esc"),18,Soft,82,true);
+    DrawFace(285,93,Local(P.LanguageOpen?TEXT("Sprache auswählen"):P.InfoOpen?TEXT("Spielhinweise"):TEXT("Einstellungen")),
+        44,Snow,P.LanguageOpen?656:365,false,3);
+    Round(957,109,48,26,7,rgb(0x16242e,.50f));
+    Round(958.3f,110.3f,45.4f,23.4f,5.7f,rgb(0xffffff));
+    DrawFace(981,114,TEXT("Esc"),15,Snow,40,true,1);
     const auto ExitButton=solarsettings::close;
-    Hover(ExitButton.x,ExitButton.y,ExitButton.w,ExitButton.h,7);
-    for(int D:{-1,1}) Line(ExitButton.center()-10,ExitButton.mid()-D*10,ExitButton.center()+10,ExitButton.mid()+D*10,2.4f,Snow);
+    Round(ExitButton.x,ExitButton.y,ExitButton.w,ExitButton.h,ExitButton.h*.5f,Sub);
+    Hover(ExitButton.x,ExitButton.y,ExitButton.w,ExitButton.h,ExitButton.h*.5f);
+    // An option that is not chosen still has to read as a button.
+    const auto Option=[&](const solarfront::Rect& Cell,const FString& Title,bool Chosen)
+    {
+        const float Corner=FMath::Min(Cell.h*.36f,16.f);
+        Round(Cell.x-1.2f,Cell.y-1.2f,Cell.w+2.4f,Cell.h+2.4f,Corner+1.2f,Chosen?rgb(0x0077b8,.45f):rgb(0x16242e,.16f));
+        Chip(Cell.x,Cell.y,Cell.w,Cell.h,Title,false,Chosen);
+    };
+    const auto Caps=[&](float X,float Y,const FString& Text,float Height,float Width)
+    {
+        FaceTracking=95;
+        DrawFace(X,Y,Local(Text).ToUpper(),Height,Snow,Width,false,1);
+        FaceTracking=0;
+    };
+    for(int D:{-1,1}) Line(ExitButton.center()-8,ExitButton.mid()-D*8,ExitButton.center()+8,ExitButton.mid()+D*8,2.4f,Snow);
     if(P.LanguageOpen)
     {
         for(int I=0;I<solartext::count;++I)
         {
             const auto Tile=languageTile(I);
             const bool Current=I==S.language;
-            Round(Tile.x,Tile.y,Tile.w,Tile.h,10,Current?Gold:Panel);
-            Hover(Tile.x,Tile.y,Tile.w,Tile.h,10);
+            Round(Tile.x,Tile.y,Tile.w,Tile.h,16,Current?Gold:Panel);
+            Hover(Tile.x,Tile.y,Tile.w,Tile.h,16);
             if(I==P.LanguageFocus && !Current) Box(Tile.x,Tile.mid()-20,4,40,Mint);
             DrawFace(Tile.center(),Tile.mid()-13,UTF8_TO_TCHAR(solartext::names[I]),26,Current?OnAccent:Snow,Tile.w-24,true,1);
         }
-        Chip(done.x,done.y,done.w,done.h,TEXT("Zurück"),false,false);
+        Option(done,TEXT("Zurück"),false);
         return;
     }
     if(P.InfoOpen)
@@ -67,7 +89,7 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
         Chip(done.x,done.y,done.w,done.h,TEXT("Verstanden"),true,false);
         return;
     }
-    Chip(info.x,info.y,info.w,info.h,TEXT("Spielhinweise    ·    F2"),false,false);
+    Option(info,TEXT("Spielhinweise    ·    F2"),false);
     const int32 Volumes[]={S.mainVolume,S.effectVolume,S.radioVolume};
     const TCHAR* Captions[]={TEXT("Gesamtlautstärke"),TEXT("Soundeffekte"),TEXT("Radio")};
     auto Cursor=[&](int Row,float Y)
@@ -80,15 +102,17 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
         const float Y=Track.mid(),Thumb=Track.x+Track.w*Volumes[I]*.01f;
         const auto Tone=Track.hit(HotX,HotY) || P.SettingsRow==I?Gold:Mint;
         Cursor(I,Y);
-        Typeface(285,Y-13,Captions[I],26,Snow,280,false,1);
-        Box(Track.x,Y-3,Track.w,6,Sub);
-        if(Volumes[I]) Box(Track.x,Y-3,Thumb-Track.x,6,Tone);
-        Round(Thumb-7,Y-14,14,28,5,Tone);
+        Caps(285,Y-8,Captions[I],15.5f,270);
+        Round(Track.x,Y-3,Track.w,6,3,rgb(0x16242e,.13f));
+        if(Thumb-Track.x>0.f) Round(Track.x,Y-3,Thumb-Track.x,6,FMath::Min(3.f,(Thumb-Track.x)*.5f),Tone);
+        Round(Thumb-11,Y-11,22,22,11,Tone);
+        Round(Thumb-5,Y-5,10,10,5,rgb(0xffffff));
         for(int D:{-1,1})
         {
             const auto R=adjust(I,D);
-            Round(R.x,R.y,R.w,R.h,6,Panel);
-            Hover(R.x,R.y,R.w,R.h,6);
+            Round(R.x-1.2f,R.y-1.2f,R.w+2.4f,R.h+2.4f,R.h*.5f+1.2f,rgb(0x16242e,.16f));
+            Round(R.x,R.y,R.w,R.h,R.h*.5f,Sub);
+            Hover(R.x,R.y,R.w,R.h,R.h*.5f);
             Box(R.center()-8,Y-1,16,2,Snow);
             if(D>0) Box(R.center()-1,Y-8,2,16,Snow);
         }
@@ -96,40 +120,39 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     }
     Box(285,381,869,1,Edge);
     Cursor(3,radioSwitch.mid());
-    Typeface(285,403,TEXT("Mini Power Radio"),26,Snow,310,false,1);
+    Caps(285,408,TEXT("Mini Power Radio"),15.5f,300);
     Label(600,405,P.RadioFailed?FString(TEXT("Keine Audioausgabe")):P.RadioLoading?FString(TEXT("Wird geladen …")):
         FString(solarfront::Tracks[P.RadioSong]),21,P.RadioFailed?Warn:Soft,274);
-    Chip(radioSwitch.x,radioSwitch.y,radioSwitch.w,radioSwitch.h,
-        P.RadioPlaying?TEXT("Pausieren    ·    F6"):TEXT("Abspielen    ·    F6"),false,P.RadioPlaying);
+    Option(radioSwitch,P.RadioPlaying?TEXT("Pausieren    ·    F6"):TEXT("Abspielen    ·    F6"),P.RadioPlaying);
     Box(285,452,869,1,Edge);
     Cursor(4,488);
-    Typeface(285,476,TEXT("Grafik"),24,Snow,104,false,1);
+    Caps(285,480,TEXT("Grafik"),15.5f,104);
     for(int I=0;I<5;++I)
     {
         const auto R=quality(I);
-        Chip(R.x,R.y,R.w,R.h,Names[I],false,S.quality==I);
+        Option(R,Names[I],S.quality==I);
     }
     Cursor(5,541);
-    Typeface(285,530,TEXT("3D-Skala"),22,Snow,106,false,1);
+    Caps(285,533,TEXT("3D-Skala"),15.5f,106);
     for(int I=0;I<6;++I)
     {
         const auto R=scale(I);
         const auto Value=I?FString::Printf(TEXT("%d %%"),Percent[I]):
             S.quality==4?FString(TEXT("Auto · FPS")):
             Preset[S.quality]?FString::Printf(TEXT("Auto %d %%"),Preset[S.quality]):FString(TEXT("Auto"));
-        Chip(R.x,R.y,R.w,R.h,Value,false,S.scale==I);
+        Option(R,Value,S.scale==I);
     }
     Cursor(6,595);
-    Typeface(285,584,TEXT("Fenster"),22,Snow,106,false,1);
+    Caps(285,587,TEXT("Fenster"),15.5f,106);
     for(int I=0;I<6;++I)
     {
         const auto R=resolution(I);
         const FString Size=I?FString::Printf(TEXT("%d × %d"),Resolutions[I].w,Resolutions[I].h):FString(TEXT("Auto"));
         // Sizes larger than the display stay visible, but cannot be chosen.
-        if(windowFits(I)) Chip(R.x,R.y,R.w,R.h,Size,false,S.resolution==I);
+        if(windowFits(I)) Option(R,Size,S.resolution==I);
         else DrawFace(R.x+R.w*.5f,R.y+(R.h-18.f)*.5f,Size,18,rgb(0x5d6f7b,.42f),R.w-22,true,0);
     }
-    Chip(reset.x,reset.y,reset.w,reset.h,TEXT("Standardwerte"),false,P.SettingsRow==7);
+    Option(reset,TEXT("Standardwerte"),P.SettingsRow==7);
     LanguageChip(languageButton,S.language,P.SettingsRow==8);
     Chip(done.x,done.y,done.w,done.h,TEXT("Fertig"),true,P.SettingsRow==9);
     const TCHAR* ThermalHint=P.ReportWrite?TEXT("Akku-Temperaturmodell nach PDF-Ausgabe ändern"):

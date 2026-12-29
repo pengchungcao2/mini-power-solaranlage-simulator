@@ -345,6 +345,19 @@ inline FLinearColor rgb(int Hex,float Alpha=1.f)
     Value.A=Alpha;
     return Value;
 }
+// "1837 kWh" -> figure and unit, for readings set as a large figure with a
+// quiet unit. False when the text has no trailing unit.
+inline bool splitReading(const FString& Text,FString& Digits,FString& Tail)
+{
+    int32 Cut=INDEX_NONE;
+    for(int32 K=Text.Len()-1;K>0;--K)
+        if(Text[K]==TEXT(' ') || Text[K]==TCHAR(0x00a0)) { Cut=K; break; }
+    if(Cut<=0 || Cut>=Text.Len()-1) return false;
+    for(int32 K=Cut+1;K<Text.Len();++K) if(FChar::IsDigit(Text[K])) return false;
+    Digits=Text.Left(Cut).TrimEnd();
+    Tail=Text.Mid(Cut+1);
+    return !Digits.IsEmpty();
+}
 // Light "Wohnlicht" interface, 2026-12-28. White cards on the scene, brand
 // blue for actions. Names keep their roles: Ink is the card, Snow the main
 // text, Soft secondary text, Gold the brand fill, Mint the readable accent.
