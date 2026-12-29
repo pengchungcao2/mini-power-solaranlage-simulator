@@ -71,6 +71,8 @@ Windows 工程使用 Unreal Engine 5.9、Visual Studio 2022 C++ 工具链和 Win
 
 [VERSION](VERSION) 是对外版号。首版 1.000，后续为 1.001、1.002，依此递增。每次完整交付对应一个不可复用的 Git 标签和一条 GitHub Release。
 
-从项目根目录运行 `node tools/sync-release.mjs "<当前版本备份目录>" --verify`，只读核对源码备份、版本标签、安装包、网页版和 GitHub 附件。核验不会补写缺失文件或上传内容。
+在 Windows 上双击 [verify-backup.cmd](tools/verify-backup.cmd)，即可核对当前版本的本地备份和 GitHub 附件。默认读取 `%USERPROFILE%\SolarwerkRuntime\Kraftwerk\Dreifach\Backups\<版号>`，也可以把版本备份目录拖到脚本上。需要通过 HTTPS 克隆本仓库，并备好 Git、Node.js、PowerShell 7 和已登录的 GitHub CLI。
+
+命令行使用 `node tools/sync-release.mjs "<当前版本备份目录>" --verify`。核验只读检查源码备份、版本标签、安装包、网页版和 GitHub 附件，不补写缺失文件或上传内容。
 
 本仓库已公开。经授权对外发布时，完成[交付检查](AGENTS.md)后，在同步命令末尾追加 `--public=<实际版号>`。省略该参数只允许向私有仓库同步。请勿上传个人存档、账号凭据、客户资料、引擎安装文件或中间产物。使用第三方素材须遵循[授权说明](THIRD-PARTY.txt)。Steam 发行另行检查授权、平台政策及审核状态。
