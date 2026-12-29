@@ -1020,9 +1020,6 @@ void ASolarHUD::Menu(const ASolarPawn& P)
     using Page=ASolarPawn::Page;
     if(P.Front==Page::Home) {Home(P); return;}
     Shade(-LeftMargin/Unit,-TopMargin/Unit,712+LeftMargin/Unit,810+TopMargin*2/Unit,rgb(0x10283a,.34f),rgb(0x10283a,0.f));
-    Round(back.x,back.y,back.w,back.h,24,Ink);
-    Hover(back.x,back.y,back.w,back.h,24);
-    Arrow(back.center(),back.mid(),9,Snow,true);
     const bool Shop=P.Front==Page::Wallet;
     const bool First=P.Front==Page::Location;
     const auto& B=P.Session.cfg;
@@ -1030,7 +1027,17 @@ void ASolarHUD::Menu(const ASolarPawn& P)
     const int Level=int(B.site);
     const bool Locked=B.park()?!C.parkReady():P.CareerMode && Level>C.unlocked();
     const auto Mode=B.park()?TEXT("Solarpark"):P.CareerMode?TEXT("Herausforderung"):TEXT("Freies Spiel");
-    Typeface(118,48,Shop?TEXT("Zurück"):Mode,23,Chalk,First||Shop?300:195,false,1);
+    // Back arrow and mode share one white pill, as on the mock. White text
+    // straight on the sky was hard to read in bright weather.
+    {
+        const FString ModeName=Local(Shop?TEXT("Zurück"):Mode);
+        const float ModeWide=FMath::Min(First||Shop?300.f:190.f,FaceWidth(ModeName,21,1));
+        Round(back.x,back.y+3,back.w+ModeWide+26,back.h+2,26,rgb(0x1e3c5a,.10f));
+        Round(back.x,back.y,back.w+ModeWide+26,back.h,24,Ink);
+        Hover(back.x,back.y,back.w,back.h,24);
+        Arrow(back.center()+2,back.mid(),9,Snow,true);
+        DrawFace(back.x+back.w+6,back.mid()-10.5f,ModeName,21,Snow,ModeWide,false,1);
+    }
     if(Shop) {Wallet(P);return;}
     Box(sheet.x,sheet.y,sheet.w,sheet.h,Ink);
     const bool HousePlan=P.Session.houseEdit.active;
@@ -1043,18 +1050,20 @@ void ASolarHUD::Menu(const ASolarPawn& P)
     }
     auto Pick=[&](solarfront::Rect R,const FString& Name,bool On,bool Faded)
     {
-        Round(R.x,R.y,R.w,R.h,6,On?Teal:Faded?Panel:Sub);
-        if(On) Box(R.x+8,R.y+R.h-3,R.w-16,3,Mint);
-        if(!Faded) Hover(R.x,R.y,R.w,R.h,6);
+        Round(R.x,R.y,R.w,R.h,12,On?Teal:Faded?Panel:Sub);
+        if(On) Box(R.x+12,R.y+R.h-3,R.w-24,3,Mint);
+        if(!Faded) Hover(R.x,R.y,R.w,R.h,12);
         Typeface(R.center(),R.mid()-10.2f,Name,19,Faded?Soft:On?Mint:Snow,R.w-15,true,On?1:0);
     };
     auto Input=[&](solarfront::Rect R,int Index,const TCHAR* Caption,FString Value,bool Fixed=false)
     {
         const bool On=P.Row==Index && !Fixed;
-        Label(R.x+1,R.y-24,Caption,16.5f,On?Mint:Soft,R.w-3);
-        Round(R.x,R.y,R.w,R.h,6,On?Teal:Fixed?Panel:Sub);
-        if(On) Box(R.x+8,R.y+R.h-3,R.w-16,3,Mint);
-        if(!Fixed) Hover(HotX<R.center()?R.x:R.center(),R.y,R.w*.5f,R.h,6);
+        FaceTracking=95;
+        DrawFace(R.x+1,R.y-21,Local(Caption).ToUpper(),13.5f,On?Mint:Soft,R.w-3,false,1);
+        FaceTracking=0;
+        Round(R.x,R.y,R.w,R.h,12,On?Teal:Fixed?Panel:Sub);
+        if(On) Box(R.x+12,R.y+R.h-3,R.w-24,3,Mint);
+        if(!Fixed) Hover(HotX<R.center()?R.x:R.center(),R.y,R.w*.5f,R.h,12);
         Typeface(R.center(),R.mid()-10,Value,19.5f,On?Mint:Snow,R.w-(Fixed?14:53),true,1);
         if(!Fixed) for(int D:{-1,1})
         {
@@ -1070,8 +1079,9 @@ void ASolarHUD::Menu(const ASolarPawn& P)
     }
     const auto LocationBox=First?city:solarcity::equipment;
     if(First) Label(city.x+1,city.y-24,TEXT("Standort"),16.5f,P.Row==11?Mint:Soft,city.w-3);
-    Round(LocationBox.x,LocationBox.y,LocationBox.w,LocationBox.h,6,First && P.Row==11?Teal:Sub);
-    Hover(LocationBox.x,LocationBox.y,LocationBox.w,LocationBox.h,6);
+    if(!First) Round(LocationBox.x,LocationBox.y+3,LocationBox.w,LocationBox.h+2,25,rgb(0x1e3c5a,.10f));
+    Round(LocationBox.x,LocationBox.y,LocationBox.w,LocationBox.h,First?12.f:23.f,First?P.Row==11?Teal:Sub:Ink);
+    Hover(LocationBox.x,LocationBox.y,LocationBox.w,LocationBox.h,First?12.f:23.f);
     Typeface(LocationBox.x+12,LocationBox.mid()-10,solarcity::name(B.city),20,Snow,LocationBox.w-45,false,1);
     Arrow(LocationBox.x+LocationBox.w-18,LocationBox.mid(),7,Mint);
     if(First)
