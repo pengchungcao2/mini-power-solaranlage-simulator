@@ -1219,7 +1219,9 @@
                 {
                     const double Long=Reach*(K?.74:1.),Wide=Reach*(K?.62:.46),High=.52-.03*K;
                     Part(FVector(X+K*Reach*.17,Y-K*Reach*.12,Top-.035*K-High*.5),FVector(Long,Wide,High),
-                         Dry?0x8b925a:0x788851,FRotator(0.,Yaw+K*57.,0.).Quaternion());
+                         // Seen in the engine: the straw tone read as sheets of
+                         // card on the lawn. Both tones now sit close to the turf.
+                         Dry?0x727d47:0x788851,FRotator(0.,Yaw+K*57.,0.).Quaternion());
                 }
             };
             auto Blossom=[&](double X,double Y)
