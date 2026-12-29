@@ -333,6 +333,9 @@ public:
     FString EnvNote;
     int TigoPanel=0;
     bool TigoConfirm=false, UpgradeComparing=false;
+    // The comparison opens on the two 3D views. Set when they could not be
+    // prepared, so the figures alone are shown instead of asking each frame.
+    bool UpgradePairFailed=false;
     // First page of Optimieren: the ways to change the system (SolarUpgradeWays.inl).
     bool UpgradeGuide=false;
     int UpgradeChoice=0, UpgradeSpot=-1;
@@ -578,6 +581,7 @@ private:
     void InvestmentPanel(const ASolarPawn& Pawn);
     void UpgradeReturns(const ASolarPawn& Pawn);
     void UpgradeComparison(const ASolarPawn& Pawn);
+    void UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double GainAfter,int OfferBefore,int OfferAfter);
     void OptimizerReturns(const ASolarPawn& Pawn,const solar::TigoOffer& Offer);
     void ApplianceReturns(const ASolarPawn& Pawn);
     void StartTimePanel(const ASolarPawn& Pawn);
