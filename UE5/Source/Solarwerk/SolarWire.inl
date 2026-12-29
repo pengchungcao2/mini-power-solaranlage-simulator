@@ -887,6 +887,32 @@ inline Anchor inlet(const Build& b,Anchor unit)
 
 #include "SolarBranches.inl"
 
+// Stand-off of the drawn lead, display only. The paid route runs 3 cm off
+// the roof plane and 3 cm off the front wall. The tile rolls rise to
+// 1.35 cm at the toe of a course, boards and corner returns of a clad wall
+// to 1.65 cm: thin leads at 3 cm dipped between the rolls from a low
+// camera and sat in the cladding. A point of the route on the pitched roof
+// plane rises along the roof normal, one on the front wall moves out. Any
+// other point comes back as it is, and so does a point already moved.
+// Lengths, handles and saved routes keep the surveyed line.
+constexpr double leadRoofLift=.9, leadWallOut=1.;
+constexpr double tileCrest=1.35, claddingDepth=1.65;
+inline V stand(const Home& h,V q)
+{
+    if(h.slope>0. && q.x>=h.left-.01 && q.x<=h.right+.01)
+    {
+        const double tilt=h.slope*rad;
+        if(std::abs(q.z-h.roofZ(q.x)-3./std::cos(tilt))<.08)
+        {
+            const double toFront=q.x<h.ridge()?-1.:1.;
+            return q+V{toFront*std::sin(tilt)*leadRoofLift,0.,std::cos(tilt)*leadRoofLift};
+        }
+    }
+    if(std::abs(q.x-(h.front-3.))<.08 && q.z<=h.edgeZ-28.92)
+        return q+V{-leadWallOut,0.,0.};
+    return q;
+}
+
 inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
                  Strip::Search* search=nullptr,Strip::Visibility* visibility=nullptr,bool trunk=false)
 {
