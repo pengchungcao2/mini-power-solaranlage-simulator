@@ -1404,12 +1404,12 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             Round(MarkX+9.5f+I*8.f,MarkY+30.5f-Tall,5.f,Tall,1.6f,I==1?Mint:rgb(0x16242e,.70f));
         }
         const float TextX=MarkX+Mark+10.f,Room=R.x+R.w-TextX-12.f;
-        Typeface(TextX,R.y+10.f,TEXT("Testen & vergleichen"),19.5f,OnAccent,Room,false,1);
+        Typeface(TextX,R.y+10.f,TEXT("Testen & vergleichen"),19.5f,OnFill,Room,false,1);
         const float Cap=19.f,CapX=R.x+R.w-12.f-Cap,CapY=R.y+38.f;
         DrawFace(TextX,R.y+40.f,Local(TEXT("Varianten"))+TEXT("  A · B · C"),14.f,rgb(0x04121c,.82f),CapX-TextX-8.f,false,0);
         Round(CapX,CapY,Cap,Cap,5.f,rgb(0x04121c,.62f));
         Round(CapX+1.3f,CapY+1.3f,Cap-2.6f,Cap-2.6f,3.7f,Gold);
-        DrawFace(CapX+Cap*.5f,CapY+3.f,TEXT("L"),12.5f,OnAccent,Cap-4.f,true,1);
+        DrawFace(CapX+Cap*.5f,CapY+3.f,TEXT("L"),12.5f,OnFill,Cap-4.f,true,1);
     }
     Control(leaveLive,Page?TEXT("Zur Anlage"):TEXT("Speichern / Laden"));
 }

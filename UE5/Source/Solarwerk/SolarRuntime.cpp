@@ -64,19 +64,26 @@ void solarlook::ChoosePicture(int32 Kind)
     {
         static bool BaukastenOn=false;
         static FLinearColor BaukastenKept[11];
+        static FLinearColor BaukastenFill;
         FLinearColor* const BaukastenLive[11]={&solarui::Ink,&solarui::Panel,&solarui::Sub,&solarui::Edge,&solarui::Teal,
             &solarui::Snow,&solarui::Soft,&solarui::CoinGold,&solarui::Gold,&solarui::Mint,&solarui::OnAccent};
         if(Picture==1 && !BaukastenOn)
         {
             const FLinearColor BaukastenTone[11]={solarui::rgb(0xffffff,.97f),solarui::rgb(0xeef1f7,.98f),solarui::rgb(0xe4e8f1,.98f),
                 solarui::rgb(0x1e2846,.16f),solarui::rgb(0xffe3da,.985f),solarui::rgb(0x33384a),solarui::rgb(0x7b8194),
-                solarui::CoinGold,solarui::rgb(0xff6b4a),solarui::rgb(0xc94a2e),solarui::rgb(0xffffff)};
+                solarui::CoinGold,solarui::rgb(0xff6b4a),solarui::rgb(0xc94a2e),solarui::OnAccent};
             for(int32 Slot=0;Slot<11;++Slot){ BaukastenKept[Slot]=*BaukastenLive[Slot]; *BaukastenLive[Slot]=BaukastenTone[Slot]; }
+            // Seen in the engine: with a white OnAccent the delivery message on
+            // the phone vanished, that ink is also used on white cards. Only
+            // captions on the action fill turn white.
+            BaukastenFill=solarui::OnFill;
+            solarui::OnFill=solarui::rgb(0xffffff);
             BaukastenOn=true;
         }
         else if(Picture!=1 && BaukastenOn)
         {
             for(int32 Slot=0;Slot<11;++Slot) *BaukastenLive[Slot]=BaukastenKept[Slot];
+            solarui::OnFill=BaukastenFill;
             BaukastenOn=false;
         }
     }

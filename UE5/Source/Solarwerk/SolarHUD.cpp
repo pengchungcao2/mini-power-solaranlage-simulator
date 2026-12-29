@@ -699,7 +699,7 @@ void ASolarHUD::HomeSheet(const ASolarPawn& P)
     const float PlateX=TitleX+FMath::Min(FaceWidth(Words[1],Head,3),Room[1])+1.15f*E;
     const float PlateY=Line2-1.2f*E;
     Round(PlateX,PlateY,PlateW,PlateH,.36f*E,Gold);
-    DrawFace(PlateX+PlateW*.5f,PlateY+PlateH*.5f-Year*.5f,TEXT("2027"),Year,OnAccent,0.f,true,3);
+    DrawFace(PlateX+PlateW*.5f,PlateY+PlateH*.5f-Year*.5f,TEXT("2027"),Year,OnFill,0.f,true,3);
 
     // Menu card.
     Sheet(L.card,1.5f*E);
@@ -711,10 +711,10 @@ void ASolarHUD::HomeSheet(const ASolarPawn& P)
         Round(R.x,R.y,R.w,R.h,.9f*E,On?Gold:rgb(0x005a8c,.07f));
         if(!On) Hover(R.x,R.y,R.w,R.h,.9f*E);
         const float Text=Size(On?1.2f:1.12f),Mid=R.mid();
-        Typeface(R.x+(On?1.3f:1.1f)*E,Mid-Text*.5f,Names[I],Text,On?OnAccent:Snow,R.w-7.f*E,false,On?1:0);
+        Typeface(R.x+(On?1.3f:1.1f)*E,Mid-Text*.5f,Names[I],Text,On?OnFill:Snow,R.w-7.f*E,false,On?1:0);
         if(I==2)
-            Typeface(R.x+R.w-3.1f*E,Mid-Size(1.12f)*.5f,FString::FromInt(P.Profile.coins),Size(1.12f),On?OnAccent:Mint,4.4f*E,true,1);
-        else if(On) Arrow(R.x+R.w-1.9f*E,Mid,.5f*E,OnAccent);
+            Typeface(R.x+R.w-3.1f*E,Mid-Size(1.12f)*.5f,FString::FromInt(P.Profile.coins),Size(1.12f),On?OnFill:Mint,4.4f*E,true,1);
+        else if(On) Arrow(R.x+R.w-1.9f*E,Mid,.5f*E,OnFill);
         else
         {
             const float X=R.x+R.w-1.5f*E;
@@ -813,7 +813,7 @@ void ASolarHUD::Home(const ASolarPawn& P)
     Typeface(72,115,TEXT("SOLARANLAGE"),150,Chalk,626,false,2);
     Typeface(72,220,TEXT("SIMULATOR"),150,Chalk,489,false,2);
     Round(574,260,134,79,17,Gold);
-    Typeface(640,258,TEXT("2027"),80,OnAccent,111,true,2);
+    Typeface(640,258,TEXT("2027"),80,OnFill,111,true,2);
 
     const TCHAR* Names[]={TEXT("Freies Spiel"),TEXT("Herausforderung"),TEXT("Münzen einlösen"),TEXT("Freier Test")};
     const auto FirstEntry=classicEntry(0);
@@ -823,8 +823,8 @@ void ASolarHUD::Home(const ASolarPawn& P)
     {
         const auto R=classicEntry(I);
         const bool On=P.Choice==I;
-        const auto Text=On?OnAccent:Snow;
-        const auto Stroke=On?OnAccent:Soft;
+        const auto Text=On?OnFill:Snow;
+        const auto Stroke=On?OnFill:Soft;
         if(menuOrder(I)>0) Box(R.x+15,R.y-7,R.w-30,1,Edge);
         if(On) Round(R.x,R.y,R.w,R.h,19,Gold);
         const float X=R.x+33,Y=R.mid();
@@ -857,8 +857,8 @@ void ASolarHUD::Home(const ASolarPawn& P)
         }
         else Coin(X,Y,11,Stroke);
         Typeface(R.x+64,Y-13,Names[I],26,Text,222,false,1);
-        if(I==2) Typeface(R.x+R.w-47,Y-14,FString::FromInt(P.Profile.coins),27,On?OnAccent:CoinGold,70,true,1);
-        else if(On) Arrow(R.x+R.w-33,Y,11,OnAccent);
+        if(I==2) Typeface(R.x+R.w-47,Y-14,FString::FromInt(P.Profile.coins),27,On?OnFill:CoinGold,70,true,1);
+        else if(On) Arrow(R.x+R.w-33,Y,11,OnFill);
         else
         {
             Line(R.x+R.w-34,Y-6,R.x+R.w-28,Y,2.f,Soft);
@@ -1392,8 +1392,8 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         Pick(quickHouse,TEXT("Direkt starten"),false,false);
         Round(customHouse.x,customHouse.y,customHouse.w,customHouse.h,10,Gold);
         Hover(customHouse.x,customHouse.y,customHouse.w,customHouse.h,10);
-        Typeface(customHouse.x+13,customHouse.mid()-11,TEXT("Haus gestalten"),20,OnAccent,155,false,1);
-        Arrow(customHouse.x+customHouse.w-23,customHouse.mid(),7,OnAccent);
+        Typeface(customHouse.x+13,customHouse.mid()-11,TEXT("Haus gestalten"),20,OnFill,155,false,1);
+        Arrow(customHouse.x+customHouse.w-23,customHouse.mid(),7,OnFill);
         if(!P.SaveOk) Label(69,733,TEXT("Spielstand nicht verfügbar"),18,Mint,395);
         return;
     }
@@ -1402,7 +1402,7 @@ void ASolarHUD::Menu(const ASolarPawn& P)
     if(!Blocked) Hover(go.x,go.y,go.w,go.h,11);
     const auto Action=Blocked?TEXT("Auftrag gesperrt"):First?(P.CareerMode?TEXT("Module auswählen"):TEXT("Haus bearbeiten")):TEXT("Anlage planen");
     Typeface(go.x+17,go.mid()-12,Action,22,Blocked?Soft:Ink,313,false,1);
-    if(!Blocked) Arrow(go.x+go.w-28,go.mid(),8,OnAccent);
+    if(!Blocked) Arrow(go.x+go.w-28,go.mid(),8,OnFill);
     if(!P.SaveOk) Label(69,733,TEXT("Spielstand nicht verfügbar"),18,Mint,395);
 }
 
@@ -1761,8 +1761,8 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     const auto Action=InputBlocked?FString(TEXT("Anschluss nicht zulässig")):
         G.studyMode()?FString(TEXT("J · Zurück zur Belegung")):
         FString(Draft?TEXT("Material prüfen"):TEXT("Änderungen übernehmen"));
-    Typeface(order.x+15,order.mid()-12,Action,22,Valid?OnAccent:Soft,268,false,1);
-    Arrow(order.x+order.w-25,order.mid(),8,Valid?OnAccent:Soft);
+    Typeface(order.x+15,order.mid()-12,Action,22,Valid?OnFill:Soft,268,false,1);
+    Arrow(order.x+order.w-25,order.mid(),8,Valid?OnFill:Soft);
     if(!PlayerView.PlanHelp) Hover(revise.x,revise.y,revise.w,revise.h,6);
     Arrow(revise.x+24,revise.mid(),7,Soft,true);
     Label(revise.center(),revise.mid()-10,Draft?TEXT("Zurück zur Ausstattung"):TEXT("Verwerfen"),
@@ -1948,7 +1948,7 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
         Label(547,673,TEXT("Montage überspringen?"),18,Mint,351);
         Label(548,702,TEXT("X: Direkt starten · M: Selbst montieren"),24,Snow,351);
         Round(921,687,53,37,8,Gold);
-        Label(947,694,TEXT("M"),21,OnAccent,42,true);
+        Label(947,694,TEXT("M"),21,OnFill,42,true);
         return;
     }
     if(PlayerView.Arrival==2)
@@ -1972,8 +1972,8 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
         Label(91,521,FString::Printf(TEXT("%d %s   ·   4 Pakete"),G.cfg.count,G.cfg.count==1?TEXT("Modul"):TEXT("Module")),18,Soft,289);
         Round(87,583,302,52,10,Gold);
         Hover(87,583,302,52,10);
-        Typeface(105,597,TEXT("Zur Lieferung"),21,OnAccent,226,false,1);
-        Arrow(358,609,8,OnAccent);
+        Typeface(105,597,TEXT("Zur Lieferung"),21,OnFill,226,false,1);
+        Arrow(358,609,8,OnFill);
         Round(182,666,112,4,2,Soft);
         return;
     }
@@ -2534,7 +2534,7 @@ void ASolarHUD::Chip(float X,float Y,float W,float H,const FString& Title,bool P
     Round(X,Y,W,H,Corner,Primary?Gold:Selected?Teal:Sub);
     Hover(X,Y,W,H,Corner);
     const float TextHeight=FMath::Min(H*.45f,Primary?25.f:22.f);
-    const auto Tint=Primary?OnAccent:Selected?Mint:Snow;
+    const auto Tint=Primary?OnFill:Selected?Mint:Snow;
     const int Face=Primary?1:0;
     const FString Caption=Local(Title);
     int32 Cut=INDEX_NONE;
@@ -2560,7 +2560,7 @@ void ASolarHUD::Chip(float X,float Y,float W,float H,const FString& Title,bool P
     Round(CapX,CapY,CapW,CapH,CapH*.26f,Primary?rgb(0x04121c,.62f):Selected?FLinearColor(Mint.R,Mint.G,Mint.B,.62f):rgb(0x16242e,.50f));
     Round(CapX+Frame,CapY+Frame,CapW-2*Frame,CapH-2*Frame,FMath::Max(0.f,CapH*.26f-Frame),
           Primary?Gold:Selected?Teal:rgb(0xeef3f7));
-    DrawFace(CapX+CapW*.5f,Y+(H-CapText)*.5f,Hint,CapText,Primary?OnAccent:Selected?Mint:Snow,CapW-4,true,1);
+    DrawFace(CapX+CapW*.5f,Y+(H-CapText)*.5f,Hint,CapText,Primary?OnFill:Selected?Mint:Snow,CapW-4,true,1);
     const float Room=CapX-X-H*.12f;
     DrawFace(X+Room*.5f+H*.06f,Y+(H-TextHeight)*.5f,Name,TextHeight,Tint,Room-14,true,Face);
 }
@@ -2700,8 +2700,8 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     Round(simulate.x,simulate.y,simulate.w,simulate.h,16,Gold);
     Hover(simulate.x,simulate.y,simulate.w,simulate.h,16);
     Typeface(simulate.x+18,simulate.mid()-12,B.park()?TEXT("Musterfeld simulieren"):
-        TEXT("Dauerbetrieb starten"),24,OnAccent,310,false,1);
-    Arrow(simulate.x+simulate.w-29,simulate.mid(),9,OnAccent);
+        TEXT("Dauerbetrieb starten"),24,OnFill,310,false,1);
+    Arrow(simulate.x+simulate.w-29,simulate.mid(),9,OnFill);
     // Secondary actions as quiet pills, as on the mock.
     Button(day,TEXT("Sonnenlauf & Vergleich"));
     Button(phone,TEXT("Solar-App"));
@@ -3330,7 +3330,7 @@ void ASolarHUD::StageBar(const ASolarPawn& Pawn)
     Round(598,31,244,63,24,rgb(0x1e3c5a,.10f));
     Round(598,28,244,61,22,Ink);
     Round(611,37,46,30,10,Gold);
-    DrawFace(634,41,FString::Printf(TEXT("%02d"),Current+1),22,OnAccent,40,true,3);
+    DrawFace(634,41,FString::Printf(TEXT("%02d"),Current+1),22,OnFill,40,true,3);
     Typeface(748,40,Stages[Current],23,Snow,144,true,1);
     for(int I=0;I<5;++I) Round(617+I*42.f,75,38,4,2,I==Current?Gold:I<Current?Mint:Sub);
 }

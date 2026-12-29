@@ -384,6 +384,9 @@ inline auto Gold=rgb(0x00a8ea);
 inline auto Mint=rgb(0x0077b8);
 // Text and strokes on a Gold fill, and text placed directly on the scene.
 inline auto OnAccent=rgb(0x04121c);
+// Captions and arrows on a Gold fill only. Same ink as OnAccent here; the
+// Baukasten interface of the Miniatur style sets it to white.
+inline auto OnFill=rgb(0x04121c);
 inline auto Chalk=rgb(0xffffff);
 inline auto Dim=rgb(0x07111c,.68f);
 
