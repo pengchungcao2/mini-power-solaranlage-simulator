@@ -8,7 +8,7 @@
 namespace
 {
 using namespace solar;
-struct Year { double importKWh,dischargeKWh,cellsKWh,gridKWh,euro,awakeW,restW; bool ok; };
+struct Year { double importKWh,dischargeKWh,ownKWh,euro,awakeW,restW; bool ok; double leg[4]{}; };
 Year run(int unit,int acStore,int pack,int packs,bool own)
 {
     storagecycle::setOwnDrawEnabled(own);
@@ -26,22 +26,26 @@ Year run(int unit,int acStore,int pack,int packs,bool own)
     sim->advance(b,Policy::Self,365.*24.);
     const auto& t=sim->total;
     const auto& p=b.spec().storage;
-    return {t.gridIn,t.discharge,sim->ownCellsWh*.001,sim->ownGridWh*.001,t.euro(),p.awakeW,p.restW,true};
+    Year y{t.gridIn,t.discharge,sim->ownDrawWh*.001,t.euro(),p.awakeW,p.restW,true};
+    const double watts[]={50.,100.,200.,800.};
+    for(int i=0;i<4;++i) y.leg[i]=100.*storagecycle::outputLeg(p,watts[i],b.spec().batteryLeg);
+    return y;
 }
 void row(const char* id,const char* name,int unit,int acStore=-1,int pack=-1,int packs=0)
 {
     const auto with=run(unit,acStore,pack,packs,true),without=run(unit,acStore,pack,packs,false);
     if(!with.ok || !without.ok) { std::printf("%s,%s,no storage in this build\n",id,name); return; }
-    const double idle=with.cellsKWh+with.gridKWh;
-    std::printf("%s,%s,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f\n",id,name,with.awakeW,with.restW,
-        with.dischargeKWh,with.cellsKWh,with.gridKWh,100.*idle/std::max(1.,with.dischargeKWh),
-        without.importKWh,with.importKWh,with.importKWh-without.importKWh,without.euro-with.euro);
+    const double idle=with.ownKWh;
+    std::printf("%s,%s,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f\n",id,name,with.awakeW,with.restW,
+        with.dischargeKWh,idle,100.*idle/std::max(1.,with.dischargeKWh),
+        without.importKWh,with.importKWh,with.importKWh-without.importKWh,without.euro-with.euro,
+        with.leg[0],with.leg[1],with.leg[2],with.leg[3]);
 }
 }
 int main()
 {
-    std::puts("id,name,awake_W,rest_W,discharge_kWh,idle_from_cells_kWh,idle_from_grid_kWh,idle_share_of_discharge_pct,"
-              "import_without_kWh,import_with_kWh,extra_import_kWh,cost_EUR");
+    std::puts("id,name,awake_W,rest_W,discharge_kWh,idle_kWh,idle_share_of_discharge_pct,"
+              "import_without_kWh,import_with_kWh,extra_import_kWh,cost_EUR,out_50W_pct,out_100W_pct,out_200W_pct,out_800W_pct");
     row("sb3pro","Anker SOLIX Solarbank 3 E2700 Pro",2);
     row("sb3pro+bp2700","Anker SOLIX Solarbank 3 E2700 Pro + BP2700",2,-1,1,1);
     row("sf800pro2","Zendure SolarFlow 800 Pro 2",3);

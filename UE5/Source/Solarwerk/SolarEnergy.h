@@ -501,14 +501,13 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
         const double before=x;
         x=std::clamp(x+request[t],0.,usable);
         const double delta=(x-before)*samples;
-        // A step without a flow still feeds the electronics: from the cells
-        // and the socket while charge is left, from the socket at the floor.
+        // A step without a flow still feeds the electronics, and so does the
+        // part of a step after the pack has filled up or reached its floor.
         double own=0.;
-        if(owns && delta==0.)
+        if(owns)
         {
-            const auto idle=storagecycle::idle(active,x<=0.);
-            x-=std::min(x,idle.batteryW/samples);
-            own=idle.gridW;
+            const double idle=request[t]==0.?1.:std::clamp(1.-(x-before)/request[t],0.,1.);
+            own=idle*storagecycle::idleW(active,x<=0.);
         }
         row.battery=delta<0.?-delta*flowLeg[t]:-delta/flowLeg[t];
         row.stored=x+floorWh;

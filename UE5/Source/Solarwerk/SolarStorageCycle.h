@@ -177,16 +177,14 @@ struct Point
 {
     double chargeW,dischargeW,inLeg,outLeg,floor;
 };
-// Own draw in a step without charge or discharge. Above the floor the unit
-// stays awake and takes its usual split from cells and socket. At the floor
-// nothing more leaves the cells and the socket carries the rest draw.
-struct Idle
+// Own draw in a step without charge or discharge, W at the AC side. Above
+// the floor the unit stays awake, at the floor it rests. Units that feed
+// their electronics from the cells have to put that energy back later. It
+// is metered where it is paid for, so the stored energy keeps its exact
+// step boundaries and a run does not depend on how it is cut into steps.
+inline double idleW(const Profile& p,bool atFloor)
 {
-    double batteryW=0.,gridW=0.;
-};
-inline Idle idle(const Profile& p,bool atFloor)
-{
-    return atFloor?Idle{0.,p.restW}:Idle{p.awakeBatteryW(),p.awakeGridW};
+    return atFloor?p.restW:p.awakeW;
 }
 inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
     double inLimit,double outLimit,double surplusW,double demandW)

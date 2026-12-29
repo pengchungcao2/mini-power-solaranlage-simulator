@@ -320,6 +320,9 @@ void berlinExpansion(bool thermal)
 
 int main()
 {
+    // The reference figures below describe conversion alone. The storage's
+    // own draw has its own test, StandbyTests.
+    solar::storagecycle::setOwnDrawEnabled(false);
     dcCapture();
     solar::storagecycle::setTemperatureEnabled(true);
     movedStorage();
