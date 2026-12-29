@@ -9,7 +9,7 @@ const output=process.argv[2]?path.resolve(process.argv[2]):
 const src=f=>fs.readFileSync(path.join(root,'UE5',f))
 const meshes=JSON.parse(src('SourceArt/Models/tree.json')).meshes
 const nature=src('Source/Solarwerk/SolarNature.inl').toString().replaceAll('\r\n','\n')
-if(!nature.includes('LimeBed(-1490.')||!nature.includes('Linde(Lane-238.'))throw Error('Requires 8810155 placement rules')
+if(!nature.includes('LimeBed(-1490.')||!nature.includes('X=Lane-285.'))throw Error('Requires the placement rules of the second pass')
 const gitHash=b=>crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex')
 const inputs={tree:gitHash(Buffer.from(src('SourceArt/Models/tree.json').toString().replaceAll('\r\n','\n'))),nature:gitHash(Buffer.from(nature))}
 console.log(inputs)

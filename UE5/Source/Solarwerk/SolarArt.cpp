@@ -196,6 +196,9 @@ void ASolarSet::Lighting()
     Sun->SetMobility(EComponentMobility::Movable);
     Sun->SetupAttachment(GetRootComponent());
     Sun->SetAtmosphereSunLight(true);
+    // Sun and moon are both directional. Name the one that feeds forward
+    // shading, translucency and the fog volume, or the engine warns on screen.
+    Sun->SetForwardShadingPriority(1);
     Sun->SetLightSourceAngle(solarlook::Scene.SunWidth);
     Sun->SetVolumetricScatteringIntensity(Sun->VolumetricScatteringIntensity*solarlook::Scene.VolumeGain);
     // Keep fine contact shadows local to the junction, even in a wide view.
@@ -338,16 +341,18 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
 {
     const bool Reviewing=G.finished() && !G.editing && !ServiceScene;
     if(!Sun || (!WasReview && !Reviewing)) return;
-    if(Reviewing!=WasReview)
+    if(Reviewing!=WasReview && Dome)
+        Dome->SetVisibility(!Reviewing || Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0)));
+    // No long moving shadows from kilometer-scale scenic batches in time lapse.
+    // The village and the distant woods keep theirs while the clock is paused
+    // or runs at 1x and 60x, so the valley looks as it does in the build view.
+    // Local trees, buildings, people and module shading stay fully independent.
+    const bool Lapse=Reviewing && Life && Life->active && Life->running && Life->speeds[Life->rate]>=600.;
+    for(auto& Pair:Batches)
     {
-        if(Dome) Dome->SetVisibility(!Reviewing || Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0)));
-        // No long moving shadows from kilometer-scale scenic batches in time lapse.
-        // Local trees, buildings, people and module shading stay fully independent.
-        for(auto& Pair:Batches)
-        {
-            const int32 Shape=Pair.Key>>24;
-            if(Shape>=92 && Shape<=95 && Pair.Value) Pair.Value->SetCastShadow(!Reviewing);
-        }
+        const int32 Shape=Pair.Key>>24;
+        if(Shape>=92 && Shape<=95 && Pair.Value && bool(Pair.Value->CastShadow)==Lapse)
+            Pair.Value->SetCastShadow(!Lapse);
     }
     WasReview=Reviewing;
     auto StreetLevel=[&](float Level)
@@ -357,7 +362,7 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     };
     // The engine can drop a zero-intensity sun below the horizon. Keep
     // the sky pointed at the simulated sun even when the moon is brighter.
-    auto SkyDirection=[&](const FVector& Ray,float West)
+    auto SkyDirection=[&](const FVector& Ray,float West,float Season)
     {
         if(Dome)
             if(auto* Sky=Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0)))
@@ -366,7 +371,8 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
                 Sky->SetScalarParameterValue(TEXT("LowSunStyle"),solarlook::FDayGrade::Active()?1.f:0.f);
                 Sky->SetScalarParameterValue(TEXT("SolarWest"),West);
                 // Roll off the bright horizon before the camera meters the shaded street.
-                const float LowSun=FMath::SmoothStep(-.047f,.066f,float(Ray.Z))*(1.f-FMath::SmoothStep(.18f,.48f,float(Ray.Z)));
+                // A winter noon is not a low sun. Without the season the sky stayed at half its level all day.
+                const float LowSun=FMath::SmoothStep(-.047f,.066f,float(Ray.Z))*(1.f-FMath::SmoothStep(.18f*Season,.48f*Season,float(Ray.Z)));
                 Sky->SetScalarParameterValue(TEXT("SkyGain"),4250.f*(1.f-.81f*LowSun));
             }
     };
@@ -377,20 +383,22 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
         if(auto* Mist=FindComponentByClass<UExponentialHeightFogComponent>())
         {
             const float Cloud=Weather.cloud;
-            Mist->SetFogDensity((.019f+.106f*Cloud+.064f*Weight)*solarlook::Scene.FogGain);
+            // Thin enough for the low sun to reach the facades through it.
+            Mist->SetFogDensity((.019f+.106f*Cloud+.05f*Weight)*solarlook::Scene.FogGain);
             Mist->SetFogHeightFalloff(.28f-.17f*Cloud+.27f*Weight);
             Mist->SetStartDistance(FMath::Lerp((2050.f-1600.f*Cloud)*solarlook::Scene.FogReach,1930.f,Weight));
             Mist->SetFogMaxOpacity(.63f+.24f*Cloud+.25f*Weight);
             Mist->SetVolumetricFogStartDistance(380.f+1550.f*Weight);
             Mist->SetVolumetricFogNearFadeInDistance(950.f+850.f*Weight);
-            Mist->SetVolumetricFogExtinctionScale(.31f+.95f*Weight);
+            Mist->SetVolumetricFogExtinctionScale(.31f+.75f*Weight);
         }
     };
     if(!Reviewing)
     {
         MorningMist(0.f);
+        solarlook::FDayGrade::Noon=1.f;
         solarpaint::SiteLighting(*Sun,*Ambient);
-        SkyDirection(-Sun->GetForwardVector(),0.f);
+        SkyDirection(-Sun->GetForwardVector(),0.f,1.f);
         Moon->SetIntensity(0.f);
         Porch->SetIntensity(0.f);
         StreetLevel(0.f);
@@ -402,6 +410,11 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     // The sky dome and the shadows share this directional light.
     const auto Solar=Life && Life->active?Life->sun():G.review.sun();
     const float Up=float(Solar.up);
+    // The noon height of this day follows from the sun's place and the latitude.
+    const double Lat=FMath::DegreesToRadians(solar::weather::latitudes[FMath::Clamp(G.cfg.city,0,solar::weather::cityCount-1)]);
+    const double Tilt=FMath::Asin(FMath::Clamp(FMath::Sin(Lat)*Solar.up-FMath::Cos(Lat)*Solar.south,-1.,1.));
+    solarlook::FDayGrade::Noon=float(FMath::Cos(Lat-Tilt));
+    const float Season=solarlook::FDayGrade::Season();
     const float Day=FMath::SmoothStep(-.085f,.285f,Up);
     const float Twilight=1.f-FMath::SmoothStep(-.072f,.165f,Up);
     // Apply the weather before queuing render-thread updates. Keep the exact
@@ -435,16 +448,34 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
         return;
     }
     const FVector Rays=FVector(Solar.south,Solar.west,-Solar.up).RotateAngleAxis(-G.cfg.headingDeg,FVector::UpVector);
-    Sun->SetRelativeRotation(Rays.Rotation());
-    SkyDirection(-Rays,float(Solar.west));
+    // The light itself stays ten degrees above the horizon. Lower than that the
+    // engine's atmosphere takes nearly all of the beam, so no evening glow
+    // reached the walls, and a set sun lit the eaves from below.
+    FVector Aim=Rays;
+    constexpr double Floor=.17;
+    if(-Aim.Z<Floor)
+    {
+        const double Reach=FMath::Sqrt((1.-Floor*Floor)/FMath::Max(1.e-6,Aim.X*Aim.X+Aim.Y*Aim.Y));
+        Aim=FVector(Aim.X*Reach,Aim.Y*Reach,-Floor);
+    }
+    // Hold the light until the sun has moved a fortieth of a degree. A slow
+    // clock then leaves the shadow maps cached between two steps.
+    if((Sun->GetRelativeRotation().Vector()-Aim).SizeSquared()>FMath::Square(4.4e-4))
+        Sun->SetRelativeRotation(Aim.Rotation());
+    // The amber band on the horizon belongs to the same low sun as the gold.
+    const float Amber=Season<1.f?1.f-FMath::SmoothStep(.27f*Season,.49f*Season,Up):1.f;
+    SkyDirection(-Rays,float(Solar.west)*Amber,Season);
     // Ease the steep square-root ramp at the horizon, where accelerated
     // playback can traverse several degrees in a single frame.
     const float Beam=FMath::Sqrt(FMath::Max(0.f,Up))*FMath::SmoothStep(0.f,.13f,Up);
     // Let sky fill overtake the direct beam as cloud optical depth rises.
     // The soft blue hour belongs to the sky even after the sun has set.
-    const float Golden=(1.f-FMath::SmoothStep(.08f,.50f,Up))*(1.f-Weather.cloud);
-    // Below the horizon only diffuse skylight should reach the street.
-    // Leaving even a few lux of warm, upward key light here lit the eaves from below.
+    const float Warmth=FMath::Lerp(1.f,Season,.6f);
+    const float Golden=(1.f-FMath::SmoothStep(.08f*Warmth,.50f*Warmth,Up))*(1.f-Weather.cloud);
+    // A few lux of afterglow from where the sun went down, until it is about
+    // five degrees below the horizon. The floor above keeps them off the soffits.
+    const float Ember=1.f-FMath::SmoothStep(0.f,.05f,Up);
+    const float Glow=36.f*FMath::SmoothStep(-.085f,0.f,Up)*Ember*(1.f-Weather.cloud);
     const float BlueHour=FMath::SmoothStep(-.185f,-.054f,Up)*(1.f-FMath::SmoothStep(-.016f,.105f,Up));
     const float Fill=.00061f+.0035f*BlueHour+Day*Day*(1.04f+.21f*Weather.cloud+.15f*Golden);
     const float Direct=(46700.f*Beam+720.f*Day*FMath::SmoothStep(0.f,.06f,Up))*(1.f-.68f*Weather.cloud);
@@ -453,24 +484,30 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     const float Sunset=Phase.Gold*(1.f-Weather.cloud);
     MorningMist(MistWeight);
     const FLinearColor Key(1.f,.93f-.31f*Golden,.85f-.52f*Golden);
-    auto DayColor=FMath::Lerp(Key,FLinearColor(1.f,.82f,.68f),MistWeight);
+    auto DayColor=FMath::Lerp(Key,FLinearColor(1.f,.78f,.60f),MistWeight);
     DayColor=FMath::Lerp(DayColor,FLinearColor(1.f,.48f,.145f),Sunset);
+    DayColor=FMath::Lerp(DayColor,FLinearColor(1.f,.68f,.52f),Ember);
     const float FillLight=Fill*(1.f+.58f*MistWeight+1.78f*Sunset);
-    Daylight(DayColor,Direct*(1.f-.45f*MistWeight-.12f*Sunset),
+    Daylight(DayColor,Direct*(1.f-.34f*MistWeight-.12f*Sunset)+Glow,
              G.environment.active?FMath::Max(.64f,FillLight):FillLight);
     // The captured sky is already blue. A strong blue tint on top turned
     // every shaded wall, pavement and product saturated blue under trees
     // and at low sun, so the fill stays close to neutral in daylight and
     // slightly warm at sunset.
     const auto Diffuse=FMath::Lerp(FLinearColor(.84f,.92f,1.f),FLinearColor(.95f,.975f,1.f),Weather.cloud);
-    auto SkyTint=FMath::Lerp(Diffuse,FLinearColor(.385f,.515f,1.f),Twilight);
+    // The same holds after sunset. The dusk sky and the dark end of the tone
+    // curve both add blue. With a saturated tint on top, red tiles, white
+    // plaster and the lawn all came out as one blue, so roofs and walls ran
+    // together. A pale blue keeps their own colours apart.
+    auto SkyTint=FMath::Lerp(Diffuse,FLinearColor(.60f,.72f,1.f),Twilight);
     SkyTint=FMath::Lerp(SkyTint,FLinearColor(.86f,.91f,1.f),MistWeight);
     SkyTint=FMath::Lerp(SkyTint,FLinearColor(1.f,.94f,.80f),Sunset);
-    SkyTint=FMath::Lerp(SkyTint,FLinearColor(.08f,.36f,1.f),Phase.Blue);
+    SkyTint=FMath::Lerp(SkyTint,FLinearColor(.52f,.68f,1.f),Phase.Blue);
     Ambient->SetLightColor(SkyTint);
-    Moon->SetLightColor(FMath::Lerp(FLinearColor(.51f,.69f,1.f),FLinearColor(.105f,.42f,1.f),Phase.Blue));
+    Moon->SetLightColor(FMath::Lerp(FLinearColor(.64f,.76f,1.f),FLinearColor(.56f,.70f,1.f),Phase.Blue));
     Moon->SetRelativeRotation(FRotator(-46.f+24.f*Phase.Dark,-103.f-32.f*Phase.Dark,0.f));
-    Moon->SetIntensity((3.45f+1.55f*BlueHour+3.1f*Phase.Dark)*Twilight*(1.f-.6f*Weather.cloud));
+    // A little more moon at night, so the lit slope of a roof stands off its ridge.
+    Moon->SetIntensity((3.45f+1.55f*BlueHour+4.2f*Phase.Dark)*Twilight*(1.f-.6f*Weather.cloud));
     Dusk=Twilight;
     Interior(Dusk,Phase.Blue);
     const auto& B=G.cfg;
@@ -482,7 +519,9 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     Porch->SetRelativeLocation(LightAt);
     // Keep the warm pools by the door and limit spill across the street.
     Porch->SetIntensity((260.f+350.f*Phase.Blue+35.f*Phase.Dark)*Twilight);
-    const float Street=5980.f*(1.f-.92f*Phase.Blue-Phase.Dark);
+    // The street lamps stay on through the night at a fifth of their dusk level.
+    // They were dark from the end of the blue hour until morning.
+    const float Street=5980.f*(1.f-.80f*(Phase.Blue+Phase.Dark));
     StreetLevel(B.emptyLot || B.park()?0.f:Street*Twilight*Twilight);
 }
 
@@ -598,15 +637,19 @@ public:
                     Shape==2 ? Set.Ball.Get() : Set.Plane.Get());
                 if(Custom)
                 {
-                    const bool Canopy=(Shape>=61 && Shape<=69 && Shape%2==1) || Shape==94 || Shape==95;
+                    // Crowns of the garden trees, the street lime and apple
+                    // (107, 109), their finer and far meshes (111 to 121).
+                    const bool Canopy=(Shape>=61 && Shape<=69 && Shape%2==1) || Shape==94 || Shape==95 ||
+                        Shape==107 || Shape==109 || (Shape>=111 && Shape<=121 && Shape%2==1);
+                    const bool Needles=Shape==67 || Shape==69 || Shape==95 || Shape==117 || Shape==119;
                     const bool Seasonal=ReceivesWeather && (Canopy || Shape==90);
-                    if(Seasonal || Tint!=0xffffff || Shape==43 || Shape==67 || Shape==69 || Shape==95 || (Shape>=99 && Shape<=104))
+                    if(Seasonal || Tint!=0xffffff || Shape==43 || Needles || (Shape>=99 && Shape<=104))
                     {
                         const FLinearColor Ink=FLinearColor::FromSRGBColor(FColor(uint8(Tint>>16),uint8(Tint>>8),uint8(Tint),255));
                         auto* Mat=UMaterialInstanceDynamic::Create(Custom->GetMaterial(0),Slot.Get());
                         Mat->SetVectorParameterValue(TEXT("Color"),Ink);
                         if(Seasonal){ Set.DrySurface.Add(Pair.Key,Ink); Set.SurfaceKey=-1; }
-                        if(Shape==67 || Shape==69 || Shape==95) Mat->SetScalarParameterValue(TEXT("Density"),3.7f);
+                        if(Needles) Mat->SetScalarParameterValue(TEXT("Density"),3.7f);
                         if(Shape==43) Mat->SetScalarParameterValue(TEXT("Opacity"),.18f);
                         Slot->SetMaterial(0,Mat);
                     }
@@ -674,9 +717,13 @@ public:
                     {
                         // Fired batches differ in hue as well as value: a bleached
                         // orange, the common red, a browner red and a sooty old pan.
+                        // All three stay within about a seventh of the common red.
+                        // At a third the roof read as a chequerboard from above.
                         SurfaceColor=Tint==Brick?FLinearColor(.68f,.44f,.38f):
-                            Tint==0xb05d43?FLinearColor(.80f,.51f,.40f):
-                            Tint==0x94452e?FLinearColor(.59f,.37f,.335f):FLinearColor(.46f,.34f,.32f);
+                            Tint==0xb05d43?FLinearColor(.734f,.472f,.389f):
+                            Tint==0x94452e?FLinearColor(.64f,.408f,.36f):FLinearColor(.58f,.395f,.353f);
+                        // Half the facade-scale stain stored in the material.
+                        Mat->SetScalarParameterValue(TEXT("Patina"),.28f);
                         if(Tint==Slate) SurfaceColor=FLinearColor(.115f,.32f,.74f);
                     }
                     // The source scans are coloured, especially the dark
@@ -1081,13 +1128,14 @@ public:
                         const double U=(I+.5)*Depth;
                         const double Lift=Rng.FRandRange(-.13f,.12f);
                         const int Batch=(Roof==Brick || CustomRoof)?Rng.RandRange(0,39):0;
-                        // No roof ages evenly. A slow drift across the slope moves
-                        // whole patches towards the darker or the bleached batch,
-                        // on top of the tile-by-tile scatter.
-                        const double Drift=std::sin(I*.61+J*.173+Y*.011)+std::sin(J*.437-I*.293+1.7);
-                        const int Aged=Batch+int(Drift*4.5);
-                        const int Tone=CustomRoof?solar::exterior::tint(Roof,Aged<2?-14:Aged<9?-8:Aged>=34?6:0):Roof!=Brick?Roof:
-                            Aged<(I==0?6:2)?0x894834:Aged<14?0x94452e:Aged>=33?0xb05d43:Brick;
+                        // No roof ages evenly, but the drift is slight and turns
+                        // within a few tiles. A slow one over the whole slope
+                        // gathered the darker and the bleached batches into
+                        // square patches. Two thirds of the tiles are the common red.
+                        const double Drift=std::sin(I*1.93+J*.81+Y*.011)+std::sin(J*1.37-I*1.09+1.7);
+                        const int Aged=Batch+int(Drift*1.6);
+                        const int Tone=CustomRoof?solar::exterior::tint(Roof,Aged<1?-9:Aged<9?-5:Aged>=35?4:0):Roof!=Brick?Roof:
+                            Aged<(I==0?4:1)?0x894834:Aged<9?0x94452e:Aged>=35?0xb05d43:Brick;
                         if(Exterior && Side<0. && Y==0.)
                         {
                             ClayPan(At(U,V,0.),Pitch,Depth,Spacing,Lift,Tone,(I<<16)|J);

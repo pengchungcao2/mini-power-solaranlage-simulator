@@ -376,6 +376,8 @@ class Tree:
                 self.blade(q, d, s, size, (225, 251, 198))
 
     def broadleaf(self, sections, limbs, size, warmth, twigs=(4, 6)):
+        # Kept for the finer variant of the same tree (see refine()).
+        self.spec = (sections, limbs, size, warmth)
         stem = self.trunk(sections)
         rand = self.uniform
 
@@ -474,10 +476,12 @@ class Tree:
                 spray(q, ray, side, rand(-.49, .27), rand(52., 83.)*size, warmth-5.)
                 self.fan(elbow, ray + UP*rand(-.7, .82), length, sign*rand(.5, 1.32), warmth)
 
-    def conifer(self, young):
+    def conifer(self, young, fine=False):
         rand = self.uniform
         r = 9.5 if young else 10.6
-        levels = 13 if young else 15
+        # The finer variant has closer whorls, one more arm in each and
+        # shorter sprays, so the layered outline stays the same.
+        levels = (13 if young else 15) + (5 if fine else 0)
         low = 106. if young else 204.
         stem = self.trunk([(0., 0., -12., r*1.43), (0., 0., 1., r*1.43), (.5, .2, 14., r*1.14)] +
                           [(2.3*sin(z*.014), 4.2*cos(z*.011), z, r*(1.-z/604.))
@@ -492,7 +496,7 @@ class Tree:
             frac = i/(levels-1)
             z = lerp(low, 551., frac) + rand(-8., 8.)
             phase = i*2.399963 + self.phase + rand(-.24, .24)
-            arms = self.rng.randint(5, 7) - int(frac > .81)
+            arms = self.rng.randint(5, 7) - int(frac > .81) + int(fine and frac < .7)
             for j in range(arms):
                 a = phase + tau*j/arms + rand(-.24, .24)
                 d, side = radial(a), radial(a+pi/2.)
@@ -511,8 +515,8 @@ class Tree:
                                         UP*(t*lift - w*sag + w*rand(-.021, .021)))*reach)
                 r = rand(1.52, 2.04)*(1.-.66*frac)
                 self.limb(path, [r*f for f in (1.22, 1., .86, .65, .43, .22)], 5 if r > 1.3 else 4)
-                count = 8 - int(2.*frac)
-                length = rand(68., 88.) * (1.-.61*frac)
+                count = 8 - int(2.*frac) + (2 if fine else 0)
+                length = rand(68., 88.) * (1.-.61*frac) * (.86 if fine else 1.)
                 for k in range(count):
                     t = (k+rand(.93, 1.43))/(count+1)
                     sign = 1. if k%2 else -1.
@@ -539,7 +543,7 @@ class Tree:
             self.fan(stem(539.+i*3.), radial(i*2.4)*(1.-i*.074) + UP, rand(24., 37.), rand(-1.1, 1.1))
         # New shoots in the upper internodes partially hide the leader.
         if young:
-            for i in range(72):
+            for i in range(108 if fine else 72):
                 p = stem(rand(286., 531.))
                 d = radial(2.4*i)
                 reach = 55. - .09*(p.z-286.)
@@ -549,6 +553,35 @@ class Tree:
                     axis = d*.71 + UP.cross(d)*sign*.63 + UP*rand(-.51, .41)
                     self.fan(q, axis, reach*1.35, sign*rand(.14, 1.19))
                 self.fan(p, d + UP*.23, reach*1.39, rand(-1., 1.))
+
+
+def refine(base_id, name, seed, coarse, twigs=(6, 8)):
+    """The same trunk and scaffold with a limb between each pair of the old
+    ones, more twigs on each and smaller sprays. The outline and the root
+    pivot stay those of the coarse tree, so either mesh fits the same place."""
+    sections, limbs, size, warmth = coarse.spec
+    plan = Random(seed+1)
+    ordered = sorted(limbs)
+    extra = []
+    for a, b in zip(ordered, ordered[1:]):
+        z = .5*(a[0]+b[0]) + plan.uniform(-6., 6.)
+        # Opposite the bisector of its neighbours, where the crown is open.
+        mid = radians(.5*(a[1]+b[1]) + (180. if abs(a[1]-b[1]) < 180. else 0.))
+        degrees = (degrees_of(mid) + plan.uniform(-38., 38.)) % 360.
+        reach = .5*(a[2]+b[2])*plan.uniform(.72, .9)
+        top = min(.5*(a[3]+b[3]) + plan.uniform(-14., 10.), max(a[3], b[3]))
+        extra.append((round(z, 1), round(degrees, 1), round(reach, 1), round(max(top, z+24.), 1),
+                      round(plan.uniform(-22., 22.), 1), round(.5*(a[5]+b[5])*plan.uniform(.68, .84), 2)))
+    tree = Tree(base_id, name, seed, upright=coarse.upright, orchard=coarse.orchard)
+    # Shorter sprays draw the crown in. A little more reach on every limb
+    # gives the fine tree the width of the coarse one again.
+    scaffold = [(z, a, round(reach*1.07, 1), top, sweep, r) for z, a, reach, top, sweep, r in sorted(list(limbs)+extra)]
+    tree.broadleaf(sections, scaffold, size*.84, warmth, twigs=twigs)
+    return tree
+
+
+def degrees_of(angle):
+    return angle*180./pi
 
 
 def build():
@@ -620,6 +653,10 @@ def build():
         (1, 4, 376, 5.0), (3, 3, 414, 4.2), (2, -1, 452, 3.4), (-1, -3, 490, 2.6),
         (-2, -1, 524, 1.7), (0, 1, 552, .7)
     ], limbs, .62, -4., twigs=(7, 9))
+    # The same lime for the far end of the street: every other scaffold limb,
+    # fewer twigs and larger sprays. A third of the triangles at 40 m and more.
+    far = Tree(120, 'TreeLindeFar', 9141, upright=True)
+    far.broadleaf(linde.spec[0], limbs[::2], .92, -4., twigs=(4, 5))
     # A standard apple for the Streuobstwiese: a short stem, a low and wide
     # scaffold, more limbs and twigs than the garden orchard tree.
     apfel = Tree(108, 'TreeApfel', 5527, upright=False, orchard=True)
@@ -645,7 +682,17 @@ def build():
     spruce.conifer(True)
     old = Tree(68, 'TreeSpruceHigh', 443)
     old.conifer(False)
-    return [mesh for tree in (field, orchard, avenue, spruce, old, linde, apfel) for mesh in tree.finish()]
+    # Finer meshes of the five garden trees for the plot and its direct
+    # neighbours. The id is the coarse one plus 50. Distant trees keep the
+    # lighter meshes above.
+    fine = [refine(110, 'TreeFieldFine', 1123, field), refine(112, 'TreeOrchardFine', 8723, orchard),
+            refine(114, 'TreeAvenueFine', 1368, avenue)]
+    young = Tree(116, 'TreeSpruceFine', 1365)
+    young.conifer(True, fine=True)
+    high = Tree(118, 'TreeSpruceHighFine', 1443)
+    high.conifer(False, fine=True)
+    return [mesh for tree in (field, orchard, avenue, spruce, old, linde, apfel, *fine, young, high, far)
+            for mesh in tree.finish()]
 
 
 if __name__ == '__main__':
