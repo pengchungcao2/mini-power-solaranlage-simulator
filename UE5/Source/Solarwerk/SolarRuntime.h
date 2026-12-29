@@ -325,6 +325,8 @@ public:
     int LabBalancePage=0;
     double LabPrice=-1.;
     double LabYaw=0.,LabPitch=0.,LabZoom=1.,LabWait=0.;
+    // Scroll offset of the quoted comparison. Never saved; zero on entry and exit.
+    float PairLift=0.f;
     FVector2D LabPointer{0.,0.};
     void LabView(bool Device);
     double EnvYaw=-90., EnvPitch=64., EnvZoom=1., EnvGrabZ=0.;

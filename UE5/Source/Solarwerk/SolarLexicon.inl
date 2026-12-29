@@ -2045,6 +2045,7 @@
 {"Q Ratsche nehmen.","Q Take ratchet.","Q Tag skraldenøglen.","Q Tomar la carraca.","Q Prendre la clé à cliquet.","Q Vedd fel a racsnis kulcsot.","Q Prendi il cricchetto.","Q Pak de ratel.","Q Weź grzechotkę.","Q Pegar no roquete.","Q Ia cheia cu clichet.","Q взяти тріскачку."},
 {"Ratsche nehmen.","Take ratchet.","Tag skraldenøglen.","Tomar la carraca.","Prendre la clé à cliquet.","Vedd fel a racsnis kulcsot.","Prendi il cricchetto.","Pak de ratel.","Weź grzechotkę.","Pegar no roquete.","Ia cheia cu clichet.","Візьми тріскачку."},
 {"1 Tag","1 day","1 dag","1 día","1 jour","1 nap","1 giorno","1 dag","1 dzień","1 dia","1 zi","1 день"},
+{"Weitere Zahlen unten","More figures below","Flere tal nedenfor","Más cifras abajo","Plus de chiffres ci-dessous","További számok lent","Altri dati più in basso","Meer cijfers hieronder","Więcej liczb poniżej","Mais números abaixo","Mai multe cifre mai jos","Більше цифр нижче"},
 {"Nach Ausbau","After expansion","Efter udvidelse","Tras la ampliación","Après extension","Bővítés után","Dopo l’ampliamento","Na uitbreiding","Po rozbudowie","Após expansão","După extindere","Після розширення"},
 {"Selbst verbraucht","Used on site","Brugt selv","Autoconsumida","Autoconsommation","Saját fogyasztás","Autoconsumo","Zelf verbruikt","Zużycie własne","Autoconsumo","Autoconsum","Спожито самостійно"},
 {"Direktbetrieb","Direct supply","Direkte drift","Modo directo","Fonctionnement direct","Közvetlen üzem","Funzionamento diretto","Direct bedrijf","Tryb bezpośredni","Modo direto","Mod direct","Пряма робота"},
