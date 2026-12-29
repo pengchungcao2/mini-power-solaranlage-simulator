@@ -1173,7 +1173,12 @@ struct Build
     }
     int rowSize(int i,int before=energy::maxPanels) const { return 1+adjacentCount(i,-1,before)+adjacentCount(i,1,before); }
     bool sharedHooks(int i,int before=energy::maxPanels) const { return portrait(i) && rowSize(i,before)>1; }
-    bool sleeve(int i) const { return neighbor(i,1)>=0 && adjacentCount(i,-1)%2==1; }
+    // Rails always run across the slope. One stock length carries two
+    // portrait modules side by side but only one landscape module, which is
+    // about 1.5 times as wide. A landscape module therefore starts its own
+    // pair of rails and every landscape seam gets a connector.
+    bool railStart(int i) const { return panelSite(i)==Site::Tile && (!portrait(i) || adjacentCount(i,-1)%2==0); }
+    bool sleeve(int i) const { return neighbor(i,1)>=0 && (!portrait(i) || adjacentCount(i,-1)%2==1); }
     // Coupling an extension rail does not move a hook already fixed to
     // a rafter. Traverse only the neighbours present at installation.
     double hookPosition(int i,int side,int before=energy::maxPanels) const

@@ -110,8 +110,8 @@ struct Rig
             // Each rail length supports one or two consecutive panels. The
             // butt joint belongs to the right end of the left section only.
             for(int i=0;i<b.count;++i)
-                if(b.panelSite(i)==Site::Tile && b.adjacentCount(i,-1)%2==0)
-                    for(int j=0;j<2;++j) add(Part::Rail,i,j,b.neighbor(i,1));
+                if(b.railStart(i))
+                    for(int j=0;j<2;++j) add(Part::Rail,i,j,b.portrait(i)?b.neighbor(i,1):-1);
             for(int i=0;i<b.count;++i)
                 if(b.sleeve(i)) for(int j=0;j<2;++j) add(Part::Join,i,j);
         }

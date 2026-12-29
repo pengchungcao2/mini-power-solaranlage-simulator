@@ -127,10 +127,13 @@
                 Beam(At(Bias+19.57,12.8+1.2*K,Joint+4.5),At(Bias+19.77,12.8+1.2*K,Joint+4.5),.5,Silver,true);
                 Beam(At(Bias+19.,6.3+.6*K,Joint+(K?4.1:5.1)),At(Bias+19.2,6.3+.6*K,Joint+(K?4.1:5.1)),.4,Silver,true);
             }
-            for(double K:{-9.6,-5.8})
-                Beam(At(Bias+17.4,K,Joint+4.),At(Bias+18.7,K,Joint+4.),2.8,Graphite,true);
-            Block(Bias+18.7,-5.8,Joint+4.,.2,1.6,1.,Seal);
-            Beam(At(Bias+17.5,-9.6,Joint+7.6),At(Bias+18.,-9.6,Joint+7.6),2.4,Steel,true);
+            // The grid socket sits where the shared AC lead ends (Y -8.5,
+            // 4.4 cm above the joint), so the plug is seated in it instead
+            // of overlapping the neighbouring boss.
+            for(double K:{-8.5,-5.3})
+                Beam(At(Bias+17.4,K,Joint+4.4),At(Bias+18.7,K,Joint+4.4),2.8,Graphite,true);
+            Block(Bias+18.7,-5.3,Joint+4.4,.2,1.6,1.,Seal);
+            Beam(At(Bias+17.5,-9.6,Joint+7.8),At(Bias+18.,-9.6,Joint+7.8),2.4,Steel,true);
             Beam(At(Bias+17.5,8.2,Joint+2.2),At(Bias+18.,8.2,Joint+2.2),.8,Seal,true);
             Beam(At(Bias+17.,-7.9,Joint+6.4),At(Bias+19.,-7.9,Joint+6.4),1.2,Seal,true);
             Beam(At(Bias+19.,-7.9,Joint+6.4),At(Bias+19.,-7.9,Joint+13.7),.97,Carbon,true);
