@@ -332,7 +332,8 @@ void ASolarPawn::UpdateLab(double Dt)
         LabFill->SetMobility(EComponentMobility::Movable);
         LabFill->SetCastShadows(false);
         LabFill->SetAtmosphereSunLight(false);
-        LabFill->SetLightColor(FLinearColor(.78f,.89f,1.f));
+        // Near neutral: the blue fill laid a cool veil over the whole view.
+        LabFill->SetLightColor(FLinearColor(.95f,.97f,1.f));
         LabFill->RegisterComponent();
     }
     LabFill->SetWorldRotation(FRotator(-47.,24.+LabYaw,0.));
@@ -479,10 +480,22 @@ void ASolarPawn::UpdateLab(double Dt)
         // off-screen light, and a sharpened, larger target.
         Camera->PostProcessSettings=FPostProcessSettings();
         auto& Post=Camera->PostProcessSettings;
-        Post.bOverride_AutoExposureMinBrightness=true;
-        Post.bOverride_AutoExposureMaxBrightness=true;
+        // Outdoor views meter like the player camera: the same bias by
+        // daylight, quick to settle because a view is only captured when it
+        // changes. The device close-up keeps its fixed exposure.
+        const bool Metered=solarlook::Scene.LabAuto!=0 && !LabDevice;
+        Post.bOverride_AutoExposureMinBrightness=!Metered;
+        Post.bOverride_AutoExposureMaxBrightness=!Metered;
         Post.bOverride_AutoExposureBias=true;
-        Post.AutoExposureBias=solarlook::Scene.LabExposure;
+        const float Shaded=Yard->DuskLevel();
+        Post.AutoExposureBias=(Metered?.44f-2.35f*Shaded*Shaded:1.6f)+solarlook::Scene.LabExposure;
+        if(Metered)
+        {
+            Post.bOverride_AutoExposureSpeedUp=true;
+            Post.bOverride_AutoExposureSpeedDown=true;
+            Post.AutoExposureSpeedUp=100.f;
+            Post.AutoExposureSpeedDown=70.f;
+        }
         WorldGrade(Post,!LabDevice);
         float LabFov=53.f;
         solarlook::Scene.Grade(Post,LabFov,false);
@@ -492,8 +505,10 @@ void ASolarPawn::UpdateLab(double Dt)
         Post.bOverride_Sharpen=true;
         Post.Sharpen=solarlook::Scene.LabSharpen;
         const float Exposure=LabDevice?12.7f:12.45f-.8f*Yard->DuskLevel();
-        Post.AutoExposureMinBrightness=Post.AutoExposureMaxBrightness=Exposure;
+        if(!Metered) Post.AutoExposureMinBrightness=Post.AutoExposureMaxBrightness=Exposure;
         Camera->CaptureScene();
+        // A second pass lets the metering settle on the new picture.
+        if(Metered) Camera->CaptureScene();
         ++Captures;
     }
     if(CaptureIndex>=0 && !TestBench.upgradeView())

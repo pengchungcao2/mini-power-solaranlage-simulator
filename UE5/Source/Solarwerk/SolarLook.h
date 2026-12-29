@@ -19,8 +19,11 @@ struct FProfile
     // player camera; the linear target used before lifted every dark tone
     // to grey. With the right encoding they need 1.6 EV more, and no fog
     // on a subject this close.
-    float LabFill=.80f, LabContrast=1.f, LabSaturation=.95f, LabExposure=1.6f, LabSharpen=.5f, LabScale=1.5f;
-    int32 LabGamma=1, LabFog=0;
+    // LabAuto meters the outdoor views like the player camera instead of
+    // a fixed exposure; the fill then only stands in for the sky bounce the
+    // off-screen cameras lack. LabExposure is a trim in EV on either path.
+    float LabFill=.40f, LabContrast=1.f, LabSaturation=.95f, LabExposure=0.f, LabSharpen=.5f, LabScale=1.5f;
+    int32 LabGamma=1, LabFog=0, LabAuto=1;
     const TCHAR* HudFonts[3]={TEXT("Solarwerk/Fonts/Manrope-SemiBold.ttf"),
         TEXT("Solarwerk/Fonts/Manrope-ExtraBold.ttf"),TEXT("Solarwerk/Fonts/BarlowCondensed-BoldItalic.ttf")};
     int32 HudFaces[3]={0,1,2};

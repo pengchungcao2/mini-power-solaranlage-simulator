@@ -27,6 +27,7 @@ static void SelectLab()
     int32 Flag=0;
     if(GConfig->GetInt(TEXT("Solarwerk"),TEXT("LabGamma"),Flag,GGameIni) && Flag>=0 && Flag<=2) Scene.LabGamma=Flag;
     if(GConfig->GetInt(TEXT("Solarwerk"),TEXT("LabFog"),Flag,GGameIni) && Flag>=0 && Flag<=1) Scene.LabFog=Flag;
+    if(GConfig->GetInt(TEXT("Solarwerk"),TEXT("LabAuto"),Flag,GGameIni) && Flag>=0 && Flag<=1) Scene.LabAuto=Flag;
 }
 // Read once before spawning any light or building the HUD. No save/settings writes.
 static void SelectStyle()
