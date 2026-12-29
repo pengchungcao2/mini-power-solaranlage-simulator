@@ -575,6 +575,39 @@ float ASolarHUD::FaceWidth(const FString& Value,float Height,int Weight)
     return float(Run.GetTextSize(1.f).X)/Unit;
 }
 
+// Status icons of a handset, right-aligned at Right: mobile signal, WLAN and
+// battery, drawn from shapes so they stay sharp at any window size.
+void ASolarHUD::HandsetStatus(float Right,float Mid,float Size,const FLinearColor& Tint,const FLinearColor& Back,bool Wifi,float Charge)
+{
+    const float S=Size;
+    const float BatteryW=S*1.75f,BatteryH=S*.82f,BatteryX=Right-BatteryW-S*.14f,BatteryY=Mid-BatteryH*.5f;
+    Round(BatteryX,BatteryY,BatteryW,BatteryH,BatteryH*.28f,Tint);
+    Round(BatteryX+S*.09f,BatteryY+S*.09f,BatteryW-S*.18f,BatteryH-S*.18f,BatteryH*.2f,Back);
+    Round(BatteryX+S*.17f,BatteryY+S*.17f,(BatteryW-S*.34f)*FMath::Clamp(Charge,.08f,1.f),BatteryH-S*.34f,BatteryH*.12f,Tint);
+    Round(Right-S*.11f,Mid-S*.16f,S*.11f,S*.32f,S*.05f,Tint);
+    float X=BatteryX-S*.45f;
+    if(Wifi)
+    {
+        const float CX=X-S*.62f,CY=Mid+S*.36f;
+        Round(CX-S*.1f,CY-S*.1f,S*.2f,S*.2f,S*.1f,Tint);
+        for(int Ring=1;Ring<=2;++Ring)
+        {
+            const float Radius=S*(.12f+.3f*Ring);
+            for(int I=0;I<6;++I)
+            {
+                const float A=FMath::DegreesToRadians(-135.f+15.f*I),B=FMath::DegreesToRadians(-135.f+15.f*(I+1));
+                Line(CX+Radius*FMath::Cos(A),CY+Radius*FMath::Sin(A),CX+Radius*FMath::Cos(B),CY+Radius*FMath::Sin(B),S*.15f,Tint);
+            }
+        }
+        X=CX-S*.85f;
+    }
+    for(int I=0;I<4;++I)
+    {
+        const float BarH=S*(.3f+.22f*I),BarW=S*.17f;
+        Round(X-(3-I)*S*.27f-BarW,Mid+S*.42f-BarH,BarW,BarH,BarW*.3f,Tint);
+    }
+}
+
 // The caption in the display language, from the same cache as Typeface.
 FString ASolarHUD::Local(const FString& Value)
 {
@@ -1916,8 +1949,8 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
         Round(60,182,356,505,38,rgb(0x07121b));
         Round(66,188,344,493,33,rgb(0xf0f6f7));
         Round(193,196,90,17,8.5f,rgb(0x020811));
-        Label(91,201,TEXT("08:45"),15,Snow);
-        Label(357,201,TEXT("5G"),15,Snow);
+        DrawFace(91,200,TEXT("08:45"),16,Snow,60,false,1);
+        HandsetStatus(388,208.5f,13,Snow,rgb(0xf0f6f7),true,.82f);
         Label(89,263,TEXT("BESTELLUNG BESTÄTIGT"),15.5f,Mint);
         Label(89,287,TEXT("Neue Nachricht"),29,Snow,302);
         Round(86,343,304,151,15,rgb(0xffffff));

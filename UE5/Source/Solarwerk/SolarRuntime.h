@@ -549,6 +549,7 @@ private:
     float FaceWidth(const FString& Value,float Height,int Weight);
     // Extra letter spacing of the next captions, in 1/1000 em. Small upper-case labels.
     int32 FaceTracking=0;
+    void HandsetStatus(float Right,float Mid,float Size,const FLinearColor& Tint,const FLinearColor& Back,bool Wifi,float Charge);
     FString Local(const FString& Value);
     void HomeSheet(const ASolarPawn& Pawn);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> FlowDay;

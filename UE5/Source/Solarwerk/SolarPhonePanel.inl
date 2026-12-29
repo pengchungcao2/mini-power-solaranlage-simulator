@@ -225,7 +225,9 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
     Typeface(104,46,FString::Printf(TEXT("%02d:%02d"),Minute/60,Minute%60),18,Deep,82,false,1);
     const auto Stamp=Live?FString::Printf(TEXT("%02d.%02d.%04d"),L.day,L.month,L.year):
         FString(G.finished()?TEXT("VORSCHAU"):TEXT("PRÜFUNG"));
-    Typeface(Live?452.f:438.f,47,Stamp,16,Muted,Live?111.f:141.f,true,1);
+    // Date beside the status icons, as on a real handset's top row.
+    Typeface(420,49,Stamp,13.5f,Muted,64,true,1);
+    HandsetStatus(516,56,13,Deep,rgb(0xf0f6f7),!Offline,.78f);
     if(Full)
     {
         Surface(solarfront::appBack,Wash,true,21);
