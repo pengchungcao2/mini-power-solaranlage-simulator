@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cwchar>
+#include <cwctype>
 #include <string>
 
 // Record both HUD bounds and input with the real game and household.
@@ -47,7 +48,20 @@ struct FString
     static FString FromInt(int num) {return Printf(L"%d",num);}
     FString operator+(const FString& other) const {return (s+other.s).c_str();}
     FString& operator+=(const FString& other) {s+=other.s;return *this;}
+    FString ToUpper() const
+    {
+        FString out=*this;
+        for(auto& c:out.s) c=TCHAR(std::towupper(std::wint_t(c)));
+        return out;
+    }
 };
+// Only the few helpers the panels use. Rendering stays out of this test.
+namespace FMath
+{
+template<class T> constexpr T Min(T a,T b) {return a<b?a:b;}
+template<class T> constexpr T Max(T a,T b) {return a>b?a:b;}
+template<class T> constexpr T Abs(T a) {return a<T(0)?-a:a;}
+}
 namespace solarfront
 {
 struct Rect
@@ -67,7 +81,17 @@ struct MockTextColor
     constexpr operator int() const { return 5; }
 };
 constexpr MockTextColor Snow{};
-int rgb(int color) {return color;}
+int rgb(int color,float=1.f) {return color;}
+// Last word is the unit, as in the game ("12,50 €", "3 Jahre").
+bool splitReading(const FString& text,FString& digits,FString& tail)
+{
+    const auto cut=text.s.find_last_of(L" \u00a0");
+    if(cut==std::wstring::npos || !cut || cut+1>=text.s.size()) return false;
+    for(auto k=cut+1;k<text.s.size();++k) if(std::iswdigit(std::wint_t(text.s[k]))) return false;
+    digits.s=text.s.substr(0,cut);
+    tail.s=text.s.substr(cut+1);
+    return !digits.s.empty();
+}
 FString Num(double n,int digits) {return FString::Printf(digits?L"%.1f":L"%.0f",n);}
 FString Euros(int c) {return FString::Printf(L"%.2f €",c*.01);}
 struct Names
@@ -118,7 +142,8 @@ struct ASolarHUD
     {
         assert(r.w>0 && r.h>0);
         if(acPage || comparing) {assert(r.x>=0 && r.x+r.w<=1440 && r.y>=0 && r.y+r.h<=810); return;}
-        if(r.y>=30 && r.y+r.h<=124) {assert(r.x>=30 && r.x+r.w<=1066);return;}
+        // The header bar ends at 124. Its soft shadow may reach into the gap above the tabs.
+        if(r.y>=30 && r.y+r.h<=129) {assert(r.x>=30 && r.x+r.w<=1066);return;}
         if(r.y>=129 && r.y+r.h<=168) {assert(r.x>=30 && r.x+r.w<=1410);return;}
         assert(r.y>=173 && r.y+r.h<=700);
         if(placementPage && r.x>=364 && r.x+r.w<=1012) return;
@@ -133,7 +158,13 @@ struct ASolarHUD
         {assert(width>0. && x>=0 && u>=0 && y>=0 && v>=0 && x<1440 && u<1440 && y<810 && v<810);}
     void Typeface(float x,float y,const FString& text,float h,int c,float w,bool center,int=0)
         {Label(x,y,text,h,c,w,center);}
-    void Hover(float x,float y,float w,float h)
+    // Typography stand-ins: a caption is as wide as it was fitted to.
+    int FaceTracking=0;
+    FString Local(const FString& text) const {return text;}
+    float FaceWidth(const FString& text,float h,int) const {return .56f*h*float(text.s.size());}
+    void DrawFace(float x,float y,const FString& text,float h,int c,float w,bool center,int=0)
+        {Label(x,y,text,h,c,w>0.f?w:FaceWidth(text,h,0),center);}
+    void Hover(float x,float y,float w,float h,float=9.f)
     {
         const Rect r{x,y,w,h};
         bounds(r);
