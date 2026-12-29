@@ -1450,49 +1450,96 @@
     // Two selectable surroundings on top of the village (solarlook::Scene.
     // Surroundings). Scenery only: nothing here is a planner object or
     // enters the yield model, and all of it leaves with the neighbourhood.
-    // Lindenallee: old limes behind both garden fences along the street.
-    // Streuobstwiese: standard fruit trees in tall grass on the open margins.
+    // Lindenallee: old limes in kerbed beds at both edges of the carriageway
+    // and along the rear lane. Streuobstwiese: standard fruit trees in tall
+    // grass beside the plot and on the open margins behind the houses.
+    void LimeBed(double X,double Y,double Side)
+    {
+        using namespace solarpaint;
+        // A 1.3 x 2.0 m bed built out from the kerb, as in a calmed street.
+        Box(X,Y,1.3,130.,200.,5.,0x60432d);
+        for(int I=0;I<7;++I)
+            Box(X-Side*69.,Y-90.+I*30.,3.4,9.,29.4,9.,I%3?0x92979a:0xaba9a4);
+        for(double End:{-1.,1.})
+            for(int I=0;I<4;++I)
+                Box(X-Side*48.+Side*I*32.,Y+End*104.,3.4,31.4,9.,9.,I%2?0x92979a:0xaba9a4);
+    }
     void Surroundings(const solar::Build& B,bool Pair)
     {
         using namespace solarpaint;
         const int Kind=solarlook::Scene.Surroundings;
-        if(!Kind || B.customEnvironment) return;
+        if(!Kind) return;
         FRandomStream R(88417);
-        // Front walks cross both garden edges 287 cm beside each house.
-        const double FarWalks[]={-3273.,-1433.,229.,1977.,4037.};
-        const double NearWalks[]={-3533.,-1778.,Pair?3107.:2377.,4167.};
-        auto Clear=[](double Y,const double* Walks,int Count)
-        {
-            for(int I=0;I<Count;++I)
-                if(std::abs(Y-Walks[I])<230.) Y=Walks[I]+(Y<Walks[I]?-230.:230.);
-            return Y;
-        };
         if(Kind==1)
         {
+            // Gullies, lamp columns and service covers along each kerb.
+            const double FarTaken[]={-3496.,-2391.,-1286.,-181.,924.,2029.,3134.,-3640.,-1575.,820.,3100.,-1853.,1240.,3488.};
+            const double NearTaken[]={-3134.,-2029.,-924.,181.,1286.,2391.,3496.};
+            auto Shift=[](double Y,const double* Taken,int Count)
+            {
+                for(int I=0;I<Count;++I)
+                    if(std::abs(Y-Taken[I])<240.) Y=Taken[I]+(Y<Taken[I]?-240.:240.);
+                return Y;
+            };
             int Seed=8100;
             for(double At=-4275.;At<=4275.;At+=950.)
             {
-                // Far side. Keep the camera arc opposite the worksite, the
-                // existing bedded maple and the four lamp columns free.
-                double Y=Clear(At+R.FRandRange(-45.f,45.f),FarWalks,5);
-                bool Lamp=false;
-                for(const double L:LaneLightY) Lamp|=std::abs(Y-L)<210.;
-                if(!(Y>-1650. && Y<-450.) && !Lamp)
-                    Linde(-1795.+R.FRandRange(-14.f,14.f),Y,R.FRandRange(1380.f,1620.f),Seed);
+                // Far kerb. Leave the camera arc opposite the worksite open.
+                double Y=Shift(At+R.FRandRange(-45.f,45.f),FarTaken,14);
+                if(!(Y>-1950. && Y<-250.))
+                {
+                    LimeBed(-1490.,Y,-1.);
+                    Linde(-1490.+R.FRandRange(-8.f,8.f),Y,R.FRandRange(1380.f,1620.f),Seed);
+                }
                 ++Seed;
-                // House side. Stop well short of the player's plot, also
-                // where the second half of a duplex widens it.
-                Y=Clear(At+475.+R.FRandRange(-45.f,45.f),NearWalks,4);
-                if(Y<-1500. || Y>(Pair?2600.:1500.))
-                    if(Y<4500.) Linde(-690.+R.FRandRange(-12.f,12.f),Y,R.FRandRange(1340.f,1580.f),Seed);
+                // Near kerb. Stop well short of the player's plot and the
+                // delivery crossing, also where a duplex widens the plot.
+                Y=Shift(At+475.+R.FRandRange(-45.f,45.f),NearTaken,7);
+                if((Y<-1500. || Y>(Pair?2600.:1500.)) && Y<4500.)
+                {
+                    LimeBed(-970.,Y,1.);
+                    Linde(-970.+R.FRandRange(-8.f,8.f),Y,R.FRandRange(1340.f,1580.f),Seed);
+                }
                 ++Seed;
+            }
+            // A second row closes the view behind the gardens. Nothing
+            // stands directly behind the player's own roof.
+            const double Lane=B.fence()?2130.:2050.;
+            for(double At=-3900.;At<=3900.;At+=975.)
+            {
+                const double Y=At+R.FRandRange(-60.f,60.f);
+                ++Seed;
+                if(std::abs(Y)<(Pair?2700.:1700.) || std::abs(Y-887.)<420.) continue;
+                Linde(Lane-238.+R.FRandRange(-15.f,15.f),Y,R.FRandRange(1250.f,1480.f),Seed);
             }
             return;
         }
+        auto Grass=[&](double U,double Y,int Count,double Near,double Far)
+        {
+            // Uncut grass under and between the crowns.
+            if(!HasModel(97)) return;
+            for(int K=0;K<Count;++K)
+            {
+                const double A=K*6.283185/Count+R.FRandRange(-.4f,.4f);
+                const double D=R.FRandRange(float(Near),float(Far));
+                Model(97,FVector(U+D*std::cos(A),Y+D*std::sin(A),-1.),
+                    FRotator(0.,R.FRandRange(0.f,360.f),0.).Quaternion(),
+                    FVector(R.FRandRange(1.5f,2.1f),R.FRandRange(1.5f,2.1f),R.FRandRange(1.2f,1.7f)),
+                    K%3?0xf3dfac:0xe6f0c0);
+            }
+        };
+        // Beside the plot, where the default cameras look across the lawn.
+        // Clear of both neighbours, the fences and the existing garden trees.
+        int Seed=8300;
+        if(!Pair)
+            for(const FVector2D& P:{FVector2D(-360.,-1190.),FVector2D(330.,-1240.),FVector2D(210.,1210.),FVector2D(760.,1290.)})
+            {
+                Apfel(P.X,P.Y,R.FRandRange(440.f,520.f),++Seed*3);
+                Grass(P.X,P.Y,4,120.,260.);
+            }
         // Rows on the level margins behind both rows of houses. Skip the
         // field shrubs at every 17.1 m and the tall trees already there.
         const FVector2D Taken[]={{-3201.,720.},{-3351.,-2680.},{3649.,-972.},{3536.,2667.},{4208.,-1184.},{4112.,1383.}};
-        int Seed=8300;
         for(const double X:{-3980.,-3560.,3820.})
             for(double At=-4180.;At<=4180.;At+=880.)
             {
@@ -1503,19 +1550,11 @@
                 bool Free=true;
                 for(const auto& T:Taken) Free&=FVector2D::Distance(T,FVector2D(U,Y))>560.;
                 if(X==-3980. && std::abs(std::fmod(std::abs(Y)+855.,1710.)-855.)<330.) Free=false;
+                // In a duplex the rear neighbours stand closer to this row.
+                if(Pair && X>0. && std::abs(Y)>2600.) Free=false;
                 if(!Free) continue;
                 Apfel(U,Y,R.FRandRange(450.f,560.f),Seed*3);
-                // Uncut grass under and between the crowns.
-                if(!HasModel(97)) continue;
-                for(int K=0;K<5;++K)
-                {
-                    const double A=K*1.2566+R.FRandRange(-.4f,.4f);
-                    const double D=R.FRandRange(150.f,410.f);
-                    Model(97,FVector(U+D*std::cos(A),Y+D*std::sin(A),-1.),
-                        FRotator(0.,R.FRandRange(0.f,360.f),0.).Quaternion(),
-                        FVector(R.FRandRange(1.5f,2.1f),R.FRandRange(1.5f,2.1f),R.FRandRange(1.2f,1.7f)),
-                        K%3?0xf3dfac:0xe6f0c0);
-                }
+                Grass(U,Y,5,150.,330.);
             }
     }
 
