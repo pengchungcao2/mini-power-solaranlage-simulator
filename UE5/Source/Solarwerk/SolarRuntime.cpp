@@ -57,16 +57,39 @@ void solarlook::ChoosePicture(int32 Kind)
     Scene=SolarPictureBase;
     Scene.Surroundings=Scenery;
     Picture=Kind==1?1:0;
+    // Miniatur brings its own interface colours ("Baukasten" in the art
+    // direction: solid white cards, warm red actions, slate text). The
+    // colours of the started style are kept and come back with Wohnlicht.
+    {
+        static bool BaukastenOn=false;
+        static FLinearColor BaukastenKept[11];
+        FLinearColor* const BaukastenLive[11]={&solarui::Ink,&solarui::Panel,&solarui::Sub,&solarui::Edge,&solarui::Teal,
+            &solarui::Snow,&solarui::Soft,&solarui::CoinGold,&solarui::Gold,&solarui::Mint,&solarui::OnAccent};
+        if(Picture==1 && !BaukastenOn)
+        {
+            const FLinearColor BaukastenTone[11]={solarui::rgb(0xffffff,.97f),solarui::rgb(0xeef1f7,.98f),solarui::rgb(0xe4e8f1,.98f),
+                solarui::rgb(0x1e2846,.16f),solarui::rgb(0xffe3da,.985f),solarui::rgb(0x33384a),solarui::rgb(0x7b8194),
+                solarui::CoinGold,solarui::rgb(0xff6b4a),solarui::rgb(0xc94a2e),solarui::rgb(0xffffff)};
+            for(int32 Slot=0;Slot<11;++Slot){ BaukastenKept[Slot]=*BaukastenLive[Slot]; *BaukastenLive[Slot]=BaukastenTone[Slot]; }
+            BaukastenOn=true;
+        }
+        else if(Picture!=1 && BaukastenOn)
+        {
+            for(int32 Slot=0;Slot<11;++Slot) *BaukastenLive[Slot]=BaukastenKept[Slot];
+            BaukastenOn=false;
+        }
+    }
     if(Picture!=1) return;
-    // Miniatur on top of the started profile: toy-like colour, a firmer
-    // sun against a weaker sky, little haze, a touch brighter.
-    Scene.SatGain=FMath::Min(Scene.SatGain*1.22f,1.8f);
-    Scene.ContrastGain=FMath::Min(Scene.ContrastGain*1.06f,1.4f);
-    Scene.SunGain=FMath::Min(Scene.SunGain*1.20f,2.5f);
-    Scene.SkyGain*=.86f;
-    Scene.FogGain*=.55f;
+    // Miniatur on top of the started profile, towards the target frames of
+    // the art direction: saturated toy colour, a bright sky fill, no haze,
+    // a quarter stop brighter.
+    Scene.SatGain=FMath::Min(Scene.SatGain*1.38f,2.f);
+    Scene.ContrastGain=FMath::Min(Scene.ContrastGain*1.10f,1.4f);
+    Scene.SunGain=FMath::Min(Scene.SunGain*1.10f,2.5f);
+    Scene.SkyGain*=1.25f;
+    Scene.FogGain*=.08f;
     Scene.ShadowGamma=FMath::Max(Scene.ShadowGamma*.94f,.8f);
-    Scene.ExposureEV=FMath::Min(Scene.ExposureEV+.10f,3.f);
+    Scene.ExposureEV=FMath::Min(Scene.ExposureEV+.25f,3.f);
     Scene.BloomGain*=.9f;
 }
 #include "SolarStyle.inl"
