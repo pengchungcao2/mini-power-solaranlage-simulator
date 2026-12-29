@@ -21,6 +21,8 @@ inline bool Build::rotatePanel(int i)
     const auto previous=pose[i];
     const auto at=panelAnchor(i);
     const bool turned=!transposed(i);
+    // A framed module is too long to hang upright from the balcony railing.
+    if(turned && balcony() && !balconyFits(length())) return false;
     locatePanel(i,at.u,at.v,turned);
     if(layoutOK()) return true;
     // Keep every other module fixed. First try a short slide to a boundary

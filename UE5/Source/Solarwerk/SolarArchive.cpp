@@ -431,6 +431,14 @@ bool validLayout(Build& b,bool allowLegacy)
         if(!within(d.variant,0,1000000) || !position || !d.sizeOK()) return false;
     }
     if(!b.design.valid(b) || (!b.park() && !retrofit::portsIntact(b)) || !tigoLayoutOK(b)) return false;
+    // An earlier version let a framed module hang upright on the balcony.
+    // Such a paid layout still opens with its module where it was.
+    b.balconyKept=false;
+    if(b.balcony() && !b.layoutOK())
+    {
+        b.balconyKept=true;
+        if(!b.layoutOK()) b.balconyKept=false;
+    }
     if(b.layoutOK())
     {
         if(b.wireLength()>0.) return true;

@@ -53,6 +53,8 @@ struct HomeState
     Game g;
     Life l;
     int award=156;
+    // Recreates a layout paid for before the railing check.
+    bool keepUpright=false;
     bool store(const fs::path& p) const { return archive::save(p.wstring().c_str(),g,l,award); }
     bool open(const fs::path& p) { return archive::load(p.wstring().c_str(),g,l,award); }
     void start(Site site,int unit,int panels,bool freePlay=true,int panel=1,bool legacyDirect=false,
@@ -80,6 +82,14 @@ struct HomeState
         }
         g.plan(freePlay);
         if(turnFirst) assert(g.cfg.rotatePanel(0));
+        if(keepUpright)
+        {
+            assert(!g.cfg.rotatePanel(0) && !g.cfg.transposed(0));
+            g.cfg.balconyKept=true;
+            const auto at=g.cfg.panelAnchor(0);
+            g.cfg.locatePanel(0,at.u,at.v,true);
+            assert(g.cfg.transposed(0) && g.cfg.layoutOK());
+        }
         if(custom)
         {
             auto& d=g.cfg.design;
@@ -453,6 +463,25 @@ void mixedOrientation(const fs::path& dir)
     }
     assert(restored.store(copy) && read(slot)==read(copy));
     std::puts("PASS archive: mixed aspects retained, unchanged yaw and byte-identical resave");
+}
+
+void uprightBalcony(const fs::path& dir)
+{
+    // Framed modules no longer turn upright on the balcony: the lower edge
+    // would hang past the floor. A layout paid for earlier still opens.
+    HomeState paid,opened;
+    paid.keepUpright=true;
+    paid.start(Site::Balcony,3,1,true,1);
+    const auto slot=dir/"UprightBalcony.swa",copy=dir/"UprightBalconyCopy.swa";
+    assert(paid.store(slot) && opened.open(slot));
+    auto& b=opened.g.cfg;
+    assert(b.balconyKept && !b.legacyEquipment && b.transposed(0) && b.layoutOK());
+    assert((b.center(0)-paid.g.cfg.center(0)).size()<.001);
+    assert(opened.store(copy) && read(slot)==read(copy));
+    auto fresh=b;
+    fresh.balconyKept=false;
+    assert(!fresh.layoutOK());
+    std::puts("PASS archive: upright framed balcony module from an earlier layout retained, byte-identical resave");
 }
 
 void unavailableLead(const fs::path& dir)
@@ -2073,6 +2102,7 @@ int main(int argc,char** argv)
     historicLead(dir);
     paidMove(dir);
     mixedOrientation(dir);
+    uprightBalcony(dir);
     unavailableLead(dir);
     pendingRelocation(dir);
     retainedConnection(dir);

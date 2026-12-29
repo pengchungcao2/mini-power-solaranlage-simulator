@@ -211,6 +211,8 @@ inline bool Build::panelPositionOK(int i) const
         return false;
     if(panelRoof(i) && (items || s!=site || (!large() && !emptyLot)) && hitsRoofObject(at.u,at.v,halfX,halfY))
         return false;
+    // Too tall for the railing: the lower edge would pass the balcony floor.
+    if(s==Site::Balcony && !balconyKept && !balconyFits(panelHeight(i))) return false;
     if(s==site) return true;
     if(s==Site::Wall)
     {

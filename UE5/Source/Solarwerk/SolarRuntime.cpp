@@ -1727,7 +1727,10 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
         }
         else if(!Proposed.rotatePanel(G.selected))
         {
-            Message(TEXT("Zum Drehen etwas Platz schaffen."));
+            // A framed module is too long to hang upright from the railing.
+            const bool TooTall=B.balcony() && B.panelSite(G.selected)==solar::Site::Balcony &&
+                !B.transposed(G.selected) && !B.balconyFits(B.length());
+            Message(TooTall?TEXT("Hochkant reicht das Modul unter den Balkonboden."):TEXT("Zum Drehen etwas Platz schaffen."));
             return;
         }
         G.snapshot();

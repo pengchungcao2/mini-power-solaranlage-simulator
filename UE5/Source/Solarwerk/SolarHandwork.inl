@@ -21,23 +21,34 @@
             // Two installers work from the deck. Carry handles stay on the
             // rear channels so both sets of gloves follow the same rigid
             // transform as the travelling hooks, independently of the view.
+            // Near the railing the handles ride above the handrail on the
+            // hooks, so neither gloves nor stems pass through it.
+            namespace crew=solar::balconycrew;
             const int I=G.index;
             const auto Axis=PanelPose.GetUnitAxis(EAxis::Y);
+            const auto Along=PanelPose.GetUnitAxis(EAxis::X),Rear=-PanelPose.GetUnitAxis(EAxis::Z);
             const auto Delta=PanelPose.GetRotation()*PoseOf(B,I).Inverse();
             const auto Up=FVector::UpVector;
             for(int S:{-1,1}){
                 const auto Crown=PanelPose.GetLocation()+Delta.RotateVector(solarpaint::P(B.handrailHook(I,S)-B.center(I)));
-                const double Reach=std::clamp(Crown.Z-B.platform()-128.,11.,91.);
+                const double Reach=Crown.Z-B.platform()-crew::handle(Crown.Z-B.platform());
                 const auto Fix=Crown-Delta.RotateVector(Up)*Reach;
                 const auto Grip=Fix+FVector::ForwardVector*3.1;
-                Beam(Fix-FVector::ForwardVector*5.8,Grip,2.66,solarpaint::Iron,true);
+                // The stem leaves the rear channel where the handle is level
+                // with it, otherwise it stands on the hook.
+                const auto Channel=PanelPose.GetLocation()+Axis*(S*B.hookV(I))+Rear*((B.flex()?.46:1.75)+.9);
+                const double Level=Along.Z>.3?(Fix.Z-Channel.Z)/Along.Z:1.e9;
+                if(std::abs(Level)<=B.holeU()+1.5)Beam(Channel+Along*Level,Grip,2.66,solarpaint::Iron,true);
+                else{
+                    Beam(Crown,Fix,2.2,solarpaint::Iron,true);
+                    Beam(Fix-FVector::ForwardVector*1.2,Grip,2.66,solarpaint::Iron,true);
+                }
                 Beam(Grip-Axis*18.,Grip+Axis*18.,2.8,solarpaint::Gold,true);
                 for(double D:{-1.,1.})Beam(Grip+Axis*(D*9.),Grip+Axis*(D*18.),3.14,solarpaint::Rubber,true);
-                const double Raised=std::clamp((Grip.Z-B.platform()-142.)/32.,0.,1.);
-                const double Foot=std::clamp(Grip.X+48.-Raised*10.,23.,B.house().front-18.);
+                const auto Feet=crew::feet(B,I,S,{Grip.X,Grip.Y,Grip.Z});
                 const double Walk=G.step==Step::Carry?std::sin(UE_PI*std::clamp(Phase/BalconyCarrySeconds,0.,1.)):0.;
-                UpgradeWorker({Foot,Grip.Y,B.platform()},-FVector::ForwardVector,Grip-Axis*14.,Grip+Axis*14.,
-                    Walk*.45,Phase*8.+S,Phase);
+                UpgradeWorker(solarpaint::P(Feet),-FVector::ForwardVector,Grip-Axis*14.,Grip+Axis*14.,
+                    Walk*crew::walk,Phase*8.+S,Phase);
             }
             return;
         }
