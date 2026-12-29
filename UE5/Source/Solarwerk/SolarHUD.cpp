@@ -2248,6 +2248,21 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
     {
         const int Lead=G.socketLead();
         if(Lead<0) return;
+        // What matters when two couplers are joined, under the task card.
+        {
+            Round(32,155,443,170,26,rgb(0x1e3c5a,.10f));
+            Round(32,152,443,168,24,Ink);
+            Caps(56,166,TEXT("Beim Stecken beachten"),13.5f,Soft,396);
+            const TCHAR* Rules[]={TEXT("Plus an Plus, Minus an Minus"),TEXT("Einschieben, bis es hörbar klickt"),
+                TEXT("Nie unter Last stecken oder trennen"),TEXT("Leitung ohne Zug und ohne Knick führen"),
+                TEXT("Stecker nie auf den Boden oder ins Wasser legen")};
+            for(int I=0;I<5;++I)
+            {
+                const float RowY=191.f+I*24.f;
+                Round(57,RowY+6.5f,7,7,3.5f,Accent);
+                Typeface(76,RowY,Rules[I],16.5f,Snow,376,false,0);
+            }
+        }
         const int Port=B.separateRacks()?B.inputFor(Lead)+1:G.leadPort(Lead)+1;
         const bool Routing=G.links<B.count;
         const int Ways=B.branchCount(G.leadPort(Lead));
