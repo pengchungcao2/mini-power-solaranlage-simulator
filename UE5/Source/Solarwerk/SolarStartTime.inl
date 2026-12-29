@@ -105,7 +105,7 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
     Round(307,139,826,539,30,rgb(0x1e3c5a,.14f));
     Round(307,131,826,539,28,rgb(0xffffff));
     FaceTracking=95;
-    DrawFace(350,165,Local(Trial?TEXT("TESTSTAND    /    PAUSIERT"):TEXT("DAUERBETRIEB    /    PAUSIERT")).ToUpper(),14,Mint,440,false,1);
+    DrawFace(350,165,SolarShout(Local(Trial?TEXT("TESTSTAND    /    PAUSIERT"):TEXT("DAUERBETRIEB    /    PAUSIERT"))),14,Mint,440,false,1);
     FaceTracking=0;
     DrawFace(349,193,Local(F.confirm?(Trial?TEXT("Vergleich neu starten?"):TEXT("Wieder bei Tag 1 starten?")):
         TEXT("Startzeit festlegen")),36,Snow,738,false,3);
@@ -115,7 +115,7 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
     {
         Round(350,260,737,104,20,Teal);
         FaceTracking=95;
-        DrawFace(376,279,Local(Trial?TEXT("NEUER TESTBEGINN"):TEXT("TAG 1")).ToUpper(),14,Mint,645,false,1);
+        DrawFace(376,279,SolarShout(Local(Trial?TEXT("NEUER TESTBEGINN"):TEXT("TAG 1"))),14,Mint,645,false,1);
         FaceTracking=0;
         DrawFace(375,305,Local(When),32,Snow,685,false,3);
         Label(350,388,Trial?TEXT("Alle Testreihen starten gemeinsam mit leeren Zählern."):
@@ -141,7 +141,7 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
         const bool Chosen=F.focus==I;
         const auto Accent=F.valid(I)?Mint:Coral;
         FaceTracking=95;
-        DrawFace(R.center(),270,Local(Captions[I]).ToUpper(),13.5f,Chosen?Accent:Soft,R.w,true,1);
+        DrawFace(R.center(),270,SolarShout(Local(Captions[I])),13.5f,Chosen?Accent:Soft,R.w,true,1);
         FaceTracking=0;
         for(int Sign:{1,-1})
         {

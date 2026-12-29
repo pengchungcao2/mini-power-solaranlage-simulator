@@ -10,7 +10,7 @@
     auto Caps=[&](float X,float Y,const FString& Text,float Width,const FLinearColor& Tint)
     {
         FaceTracking=95;
-        DrawFace(X,Y,Local(Text).ToUpper(),13.5f,Tint,Width,false,1);
+        DrawFace(X,Y,SolarShout(Local(Text)),13.5f,Tint,Width,false,1);
         FaceTracking=0;
     };
     // Break a translated sentence at spaces. Measured at spaces only.

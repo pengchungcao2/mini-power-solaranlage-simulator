@@ -78,7 +78,7 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     auto Caps=[&](float X,float Y,const FString& Text,float Width,bool Center,const FLinearColor& Tint)
     {
         FaceTracking=95;
-        DrawFace(X,Y,Local(Text).ToUpper(),13.5f,Tint,Width,Center,1);
+        DrawFace(X,Y,SolarShout(Local(Text)),13.5f,Tint,Width,Center,1);
         FaceTracking=0;
     };
     auto Summary=[&](int I,const TCHAR* Caption,const FString& Value,const FLinearColor& Tint)
@@ -232,10 +232,10 @@ void ASolarHUD::UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double G
     {
         const float X=Sheet.x+22.f+BlockWidth*Block;
         FaceTracking=95;
-        DrawFace(X,Sheet.y+10,Local(TEXT("Jahresvergleich")).ToUpper(),13.5f,Soft,230,false,1);
-        DrawFace(X+322,Sheet.y+10,Local(TEXT("Vorher")).ToUpper(),13.5f,Soft,118,true,1);
-        DrawFace(X+446,Sheet.y+10,Local(TEXT("Nachher")).ToUpper(),13.5f,Mint,118,true,1);
-        DrawFace(X+596,Sheet.y+10,Local(TEXT("Differenz")).ToUpper(),13.5f,Soft,132,true,1);
+        DrawFace(X,Sheet.y+10,SolarShout(Local(TEXT("Jahresvergleich"))),13.5f,Soft,230,false,1);
+        DrawFace(X+322,Sheet.y+10,SolarShout(Local(TEXT("Vorher"))),13.5f,Soft,118,true,1);
+        DrawFace(X+446,Sheet.y+10,SolarShout(Local(TEXT("Nachher"))),13.5f,Mint,118,true,1);
+        DrawFace(X+596,Sheet.y+10,SolarShout(Local(TEXT("Differenz"))),13.5f,Soft,132,true,1);
         FaceTracking=0;
         Box(X,Sheet.y+29,662,1,Edge);
     }

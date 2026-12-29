@@ -340,6 +340,24 @@ template<int32 N> inline int move(const int (&Rows)[N],int Row,int By)
 }
 }
 
+// FString::ToUpper raises a to z only. Captions in the other languages
+// carry accented and Cyrillic letters, which must rise with the rest.
+inline FString SolarShout(FString Caption)
+{
+    Caption.ToUpperInline();
+    for(int32 At=0;At<Caption.Len();++At)
+    {
+        TCHAR& Letter=Caption[At];
+        const uint32 Code=uint32(Letter);
+        if((Code>=0x00e0 && Code<=0x00fe && Code!=0x00f7) || (Code>=0x0430 && Code<=0x044f)) Letter=TCHAR(Code-0x20);
+        else if(Code>=0x0450 && Code<=0x045f) Letter=TCHAR(Code-0x50);
+        else if(Code==0x00ff) Letter=TCHAR(0x0178);
+        else if(((Code>=0x0100 && Code<=0x012f) || (Code>=0x0132 && Code<=0x0137) || (Code>=0x014a && Code<=0x0177) ||
+            (Code>=0x0218 && Code<=0x021b) || Code==0x0491) && (Code&1u)) Letter=TCHAR(Code-1);
+        else if(((Code>=0x0139 && Code<=0x0148) || (Code>=0x0179 && Code<=0x017e)) && !(Code&1u)) Letter=TCHAR(Code-1);
+    }
+    return Caption;
+}
 namespace solarui
 {
 extern const TCHAR* const Sites[];

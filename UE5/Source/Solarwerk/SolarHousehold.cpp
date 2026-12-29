@@ -1017,7 +1017,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         const auto Caps=[&](float X,float Y,const FString& Text,float Height,const FLinearColor& Tint,float Width)
         {
             FaceTracking=95;
-            DrawFace(X,Y,Text.ToUpper(),Height,Tint,Width,false,1);
+            DrawFace(X,Y,SolarShout(Text),Height,Tint,Width,false,1);
             FaceTracking=0;
         };
         // Figure in the display face, unit after it in the secondary colour.

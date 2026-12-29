@@ -340,7 +340,7 @@ void ASolarHUD::UpgradeReturns(const ASolarPawn& Pawn)
     auto Column=[&](float X,const TCHAR* Caption,const FString& Value,const FLinearColor& Tint){
         // Tracked caps over a figure in the display face, as on the cards.
         FaceTracking=95;
-        DrawFace(X,580,Local(Caption).ToUpper(),13.5f,Soft,190,true,1);
+        DrawFace(X,580,SolarShout(Local(Caption)),13.5f,Soft,190,true,1);
         FaceTracking=0;
         DrawFace(X,600,Local(Value),26,Tint,190,true,3);
     };

@@ -1226,7 +1226,7 @@ void ASolarHUD::Menu(const ASolarPawn& P)
     {
         const bool On=P.Row==Index && !Fixed;
         FaceTracking=95;
-        DrawFace(R.x+1,R.y-21,Local(Caption).ToUpper(),13.5f,On?Mint:Soft,R.w-3,false,1);
+        DrawFace(R.x+1,R.y-21,SolarShout(Local(Caption)),13.5f,On?Mint:Soft,R.w-3,false,1);
         FaceTracking=0;
         Round(R.x,R.y,R.w,R.h,12,On?Teal:Fixed?Panel:Sub);
         if(On) Box(R.x+12,R.y+R.h-3,R.w-24,3,Mint);
@@ -1984,7 +1984,7 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
     Round(32,31,345,86,26,rgb(0x1e3c5a,.10f));
     Round(32,28,345,84,24,Ink);
     FaceTracking=95;
-    DrawFace(54,43,Local(TEXT("RESTBUDGET     /     BEZAHLT")).ToUpper(),13.5f,Mint,301,false,1);
+    DrawFace(54,43,SolarShout(Local(TEXT("RESTBUDGET     /     BEZAHLT"))),13.5f,Mint,301,false,1);
     FaceTracking=0;
     {
         const FString Amount=Local(Euros(G.balanceCents));
@@ -2146,7 +2146,7 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
     const auto Caps=[&](float X,float Y,const FString& Text,float Height,const FLinearColor& Tint,float Width)
     {
         FaceTracking=95;
-        DrawFace(X,Y,this->Local(Text).ToUpper(),Height,Tint,Width,false,1);
+        DrawFace(X,Y,SolarShout(this->Local(Text)),Height,Tint,Width,false,1);
         FaceTracking=0;
     };
     const auto Figure=[&](float X,float Y,const FString& Reading,float Height,const FLinearColor& Tint,float Width)
@@ -2586,7 +2586,7 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     const auto Caps=[&](float X,float Y,const FString& Text,float Height,const FLinearColor& Tint,float Width)
     {
         FaceTracking=95;
-        DrawFace(X,Y,Local(Text).ToUpper(),Height,Tint,Width,false,1);
+        DrawFace(X,Y,SolarShout(Local(Text)),Height,Tint,Width,false,1);
         FaceTracking=0;
     };
     const auto Figure=[&](float X,float Y,const FString& Reading,float Height,const FLinearColor& Tint,float Width)
@@ -2730,7 +2730,7 @@ void ASolarHUD::TimePanel(const ASolarPawn& PlayerView)
     const auto Caps=[&](float X,float Y,const FString& Text,float Height,const FLinearColor& Tint,float Width)
     {
         FaceTracking=95;
-        DrawFace(X,Y,Local(Text).ToUpper(),Height,Tint,Width,false,1);
+        DrawFace(X,Y,SolarShout(Local(Text)),Height,Tint,Width,false,1);
         FaceTracking=0;
     };
     const auto Figure=[&](float X,float Y,const FString& Reading,float Height,const FLinearColor& Tint,float Width)

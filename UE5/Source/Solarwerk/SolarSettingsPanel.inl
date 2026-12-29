@@ -48,7 +48,7 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     const auto Caps=[&](float X,float Y,const FString& Text,float Height,float Width)
     {
         FaceTracking=95;
-        DrawFace(X,Y,Local(Text).ToUpper(),Height,Snow,Width,false,1);
+        DrawFace(X,Y,SolarShout(Local(Text)),Height,Snow,Width,false,1);
         FaceTracking=0;
     };
     for(int D:{-1,1}) Line(ExitButton.center()-8,ExitButton.mid()-D*8,ExitButton.center()+8,ExitButton.mid()+D*8,2.4f,Snow);

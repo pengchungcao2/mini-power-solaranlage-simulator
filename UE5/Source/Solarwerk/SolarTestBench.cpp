@@ -1288,7 +1288,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             const auto* Sheets=LabSheets(PlayerView);
             const int Leaf=FMath::Clamp(PlayerView.LabSheetPage,0,solar::labspecs::pageCount-1);
             FaceTracking=95;
-            DrawFace(X+15,562,Local(FString(UTF8_TO_TCHAR(solar::labspecs::pageNames[Leaf]))).ToUpper(),14.5f,Accent,320,false,1);
+            DrawFace(X+15,562,SolarShout(Local(FString(UTF8_TO_TCHAR(solar::labspecs::pageNames[Leaf])))),14.5f,Accent,320,false,1);
             FaceTracking=0;
             for(int Dir:{-1,1})
             {
@@ -1325,7 +1325,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             const auto Leaf=balanceTurn(Col);
             Hover(Leaf.x,Leaf.y,Leaf.w,Leaf.h,6);
             FaceTracking=95;
-            DrawFace(X+15,563,Local(WeatherPage?TEXT("Wetterjahr"):TEXT("Tarif 2025")).ToUpper(),13.5f,Soft,98,false,1);
+            DrawFace(X+15,563,SolarShout(Local(WeatherPage?TEXT("Wetterjahr"):TEXT("Tarif 2025"))),13.5f,Soft,98,false,1);
             FaceTracking=0;
             Line(Leaf.x+Leaf.w-11,Leaf.mid()-4,Leaf.x+Leaf.w-7,Leaf.mid(),1.5f,Soft);
             Line(Leaf.x+Leaf.w-11,Leaf.mid()+4,Leaf.x+Leaf.w-7,Leaf.mid(),1.5f,Soft);

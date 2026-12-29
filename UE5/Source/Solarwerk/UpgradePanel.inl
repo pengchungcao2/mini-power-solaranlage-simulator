@@ -111,7 +111,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
     Label(322,82,TEXT("Pausiert   ·   Montagelicht"),19,Mint,225);
     {
         const float RightEdge=1044.f;
-        const FString Head=Local(TEXT("Guthaben")).ToUpper();
+        const FString Head=SolarShout(Local(TEXT("Guthaben")));
         FaceTracking=95;
         const float HeadWide=FMath::Min(200.f,FaceWidth(Head,13.5f,1));
         DrawFace(RightEdge-HeadWide,47,Head,13.5f,Soft,HeadWide,false,1);
