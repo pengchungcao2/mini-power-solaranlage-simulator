@@ -74,7 +74,7 @@ const solar::labspecs::Sheet* LabSheets(const ASolarPawn& P)
         // running hour, in steps of a hundredth of a percent and half a degree.
         const double Trip=Result.wh?Result.cycle.roundTrip:-1.;
         const double Outdoor=FMath::RoundToDouble(Test.live(Col).batteryCelsius()*2.)*.5;
-        const int TripKey=FMath::RoundToInt(Trip*10000.),HeatKey=FMath::RoundToInt(Outdoor*2.);
+        const int TripKey=int32(FMath::RoundToInt(Trip*10000.)),HeatKey=int32(FMath::RoundToInt(Outdoor*2.));
         if(Now==Keys[Col] && Limits[Col][0]==Watts && Limits[Col][1]==Top && Limits[Col][2]==TripKey && Limits[Col][3]==HeatKey) continue;
         Keys[Col]=Now;
         Limits[Col][0]=Watts; Limits[Col][1]=Top; Limits[Col][2]=TripKey; Limits[Col][3]=HeatKey;
@@ -90,7 +90,7 @@ FString SheetText(const solar::labspecs::Line& Row,const solar::labspecs::Cell& 
     const auto Trim=[](double Value){ return Num(Value,FMath::IsNearlyEqual(Value,FMath::RoundToDouble(Value),1.e-6)?0:1); };
     switch(Row.form)
     {
-        case Form::Count: return FString::FromInt(FMath::RoundToInt(Cell.a));
+        case Form::Count: return FString::FromInt(int32(FMath::RoundToInt(Cell.a)));
         case Form::Watts: return Num(Cell.a,0)+TEXT(" W");
         case Form::WattsFine: return Num(Cell.a,1)+TEXT(" W");
         case Form::Volts: return Trim(Cell.a)+TEXT(" V");
@@ -103,8 +103,8 @@ FString SheetText(const solar::labspecs::Line& Row,const solar::labspecs::Cell& 
         case Form::PercentRange: return Num(Cell.a,0)+TEXT("–")+Num(Cell.b,0)+TEXT(" %");
         case Form::KWh: return Num(Cell.a,2)+TEXT(" kWh");
         case Form::MWh: return Num(Cell.a,1)+TEXT(" MWh");
-        case Form::Years: return FString::Printf(TEXT("%d Jahre"),FMath::RoundToInt(Cell.a));
-        case Form::Cycles: return FString::FromInt(FMath::RoundToInt(Cell.a));
+        case Form::Years: return FString::Printf(TEXT("%d Jahre"),int32(FMath::RoundToInt(Cell.a)));
+        case Form::Cycles: return FString::FromInt(int32(FMath::RoundToInt(Cell.a)));
         case Form::Size: return Trim(Cell.a)+TEXT(" × ")+Trim(Cell.b)+TEXT(" × ")+Trim(Cell.c)+TEXT(" cm");
     }
     return TEXT("–");
