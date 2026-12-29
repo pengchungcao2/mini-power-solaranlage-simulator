@@ -2482,6 +2482,27 @@ public:
             ClearStorageWall(B,I,Line);
             ClearRackFeet(B,Line);
         }
+        // HIT on the ground floor: the lead climbs the front of the cover and
+        // crosses the lid to the inlet on top. The paid route hugs both faces,
+        // so the 12.6 mm jacket cut 6 mm into the edge of the cover. Draw the
+        // riser 4.5 mm further out and the crossing 5 mm higher. Display only.
+        if(Line.valid && !Split && !Micro && !Solix && B.unit>=8 && B.unit<16 &&
+           B.unitAnchor().face==solar::Face::EG && Line.size>=4){
+            auto& LidFoot=Line.points[Line.size-4];
+            auto& LidEdge=Line.points[Line.size-3];
+            auto& LidOver=Line.points[Line.size-2];
+            const solar::V LidTip=Line.points[Line.size-1];
+            const solar::V LidSpan{LidOver.x-LidEdge.x,LidOver.y-LidEdge.y,0.};
+            const double LidRun=LidSpan.size();
+            if(LidRun>8. && LidOver.z>LidEdge.z-.01 && LidEdge.z-LidFoot.z>20. &&
+               std::abs(LidEdge.x-LidFoot.x)+std::abs(LidEdge.y-LidFoot.y)<.01 &&
+               LidOver.z>LidTip.z && std::abs(LidOver.x-LidTip.x)+std::abs(LidOver.y-LidTip.y)<.01){
+                const solar::V LidOut=LidSpan*(-.45/LidRun);
+                LidFoot=LidFoot+LidOut;
+                LidEdge=LidEdge+LidOut+solar::V{0.,0.,.5};
+                LidOver=LidOver+solar::V{0.,0.,.5};
+            }
+        }
         // The last few centimetres move with the plug and glove. Keep the
         // long paid run in the static batch, up to the raised elbow.
         if(!Micro && !Solix && !Split && LooseTail && Line.valid && Line.size>=2) --Line.size;
