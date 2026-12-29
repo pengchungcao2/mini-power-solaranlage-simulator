@@ -40,6 +40,7 @@ if(Editor.outlet.active)
     return;
 }
 const solar::HouseMap Drawing(B,SiteEdit.face);
+#include "SolarHouseShapeInput.inl"
 if(SiteEdit.dragging)
 {
     if(Cursor) SiteEdit.drag(B,Drawing.pick(X,Y));

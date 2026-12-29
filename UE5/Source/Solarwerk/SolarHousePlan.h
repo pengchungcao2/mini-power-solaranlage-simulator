@@ -1,6 +1,7 @@
 #pragma once
 #include "SolarLayout.h"
 #include "SolarHouseTools.h"
+#include "SolarHouseShape.h"
 
 namespace solar
 {
@@ -56,6 +57,7 @@ inline bool Build::placeHousePanels()
 struct HouseEditor
 {
     HouseTools tools{};
+    ShellDrag shell{}; // edge, rail and knob pulls on the outline (SolarHouseShape.h)
     int page=0, floor=0;
     bool active=false,drawing=false,dragging=false;
     Face face=Face::Roof;
@@ -359,3 +361,4 @@ inline int roofHandle(const HouseEditor& e,const Build& b,const HouseMap& map,fl
     return -1;
 }
 }
+#include "SolarHouseShapeTools.h"
