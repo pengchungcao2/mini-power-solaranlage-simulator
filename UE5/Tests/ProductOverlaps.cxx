@@ -251,6 +251,7 @@ struct Recorder {
         const auto& b=g.cfg;
         Equipment(g,true);
         if(!g.acProfessional()) {role="cable-ac";ACEquipmentLead(b);}
+        CrossLeads(b);
         for(int i=0;i<b.count;++i){
             role="cable-pv"+std::to_string(i+1);
             Harness(b,i,false,false);

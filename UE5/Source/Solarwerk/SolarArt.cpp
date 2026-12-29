@@ -2349,6 +2349,71 @@ public:
         });
     }
 
+    // Where the leads of two modules cross on the same surface, the lead of
+    // the later module passes over the earlier one instead of through it.
+    // CrossLeads() fills the tables once per pass. Without it they are empty
+    // and Harness draws every lead on its paid route as before.
+    struct LeadHopTable { int Count=0; solar::V At[10]; solar::V Up[10]; };
+    LeadHopTable LeadHops[solar::energy::maxPanels];
+    void CrossLeads(const solar::Build& B)
+    {
+        for(auto& Table:LeadHops)Table.Count=0;
+        // One route search per module, as Harness does itself. Larger
+        // arrays keep their plain crossings.
+        constexpr int Most=24;
+        const int Count=B.count;
+        if(Count<2 || Count>Most)return;
+        static thread_local solar::Wire Routes[Most];
+        for(int I=0;I<Count;++I)Routes[I]=B.route(I);
+        for(int I=1;I<Count;++I){
+            const auto& Mine=Routes[I];
+            if(!Mine.valid)continue;
+            auto& Table=LeadHops[I];
+            for(int K=0;K<I;++K){
+                const auto& Other=Routes[K];
+                if(!Other.valid)continue;
+                for(int J=1;J<Mine.size;++J){
+                    if(J==Mine.rail)continue;
+                    const solar::V A=Mine.points[J-1],AB=Mine.points[J]-A;
+                    const double LA=AB.size();
+                    if(LA<12.)continue;
+                    const solar::V U=AB*(1./LA);
+                    for(int L=1;L<Other.size;++L){
+                        if(L==Other.rail)continue;
+                        const solar::V C=Other.points[L-1],CD=Other.points[L]-C;
+                        const double LC=CD.size();
+                        if(LC<4.)continue;
+                        const solar::V W=CD*(1./LC);
+                        const double Cos=U.dot(W);
+                        // Under 20 degrees the two run as a bundle.
+                        if(std::abs(Cos)>.94)continue;
+                        // Closest points of the two lines.
+                        const solar::V R=A-C;
+                        const double D=U.dot(R),E=W.dot(R);
+                        const double S=(Cos*E-D)/(1.-Cos*Cos),T=E+Cos*S;
+                        if(S<6. || S>LA-6. || T<.5 || T>LC-.5)continue;
+                        const solar::V Here=A+U*S,There=C+W*T;
+                        // Only leads on the same surface meet.
+                        if((Here-There).size()>1.1)continue;
+                        solar::V N{U.y*W.z-U.z*W.y,U.z*W.x-U.x*W.z,U.x*W.y-U.y*W.x};
+                        const double Size=N.size();
+                        if(Size<1.e-6)continue;
+                        N=N*(1./Size);
+                        // Away from the roof or the lawn, and off the wall.
+                        if(std::abs(N.z)>.2?N.z<0.:N.x>0.)N=N*(-1.);
+                        bool Known=Table.Count>=10;
+                        for(int H=0;H<Table.Count && !Known;++H)
+                            Known=(Table.At[H]-Here).size()<9.5;
+                        if(Known)continue;
+                        Table.At[Table.Count]=Here;
+                        Table.Up[Table.Count]=N;
+                        ++Table.Count;
+                    }
+                }
+            }
+        }
+    }
+
     void Harness(const solar::Build& B,int I,bool Active,bool Plan,double Unplug=0.,bool OpenString=false,
                  bool Draft=false,bool LooseTail=false,bool TrunkOnly=false,int SeatedPole=0)
     {
@@ -2435,6 +2500,52 @@ public:
                 });
             }
         };
+        // Rise over a crossed lead in a short arch. The planning view keeps
+        // the plain route under its handles.
+        static const LeadHopTable NoHops;
+        const LeadHopTable& Hops=Plan || I<0 || I>=solar::energy::maxPanels?NoHops:LeadHops[I];
+        const double HopRise=Micro || Split?2.:1.45;
+        constexpr double HopHalf=4.6,HopTop=1.2;
+        auto HopSegment=[&](FVector Start,FVector End){
+            const FVector Whole=End-Start;
+            const double Length=Whole.Size();
+            if(!Hops.Count || Length<2.*HopHalf+1.){CableSegment(Start,End);return;}
+            const FVector Dir=Whole/Length;
+            double Stations[10];
+            FVector Rises[10];
+            int Used=0;
+            for(int K=0;K<Hops.Count;++K){
+                const FVector Offset=P(Hops.At[K])-Start;
+                const double T=FVector::DotProduct(Offset,Dir);
+                if(T<HopHalf+.4 || T>Length-HopHalf-.4)continue;
+                // Further than 6 mm from this run: the crossing lies on another one.
+                if((Offset-Dir*T).SizeSquared()>.36)continue;
+                int At=Used++;
+                for(;At>0 && Stations[At-1]>T;--At){Stations[At]=Stations[At-1];Rises[At]=Rises[At-1];}
+                Stations[At]=T;
+                Rises[At]=P(Hops.Up[K])*HopRise;
+            }
+            FVector From=Start;
+            double Reached=0.;
+            for(int K=0;K<Used;++K){
+                const double Lo=Stations[K]-HopHalf,Hi=Stations[K]+HopHalf;
+                if(Lo<Reached)continue;
+                const FVector Foot=Start+Dir*Lo,Down=Start+Dir*Hi;
+                if(Lo>Reached+.01)CableSegment(From,Foot);
+                const FVector Crest=Start+Dir*Stations[K]+Rises[K];
+                CableSegment(Foot,Crest-Dir*HopTop);
+                CableSegment(Crest-Dir*HopTop,Crest+Dir*HopTop);
+                CableSegment(Crest+Dir*HopTop,Down);
+                From=Down;
+                Reached=Hi;
+            }
+            if(Length>Reached+.01)CableSegment(From,End);
+        };
+        auto OnHop=[&](FVector Point){
+            for(int K=0;K<Hops.Count;++K)
+                if((P(Hops.At[K])-Point).SizeSquared()<(HopHalf+1.5)*(HopHalf+1.5))return true;
+            return false;
+        };
         const auto Home=B.house();
         // Keep all user handles and metered lengths on the original route.
         // Ease only the visible jacket at a fold, never across a rail end.
@@ -2458,7 +2569,7 @@ public:
             // jacket at its strain relief instead of drawing it to the pin.
             const bool RailPlug=B.unit==3 && J+1==Line.size && !LooseTail && !OpenString;
             const auto Z=End-Tangent*(RailPlug?std::min(2.42,.8*Delta.Size()):R);
-            CableSegment(A,Z);
+            HopSegment(A,Z);
             if(B.paired() && !Plan && std::abs(Start.Z-3.)<.08 && std::abs(End.Z-3.)<.08 && Delta.Size()>5. &&
                Clearance.clear({A.X,A.Y,A.Z},{Z.X,Z.Y,Z.Z},9.)){
                 // Low rubber floor channel with a slightly raised cover.
@@ -2484,9 +2595,10 @@ public:
             for(int K=1;K<=Clips;++K)
             {
                 const auto Seat=FMath::Lerp(Start,End,K/(Clips+1.));
-                // A fixed clip cannot be installed on a detour over the ballast.
+                // A fixed clip cannot be installed on a detour over the ballast
+                // or on the arch over another lead.
                 const solar::V Clip{Seat.X,Seat.Y,Seat.Z};
-                if(!Clearance.clear(Clip,Clip,10.))continue;
+                if(!Clearance.clear(Clip,Clip,10.) || OnHop(Seat))continue;
                 const auto Half=Tangent*.97;
                 Beam(Seat-Half,Seat+Half,2.14,Iron,true);
                 if(!B.park() && std::abs(Seat.X-Home.front+3.)<.08 && Seat.Z<Home.edgeZ)
@@ -2591,6 +2703,8 @@ public:
             }
             if(!G.acProfessional())ACEquipmentLead(B);
         }
+        // Installed leads pass over each other where they cross.
+        if(!G.editing)CrossLeads(B);
         for(int I=0;I<(ExistingPanels<0?B.count:ExistingPanels);++I)
         {
             const auto Work=CoupledRails?*CoupledRails:All?B:G.working(I);
