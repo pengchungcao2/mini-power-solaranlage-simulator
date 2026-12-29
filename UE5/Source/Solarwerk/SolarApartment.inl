@@ -33,6 +33,13 @@
                 Pad(U,V,Bay.hi,C);
             };
             Slab(Centre,0.,-13.,Depth+30.,Width+30.,23.,Flint);
+            // A light studio floor under the cutaway. Without it the hidden
+            // sky showed as a dark navy void behind the white interface cards.
+            // It ends beyond the frame of every room camera, which all look
+            // down by more than thirty degrees.
+            constexpr int Studio=0xdfe5ea;
+            Slab(Centre,0.,-25.6,9000.,9000.,2.,Studio);
+            if(Stairwell) Block(Centre,0.,-330.,9000.,9000.,2.,Studio);
             Slab(Centre,0.,-1.,Depth+30.,Width+30.,1.,FloorStyle>=3?Iron:Timber);
             if(Custom || FloorStyle!=0)
             {
