@@ -140,6 +140,19 @@ Label(538,659,BadInput?(!solar::Decor::validRoofSide(Editor.exactValue(true))?
     Design.drawing?TEXT("Linke Maustaste gedrückt halten und ein Rechteck ziehen."):
     RoofObject?TEXT("Maß anklicken und eingeben   ·   Pfeile für 10 cm, mit Umschalt für 1 cm"):
     TEXT("Objekt anklicken und ziehen   ·   Umschalt + Pfeiltasten für 1 cm"),18,Ready && !BadInput?Mint:Warn,825);
-Label(538,685,RoofObject?FString::Printf(TEXT("%s   ·   0,30 bis 5,00 m   ·   Auf dem Dach ziehen zum Verschieben"),
-    Objects[int(B.decor[Design.selected].item)]):
-    FString::Printf(TEXT("%d Dachobjekte   ·   %d von %d Sperrflächen"),B.items,B.zones,solar::maxZones),16,Soft,812);
+if(Selected && !Design.drawing && Chosen.at.face==Design.face)
+{
+    // Where it sits, measured like the web planner: from the left and from
+    // the upper edge of the surface to the object, along the slope.
+    const double FromLeft=Chosen.at.v-Chosen.halfV+Bounds.side;
+    const double FromTop=(Bounds.hi-Chosen.at.u-Chosen.halfU)/Drawing.cosine;
+    const TCHAR* Sides[]={TEXT("Von links"),TEXT("Von oben")};
+    for(int Axis=0;Axis<2;++Axis)
+    {
+        const auto Area=hp::roofPlace(Axis);
+        Label(Area.x-90,Area.mid()-9,Sides[Axis],16,Soft,84);
+        Counter(Area,Num((Axis?FromTop:FromLeft)*.01,2)+TEXT(" m"),!RoofInput);
+    }
+    Label(1054,hp::roofPlace(0).mid()-9,TEXT("Ecken und Kanten ziehen: Größe in 5-cm-Schritten"),16,Soft,336);
+}
+else Label(538,685,FString::Printf(TEXT("%d Dachobjekte   ·   %d von %d Sperrflächen"),B.items,B.zones,solar::maxZones),16,Soft,812);

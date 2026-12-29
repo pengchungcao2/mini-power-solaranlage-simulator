@@ -202,6 +202,20 @@ if(SiteEdit.roofObject(B)) for(int Axis=0;Axis<2;++Axis) if(Tapped(hp::roofSize(
         TEXT("Nicht genug Platz. Dachobjekt zuerst verschieben."));
     return;
 }
+// The two counters below the drawing move the selection by 10 cm, or by
+// 1 cm with Shift, like the arrow keys.
+if(SiteEdit.selected>=0 && !SiteEdit.drawing)
+    for(int Axis=0;Axis<2;++Axis)
+        if(const int Step=Change(hp::roofPlace(Axis)))
+        {
+            auto At=SiteEdit.rect(B,SiteEdit.selected).at;
+            if(At.face!=SiteEdit.face) break;
+            const double Delta=Precise?1.:10.;
+            if(Axis) At.u-=Step*Delta*Drawing.cosine;
+            else At.v+=Step*Delta;
+            ChangeHouse([&](){SiteEdit.place(B,At); return true;},nullptr);
+            return;
+        }
 // A handle of the selection changes its size. It may lie on the edge of the
 // drawing, so test it before the surface itself.
 if(Click && SiteEdit.selected>=0 && !SiteEdit.drawing)
