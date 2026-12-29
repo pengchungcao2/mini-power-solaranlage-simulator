@@ -389,31 +389,41 @@ void ASolarHUD::Round(float X,float Y,float W,float H,float Radius,const FLinear
         solarui::CutPanel(Canvas,{LeftMargin+Unit*X,TopMargin+Unit*Y},{Unit*W,Unit*H},Unit*Cut,Color);
         return;
     }
+    // "Baukasten" interface of the Miniatur style: rounder corners, and
+    // action fills stand on a hard lower edge like a stacked block.
+    const bool BlockStyle=solarlook::Picture==1 && !(W>700.f && H>500.f);
+    if(BlockStyle) Radius*=1.45f;
+    const bool BlockEdge=BlockStyle && W>=40.f && H>=26.f && H<=120.f && Color==solarui::Gold;
     const float R=FMath::Min(Radius,FMath::Min(W,H)*.5f);
-    const FVector2D Middle(LeftMargin+Unit*(X+W*.5),TopMargin+Unit*(Y+H*.5));
     const int Steps=FMath::Clamp(int(R*.5f),4,22);
     const float Feather=.88f;
-    FLinearColor Clear=Color;
-    Clear.A=0;
-    TArray<FCanvasUVTri> List;
-    List.Reserve(12*(Steps+1));
-    FVector2D Prev=Middle,Outer=Middle;
-    for(int I=0;I<=4*(Steps+1);++I)
+    for(int BlockPass=BlockEdge?0:1;BlockPass<2;++BlockPass)
     {
-        const int J=(I/(Steps+1))%4;
-        const double A=(J+double(I%(Steps+1))/Steps)*UE_DOUBLE_HALF_PI;
-        const FVector2D T(FMath::Cos(A),FMath::Sin(A));
-        const FVector2D D=Middle+FVector2D((J==0||J==3?1.:-1.)*(W*.5-R),(J<2?1.:-1.)*(H*.5-R))*Unit;
-        const auto Point=D+T*(Unit*R-Feather*.5f),EdgePoint=Point+T*Feather;
-        if(I)
+        const FLinearColor BlockTone=BlockPass?Color:solarui::Mint;
+        const float BlockDrop=BlockPass?0.f:4.f;
+        const FVector2D Middle(LeftMargin+Unit*(X+W*.5),TopMargin+Unit*(Y+BlockDrop+H*.5));
+        FLinearColor Clear=BlockTone;
+        Clear.A=0;
+        TArray<FCanvasUVTri> List;
+        List.Reserve(12*(Steps+1));
+        FVector2D Prev=Middle,Outer=Middle;
+        for(int I=0;I<=4*(Steps+1);++I)
         {
-            solarui::AddTriangle(List,Middle,Prev,Point,Color,Color,Color);
-            solarui::AddTriangle(List,Prev,Outer,Point,Color,Clear,Color);
-            solarui::AddTriangle(List,Point,Outer,EdgePoint,Color,Clear,Clear);
+            const int J=(I/(Steps+1))%4;
+            const double A=(J+double(I%(Steps+1))/Steps)*UE_DOUBLE_HALF_PI;
+            const FVector2D T(FMath::Cos(A),FMath::Sin(A));
+            const FVector2D D=Middle+FVector2D((J==0||J==3?1.:-1.)*(W*.5-R),(J<2?1.:-1.)*(H*.5-R))*Unit;
+            const auto Point=D+T*(Unit*R-Feather*.5f),EdgePoint=Point+T*Feather;
+            if(I)
+            {
+                solarui::AddTriangle(List,Middle,Prev,Point,BlockTone,BlockTone,BlockTone);
+                solarui::AddTriangle(List,Prev,Outer,Point,BlockTone,Clear,BlockTone);
+                solarui::AddTriangle(List,Point,Outer,EdgePoint,BlockTone,Clear,Clear);
+            }
+            Prev=Point; Outer=EdgePoint;
         }
-        Prev=Point; Outer=EdgePoint;
+        solarui::Translucent(Canvas,MoveTemp(List));
     }
-    solarui::Translucent(Canvas,MoveTemp(List));
 }
 
 void ASolarHUD::Box(float X,float Y,float W,float H,const FLinearColor& Color)
