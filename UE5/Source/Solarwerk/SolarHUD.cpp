@@ -1624,7 +1624,15 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
             else if(Motion->snapped) Hint=TEXT("Eingerastet   ·   Umschalt zum Lösen");
             else if(Motion->fine) Hint=FString::Printf(TEXT("Frei   ·   %s / %s cm"),*Num(Height,1),*Num(B.across(I),1));
         }
-        if(PanelPlan && Filled.count>0) Hint=FString::Printf(TEXT("Fläche: %d Module · Mit Gerät: %d"),Filled.count,B.count);
+        if(PanelPlan && Filled.count>0)
+        {
+            // Surface count and power while the fill is shown. The reason
+            // for a smaller layout stays next to it.
+            const int Surface=FMath::Max(Filled.surface,Filled.count);
+            if(B.count>=Surface) Hint=FString::Printf(TEXT("Fläche: %d Module · %s kWp"),Surface,*Num(Surface*B.watts()*.001,1));
+            else if(B.count>=B.maxCount()) Hint=FString::Printf(TEXT("Fläche: %d Module · Höchstens %d je Anlage"),Surface,B.count);
+            else Hint=FString::Printf(TEXT("Fläche: %d Module · Mit Gerät: %d"),Surface,B.count);
+        }
         Left=PanelPlan?TEXT("90° drehen"):B.ballast()?TEXT("− 15° drehen"):TEXT("Links anlegen");
         Right=PanelPlan?TEXT("Fläche füllen"):B.ballast()?TEXT("+ 15° drehen"):TEXT("Rechts anlegen");
     }

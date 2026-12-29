@@ -1677,9 +1677,23 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
         int Capacity=0;
         if(Fill)
         {
+            // The fill works on one surface. Say so instead of "no room".
+            if(!B.park() && B.panelCountOn(B.site)!=B.count)
+            {
+                Message(TEXT("Erst alle Module auf dieselbe Fläche legen."));
+                PlanCapacity.count=0;
+                return;
+            }
             const int Placed=Proposed.fillSurface(Capacity,&PlanCapacity);
-            if(Capacity) Message(*FString::Printf(TEXT("Fläche: %d Module · Mit Gerät: %d"),Capacity,Placed));
-            else Message(TEXT("Keine freie Fläche"));
+            // What the surface takes, its power, and why fewer were laid:
+            // forty modules per installation, or the chosen device.
+            const int Surface=FMath::Max(PlanCapacity.surface,Capacity);
+            const FString Power=FString::Printf(TEXT("%.1f"),Surface*Proposed.watts()*.001).Replace(TEXT("."),TEXT(","));
+            if(!Capacity) Message(TEXT("Keine freie Fläche"));
+            else if(Placed>=Surface) Message(*FString::Printf(TEXT("Fläche: %d Module · %s kWp"),Surface,*Power));
+            else if(Placed>=Proposed.maxCount())
+                Message(*FString::Printf(TEXT("Fläche: %d Module · %s kWp · Höchstens %d je Anlage"),Surface,*Power,Placed));
+            else Message(*FString::Printf(TEXT("Fläche: %d Module · %s kWp · Mit Gerät: %d"),Surface,*Power,Placed));
             if(!Placed) { PlanCapacity.count=0; return; }
             ShowCapacity=true;
         }

@@ -15,6 +15,9 @@ constexpr Button undo{362,34,144,43},redo{514,34,144,43},view{666,34,156,43};
 constexpr Button grid{838,34,99,43},dimensions{945,34,128,43};
 constexpr Button roofSize(int axis) { return {76.f+198*axis,577,190,42}; }
 constexpr Button roofEntry(int axis) { return {114.f+198*axis,577,114,42}; }
+// Distance of the selected roof object or reserved patch from the left and
+// from the upper edge of the drawn surface, below the drawing.
+constexpr Button roofPlace(int axis) { return {628.f+258*axis,680,150,30}; }
 constexpr Button minus{1089,34,46,43},fit{1135,34,96,43},plus{1231,34,46,43},overview{1285,34,121,43};
 constexpr Button angle(int i) {return {838.f+i*144.f,34,136,43};}
 constexpr Button storey(int i) { return {76.f+198*i,189,190,39}; }

@@ -58,6 +58,7 @@ static void webPlannerOnGameRoof()
     packing::Result preview{};
     assert(roof.fillSurface(area,&preview)==4);
     assert(area==14 && preview.count==14);
+    assert(preview.surface==14);
     for(int i=0;i<14;++i) assert(preview.slots[i].turned==(i<4 || i>=10));
     assert(roof.layoutOK() && roof.wireLength()>0.);
     std::puts("PASS: game roof 32 degrees, 14 footprints / 4 device inputs, real wiring");

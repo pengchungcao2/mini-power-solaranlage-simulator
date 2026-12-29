@@ -62,6 +62,14 @@ struct HouseEditor
     int selected=-1; // [0,capacity) is a roof object, otherwise a reserved patch
     Anchor origin{},cursor{};
     double grabU=0.,grabV=0.;
+    // Corner and edge handles of the selected roof object or reserved
+    // patch, clockwise from the upper left of the drawing. U grows up the
+    // slope and V to the right. A drag changes the size in 5 cm steps.
+    static constexpr int handleU[8]={1,1,1,0,-1,-1,-1,0};
+    static constexpr int handleV[8]={-1,0,1,1,1,0,-1,-1};
+    static constexpr int resizeStep=5;
+    int handle=-1;
+    NoPanelZone held{};
     static void selectHouse(Build& b)
     {
         b.housePlanned=true;
@@ -102,6 +110,79 @@ struct HouseEditor
         value=old;
         return false;
     }
+    static Anchor handleAt(const NoPanelZone& r,int k)
+    {
+        return {r.at.face,r.at.u+handleU[k]*r.halfU,r.at.v+handleV[k]*r.halfV};
+    }
+    // Take a handle of the current selection. The opposite edge or corner
+    // stays where it is for the whole drag.
+    bool grab(const Build& b,int k)
+    {
+        const auto r=rect(b,selected);
+        if(k<0 || k>=8 || drawing || selected<0 || r.at.face!=face) return false;
+        handle=k;
+        held=r;
+        dragging=true;
+        return true;
+    }
+    // Lengths along the pitch are true lengths for a roof window and a
+    // reserved patch, and a horizontal foot for a stack. The last valid
+    // size is kept when the pointer asks for one that does not fit.
+    bool stretch(Build& b,Anchor at)
+    {
+        if(handle<0 || handle>=8 || selected<0) return false;
+        const bool object=selected<capacity;
+        if(object?!roofObject(b):selected>=capacity+b.zones) return false;
+        const auto limits=b.zoneBounds(face);
+        const double edge=object?6.:0.;
+        const double along=std::cos(b.inclination(face)*rad);
+        const double perU=object && b.decor[selected].item==Item::Chimney?1.:along;
+        const double least=object?double(Decor::minRoofSide):10.;
+        const double most=object?double(Decor::maxRoofSide):1.e9;
+        auto side=[&](int dir,double lo,double hi,double pointer,double low,double high,double per,
+                      double& centre,double& half,int& cm)
+        {
+            if(!dir) return;
+            const double fixed=dir>0?lo:hi;
+            const double room=(dir>0?high-fixed:fixed-low)/per;
+            const double fit=std::min(most,std::floor(room/resizeStep+1.e-6)*resizeStep);
+            // A reserved patch needs 10 cm in plan, which is more on the slope.
+            const double smallest=object?least:std::ceil(least/per/resizeStep-1.e-6)*resizeStep;
+            double size=std::round((dir>0?pointer-fixed:fixed-pointer)/per/resizeStep)*resizeStep;
+            size=std::clamp(size,smallest,std::max(smallest,fit));
+            cm=int(std::lround(size));
+            half=.5*size*per;
+            centre=fixed+dir*half;
+        };
+        double u=held.at.u,v=held.at.v,halfU=held.halfU,halfV=held.halfV;
+        int lengthCm=0,widthCm=0;
+        side(handleU[handle],held.at.u-held.halfU,held.at.u+held.halfU,at.u,
+             limits.lo+edge,limits.hi-edge,perU,u,halfU,lengthCm);
+        side(handleV[handle],held.at.v-held.halfV,held.at.v+held.halfV,at.v,
+             -limits.side+edge,limits.side-edge,1.,v,halfV,widthCm);
+        if(!object)
+        {
+            auto& z=b.zone[selected-capacity];
+            const auto before=z;
+            z={{face,u,v},halfU,halfV};
+            if(b.zonesOK()) return before.at.u!=u || before.at.v!=v || before.halfU!=halfU || before.halfV!=halfV;
+            z=before;
+            return false;
+        }
+        auto& d=b.decor[selected];
+        const auto before=d;
+        // Zero keeps the original size, as in resizeObject.
+        auto store=[](int& value,int cm,int original) { value=cm==original?0:cm; };
+        Decor plain=d;
+        plain.roofWidthCm=plain.roofLengthCm=0;
+        if(lengthCm) store(d.roofLengthCm,lengthCm,plain.roofLength());
+        if(widthCm) store(d.roofWidthCm,widthCm,plain.roofWidth());
+        d.at={face,u,v};
+        if(b.itemOK(selected,true))
+            return before.at.u!=u || before.at.v!=v || before.roofWidth()!=d.roofWidth() || before.roofLength()!=d.roofLength();
+        d=before;
+        return false;
+    }
     bool available(const Build& b,Face f) const
     {
         return f==b.workFace() || (b.has(f) &&
@@ -116,6 +197,7 @@ struct HouseEditor
         }
         selected=-1;
         dragging=drawing=false;
+        handle=-1;
     }
     NoPanelZone rect(const Build& b,int index) const
     {
@@ -168,6 +250,7 @@ struct HouseEditor
     }
     void start(const Build& b,Anchor at)
     {
+        handle=-1;
         if(drawing) { origin=cursor=at; dragging=true; return; }
         selected=-1;
         // Solid details take priority when a reserved area also covers them.
@@ -201,6 +284,7 @@ struct HouseEditor
     {
         if(!dragging) return;
         if(drawing) cursor=at;
+        else if(handle>=0) stretch(b,at);
         else place(b,{face,at.u+grabU,at.v+grabV});
     }
     NoPanelZone preview() const
@@ -211,6 +295,7 @@ struct HouseEditor
     bool release(Build& b)
     {
         dragging=false;
+        handle=-1;
         if(!drawing) return true;
         drawing=false;
         if(b.zones>=maxZones) return false;
@@ -244,4 +329,33 @@ struct HouseMap
                 std::clamp((px-958.)/scale,-area.side,area.side)};
     }
 };
+
+// Half the side of a drawn handle, in canvas units. A small object keeps a
+// free centre for moving, so its handles shrink with it.
+inline float roofHandleReach(const NoPanelZone& r,const HouseMap& map)
+{
+    const double shown=2.*map.scale*std::min(r.halfV,r.halfU/map.cosine);
+    return float(std::clamp(.28*shown,4.,9.));
+}
+// Handle under the pointer, or -1. Corners win over edge centres.
+inline int roofHandle(const HouseEditor& e,const Build& b,const HouseMap& map,float px,float py)
+{
+    if(e.selected<0 || e.drawing || map.face!=e.face) return -1;
+    const auto r=e.rect(b,e.selected);
+    if(r.at.face!=e.face) return -1;
+    const float reach=roofHandleReach(r,map);
+    for(int first:{0,1})
+    {
+        int best=-1;
+        float nearest=reach+.001f;
+        for(int k=first;k<8;k+=2)
+        {
+            const auto a=HouseEditor::handleAt(r,k);
+            const float away=std::max(std::abs(map.x(a.v)-px),std::abs(map.y(a.u)-py));
+            if(away<nearest) { nearest=away; best=k; }
+        }
+        if(best>=0) return best;
+    }
+    return -1;
+}
 }
