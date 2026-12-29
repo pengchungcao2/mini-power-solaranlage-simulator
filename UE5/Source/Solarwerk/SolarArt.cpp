@@ -815,6 +815,15 @@ public:
                 }
                 const bool Guide=Tint==OutlineObject || Tint==OutlineSelected || Tint==OutlineError;
                 if(!CastShadows || Guide || (Shape==0 && Tint==0x6a854e) || (Shape>=92 && Shape<=95 && Set.WasReview)) Slot->SetCastShadow(false);
+                // Clay tiles shade by their slope only. Seen in the engine:
+                // under a low sun every course threw a dark line on the next
+                // one, and the whole roof read as scan lines. The deck below
+                // the tiles still casts the shadow of the roof.
+                if(Tint==Brick || Tint==0x894834 || Tint==0x94452e || Tint==0xb05d43)
+                {
+                    Slot->SetCastShadow(false);
+                    Slot->bCastContactShadow=false;
+                }
             }
             if(Shape>=99 && Shape<=102) ApplyOperatorPose(Slot.Get());
             const int32 Count=Pair.Value.Num();
@@ -2602,7 +2611,8 @@ public:
             // the two 6 mm leads, one of them red, broke up into flickering
             // dashes on the tiles and the wall from the operation camera.
             // The lead in hand and the planning view keep both poles.
-            if(!Plan && !Active){JacketBeam(Clearance,A,Z,1.4,Line.valid?Rubber:Color);return;}
+            // The planning view from above draws it a little heavier still.
+            if(!Active){JacketBeam(Clearance,A,Z,Plan?2.:1.4,Line.valid?Rubber:Color);return;}
             const auto Offset=Split?YOffset(1):HMSPair(1);
             const double Width=Plan && Active?Diameter*.67:Split?.78:.62;
             for(int Pole:{-1,1}){
