@@ -13,6 +13,8 @@ struct FDayGrade
     // Sine of the sun's height at noon on the simulated day. The set writes
     // it before any caller grades a frame. One means a high summer sun.
     static inline float Noon=1.f;
+    // The simulated clock in hours. Households switch their lights by it.
+    static inline float Hour=12.f;
     // The morning veil and the gold belong to the hours next to sunrise and
     // sunset. A fixed height held them all day from November to February,
     // when the sun never climbs past it.

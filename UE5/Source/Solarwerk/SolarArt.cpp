@@ -45,7 +45,7 @@ constexpr int Alloy=0xafbdc4, Dark=0x29343a, Iron=0x59666c, Rubber=0x18272a,
               Blue=0x12607a, Brick=0x9f4f34, Timber=0x825c43, Shadow=0x0d1523,
               Klinker=0x955747, Bark=0x635042, Slate=0x454954, Zinc=0x808689,
               LeafA=0x608044, LeafB=0x496b36, FirA=0x485f39, FirB=0x536d46,
-              WindowLit=0x2d4354, WindowCool=0x203446, Opal=0xf1eddc, Shutter=0x354f48,
+              WindowLit=0x2d4354, WindowCool=0x203446, WindowLate=0x263b4c, Opal=0xf1eddc, Shutter=0x354f48,
               Wheat=0xa1894e, Lea=0x677a49, Foothill=0x536e62, Upland=0x4b6269,
               Graphite=0x12171c, Rim=0x171d22, Encapsulant=0x0c1218,
               Cell=0x131f2b, CellDeep=0x111b26, CellSoft=0x15212d, FineGrid=0x243241, PanelLip=0x354352;
@@ -76,7 +76,7 @@ const TCHAR* Finish(int Rgb)
     {
         case 0x6a854e: case 0x8b925a: case 0x727d47: case 0x788851: return TEXT("M_Meadow");
         case Wheat: case Lea: case Foothill: case Upland: return TEXT("M_Meadow");
-        case WindowLit: case WindowCool: case Opal: case Cell: case CellDeep: case CellSoft:
+        case WindowLit: case WindowCool: case WindowLate: case Opal: case Cell: case CellDeep: case CellSoft:
         case PanelLip: case 0x121c25: case 0x101a22: return TEXT("M_Pane");
         case Klinker: return TEXT("M_Brick");
         case Bark: return TEXT("M_Bark");
@@ -312,13 +312,27 @@ void ASolarSet::Interior(float Twilight,float Blue)
     WindowLevel=Twilight;
     if(LitWindows) LitWindows->SetScalarParameterValue(TEXT("Night"),Twilight*(Graded?72.f+103.f*Blue:22.f));
     if(LampDiffuser) LampDiffuser->SetScalarParameterValue(TEXT("Night"),Twilight*(235.f+380.f*Blue));
-    // Alternate bays already have separate glazing batches. Leave only the
-    // occupied rooms on overnight, including in the neighbouring houses.
+    // Three groups of rooms have separate glazing batches, also in the
+    // neighbouring houses. Half of them go dark between half past seven and
+    // nine in the evening, a third between half past nine and eleven, and one
+    // in six stays on overnight. In the morning the first two groups come
+    // back from a quarter to six, while it is still dark.
     if(Graded)
+    {
+        const float Hour=solarlook::FDayGrade::Hour;
+        auto Awake=[Hour](float Down,float Up)
+        {
+            return Hour<12.f?FMath::SmoothStep(Up,Up+1.f,Hour):1.f-FMath::SmoothStep(Down,Down+1.5f,Hour);
+        };
+        const float Early=108.f*Twilight*Awake(19.5f,6.25f),Late=108.f*Twilight*Awake(21.5f,5.75f);
         for(const auto& Pair:Batches)
-            if((Pair.Key&0xffffff)==solarpaint::WindowCool && Pair.Value)
+        {
+            const int32 Tint=Pair.Key&0xffffff;
+            if((Tint==solarpaint::WindowCool || Tint==solarpaint::WindowLate) && Pair.Value)
                 if(auto* Glass=Cast<UMaterialInstanceDynamic>(Pair.Value->GetMaterial(0)))
-                    Glass->SetScalarParameterValue(TEXT("Night"),108.f*Twilight*Blue);
+                    Glass->SetScalarParameterValue(TEXT("Night"),Tint==solarpaint::WindowCool?Early:Late);
+        }
+    }
 }
 
 void ASolarSet::SeeThrough(bool Open)
@@ -414,6 +428,7 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     const double Lat=FMath::DegreesToRadians(solar::weather::latitudes[FMath::Clamp(G.cfg.city,0,solar::weather::cityCount-1)]);
     const double Tilt=FMath::Asin(FMath::Clamp(FMath::Sin(Lat)*Solar.up-FMath::Cos(Lat)*Solar.south,-1.,1.));
     solarlook::FDayGrade::Noon=float(FMath::Cos(Lat-Tilt));
+    solarlook::FDayGrade::Hour=float(Life && Life->active?Life->hour:G.review.hour);
     const float Season=solarlook::FDayGrade::Season();
     const float Day=FMath::SmoothStep(-.085f,.285f,Up);
     const float Twilight=1.f-FMath::SmoothStep(-.072f,.165f,Up);
@@ -670,7 +685,7 @@ public:
                     const FColor Srgb{uint8(Tint>>16),uint8(Tint>>8),uint8(Tint),255};
                     const FLinearColor Ink=FLinearColor::FromSRGBColor(Srgb);
                     const bool Metal=Tint==Alloy || Tint==Iron || Tint==Dark || Tint==Graphite || Tint==Rim || Tint==PanelLip || Tint==Zinc;
-                    const bool Pane=Tint==WindowLit || Tint==WindowCool;
+                    const bool Pane=Tint==WindowLit || Tint==WindowCool || Tint==WindowLate;
                     const bool Polished=Pane || Tint==Glass || Tint==0x101a22 || Tint==0x121c25 || Tint==Encapsulant || Tint==FineGrid || Tint==Cell || Tint==CellDeep || Tint==CellSoft || Tint==0x405766;
                     FLinearColor SurfaceColor=Textured ? FLinearColor(.72f,.72f,.72f)+Ink*.44f : Ink;
                     // The source photographs have different average reflectance.
