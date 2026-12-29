@@ -126,6 +126,8 @@ static void checkDiffuseEdges()
 
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     checkOverlap();
     checkDiffuseEdges();
     const energy::Sky winter(0,11),summer(0,5);

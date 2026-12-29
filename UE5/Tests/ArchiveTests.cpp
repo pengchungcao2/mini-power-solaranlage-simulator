@@ -2026,6 +2026,8 @@ void temporaryWeather(const fs::path& dir)
 
 int main(int argc,char** argv)
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     const auto unique=std::chrono::steady_clock::now().time_since_epoch().count();
     const auto dir=fs::temp_directory_path()/("SolarArchiveTests-"+std::to_string(unique))/"saves";
 #ifdef _WIN32

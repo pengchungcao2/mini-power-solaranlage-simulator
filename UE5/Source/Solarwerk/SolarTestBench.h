@@ -3,6 +3,7 @@
 #include "SolarModel.h"
 #include "SolarPhoneControls.h"
 #include <memory>
+#include "SolarLabSpecs.h"
 
 namespace solar
 {
@@ -67,9 +68,15 @@ struct TestBench
         double pv=0., used=0., saved=0., imported=0., exported=0., demand=0.;
         double charge=0., discharge=0., unmet=0., startWh=0., gridCost=0.;
         double local[30]{}, grid[30]{};
+        // Ageing over the test: equivalent full cycles, remaining storage
+        // capacity (minus one without written warranty terms) and module power.
+        double cycles=0., health=-1., modules=1.;
+        bool aging=true;
         double coverage() const { return demand>0.?used*100./demand:0.; }
     };
     Result columns[3]{};
+    // New columns age unless a caller needs the installation's exact trace.
+    static inline bool agingDefault=true;
     static constexpr int speeds[]={60,600,3600,21600,86400,360000,604800,2592000,10800000};
     static constexpr int speedCount=int(sizeof(speeds)/sizeof(speeds[0]));
     int days=30, previousView=0, speed=3600;
@@ -601,6 +608,7 @@ private:
                 if(cursor>=edges[i+1]) continue;
                 const double next=std::min(target,edges[i+1]);
                 const double used=sim.total.used,imported=sim.total.gridIn;
+                age(t,cursor);
                 sim.advance(t.system,t.mode,next-cursor);
                 out.local[i]+=sim.total.used-used;
                 out.grid[i]+=sim.total.gridIn-imported;
@@ -617,9 +625,12 @@ private:
             out.charge=sum.charge;
             out.discharge=sum.discharge;
             out.unmet=sum.unmet;
+            const auto wear=worn(t,target);
+            out.cycles=wear.cycles;
+            out.health=t.aging && wear.storage.known?wear.storage.share:-1.;
+            out.modules=t.aging?wear.modules:1.;
         }
     }
-
     void restoreSetup(int col)
     {
         auto& t=trials[col];
@@ -629,6 +640,7 @@ private:
         t.mode=original;
         t.choice=0;
         t.clearPacks();
+        t.aging=agingDefault;
     }
 
 public:
@@ -791,6 +803,21 @@ public:
         }
         return false;
     }
+    bool aging(int col) const { return valid(col) && trials[col].aging; }
+    // Whether the tables hold ageing terms for this column at all.
+    bool agingKnown(int col) const
+    {
+        if(!valid(col)) return false;
+        const auto& b=setup(col);
+        return labspecs::panel(b.panel).known() || labspecs::warranted(labspecs::fact(labspecs::storageId(b)));
+    }
+    bool toggleAging(int col)
+    {
+        if(!valid(col) || upgradeView()) return false;
+        trials[col].aging=!trials[col].aging;
+        replay();
+        return true;
+    }
     bool policy(int col,int dir=1)
     {
         if(!valid(col) || upgradeView() || !dir || !setup(col).storage()) return false;
@@ -808,8 +835,43 @@ private:
         Policy mode=Policy::Self;
         int choice=0;
         int preferred[3]{-1,-1,-1};
+        // Storage and module ageing in a test of several years. Session only.
+        bool aging=agingDefault;
         void clearPacks() { for(int& p:preferred) p=-1; }
     };
+    // Ageing of one column after `hours` of the test. Storage follows the
+    // written warranty terms, modules their linear power warranty.
+    struct Wear
+    {
+        double cycles=0.,modules=1.;
+        labspecs::Health storage{};
+    };
+    static Wear worn(const Trial& t,double hours)
+    {
+        Wear w;
+        const double years=std::max(0.,hours)/8760.;
+        const double wh=t.system.storage();
+        const auto& sum=t.home.total;
+        if(wh>0.) w.cycles=(sum.charge+sum.discharge)*1000./(2.*wh);
+        w.storage=labspecs::health(labspecs::fact(labspecs::storageId(t.system)),wh,years,w.cycles,sum.discharge);
+        w.modules=labspecs::moduleShare(t.system.panel,years);
+        return w;
+    }
+    static void age(Trial& t,double hours)
+    {
+        auto& sim=t.home;
+        if(!t.aging)
+        {
+            sim.capacityShare=sim.moduleShare=1.;
+            return;
+        }
+        const auto wear=worn(t,hours);
+        // Steps of a tenth and a twentieth of a percent: the month's solar
+        // profile is rebuilt only when a share has moved by one step.
+        sim.capacityShare=wear.storage.known?std::round(wear.storage.share*1000.)/1000.:1.;
+        sim.moduleShare=std::round(wear.modules*2000.)/2000.;
+    }
+
     Build base{};
     Life baseline{};
     std::shared_ptr<const Life> captured;
@@ -869,7 +931,7 @@ private:
     {
         // Changes are made only through the selectors above. The choice
         // identifies the wiring, which a capacity or inverter ID alone cannot.
-        if(a.choice!=b.choice || a.mode!=b.mode || a.system.unit!=b.system.unit || a.system.map0KW()!=b.system.map0KW() || a.system.labModel()!=b.system.labModel() ||
+        if(a.choice!=b.choice || a.mode!=b.mode || a.aging!=b.aging || a.system.unit!=b.system.unit || a.system.map0KW()!=b.system.map0KW() || a.system.labModel()!=b.system.labModel() ||
            a.system.acStore!=b.system.acStore || a.system.acStoreOffset!=b.system.acStoreOffset ||
            a.system.acLimitW()!=b.system.acLimitW() ||
            a.home.batteryLeg!=b.home.batteryLeg) return false;
@@ -937,6 +999,8 @@ private:
             out.wh=int(t.system.storage());
             out.ac=int(t.system.acLimitW());
             out.policy=t.mode;
+            out.aging=t.aging;
+            t.home.capacityShare=t.home.moduleShare=1.;
             if((practiceMode || t.system.hasACStore() || storagecycle::forBuild(t.system).count) && out.wh) out.cycle=measuredCycle(t.system);
             // Do not fill an added battery or keep more than would fit.
             out.startWh=t.home.stored=std::clamp(t.home.stored,0.,double(out.wh));

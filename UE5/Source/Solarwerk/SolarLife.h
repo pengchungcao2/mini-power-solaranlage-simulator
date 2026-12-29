@@ -375,7 +375,7 @@ struct Life
     void applyEnvironment(const Build& b)
     {
         if(!active) return;
-        const auto next=b.spec();
+        const auto next=aged(b.spec());
         if(!(spec==next) || profileMonth!=month)
         {
             if(next.batteryLeg!=efficiency || spec.batteryLeg!=efficiency) batteryLeg=next.batteryLeg;
@@ -633,6 +633,16 @@ private:
     std::vector<Appliance> trialLoads;
     // Backward-compatible fallback for uncalibrated comparison models.
     double batteryLeg=efficiency;
+    // Ageing of a comparison column over several years: remaining share of
+    // the storage capacity and of the module power. Never saved; both stay
+    // at one in the installed system, which leaves its spec bit-identical.
+    double capacityShare=1.,moduleShare=1.;
+    energy::ArraySpec aged(energy::ArraySpec s) const
+    {
+        if(capacityShare!=1.) s.storageWh*=capacityShare;
+        if(moduleShare!=1.) s.conversion*=moduleShare;
+        return s;
+    }
     storagecycle::Point batteryPoint{0.,0.,efficiency,efficiency,0.};
     static double dailyWh(const Appliance& a)
     {
@@ -674,7 +684,7 @@ private:
     {
         if(!active) return;
         policy=mode;
-        const auto next=b.spec();
+        const auto next=aged(b.spec());
         // Keep optional practice-mode settings for other systems. Restore the
         // physical AC unit's losses even when loading a cached, equal spec.
         if(next.batteryLeg!=efficiency || spec.batteryLeg!=efficiency) batteryLeg=next.batteryLeg;
