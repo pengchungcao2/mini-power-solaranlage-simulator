@@ -1880,16 +1880,22 @@ public:
         const int Rows=Portrait?LongCells:ShortCells, Cols=Portrait?ShortCells:LongCells;
         const double Border=Flexible?2.45:1.45;
         const double DH=(H-2.*Border)/Rows,DW=(W-2.*Border)/Cols;
-        for(int R=0;R<Rows;++R)
-            for(int C=0;C<Cols;++C)
-            {
-                const double U=(R+.5-Rows*.5)*DH,V=(C+.5-Cols*.5)*DW;
-                const double Gap=Flexible?.16:B.panel==1?.036:.069;
-                // One tone for every cell. The odd lighter wafer read as
-                // pale spots on the glass, on the roof and on the pallet.
-                const int Tone=Flexible?0x101a22:B.panel==1?CellDeep:Cell;
-                Plate(U,V,Front-Deep*.5,DH-Gap,DW-Gap,Deep,Tone);
-            }
+        {
+            // One sheet in one tone for the whole cell field. Seen in the
+            // engine: with 108 separate wafers the gaps of a fraction of a
+            // millimetre, far below a pixel, still came through as pale
+            // dots scattered over the glass in the live view. The flexible
+            // panel keeps its wider, visible joints.
+            const int Tone=Flexible?0x101a22:B.panel==1?CellDeep:Cell;
+            if(!Flexible) Plate(0.,0.,Front-Deep*.5,Rows*DH,Cols*DW,Deep,Tone);
+            else
+                for(int R=0;R<Rows;++R)
+                    for(int C=0;C<Cols;++C)
+                    {
+                        const double U=(R+.5-Rows*.5)*DH,V=(C+.5-Cols*.5)*DW;
+                        Plate(U,V,Front-Deep*.5,DH-.16,DW-.16,Deep,Tone);
+                    }
+        }
         // Dark encapsulant between cells. No bright centre ribbon or silver
         // overlay on the front of any module. The 0.14 mm print lines that
         // used to lie 0.03 mm above the cells are gone: they were far below
