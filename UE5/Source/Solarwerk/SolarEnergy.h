@@ -429,6 +429,23 @@ inline void shadedInputs(const ArraySpec& b,const MonthShape& shape,int k,double
             tracker.vMin=pvdata::devices[b.inputs.routes[input[first]].row].limits.mpptMin;
         double share[maxPanels];
         shadestring::solve(curve,cells,panel,n,tracker,share);
+        // An optimizer passes its module through where converting would not
+        // pay. Fitting one never lowers the input's output. Differences
+        // below the spacing of the solver's current steps are not a gain.
+        bool fitted=false;
+        for(int j=0;j<n;++j) fitted=fitted || panel[j].optimizer;
+        if(fitted)
+        {
+            double bare[maxPanels],with=0.,without=0.;
+            for(int j=0;j<n;++j) panel[j].optimizer=false;
+            shadestring::solve(curve,cells,panel,n,tracker,bare);
+            for(int j=0;j<n;++j)
+            {
+                with+=watts[member[j]]*share[j];
+                without+=watts[member[j]]*bare[j];
+            }
+            if(with<=without*1.0005) std::copy_n(bare,n,share);
+        }
         for(int j=0;j<n;++j) watts[member[j]]*=share[j];
     }
 }

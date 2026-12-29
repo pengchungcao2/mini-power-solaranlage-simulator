@@ -148,10 +148,11 @@ inline double moduleV(const Unit& u,double i,const Curve& c,const Cells& cells)
     return v;
 }
 // An optimizer lowers its voltage for a string that runs above the module's
-// own best current. Below that current it passes the module through.
+// own best current. Up to that current it passes the module through, so a
+// module that does not hold the string back is left as it is.
 inline double unitV(const Unit& u,double i,const Curve& c,const Cells& cells)
 {
-    if(u.optimizer && u.ownP>0. && i>=u.ownI) return optimizerEfficiency*u.ownP/i;
+    if(u.optimizer && u.ownP>0. && i>u.ownI) return optimizerEfficiency*u.ownP/i;
     return moduleV(u,i,c,cells);
 }
 constexpr double ratios[]={.6,.72,.8,.85,.88,.9,.92,.935,.95,.965,.98,.992,1.0005};
@@ -276,11 +277,8 @@ inline double solve(const Curve& c,const Cells& cells,const Panel* panels,int n,
         if(kind[i]<0) { units[kinds]=build(panels[i],c,cells); kind[i]=kinds++; }
     }
     Levels all;
-    for(int k=0;k<kinds;++k)
-    {
-        levels(units[k],c,all);
-        if(units[k].optimizer) all.add(units[k].ownI/ratios[7]);
-    }
+    // A module's own best current is one of these points already.
+    for(int k=0;k<kinds;++k) levels(units[k],c,all);
     if(!all.n) return 0.;
     constexpr int capacity=levelCapacity*ratioCount+1;
     static thread_local double amps[capacity],volts[branchCapacity][capacity];
