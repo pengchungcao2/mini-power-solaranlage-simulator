@@ -1062,7 +1062,55 @@ private:
         // The unshaded month differs only in the precomputed shadow rays.
         auto clear=energy::production(spec,month-1,nullptr,trialSky,day,unshaded.get());
         fitDaylight(clear);
+        coverRefund(profile,clear);
         fitShading(profile,clear,diffuse.data());
+    }
+    // fitShading returns the unshaded output to the part of an edge hour
+    // without a beam and takes the same Wh from the sunlit hours towards
+    // noon. A module that its bypass diodes hold near zero all morning has
+    // nothing to give back. Return only what its sunlit hours can cover, so
+    // each module's day still adds up to the shaded production.
+    void coverRefund(const energy::Day& curve,energy::Day& clear) const
+    {
+        const int h0=noonHour;
+        const double litNoon=std::min(h0+1.,dusk)-std::max(double(h0),dawn);
+        const double beamNoon=std::max(0.,std::min(h0+1.,beamEdges[1])-std::max(double(h0),beamEdges[0]));
+        // The noon hour first covers its own part without a beam.
+        if(beamNoon<litNoon) for(int i=0;i<spec.count;++i)
+        {
+            const double owed=(clear.h[h0].module[i]-curve.h[h0].module[i])*(litNoon-beamNoon);
+            const double cover=curve.h[h0].module[i]*beamNoon*.999;
+            if(owed<=cover) continue;
+            const double less=(1.-cover/owed)*(clear.h[h0].module[i]-curve.h[h0].module[i]);
+            clear.h[h0].module[i]-=less;
+            clear.h[h0].pv-=less;
+        }
+        for(int side=0;side<2;++side) for(int i=0;i<spec.count;++i)
+        {
+            const int step=side?-1:1,first=std::clamp(int(side?dusk:dawn),0,23);
+            double owed=0.,cover=0.;
+            for(int h=first;h!=noonHour;h+=step)
+            {
+                const double lit=std::min(h+1.,dusk)-std::max(double(h),dawn);
+                const double beam=std::max(0.,std::min(h+1.,beamEdges[1])-std::max(double(h),beamEdges[0]));
+                if(beam<lit) owed+=(clear.h[h].module[i]-curve.h[h].module[i])*(lit-beam);
+                cover+=curve.h[h].module[i]*beam;
+            }
+            // Both sides settle what is left in the noon hour.
+            const double noon=curve.h[h0].module[i]*beamNoon-(clear.h[h0].module[i]-curve.h[h0].module[i])*(litNoon-beamNoon);
+            cover+=.5*std::max(0.,noon);
+            if(owed<=cover*.999) continue;
+            const double keep=owed>0.?std::max(0.,cover*.999/owed):1.;
+            for(int h=first;h!=noonHour;h+=step)
+            {
+                const double lit=std::min(h+1.,dusk)-std::max(double(h),dawn);
+                const double beam=std::max(0.,std::min(h+1.,beamEdges[1])-std::max(double(h),beamEdges[0]));
+                if(beam>=lit) continue;
+                const double less=(1.-keep)*(clear.h[h].module[i]-curve.h[h].module[i]);
+                clear.h[h].module[i]-=less;
+                clear.h[h].pv-=less;
+            }
+        }
     }
     void fitShading(energy::Day& curve,const energy::Day& clear,energy::Hour* edges) const
     {

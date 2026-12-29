@@ -9,6 +9,7 @@
 #include "SolarCalendar.h"
 #include "SolarStorageCycle.h"
 #include "SolarPVPlan.h"
+#include "SolarShadeString.h"
 
 // Native equivalent of src/energy.js. The annual household account and live
 // clock use the same local daily records. Manual trials and representative
@@ -68,6 +69,11 @@ struct ArraySpec
     storagecycle::Profile storage{};
     pvplan::Plan inputs{};
     bool applyLimits=true;
+    // Cell groups, bypass diodes and the tracker of each input instead of the
+    // area blend. module is the row of pvdata::modules, -1 for a generic one.
+    // peakScan: the tracker sweeps the whole curve from time to time.
+    bool cellStrings=false,peakScan=true;
+    int module=-1;
     bool tracked() const { return inputs.groups && inputs.count==count; }
     bool perInput() const { return applyLimits && (tracked() || inputLimitW); }
     void applyStrings(double* power) const { applyStrings(power,optimized); }
@@ -118,6 +124,7 @@ struct ArraySpec
     {
         if(inputs!=b.inputs || applyLimits!=b.applyLimits || city!=b.city || tilt!=b.tilt || watts!=b.watts || count!=b.count ||
            acLimitW!=b.acLimitW || storageWh!=b.storageWh || strings!=b.strings ||
+           cellStrings!=b.cellStrings || peakScan!=b.peakScan || module!=b.module ||
            storage!=b.storage || optimized!=b.optimized || inputLimitW!=b.inputLimitW || conversion!=b.conversion || batteryLeg!=b.batteryLeg ||
            batteryLimitW!=b.batteryLimitW || dcInputW!=b.dcInputW || dcChargeW!=b.dcChargeW || acChargeW!=b.acChargeW ||
            backupLimitW!=b.backupLimitW || !(shadows==b.shadows)) return false;
@@ -267,6 +274,8 @@ struct MonthShape
     double offset,q;
     double beam[18]{},diffuse[18]{},swing[18]{},tiltCos[maxPanels]{};
     double south[maxPanels]{},west[maxPanels]{},cover[18][maxPanels]{};
+    // Where the shadow lies on each module, for the cell groups.
+    unsigned char cell[18][maxPanels][shadestring::samples]{};
     bool repeat[maxPanels]{};
     MonthShape(const ArraySpec& b,int m,bool normal=true):city(b.city),month(m)
     {
@@ -305,6 +314,7 @@ struct MonthShape
             for(int j=0;j<b.count;++j)
             {
                 if(shadows && sun.up>=directUp) cover[k][j]=b.shadows.cover(j,sun);
+                if(b.cellStrings && cover[k][j]>0.) b.shadows.cells(j,sun,cell[k][j]);
             }
         }
         for(int k=0;k<18;++k)
@@ -361,6 +371,90 @@ inline void daylightBins(Day& curve,const ArraySpec& spec,const Sky& sky)
 
 #include "SolarDailyCurve.inl"
 
+// Each MPPT input is solved by itself. watts holds the unshaded power of
+// each module, rest the share of it a hard shadow leaves. Inputs without a
+// shadow, an optimizer or unequal modules keep their power untouched.
+inline void shadedInputs(const ArraySpec& b,const MonthShape& shape,int k,double* watts,const double* rest,unsigned long long optimized)
+{
+    if(b.count<1 || b.count>maxPanels || b.watts<=0) return;
+    const bool series=b.strings>0 && b.strings<b.count;
+    const bool tracked=b.tracked();
+    int input[maxPanels],branch[maxPanels];
+    for(int i=0;i<b.count;++i)
+    {
+        int slot=i;
+        if(series && b.seriesSlot[0])
+        {
+            if(b.seriesSlot[i]<1 || b.seriesSlot[i]>b.count) return;
+            slot=b.seriesSlot[i]-1;
+        }
+        branch[i]=series?slot*b.strings/b.count:i;
+        input[i]=tracked?int(b.inputs.channel[i]):series?branch[i]:i;
+    }
+    const auto m=pvdata::module(b.module);
+    const auto curve=shadestring::Curve::fit(m.voc,m.vmp,m.isc,m.imp);
+    const auto cells=shadestring::layout(b.module);
+    const double rated=b.watts*b.conversion;
+    bool done[maxPanels]{};
+    for(int first=0;first<b.count;++first)
+    {
+        if(done[first]) continue;
+        int member[maxPanels],n=0,names[shadestring::branchCapacity],branches=0;
+        shadestring::Panel panel[maxPanels];
+        bool work=false;
+        for(int i=first;i<b.count;++i)
+        {
+            if(input[i]!=input[first]) continue;
+            done[i]=true;
+            auto& p=panel[n];
+            p.light=std::max(0.,watts[i]/rated);
+            p.diffuse=std::clamp(rest[i],0.,1.);
+            p.shade=shape.cover[k][i]>0. && p.diffuse<1.?shape.cell[k][i]:nullptr;
+            p.longU=b.shadows.longU(i);
+            p.optimizer=(optimized&(1ULL<<i))!=0;
+            int at=0;
+            while(at<branches && names[at]!=branch[i]) ++at;
+            if(at==branches)
+            {
+                if(branches==shadestring::branchCapacity) return;
+                names[branches++]=branch[i];
+            }
+            p.branch=at;
+            work=work || p.shade || p.light!=panel[0].light;
+            member[n++]=i;
+        }
+        if(!work || n<1) continue;
+        shadestring::Tracker tracker{b.peakScan,0.};
+        if(tracked && b.inputs.valid(input[first]) && b.inputs.hasTracker(input[first]))
+            tracker.vMin=pvdata::devices[b.inputs.routes[input[first]].row].limits.mpptMin;
+        // An optimizer passes its module through where converting would not
+        // pay. Take them one by one and keep each only where the input gains
+        // more than the spacing of the solver's current steps. Fitting one
+        // more never lowers the input's output, and none changes an input
+        // without a shadow.
+        bool fitted[maxPanels];
+        for(int j=0;j<n;++j) { fitted[j]=panel[j].optimizer; panel[j].optimizer=false; }
+        double share[maxPanels],trial[maxPanels];
+        shadestring::solve(curve,cells,panel,n,tracker,share);
+        auto output=[&](const double* part)
+        {
+            double sum=0.;
+            for(int j=0;j<n;++j) sum+=watts[member[j]]*part[j];
+            return sum;
+        };
+        double best=output(share);
+        for(int j=0;j<n;++j) if(fitted[j])
+        {
+            panel[j].optimizer=true;
+            shadestring::solve(curve,cells,panel,n,tracker,trial);
+            const double gain=output(trial);
+            if(gain>best*1.0005) { best=gain; std::copy_n(trial,n,share); }
+            else panel[j].optimizer=false;
+        }
+        for(int j=0;j<n;++j) watts[member[j]]*=share[j];
+    }
+}
+
 inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weatherDay=Irradiance::Typical,
                       int date=0,const MonthShape* cached=nullptr)
 {
@@ -401,14 +495,19 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
         for(int c=0;c<(daily?1:3);++c)
         {
             const auto light=daily?shape.radiation(date,k):Radiation{met.sun[c][0][k],met.sun[c][1][k]};
-            double watts[maxPanels]{},cell[maxPanels]{},total=0.;
+            double watts[maxPanels]{},cell[maxPanels]{},rest[maxPanels],total=0.;
             for(int j=0;j<b.count;++j)
             {
-                if(shape.repeat[j] && shape.cover[k][j]==shape.cover[k][j-1]) { watts[j]=watts[j-1]; cell[j]=cell[j-1]; }
+                rest[j]=1.;
+                if(shape.repeat[j] && shape.cover[k][j]==shape.cover[k][j-1]) { watts[j]=watts[j-1]; cell[j]=cell[j-1]; rest[j]=rest[j-1]; }
                 else if(!polarNight)
                 {
                     const double hit=sun.up*shape.tiltCos[j]+sun.south*shape.south[j]+sun.west*shape.west[j];
-                    watts[j]=available(light.ghi,light.dhi,sun.up,hit,shape.tiltCos[j],ambient,b.watts,shape.cover[k][j],b.conversion,panel,&cell[j]);
+                    const double cover=b.cellStrings?0.:shape.cover[k][j];
+                    watts[j]=available(light.ghi,light.dhi,sun.up,hit,shape.tiltCos[j],ambient,b.watts,cover,b.conversion,panel,&cell[j]);
+                    // The cell groups need the unshaded power and what a hard shadow leaves of it.
+                    if(b.cellStrings && shape.cover[k][j]>0. && watts[j]>0.)
+                        rest[j]=available(light.ghi,light.dhi,sun.up,hit,shape.tiltCos[j],ambient,b.watts,1.,b.conversion,panel)/watts[j];
                 }
             }
             if(b.applyLimits && b.tracked()) b.inputs.window(watts,cell);
@@ -417,10 +516,12 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
             {
                 double bare[maxPanels];
                 std::copy_n(watts,b.count,bare);
-                b.applyStrings(bare,0);
+                if(b.cellStrings) shadedInputs(b,shape,k,bare,rest,0);
+                else b.applyStrings(bare,0);
                 for(int j=0;j<b.count;++j) unoptimized[j][k]=bare[j];
             }
-            b.applyStrings(watts);
+            if(b.cellStrings) shadedInputs(b,shape,k,watts,rest,b.optimized);
+            else b.applyStrings(watts);
             // The dated path clips each MPPT once, after interpolation in
             // meterDay. Clipping the knots as well loses energy near the limit.
             if(raw) for(int j=0;j<b.count;++j) raw->outputW[c][j][k]=watts[j];

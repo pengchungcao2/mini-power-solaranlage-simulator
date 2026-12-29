@@ -775,6 +775,9 @@ struct Build
     energy::ArraySpec spec() const
     {
         energy::ArraySpec values{city,int(tilt()),watts(),count};
+        // Shadows act on the cell groups of each module and on its MPPT input.
+        values.cellStrings=true;
+        values.module=panel;
         for(int i=0;i<count;++i)
         {
             values.azimuth[i]=(angle(i)+headingDeg+540)%360-180;
