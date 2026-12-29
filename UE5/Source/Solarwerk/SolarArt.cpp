@@ -116,7 +116,8 @@ FLinearColor ToyTone(int Rgb)
         // Yellow stock brick of the palette in place of the red clinker,
         // so walls and roofs do not share one colour.
         case Klinker: return Swatch(0xd8a85c);
-        case Cell: case CellDeep: case CellSoft: return Swatch(0x2344a8);
+        // A touch towards cyan: in shade the first blue turned violet.
+        case Cell: case CellDeep: case CellSoft: return Swatch(0x1e56b4);
         default: break;
     }
     FLinearColor Paint=Swatch(Rgb).LinearRGBToHSV();
