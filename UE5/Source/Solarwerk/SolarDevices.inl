@@ -1049,8 +1049,13 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
                 for(double J:{-24.,24.}){
                     Block(-1.5,Bank+J,1.42,27.,4.,2.84,Rubber);
                     if(Mounted){
-                        Block(22.,Bank+J,(LidZ+4.5)*.5,4.,4.,LidZ+3.5,Iron);
-                        for(double Z:{2.,LidZ*.5,LidZ-4.5})Block(11.,Bank+J,Z,22.,2.6,2.4,Zinc);
+                        // Wall posts behind the tower. The foot rests on a
+                        // bracket arm below the rubber pad; the two ties stop
+                        // at the rear panel (X = 11.25) instead of running
+                        // through the E1 modules and the C1.
+                        Block(22.,Bank+J,(LidZ+1.6)*.5,4.,4.,LidZ+6.4,Iron);
+                        Block(3.5,Bank+J,-1.2,37.,2.6,2.4,Zinc);
+                        for(double Z:{LidZ*.5,LidZ-4.5})Block(15.625,Bank+J,Z,8.75,2.6,2.4,Zinc);
                     }
                 }
                 Block(-1.5,Bank,2.81,26.,58.,.38,Steel);
