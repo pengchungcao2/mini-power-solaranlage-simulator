@@ -504,7 +504,7 @@ void ASolarPawn::UpdateLab(double Dt)
         // Miniatur: the same tilt-shift focus as the player camera, set on
         // the subject of the view.
         Camera->ShowFlags.SetDepthOfField(solarlook::Picture==1);
-        solarlook::Miniature(Post,float((Center-From).Size()),LabFov,LabDevice?.0030f:.0075f);
+        solarlook::Miniature(Post,float((Center-From).Size()),LabFov,LabDevice?.0016f:.0030f);
         Post.VignetteIntensity=0.f;
         Post.ColorContrast.W*=solarlook::Scene.LabContrast;
         Post.ColorSaturation.W*=solarlook::Scene.LabSaturation;

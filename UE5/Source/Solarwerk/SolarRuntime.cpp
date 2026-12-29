@@ -3704,7 +3704,10 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
             double TiltReach=1200.;
             if(TiltAxis.Z<-.04) TiltReach=FMath::Clamp((OutResult.Location.Z-TiltPlane)/-TiltAxis.Z,120.,20000.);
             solarlook::Miniature(OutResult.PostProcessSettings,float(TiltReach),OutResult.FOV,
-                TiltOff?0.f:TiltRoom?.0030f:Life.active || Session.finished()?.0075f:.0045f);
+                // Seen in the engine at .0075: eaves and ridge were soft and the
+                // whole house read as out of focus. The house stays sharp now,
+                // only the far garden and the near edge of the frame soften.
+                TiltOff?0.f:TiltRoom?.0016f:Life.active || Session.finished()?.0030f:.0022f);
         }
     };
     OutResult.Location=Eye;
