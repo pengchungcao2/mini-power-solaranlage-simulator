@@ -17,6 +17,8 @@ out=[]
 i=ext.index('struct FExterior'); j=ext.index('};\n',ext.index('int Trim('))+3
 out.append(ext[i:j]); out.append(win)
 for sig in ['void FurnishOpening(','void MasonryPlinth(','void EntranceBoards(','void FinishJoinery(']: out.append('    '+fn(joi,sig))
+import re
+out.append('    '+re.search(r'double PartyGap=[^;]*;',art).group(0))
 for sig in ['void Door(double X','void SideRooms(','void Gable(const solar::Home& H']: out.append('    '+fn(art,sig))
 cp=fn(art,'void ClayPan('); cp=cp[:cp.index('if(Key<0)return;')]+'}\n'; out.append('    '+cp)
 txt='\n'.join(out)

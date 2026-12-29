@@ -48,11 +48,11 @@ void ExteriorDetails(const solar::Build& B,const FExterior& HouseFinish)
     const auto H=B.house();
     if(HouseFinish.Scheme.roof && H.slope>0. && B.homeStyle==2 && !B.wall() && !B.balcony())
     {
-        // A folded zinc cap over the two existing tile overhangs keeps
-        // different roof colours from interleaving along the party wall.
-        // Its outer folds stay below the mounting plane, within 24 cm of
-        // the adjoining wall and outside the large roof's panel area.
-        const double Joint=B.twinY()*.5,Half=H.halfWidth+24.-Joint;
+        // A folded zinc cap over the line where the two roofs meet marks
+        // the change of colour. The first half's roof ends 20 cm past its
+        // wall, so the cap sits there. Its outer folds stay below the
+        // mounting plane and outside the large roof's panel area.
+        const double Joint=H.halfWidth+20.,Half=22.;
         const double Span=(H.right-H.left)*.5/std::cos(H.slope*solar::rad);
         for(double Side:{-1.,1.})
         {
