@@ -114,7 +114,7 @@ void Scenery(const solar::Game& G)
             continue;
         }
         if(D.item==solar::Item::House)NeighbourHouse(D);
-        else Tree(D.at.u,D.at.v,D.height(),D.item==solar::Item::Fir,837+71*D.variant,D.radius(),D.baseHeight());
+        else Tree(D.at.u,D.at.v,D.height(),D.item==solar::Item::Fir,837+71*(D.variant%solar::Decor::kindStep),D.radius(),D.baseHeight(),D.kind());
         if(Edit.active)DecorSelection(D,I==Edit.selected,B.itemOK(I));
     }
 }

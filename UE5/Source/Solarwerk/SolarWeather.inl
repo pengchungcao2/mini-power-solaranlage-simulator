@@ -41,7 +41,9 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
         const TCHAR* Kind=solarpaint::Finish(Ref.Key&0xffffff);
         // Vertex-painted land and masked foliage respond differently from plaster.
         // Leave darker trees and visible tyre tracks against the bright meadow.
-        if(Shape==90 || Shape==3 || Shape>=61)
+        // Tree crowns: 61 and above, and the newer trees on 31 to 39 and 59.
+        const bool Leafy=Shape>=61 || (Shape>=31 && Shape<=39) || Shape==59;
+        if(Shape==90 || Shape==3 || Leafy)
         {
             if(Shape==90)
             {
@@ -55,7 +57,7 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
             FLinearColor Tone=Ref.Value*FMath::Lerp(FLinearColor::White,Shift,Snow)*(1.f-.19f*Rain);
             Tone.A=1.f;
             MID->SetVectorParameterValue(TEXT("Color"),Tone);
-            if(Shape>=61) MID->SetScalarParameterValue(TEXT("Breeze"),1.f+Rain*.79f+Flakes*.22f);
+            if(Leafy) MID->SetScalarParameterValue(TEXT("Breeze"),1.f+Rain*.79f+Flakes*.22f);
             continue;
         }
         const bool Field=FCString::Strcmp(Kind,TEXT("M_Meadow"))==0;

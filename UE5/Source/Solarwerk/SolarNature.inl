@@ -116,7 +116,7 @@
         }
     }
 
-    void Tree(double X,double Y,double Height,bool Fir,int Seed,double Radius=0.,double HabitHeight=0.)
+    void Tree(double X,double Y,double Height,bool Fir,int Seed,double Radius=0.,double HabitHeight=0.,int Kind=0)
     {
         using namespace solarpaint;
         FRandomStream R(Seed);
@@ -131,12 +131,26 @@
         // player stretches the crown or changes just the leader height.
         const double Habit=HabitHeight>0.?HabitHeight:Height;
         const bool Upright=Lane || Habit>765. || (Seed%3==2 && Habit>590.);
-        const int Wood=Fir?(Habit<650.?66:68):(Upright?64:Habit<556.?62:60);
+        int Wood=Fir?(Habit<650.?66:68):(Upright?64:Habit<556.?62:60);
+        // A chosen kind (solar::Decor::kind) has its own near and far mesh:
+        // Birke, Spitzahorn, Kirsche, Linde, Apfelbaum, and the Kiefer among
+        // the conifers. Until those are imported the habit above stands in.
+        // Model ids fit seven bits, so the new trees use the free ids below
+        // 127: Birke 122/124, Spitzahorn 30/32, Kiefer 34/36, Kirsche 38/58.
+        int Far=0;
+        if(Fir && Kind==1 && HasModel(34) && HasModel(35)) { Wood=34; Far=36; }
+        else if(!Fir && Kind>=1 && Kind<=5)
+        {
+            static const int Near[]={0,122,30,38,106,108},Light[]={0,124,32,58,120,62};
+            if(HasModel(Near[Kind]) && HasModel(Near[Kind]+1)) { Wood=Near[Kind]; Far=Light[Kind]; }
+        }
+        const bool Listed=Far!=0;
         // The plot and its direct neighbours take the finer mesh of the same
         // tree (id + 50) once it is imported: the same pivot, leader and
         // outline with twice the limbs and smaller sprays.
         const bool Close=X*X+Y*Y<3100.*3100.;
-        const int Lod=Close && HasModel(Wood+50) && HasModel(Wood+51)?Wood+50:Wood;
+        const int Lod=Listed?(!Close && HasModel(Far) && HasModel(Far+1)?Far:Wood):
+            Close && HasModel(Wood+50) && HasModel(Wood+51)?Wood+50:Wood;
         if(HasLeafCards && HasModel(Wood) && HasModel(Wood+1))
         {
             const auto Heading=FRotator(0.,Phase/solar::rad,0.).Quaternion();
@@ -158,15 +172,17 @@
                 WoodScale.X*=Ratio;
                 WoodScale.Y*=Ratio;
             }
-            Model(Lod,Root,Heading,WoodScale,Fir?0xe5d5c9:Wood==62?0xf2e5d6:0xd9dfe1);
+            // The birch stem is painted white per vertex and takes no tint.
+            Model(Lod,Root,Heading,WoodScale,Wood==122?0xffffff:Fir?0xe5d5c9:Wood==62 || Wood==108 || Wood==38?0xf2e5d6:0xd9dfe1);
             // Keep each mesh in at most two colour batches. The fruit trees
             // carry warmer new leaves and the shaded lane a cooler canopy.
-            const int Crown=Fir?(Wood==68?0xc7e4f2:0xe6f8ee):Wood==62?0xfff0ce:
-                (Upright || Seed%4==0)?0xd8f2ff:0xffffec;
+            const int Crown=Wood==122?0xf3fbd0:Wood==34?0xd9ecd8:Wood==106?0xe9f6dc:Wood==108 || Wood==38?0xfff0ce:
+                Fir?(Wood==68?0xc7e4f2:0xe6f8ee):Wood==62?0xfff0ce:
+                (!Listed && (Upright || Seed%4==0))?0xd8f2ff:0xffffec;
             Model(Lod+1,Root,Heading,Scale,Crown);
             // The outer orchard already has a detailed baked branch mesh.
             // Retain every editable tree's habit throughout a drag.
-            if(Radius>0. || X*X+Y*Y<3100.*3100.)
+            if(!Listed && (Radius>0. || X*X+Y*Y<3100.*3100.))
                 OuterShoots(Wood,Seed,Root,Heading,WoodScale,Scale,Radius);
             TreeGround(R,Root,Height,Phase,Seed==714 || Seed==716 || Seed==723);
             return;
@@ -1111,19 +1127,20 @@
         if(!B.customEnvironment){
             Tree(1076.,-1088.,694.,false,714);
             Tree(1460.,-1415.,513.,true,715);
-            if(!Pair) Tree(1276.,1165.,627.,false,716);
+            if(!Pair) Tree(1276.,1165.,627.,false,716,0.,0.,3);
             Tree(-404.,Pair?2115.:1365.,543.,false,723);
-            Tree(-2125.,-875.,633.,false,724);
+            Tree(-2125.,-875.,633.,false,724,0.,0.,1);
             AvenueBed();
             Tree(-3201.,720.,748.,true,725);
             Tree(3649.,-972.,900.,true,728);
             Tree(2848.,887.,672.,false,729);
         }
-        Tree(1247.,-2923.,801.,false,720);
-        Tree(1344.,3547.,551.,true,721);
+        // A birch, a pine, a cherry and a Norway maple among the gardens further out.
+        Tree(1247.,-2923.,801.,false,720,0.,0.,1);
+        Tree(1344.,3547.,551.,true,721,0.,0.,1);
         Tree(-277.,-3086.,478.,false,722);
-        Tree(-2335.,2481.,570.,false,726);
-        Tree(-3351.,-2680.,811.,false,727);
+        Tree(-2335.,2481.,570.,false,726,0.,0.,3);
+        Tree(-3351.,-2680.,811.,false,727,0.,0.,2);
         Tree(3536.,2667.,821.,false,730);
         for(const double Y:LaneLightY) StreetLamp(Y);
     }

@@ -75,9 +75,9 @@ def colour(r, g, b):
 
 
 class Mesh:
-    def __init__(self, base_id, name, leaves=False):
+    def __init__(self, base_id, name, leaves=False, finish=None):
         self.data = dict(id=base_id + int(leaves), name=name + ('Leaves' if leaves else 'Wood'),
-                         finish='foliage' if leaves else 'bark', vertices=[], triangles=[])
+                         finish=finish or ('foliage' if leaves else 'bark'), vertices=[], triangles=[])
         self.vertices = self.data['vertices']
         self.faces = self.data['triangles']
 
@@ -103,15 +103,33 @@ class Mesh:
 
 
 class Tree:
-    def __init__(self, base_id, name, seed, upright=None, orchard=None):
-        self.wood = Mesh(base_id, name)
+    def __init__(self, base_id, name, seed, upright=None, orchard=None, birch=False, pine=False):
+        # A birch has white bark with dark marks painted per vertex. It uses
+        # the untextured finish, the brown bark scan cannot be lightened.
+        self.wood = Mesh(base_id, name, finish='plain' if birch else None)
         self.leaves = Mesh(base_id, name, True)
+        self.birch, self.pine = birch, pine
+        # Crown structure of the newer meshes. gaps: share of the shoots left
+        # out where a slow field through the crown is low, which opens sky
+        # holes between leaf masses. droop: outer shoots hang. weep: hanging
+        # strings under each twig. All zero keeps the older meshes unchanged.
+        self.gaps = self.droop = 0.
+        self.weep = 0
+        self.rings = 18.
+        self.cast = (0., 0., 0.)
+        field = Random(seed+911)
+        self.waves = []
+        for _ in range(3):
+            a, b = field.uniform(0., tau), field.uniform(-.7, .7)
+            k = tau/field.uniform(125., 205.)
+            self.waves.append((V(cos(a)*cos(b), sin(a)*cos(b), sin(b))*k, field.uniform(0., tau)))
+        self.marks = Random(seed+517)
         self.rng = Random(seed)
         self.uniform = self.rng.uniform
         self.details = Random(seed+73)
         self.bark = Random(seed+178)
         self.buds = Random(seed+327)
-        self.fir = upright is None and orchard is None and base_id >= 66
+        self.fir = pine or (upright is None and orchard is None and base_id >= 66)
         self.orchard = base_id == 62 if orchard is None else orchard
         self.upright = base_id == 64 if upright is None else upright
         self.phase = self.uniform(0., tau)
@@ -119,6 +137,10 @@ class Tree:
     def finish(self):
         scale = 600. / max(v[2] for v in self.leaves.vertices)
         return [self.wood.finish(scale), self.leaves.finish(scale)]
+
+    def clump(self, p):
+        """Slow field through the crown, about -1 to 1. Leaf masses and gaps."""
+        return sum(sin(p.dot(k)+f) for k, f in self.waves)/3.
 
     def limb(self, path, radii, sides, trunk=False, scar=False):
         """Parallel-transport a bark section through the bends of a branch."""
@@ -132,6 +154,14 @@ class Tree:
         profile = [self.bark.uniform(-.031, .031) for _ in range(sides)]
         grain = 1.24 if self.orchard else .67 if self.upright else 1.
         relief = grain * (.78 if self.fir else 1.)
+        dashes = []
+        if self.birch:
+            # Dark dashes sit on single rings, so the stem has close rings.
+            reach = sum((b-a).length() for a, b in zip(path, path[1:]))
+            for _ in range(int(reach/(7. if trunk else 16.))):
+                dashes.append((self.marks.uniform(0., reach), self.marks.uniform(0., tau),
+                               self.marks.uniform(.16, .52)))
+            relief *= .35
         for i, (p, radius) in enumerate(zip(path, radii)):
             lo, hi = max(0, i-1), min(count-1, i+1)
             axis = (path[hi]-path[lo]).unit()
@@ -171,9 +201,36 @@ class Tree:
                 n = (ring + axis*taper + axis.cross(ring)*slope).unit()
                 light = 217. + k*74. + 13.*min(1., p.z/80.) - 28.*foot + fleck
                 moss = foot * max(0., cos(2.*a+phase))
-                tint = colour(light-8.-moss*21., light+8., light+15.-moss*48.)
+                tint = colour(light-8.-moss*21.+self.cast[0], light+8.+self.cast[1], light+15.-moss*48.+self.cast[2])
                 if self.fir:
                     tint = colour(light+8., light+1., light-5.)
+                if self.pine and trunk:
+                    # Scots pine: grey-brown plates below, thin orange bark
+                    # from the middle of the stem upwards.
+                    fox = min(1., max(0., (p.z-205.)/150.))
+                    tint = colour(light+8.+38.*fox, light+1.-22.*fox, light-5.-88.*fox)
+                elif self.pine:
+                    tint = colour(light+34., light-16., light-70.)
+                if self.birch:
+                    # Linear albedo. White stem with dark lenticel dashes and
+                    # a black, fissured foot. Limbs turn grey-brown, twigs dark.
+                    stem = min(1., max(0., (radius-1.5)/3.4))
+                    white = 186. + 190.*k + 9.*sin(distance*.21+phase)
+                    dark = 0.
+                    if trunk:
+                        dark = max(0., min(1., 1.25 - p.z/58. + .5*sin(5.*a+phase) + .3*sin(11.*a-phase)))
+                    elif path[0].z < 26.:
+                        # Root spurs are as dark as the foot of the stem.
+                        dark = .92
+                    if radius > 2.2:
+                        for d0, a0, half in dashes:
+                            if abs(distance-d0) < 1.6:
+                                turn = abs((a-a0+pi) % tau - pi)
+                                dark = max(dark, min(1., 1.6-turn/half*1.6))
+                    brown = (30., 19., 14.) if radius > .9 else (22., 13., 10.)
+                    pale = (white, white*.985, white*.93)
+                    base = tuple(lerp(b, w, stem**.7) for b, w in zip(brown, pale))
+                    tint = colour(*(lerp(c, 10.+4.*k, dark) for c in base))
                 mesh.point(p + ring*(radius*(1.+k)), n, j/sides, 1.-distance/112.,
                            tint)
             if i:
@@ -195,7 +252,13 @@ class Tree:
         path, radii = [], []
         for x, y, z, r in sections:
             point = V(x, y, z)
-            if path and z < 260. and z-path[-1].z > 18.:
+            if path and self.rings < 18.:
+                steps = int((z-path[-1].z)/self.rings)
+                a, ra = path[-1], radii[-1]
+                for i in range(1, steps):
+                    path.append(lerp(a, point, i/steps))
+                    radii.append(lerp(ra, r, i/steps)*self.bark.uniform(.99, 1.012))
+            elif path and z < 260. and z-path[-1].z > 18.:
                 path.append(lerp(path[-1], point, .46))
                 radii.append(lerp(radii[-1], r, .46)*self.bark.uniform(.977, 1.031))
             path.append(point)
@@ -285,7 +348,7 @@ class Tree:
             uv = self.FORKS[fork]
             width = rand(.70, .97)
             arch = rand(.042, .122)
-            fall = rand(.055, .185) + (.045 if self.orchard else 0.)
+            fall = rand(.055, .185) + (.045 if self.orchard else 0.) + .3*self.droop
             lift = .72
         twist = rand(-.19, .19)
         fold = rand(.17, .36)
@@ -304,6 +367,12 @@ class Tree:
         width *= 1.-.24*inside-.064*rim
         fold += .072*rim
         value += 21.*inside-7.*rim
+        if self.gaps:
+            # Leaf masses differ a little in tone and colour, the lit outer
+            # ones are lighter, the pockets between them darker.
+            mass = self.clump(middle)
+            value += 8.*mass - 6.*(1.-exposure)
+            hue += 5.*mass
         # Diffuse light turns with the whole tuft, without specular bands
         # along each flat triangle. Keep a little local curl at each margin.
         guide = (along + UP*lift + V(base.x, base.y, 0.)*.006).unit()
@@ -381,7 +450,16 @@ class Tree:
         stem = self.trunk(sections)
         rand = self.uniform
 
-        def spray(p, heading, side, lift, length, hue):
+        def spray(p, heading, side, lift, length, hue, keep=False):
+            if self.gaps:
+                mass = self.clump(p)
+                # Leave the twig bare where the field is low. The leading
+                # shoot of each limb always stays.
+                if not keep and mass < self.gaps-.62:
+                    return
+                length *= 1.+.2*mass
+            if self.droop:
+                lift -= self.droop*min(1., sqrt(p.x*p.x+p.y*p.y)/120.)
             # Alternate shoots above and below each fork. Avoid crossed planes.
             for sign in (-1., 1.):
                 axis = heading*rand(.51, .92) + side*sign*rand(.23, .79) + UP*(lift+rand(-.41, .47))
@@ -441,6 +519,8 @@ class Tree:
                 lift = rand(-.39, .18) + crown*.70 - (.20 if self.orchard else 0.)
                 length = rand(56., 79.)*size
                 spray(end, ray, side, lift, length, hue)
+                if self.weep:
+                    self.hang(end, ray, length, hue)
                 for k in range(2):
                     start = on_path(shoot, rand(.32, .47) if k == 0 else rand(.62, .83))
                     child = radial(angle + (1. if k else -1.)*rand(.46, 1.16))
@@ -452,7 +532,7 @@ class Tree:
                     else:
                         self.limb([start, elbow, tip], [.74, .52, .23], 3)
                     spray(tip, child, tangent, lift+rand(-.46, .21), length*rand(.63, .97), hue)
-            spray(pts[-1], d, s, .12 + .85*crown, rand(62., 82.)*size, warmth)
+            spray(pts[-1], d, s, .12 + .85*crown, rand(62., 82.)*size, warmth, True)
         # A pair of competing forks flanks the terminal bud. Smaller side
         # twigs can overtake it so the top never forms a single cone.
         p = stem(sections[-1][2])
@@ -475,6 +555,94 @@ class Tree:
                 self.limb([p, elbow, q], [1.32 if t < .7 else .74, .66, .32], 4 if t < .7 else 3)
                 spray(q, ray, side, rand(-.49, .27), rand(52., 83.)*size, warmth-5.)
                 self.fan(elbow, ray + UP*rand(-.7, .82), length, sign*rand(.5, 1.32), warmth)
+
+    def hang(self, p, ray, length, hue):
+        """Thin strings under a twig, as on a silver birch."""
+        rand = self.uniform
+        for _ in range(self.rng.randint(1, self.weep)):
+            d = (ray*rand(.25, .8) + radial(rand(0., tau))*.4).unit()
+            drop = rand(30., 66.)
+            pts = [p, p + d*(drop*.24) - UP*(drop*.17), p + d*(drop*.40) - UP*(drop*.55),
+                   p + d*(drop*.46) - UP*drop]
+            self.limb(pts, [.42, .34, .26, .16], 3)
+            for t in (.42, .7, 1.):
+                q = on_path(pts, t)
+                self.fan(q, d*.35 - UP + radial(rand(0., tau))*.32, length*rand(.5, .72), rand(-1.4, 1.4), hue)
+
+    def scots_pine(self, fine=True):
+        """Kiefer: a long bare stem, a few crooked limbs and an irregular,
+        flattened crown of needle tufts in the upper third."""
+        rand = self.uniform
+        r = 10.4
+        lean = radial(self.phase)
+        sections = [(0., 0., -12., r*1.5), (0., 0., 1., r*1.42), (.6, .3, 15., r*1.13)]
+        for z in range(38, 548, 24):
+            sway = 7.*sin(z*.0075+self.phase) + .018*z
+            sections.append((lean.x*sway + 3.*sin(z*.021), lean.y*sway + 3.*cos(z*.017), float(z),
+                             r*(1.-z/660.)))
+        sections.append((lean.x*16., lean.y*16., 556., 1.2))
+        stem = self.trunk(sections)
+        # Stubs of shed limbs on the bare stem.
+        for j in range(9 if fine else 4):
+            d = radial(self.phase + j*2.4)
+            p = stem(rand(120., 300.))
+            q = p + d*rand(10., 30.) + UP*rand(-3., 8.)
+            self.limb([p, lerp(p, q, .55) + UP*2., q], [1.9, 1.4, .8], 5)
+
+        def tuft(p, axis, scale):
+            # Needles stand around the shoot. Fronds fan out and up.
+            axis = axis.unit()
+            side = axis.cross(UP)
+            side = side.unit() if side.length() > .01 else X
+            other = axis.cross(side)
+            count = 8 if fine else 5
+            turn = rand(0., tau)
+            for i in range(count):
+                a = turn + tau*i/count + rand(-.3, .3)
+                ray = side*cos(a) + other*sin(a)
+                self.fan(p, axis*rand(.35, .8) + ray, scale*rand(.8, 1.15), a + rand(-.5, .5))
+            self.fan(p, axis + UP*.3, scale*.9, rand(-1., 1.))
+
+        count = 13 if fine else 8
+        for i in range(count):
+            t = i/(count-1.)
+            z = 318. + 214.*t**.9 + rand(-9., 9.)
+            a = self.phase + i*2.399963 + rand(-.3, .3)
+            d, side = radial(a), radial(a+pi/2.)
+            origin = stem(min(z, 548.))
+            reach = (150. - 86.*t)*rand(.8, 1.18)
+            rise = (64. - 30.*t)*rand(.5, 1.3)
+            kink = rand(-22., 22.)
+            pts, radii = [], []
+            for k in range(8):
+                u = k/7.
+                bend = sin(u*pi)*kink + sin(u*9.+a)*5.
+                # Out and slightly down first, the end turns up.
+                h = rise*(u**1.8) - 14.*sin(u*pi)*(1.-t)
+                pts.append(origin + d*(reach*u) + side*bend + UP*h)
+                radii.append((4.9-2.6*t)*((1.-u)**1.1*.86+.14))
+            radii[0] *= 1.4
+            self.limb(pts, radii, 6)
+            twigs = (6 if fine else 4) - int(2*t)
+            for j in range(twigs):
+                u = .34 + .62*(j+rand(-.2, .2))/max(1, twigs-1)
+                p = on_path(pts, min(u, .98))
+                sign = 1. if j % 2 else -1.
+                ray = radial(a + sign*rand(.5, 1.3))
+                length = rand(34., 62.)*(1.-.3*t)
+                q = p + ray*length + UP*rand(14., 40.)
+                elbow = lerp(p, q, .5) + UP*rand(-5., 3.) + side*rand(-4., 4.)
+                self.limb([p, elbow, q], [1.25, .9, .5], 4)
+                tuft(q, ray*.5 + UP, rand(40., 54.))
+                tuft(elbow, ray*.3 + UP, rand(30., 42.))
+            tuft(pts[-1], d*.6 + UP, rand(44., 58.))
+        top = stem(552.)
+        for i in range(4 if fine else 2):
+            d = radial(self.phase + i*1.7)
+            q = top + d*rand(16., 34.) + UP*rand(4., 18.)
+            self.limb([stem(540.), q], [.9, .4], 4)
+            tuft(q, d*.3 + UP, rand(40., 52.))
+        tuft(top, UP, 46.)
 
     def conifer(self, young, fine=False):
         rand = self.uniform
@@ -555,6 +723,22 @@ class Tree:
                 self.fan(p, d + UP*.23, reach*1.39, rand(-1., 1.))
 
 
+def scaffold(seed, count, z0, z1, reach0, reach1, shape, rise0, rise1, top, girth0, girth1, sweep=24.):
+    """Limbs in a spiral up the stem: (height, azimuth, reach, tip height,
+    sweep, radius). shape(t) gives the outline of the crown from 0 to 1."""
+    plan = Random(seed)
+    limbs = []
+    for i in range(count):
+        t = i/(count-1.)
+        z = z0 + (z1-z0)*t**.93
+        reach = (reach0 + reach1*shape(t))*plan.uniform(.85, 1.15)
+        rise = lerp(rise0, rise1, t)*plan.uniform(.78, 1.25)
+        limbs.append((round(z, 1), round((i*137.5 + plan.uniform(-18., 18.)) % 360., 1), round(reach, 1),
+                      round(max(min(z + rise, top), z + 36.), 1), round(plan.uniform(-sweep, sweep), 1),
+                      round(lerp(girth0, girth1, t) + plan.uniform(-.3, .3), 2)))
+    return limbs
+
+
 def refine(base_id, name, seed, coarse, twigs=(6, 8)):
     """The same trunk and scaffold with a limb between each pair of the old
     ones, more twigs on each and smaller sprays. The outline and the root
@@ -573,6 +757,8 @@ def refine(base_id, name, seed, coarse, twigs=(6, 8)):
         extra.append((round(z, 1), round(degrees, 1), round(reach, 1), round(max(top, z+24.), 1),
                       round(plan.uniform(-22., 22.), 1), round(.5*(a[5]+b[5])*plan.uniform(.68, .84), 2)))
     tree = Tree(base_id, name, seed, upright=coarse.upright, orchard=coarse.orchard)
+    # Near the house the crown is built from leaf masses with sky between.
+    tree.gaps, tree.droop = .27, .08
     # Shorter sprays draw the crown in. A little more reach on every limb
     # gives the fine tree the width of the coarse one again.
     scaffold = [(z, a, round(reach*1.07, 1), top, sweep, r) for z, a, reach, top, sweep, r in sorted(list(limbs)+extra)]
@@ -635,6 +821,7 @@ def build():
     # twice the scaffold limbs and smaller shoots than the garden trees, so
     # the leaves keep their size when the 600 cm mesh is scaled 2.5 times.
     linde = Tree(106, 'TreeLinde', 9141, upright=True)
+    linde.gaps, linde.droop = .22, .12
     plan = Random(9142)
     limbs = []
     for i in range(32):
@@ -656,10 +843,12 @@ def build():
     # The same lime for the far end of the street: every other scaffold limb,
     # fewer twigs and larger sprays. A third of the triangles at 40 m and more.
     far = Tree(120, 'TreeLindeFar', 9141, upright=True)
+    far.droop = .12
     far.broadleaf(linde.spec[0], limbs[::2], .92, -4., twigs=(4, 5))
     # A standard apple for the Streuobstwiese: a short stem, a low and wide
     # scaffold, more limbs and twigs than the garden orchard tree.
     apfel = Tree(108, 'TreeApfel', 5527, upright=False, orchard=True)
+    apfel.gaps, apfel.droop = .30, .16
     plan = Random(5528)
     limbs = []
     for i in range(19):
@@ -691,8 +880,61 @@ def build():
     young.conifer(True, fine=True)
     high = Tree(118, 'TreeSpruceHighFine', 1443)
     high.conifer(False, fine=True)
-    return [mesh for tree in (field, orchard, avenue, spruce, old, linde, apfel, *fine, young, high, far)
+    more = species()
+    return [mesh for tree in (field, orchard, avenue, spruce, old, linde, apfel, *fine, young, high, far, *more)
             for mesh in tree.finish()]
+
+
+def species():
+    """Four more trees of German gardens and villages, each as a near mesh
+    and a lighter far one: silver birch 122/124, Norway maple 30/32, Scots
+    pine 34/36, cherry 38/58 (leaves are the id plus one). The game keeps
+    the model id in seven bits, so the free ids below 127 are used."""
+    trees = []
+    # Birke: slender white stem with a gentle S, steep limbs, small leaves
+    # and hanging strings. An open crown, the sky shows through.
+    stem = [(0, 0, -12, 12.5), (0, 0, 1, 11.6), (.5, .3, 16, 9.2), (2, 1, 44, 8.3), (5, 2, 84, 7.9),
+            (7, 1, 126, 7.5), (6, -2, 170, 7.), (3, -4, 214, 6.4), (1, -3, 258, 5.8), (2, 0, 302, 5.1),
+            (4, 2, 346, 4.4), (5, 1, 390, 3.7), (3, -2, 434, 3.), (1, -3, 476, 2.2), (2, -1, 514, 1.4),
+            (3, 1, 546, .7)]
+    limbs = scaffold(4412, 20, 212., 508., 24., 66., lambda t: sin(pi*(.16+.8*t))**.9, 92., 62., 572., 4., 1.9)
+    for base, name, part, size, twigs, weep, rings in ((122, 'TreeBirke', limbs, .6, (6, 8), 1, 6.),
+                                                      (124, 'TreeBirkeFar', limbs[::2], .88, (3, 4), 1, 12.)):
+        tree = Tree(base, name, 4411, upright=True, orchard=False, birch=True)
+        tree.gaps, tree.droop, tree.weep, tree.rings = .42 if base == 122 else 0., .3, weep, rings
+        tree.broadleaf(stem, part, size, 3., twigs=twigs)
+        trees.append(tree)
+    # Spitzahorn: a stout stem that forks low, a broad dense dome, large leaves.
+    stem = [(0, 0, -12, 19), (0, 0, 1, 17.6), (.4, -.3, 15, 14.6), (-1, -2, 40, 12.6), (-3, -2, 74, 12.),
+            (-2, 1, 108, 11.8), (1, 3, 140, 11.6), (3, 2, 172, 10.6), (2, -2, 206, 9.4), (-1, -4, 242, 8.2),
+            (-3, -1, 280, 7.), (-1, 3, 318, 5.9), (2, 4, 356, 4.8), (3, 1, 394, 3.8), (1, -2, 432, 2.8),
+            (-1, -2, 468, 1.8), (0, 0, 500, .7)]
+    limbs = scaffold(6204, 20, 150., 430., 78., 96., lambda t: sin(pi*(.08+.8*t))**.6, 58., 70., 548., 6.6, 2.6)
+    for base, name, part, size, twigs in ((30, 'TreeAhorn', limbs, 1.12, (6, 8)),
+                                          (32, 'TreeAhornFar', limbs[::2], 1.45, (4, 5))):
+        tree = Tree(base, name, 6203, upright=False, orchard=False)
+        tree.gaps, tree.droop = .22 if base == 30 else 0., .1
+        tree.broadleaf(stem, part, size, -2., twigs=twigs)
+        trees.append(tree)
+    # Kiefer.
+    for base, name, fine in ((34, 'TreeKiefer', True), (36, 'TreeKieferFar', False)):
+        tree = Tree(base, name, 2917, pine=True)
+        tree.scots_pine(fine)
+        trees.append(tree)
+    # Kirsche: taller than the apple, limbs rise steeply into a vase, the
+    # leaves hang a little. Reddish-grey bark.
+    stem = [(0, 0, -12, 17), (0, 0, 1, 15.8), (.3, .4, 14, 13.2), (1, 2, 38, 11.4), (2, 3, 70, 10.8),
+            (1, 5, 102, 10.5), (-1, 6, 134, 10.3), (-3, 4, 160, 9.4), (-3, 1, 190, 8.4), (-1, -2, 224, 7.4),
+            (2, -3, 260, 6.4), (4, -1, 298, 5.4), (4, 3, 336, 4.4), (2, 5, 374, 3.5), (-1, 4, 412, 2.6),
+            (-2, 1, 448, 1.7), (-1, -1, 480, .7)]
+    limbs = scaffold(3392, 18, 140., 410., 58., 70., lambda t: sin(pi*(.1+.75*t))**.6, 120., 80., 545., 5.8, 2.4)
+    for base, name, part, size, twigs in ((38, 'TreeKirsche', limbs, .92, (5, 7)),
+                                          (58, 'TreeKirscheFar', limbs[::2], 1.25, (4, 5))):
+        tree = Tree(base, name, 3391, upright=False, orchard=False)
+        tree.gaps, tree.droop, tree.cast = .30 if base == 38 else 0., .22, (12., -4., -10.)
+        tree.broadleaf(stem, part, size, -3., twigs=twigs)
+        trees.append(tree)
+    return trees
 
 
 if __name__ == '__main__':

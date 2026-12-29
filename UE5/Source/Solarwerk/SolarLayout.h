@@ -216,6 +216,14 @@ struct Decor
     }
     bool rooftop() const { return item==Item::Chimney || item==Item::Skylight; }
     bool tree() const { return item==Item::Fir || item==Item::Maple; }
+    // Tree kind chosen in the surroundings editor. It sits in the thousands
+    // of the variant, so every older save reads as kind 0 (habit by height).
+    // Broadleaf: 0 by habit, 1 Birke, 2 Spitzahorn, 3 Kirsche, 4 Linde,
+    // 5 Apfelbaum. Conifer: 0 Fichte, 1 Kiefer. The crown radius used for
+    // shade does not depend on the kind.
+    static constexpr int kindStep=1000;
+    static constexpr int kinds(Item i) { return i==Item::Fir?2:i==Item::Maple?6:1; }
+    int kind() const { const int k=tree()?variant/kindStep:0; return k<kinds(item)?k:0; }
     static constexpr int minScale=50;
     int maxScale() const { return tree()?400:item==Item::House?250:200; }
     double minHeight() const { return item==Item::House?300.:200.; }

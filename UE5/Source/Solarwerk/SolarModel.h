@@ -200,6 +200,7 @@ struct Game
     bool moveEnvironment(double du,double dv);
     bool placeEnvironment(double u,double v,bool dragging=false);
     bool resizeEnvironment(int sizeSteps,int heightSteps);
+    bool kindEnvironment(int step);
     bool environmentOK() const;
     double environmentPreview(const Life& household) const;
     bool applyEnvironment(Life& household);
