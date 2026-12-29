@@ -111,6 +111,8 @@ struct Store
 struct Flow
 {
     double bought=0.,sold=0.,solar=0.,pvCharge=0.,gridCharge=0.,output=0.,added=0.,taken=0.;
+    // What the storage's electronics took in an hour without a flow, Wh.
+    double own=0.;
 };
 inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bool holdGrid,double gridDrawWh=0.)
 {
@@ -155,10 +157,9 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
         }
     }
     // An hour without any flow through the storage still feeds its electronics.
-    double own=0.;
     if(f.gridCharge==0. && f.pvCharge==0. && f.output==0.)
-        own=storagecycle::idleW(s.storage,soc.level()<=1.e-8);
-    const double net=t.load+own+f.gridCharge+f.pvCharge-f.solar-f.output;
+        f.own=storagecycle::idleW(s.storage,soc.level()<=1.e-8);
+    const double net=t.load+f.own+f.gridCharge+f.pvCharge-f.solar-f.output;
     f.bought=std::max(0.,net);
     f.sold=std::max(0.,-net);
     return f;
@@ -314,7 +315,8 @@ inline void book(Result& row,const System& sys,const Slot& t,const Flow& f,doubl
     row.pvChargeKWh+=f.pvCharge*.001;
     row.outputKWh+=f.output*.001;
     row.exportKWh+=(f.sold-evSolar)*.001;
-    row.lossKWh+=(f.gridCharge+f.pvCharge-f.added+f.taken-f.output)*.001;
+    // The own draw is a loss of the system, not a demand of the home.
+    row.lossKWh+=(f.gridCharge+f.pvCharge-f.added+f.taken-f.output+f.own)*.001;
     if(sys.spec.storageWh>0.) row.cycles+=(f.added+f.taken)/(2.*sys.spec.storageWh);
 }
 }
