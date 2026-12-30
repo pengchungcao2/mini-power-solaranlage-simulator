@@ -69,7 +69,7 @@ void maxExpansion(const fs::path& dir,int unit)
     const auto first=g.upgradeOffer(choice);
     const int packCost=126634;
     assert(first.addAC() && !first.extendAC() && first.acStore==solarbankMaxAC && first.extraPacks==2 &&
-           first.extraCents==2*packCost && first.dueCents==148900+2*packCost+(bare.nep()?3790:0) && first.afterWh==21000);
+           first.extraCents==2*packCost && first.dueCents==148900+7390+2*packCost+(bare.nep()?3790:0) && first.afterWh==21000);
     assert(first.commissionsMeter() && first.meterId==meterchoice::Id::Solix2 && first.pallet() && !first.freightCents);
     Build preview;
     assert(g.acStoreFits(choice,&home) && g.previewUpgrade(first,preview));
@@ -111,7 +111,7 @@ void maxExpansion(const fs::path& dir,int unit)
     assert(g.nextUpgrade(home) && g.cfg.packs==5 && g.cfg.storage()==42000.);
     assert(g.cfg.meterId==first.meterId && g.cfg.acStoreOffset==first.acStoreOffset);
     // The fence installation needs a 15 m lead on the first purchase only.
-    const int installedCost=148900+5*packCost+(bare.nep()?3790:0);
+    const int installedCost=148900+7390+5*packCost+(bare.nep()?3790:0);
     assert(!extra.bought15() && first.bought15()==bare.nep());
     assert(g.balanceCents==balance-installedCost && g.upgrade.spentCents==installedCost);
     for(int i=0;i<g.upgradeCount();++i) assert(g.upgradeOffer(i).addPanel());
@@ -140,18 +140,20 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     const auto invoice=g.receipt.total,initial=g.balanceCents;
     const auto path=(dir/("case-"+std::to_string(int(site))+"-"+std::to_string(unit)+"-"+std::to_string(id)+".swa")).wstring();
     const int choice=g.upgradeCount()-acStoreCount+id;
-    constexpr int cents[]={129900,54790,53500,148900},wh[]={5024,2880,2400,7000};
+    constexpr int basePrices[]={129900,54790,53500,148900},wh[]={5024,2880,2400,7000};
     constexpr double factors[]={.80,.84,.845,.835};
-    static_assert(std::size(cents)==acStoreCount && std::size(wh)==acStoreCount && std::size(factors)==acStoreCount);
+    static_assert(std::size(basePrices)==acStoreCount && std::size(wh)==acStoreCount && std::size(factors)==acStoreCount);
     const bool maxAC=id==solarbankMaxAC;
     const bool named=unit==1 || unit==18;
+    // 15003 includes the Dual CT. The other AC products are solo prices.
+    const int cents=basePrices[id]+(named?10290:maxAC?7390:id==0?0:6890);
     if(named) assert(g.switchUpgradeMeter(choice));
     const auto q=g.upgradeOffer(choice);
     assert(q.meterId==(maxAC?(named?meterchoice::next(solarbankMaxUnit,-1,meterchoice::Id::Solix2):meterchoice::Id::Solix2):
         named?meterchoice::Id::ShellyPro:meterchoice::Id::Legacy));
     assert(q.valid() && q.addAC() && q.acStore==id && q.from==unit && q.unit==unit);
     assert(!q.includesMeter() && q.commissionsMeter() && !q.creditCents && !q.newPacks() && q.connections()==1);
-    assert(!q.beforeWh && q.afterWh==wh[id] && q.priceCents==cents[id] && q.dueCents==cents[id]);
+    assert(!q.beforeWh && q.afterWh==wh[id] && q.priceCents==cents && q.dueCents==cents);
     assert(!q.freightCents && q.pallet()==(id==0 || maxAC));
     Build preview;
     assert(g.acStoreFits(choice,&l) && g.previewUpgrade(q,preview) && !g.beginReplacement(choice,&l));
@@ -170,12 +172,12 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     samePV(before,preview);
     assert(preview.storage()==wh[id] && !preview.spec().dcInputW && !preview.spec().dcChargeW);
     assert(preview.spec().batteryLeg==std::sqrt(factors[id]) && preview.spec().batteryLimitW==acStores[id].acOut);
-    assert(economics::equipmentCents(preview)-economics::equipmentCents(before)==cents[id]);
+    assert(economics::equipmentCents(preview)-economics::equipmentCents(before)==cents);
     if(unit==0)
     {
         economics::Cache cache;
         const auto delta=cache.upgrade(g,g.settledPolicy,l,q);
-        assert(delta.valid && std::abs(delta.cost-cents[id]*.01)<.00001);
+        assert(delta.valid && std::abs(delta.cost-cents*.01)<.00001);
         // The same PV array produces the same kWh. With little surplus,
         // battery losses can outweigh the additional savings. These
         // scenarios have no EV tariff, so check both ledger differences.
@@ -194,7 +196,7 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     assert(!g.previewUpgrade(bogus,preview));
     assert(!g.cfg.hasACStore() && g.balanceCents==initial && !g.upgrade.orders);
     assert(g.orderUpgrade(choice,&l) && !g.orderUpgrade(choice,&l));
-    assert(g.balanceCents==initial-cents[id] && g.upgrade.spentCents==cents[id]);
+    assert(g.balanceCents==initial-cents && g.upgrade.spentCents==cents);
     for(auto phase:{Phase::Mail,Phase::Delivery,Phase::Unpack,Phase::Isolate,Phase::Place,Phase::Reconnect})
     {
         assert(g.upgrade.phase==phase && !archive::canSave(g,l) && !g.cfg.hasACStore());
@@ -236,7 +238,7 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     auto& saved=loaded.g;
     assert(saved.upgrade.offer==q && saved.upgrade.history==g.upgrade.history);
     assert(saved.cfg.meterId==q.meterId && saved.cfg.validMeter());
-    assert(saved.balanceCents==initial-cents[id] && saved.cfg.acStoreOffset==q.acStoreOffset);
+    assert(saved.balanceCents==initial-cents && saved.cfg.acStoreOffset==q.acStoreOffset);
     assert(saved.cfg.acStore==id && saved.cfg.storage()==wh[id] && loaded.h.stored==l.stored);
     samePV(before,saved.cfg);
     assert(saved.nextUpgrade(loaded.h) && !saved.orderUpgrade(choice,&loaded.h));

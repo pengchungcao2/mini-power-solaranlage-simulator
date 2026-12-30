@@ -39,7 +39,7 @@ if(A.view==Flow::Mode)
 }
 Round(54,44,1332,732,26,Ink);
 Box(94,133,1252,1,Edge);
-ButtonA(adv::previous,A.view==Flow::Results?(A.overview?TEXT("Verbrauch ändern"):TEXT("Zur Auswahl")):TEXT("Zurück"));
+ButtonA(adv::previous,A.view==Flow::Results && !A.mathPage?(A.overview?TEXT("Verbrauch ändern"):TEXT("Zur Auswahl")):TEXT("Zurück"));
 if(A.view==Flow::Usage || A.view==Flow::Edit)
 {
     const bool Edit=A.view==Flow::Edit;
@@ -316,12 +316,12 @@ if(A.overview && A.view==Flow::Results)
         DrawFace(110,R.y+36,FString::Printf(TEXT("%d × "),DeviceA.count)+Local(Modules[DeviceA.panel])+
             (ClippedA?TEXT(" *"):TEXT("")),17,ClippedA?Warn:Soft,396,false,0);
         DrawFace(577,R.y+22,DeviceA.storage()>0.?CapacityA(DeviceA.storage()):FString(TEXT("—")),19,Snow,125,true,1);
-        DrawFace(725,R.y+7,Euros(Offer.costCents),20,Snow,148,true,1);
+        DrawFace(725,R.y+7,Offer.missingCost?Local(TEXT("Kosten offen")):Euros(Offer.costCents),20,Snow,148,true,1);
         DrawFace(725,R.y+36,Local(TEXT("Versand"))+TEXT("  ")+Euros(Offer.freightCents),16,Soft,148,true,1);
         DrawFace(886,R.y+22,Currency(Offer.bill),20,Snow,160,true,1);
         DrawFace(1067,R.y+7,Currency(Offer.saved),21,Mint,173,true,1);
         if(Rpt.baselineBill>0.) DrawFace(1067,R.y+36,Num(100.*Offer.saved/Rpt.baselineBill,1)+TEXT(" %"),17,Soft,173,true,0);
-        DrawFace(1235,R.y+22,YearsA(Offer.years),20,Tone,132,true,1);
+        DrawFace(1235,R.y+22,Offer.missingCost?Local(TEXT("Kosten offen")):YearsA(Offer.years),20,Tone,132,true,1);
         Arrow(1321,R.mid(),6,Mint);
     }
     Label(94,646,TEXT("Zuerst die Anlage mit der kürzesten Amortisationszeit."),17,Soft,865);
@@ -334,10 +334,17 @@ if(A.overview && A.view==Flow::Results)
 if(A.selection<0) return;
 const auto& PickA=Rpt.options[A.selection];
 const auto& ModelA=PickA.build;
+if(A.mathPage)
+{
+#include "SolarAdvisorMath.inl"
+    return;
+}
+ButtonA(adv::mathOpen,TEXT("Rechenweg"),false,true);
 if(A.view==Flow::Months)
 {
     const bool ComparePacks=PickA.expanded.pack>=0 && PickA.plain.unit>=0;
-    TitleA(Local(TEXT("Monatswerte"))+TEXT("   ·   ")+Local(Units[ModelA.unit]));
+    DrawFace(94,80,Local(TEXT("Monatswerte")),37,Snow,394,false,2);
+    DrawFace(730,92,Local(Units[ModelA.unit]),22,Snow,616,false,1);
     const TCHAR* Headings[]={TEXT("Ladung"),TEXT("Entladen"),TEXT("Tage unter 99 %"),TEXT("Ruhetage"),TEXT("Abgeregelt bei vollem Speicher")};
     for(int I=0;I<5;++I) Label(315+224.f*I,158,Headings[I],18,Soft,215,true);
     for(int I=0;I<12;++I)
@@ -390,13 +397,17 @@ auto Pay=[&](int Amount,double Saving,double Years,bool Gap)->FString
 };
 const bool Best=A.selection==Rpt.best;
 const auto& Q=PickA;
-TitleA(Local(Best?TEXT("Empfehlung"):Q.uncertain?TEXT("Nur prüfen"):TEXT("Weitere Anlagen")));
-if(Q.stock!=solar::shopstatus::Status::Listed)
+DrawFace(94,80,Local(Best?TEXT("Empfehlung"):Q.uncertain?TEXT("Nur prüfen"):TEXT("Weitere Anlagen")),37,Snow,394,false,2);
+if(solar::meterprice::initial(ModelA).open)
+    DrawFace(1090,94,Local(TEXT("Zählerpreis offen · Kosten unvollständig")),19,Warn,460,true,1);
+else if(Q.stock!=solar::shopstatus::Status::Listed)
 {
     using Stock=solar::shopstatus::Status;
     const TCHAR* Availability=Q.stock==Stock::SoldOut?TEXT("Ausverkauft"):Q.stock==Stock::Archived?TEXT("Ausgelistet"):
         Q.stock==Stock::PriceOpen?TEXT("Preis offen"):TEXT("Zu prüfen");
-    DrawFace(1090,94,Local(Availability)+TEXT("   ·   29.12.2026"),19,Warn,460,true,1);
+    const int MeterCents=solar::meterprice::initial(ModelA).separate();
+    const FString Amount=MeterCents?Local(UTF8_TO_TCHAR(ModelA.meterName()))+TEXT("  ")+Euros(MeterCents)+TEXT("   ·   "):FString();
+    DrawFace(730,94,Amount+Local(Availability)+TEXT("   ·   30.12.2026"),19,Warn,616,false,1);
 }
 else if(const auto SensorPrice=solar::meterprice::initial(ModelA);SensorPrice.extra)
 {

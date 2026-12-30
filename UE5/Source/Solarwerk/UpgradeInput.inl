@@ -21,6 +21,20 @@ constexpr solarfront::Rect shiftLeft{1040,382,106,42},shiftRight{1286,382,106,42
 constexpr solarfront::Rect shiftUp{1163,334,106,42},shiftDown{1163,382,106,42};
 constexpr solarfront::Rect turnLeft{1040,436,169,42},turnRight{1223,436,169,42};
 constexpr solarfront::Rect alignPanels{1040,490,352,42};
+// Left sidebar in the installed-module editor. Keep the same hit regions
+// for the first click and every accelerated repeat.
+constexpr solarfront::Rect installedStep(int Field,int Direction)
+{return {Direction<0?46.f:294.f,394.f+51.f*Field,44,43};}
+constexpr solarfront::Rect installedRear{46,603,292,43};
+inline bool installedField(const solar::Build& Layout,int Slot,int Field)
+{
+    const auto Surface=Layout.panelSite(Slot);
+    if(Field==0) return solar::Build::tiltAdjustable(Surface);
+    if(Field==3) return Surface==solar::Site::Flat || Surface==solar::Site::Garden;
+    if(Field==4) return Layout.rearApplicable();
+    return Field==1 || Field==2;
+}
+static_assert(installedStep(3,1).y+installedStep(3,1).h<installedRear.y);
 // Up to nine ordinary offers. AC-only offers have their own tab.
 constexpr solarfront::Rect product(int Row) {return {46,327.f+41*Row,292,39};}
 static_assert(product(8).y+product(8).h<=700);
@@ -88,6 +102,23 @@ inline bool moveInput(ASolarPawn& P,bool Click,float X,float Y,bool Enter,bool B
         return true;
     }
     const auto View=G.movePreview();
+    if(on(G.panelMove.adjusted()?alignPanels:turnRight)) { G.panelMove={}; P.UpgradeError=false; return true; }
+    if(Enter || on(action))
+    {
+        solar::Build Check;
+        const bool Adjusting=G.panelMove.adjusted();
+        P.UpgradeConfirm=(Adjusting || G.panelMove.offer.valid()) &&
+            !solar::pvplan::plan(View).unsafe() && G.previewUpgrade(G.panelMove.offer,Check);
+        P.UpgradeError=!P.UpgradeConfirm;
+        if(P.UpgradeConfirm && Adjusting)
+        {
+            // The preview stays frozen until the user edits again.
+            G.panelMove.annualKWh[0]=G.adjustmentEnergy(P.Life,false);
+            G.panelMove.annualKWh[1]=G.adjustmentEnergy(P.Life,true);
+        }
+        return true;
+    }
+    if(G.panelMove.adjusted()) return true; // no paid move on a free draft
     if(Cycle || on(fewerPanels) || on(morePanels))
     {
         Slot=(Slot+View.count+(on(fewerPanels)?-1:1))%View.count;
@@ -104,13 +135,6 @@ inline bool moveInput(ASolarPawn& P,bool Click,float X,float Y,bool Enter,bool B
         P.UpgradeError=!G.moveInstalled(Slot,At.u+5.*Up*std::cos(View.inclination(At.face)*solar::rad),At.v+5.*Across);
     }
     else if(Rotate || on(turnLeft)) P.UpgradeError=!G.rotateInstalled(Slot);
-    else if(on(turnRight)) { G.panelMove={}; P.UpgradeError=false; }
-    else if(Enter || on(action))
-    {
-        solar::Build Check;
-        P.UpgradeConfirm=G.previewUpgrade(G.panelMove.offer,Check);
-        P.UpgradeError=!P.UpgradeConfirm;
-    }
     else for(int K=0;K<int(solar::Site::Park);++K)
     {
         const auto Site=solar::Site(ChangeSite?(int(Here)+K+1)%int(solar::Site::Park):K);

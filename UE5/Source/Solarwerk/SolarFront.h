@@ -135,6 +135,7 @@ constexpr Rect funds{76,497,388,28}, block{76,553,388,48};
 // Streuobstwiese, between the surroundings switch and the start buttons.
 constexpr Rect scenery(int I) { return {76.f+198*I,605,190,31}; }
 constexpr Rect panel{76,228,388,48}, count{76,314,190,44}, angle{274,314,190,44}, device{76,400,388,48};
+constexpr Rect equipmentRear{1009,426,378,54};
 constexpr Rect stationChoice(int I,int Panels=4)
 {
     if(I==6 || I==7) return {1138.f+117.f*(I-6),495,111,32};
@@ -219,7 +220,8 @@ struct DeviceMenu
     }
 };
 constexpr Rect shellWidth{1012,664,174,42},shellDepth{1198,664,174,42},shellReset{1255,576,117,36};
-constexpr Rect gardenDepth{1012,737,360,40};
+constexpr Rect gardenDepth{1012,737,174,40};
+constexpr Rect locationTilt(bool withGarden) { return withGarden?Rect{1198,737,174,40}:Rect{1012,737,360,40}; }
 constexpr Rect homeWidth{76,209,190,40},homeDepth{274,209,190,40};
 constexpr Rect homeHeight{76,277,190,40},homeHeading{274,277,190,40},homeFace{76,344,388,40};
 constexpr Rect homeChimney{76,397,190,42},homeWindow{274,397,190,42},homeZone{76,449,388,42};
@@ -232,6 +234,7 @@ constexpr Rect product(int I)
 }
 constexpr Rect buy{76,591,450,54};
 constexpr Rect designBox{36,166,382,595};
+constexpr Rect planTilt{242,175,155,52},planRear{56,201,177,28};
 constexpr Rect unitLocations{36,88,382,72};
 constexpr Rect unitLocation(int I) { return {45.f+123*I,115,118,38}; }
 constexpr Rect tool(int I) { return {56.f+173*(I%2),236.f+45*(I/2),168,40}; }
@@ -344,9 +347,9 @@ constexpr Rect moduleInfo{65,185,1310,510};
 constexpr float northX=1298,northY=134,compassR=87;
 constexpr int homes[]={0,4,2,1};
 inline int home(int Id){return Id==4?1:Id==2?2:Id==1?3:0;}
-constexpr int equipmentRows[]={5,7,8,6};
-constexpr int locationRows[]={1,2,11,3,4,9,10,12,13};
-constexpr int gardenRows[]={1,2,11,3,4,9,10,12,13,14};
+constexpr int equipmentRows[]={5,7,8,6,15};
+constexpr int locationRows[]={1,2,11,3,4,9,10,12,13,8};
+constexpr int gardenRows[]={1,2,11,3,4,9,10,12,13,14,8};
 constexpr int challengeRows[]={2,11,3,4,9,10};
 template<int32 N> inline int move(const int (&Rows)[N],int Row,int By)
 {

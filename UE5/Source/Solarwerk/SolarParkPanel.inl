@@ -61,7 +61,7 @@ void ASolarHUD::ParkPanel(const ASolarPawn& Pawn)
     // The persistent header describes all assets, even if only a subset
     // fits in the scenery. The sample rig is not part of the production MW.
     Round(28,23,1384,94,17,Ink);
-    Typeface(49,39,FString::Printf(TEXT("SOLARPARK    /    %s"),*solarcity::name(B.city)),17,Mint,276,false,1);
+    Typeface(49,39,FString::Printf(TEXT("SOLARPARK    /    %s"),*solarcity::place(B.city,B.localWeather)),17,Mint,276,false,1);
     Typeface(48,64,FString::Printf(TEXT("%s   ·   Jahr %.0f"),
         End?TEXT("Bilanz"):MonthsFull[F.month],1.+F.years),30,Snow,288,false,1);
     for(int X:{349,646,943}) Line(float(X),42,float(X),97,1,Edge);

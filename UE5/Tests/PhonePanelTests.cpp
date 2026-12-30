@@ -96,6 +96,7 @@ FString Num(double n,int digits=1)
 struct ASolarPawn
 {
     solar::Game Session;
+    solar::ShadeReadout ShadeResult;
     solar::Life Life;
     solarphone::State PhoneUI;
     bool Paused=false;
@@ -476,6 +477,24 @@ int main()
         g.fault=Fault(f); h.frame(p);
         assert(h.has(solarui::Faults[f]) && !h.has(L"Übersicht"));
         for(int i=0;i<3;++i) assert(h.button(solarfront::answer(i)));
+    }
+    {
+        g.fault=Fault::Shade;
+        const auto initial=g.meter;
+        const auto money=g.balanceCents;
+        auto& comparison=p.ShadeResult;
+        comparison.show(g.cfg,g.meter);
+        h.frame(p);
+        assert(h.has(L"Schatten gewichen") && h.has(L"Vorher") && h.has(L"Nachher") && h.has(L"Zur Bilanz"));
+        assert(h.has(L"Tagesertrag") && h.has(L"Juni") && !h.button(solarfront::answer(0)));
+        assert(comparison.afterW()>comparison.beforeW && comparison.afterKWh>comparison.beforeKWh);
+        assert(g.meter.hour==initial.hour && g.meter.stored==initial.stored && g.meter.total==initial.total);
+        assert(g.step==Step::Monitor && g.balanceCents==money);
+        auto midnight=initial;
+        midnight.hour=0.;
+        comparison.show(g.cfg,midnight);
+        assert(comparison.beforeW==0. && comparison.afterW()==0. && comparison.afterKWh>comparison.beforeKWh);
+        comparison={};
     }
     g.fault=question;
     // The operating park has its own HUD and input test in ParkPanelTests.

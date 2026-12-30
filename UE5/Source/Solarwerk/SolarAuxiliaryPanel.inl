@@ -50,6 +50,7 @@ if(Draft.ready())
 const bool Valid=ResultNow && ResultNow->Change.valid;
 if(Valid)
 {
+    ButtonAt(solartestui::traceAux,TEXT("Rechenweg"),true);
     const auto& D=ResultNow->Change;
     const auto Cash=[](double Amount){return solarreturns::Money(Amount);};
     const auto Kwh=[](double Amount){return Num(Amount,2)+TEXT(" kWh");};

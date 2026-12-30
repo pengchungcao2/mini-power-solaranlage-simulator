@@ -366,7 +366,8 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             Label(R.x+10,R.y+1,Title,18,Active?Mint:Snow,R.w-20);
             const FString Kind=Q.pair()?TEXT("Verbund  "):Q.expansion()?TEXT("Akku  "):TEXT("");
             Label(R.x+10,R.y+20,Q.addPanel()?FString(TEXT("+"))+wp(Q.quantity*Q.watts):Q.replacesStorage()?wh(Q.afterWh):Kind+amount(Q.afterWh-Q.beforeWh),17,Soft,152);
-            Typeface(R.x+222,R.y+19,Q.addPanel()?FString(TEXT("Planen")):Euros(Q.dueCents),
+            Typeface(R.x+222,R.y+19,Q.addPanel()?FString(TEXT("Planen")):
+                solar::meterprice::exchange(Q).open?Local(TEXT("Kosten offen")):Euros(Q.dueCents),
                      18,Q.addPanel() || canOrder(G,Q)?Snow:Coral,118,true,1);
         }
         if(ReviewOnly)
@@ -430,7 +431,11 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
                 FString(TEXT("In Zahlung   "))+Units[O.from];
             const FString MeterExtra=SensorPrice.open?FString(TEXT("Smart Meter   ·   "))+Local(TEXT("Preis offen")):
                 SensorPrice.separate()?FString(TEXT("Smart Meter   + "))+Euros(SensorPrice.separate()):Local(TEXT("inkl. Zähler"));
-            Label(1040,261,O.includesMeter() && Added?Detail+TEXT("   ·   ")+MeterExtra:Detail,17,Soft,352);
+            const bool OutOfStock=SensorPrice.separate() && !solar::meterprice::retail(O.proposedMeter()).available;
+            Label(1040,261,SensorPrice.open?Local(TEXT("Zählerpreis offen · Kosten unvollständig")):
+                OutOfStock && !ACOnly?MeterExtra+TEXT("   ·   ")+Local(TEXT("Ausverkauft")):
+                O.commissionsMeter() && Added?Detail+TEXT("   ·   ")+MeterExtra:Detail,
+                17,SensorPrice.open || OutOfStock?Coral:Soft,352);
         }
         Label(1040,296,Before+TEXT("   auf   ")+After,24,Snow,352);
         Box(1040,335,352,1,Edge);
@@ -446,6 +451,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         else if(ACOnly)
         {
             const auto& Store=solar::acStores[O.acStore];
+            const bool SoldOut=SensorPrice.separate() && !solar::meterprice::retail(O.proposedMeter()).available;
             right(344,DisplayLanguage?TEXT("Batterieladung / Entladen"):TEXT("Laden / Entladen"),
                 FString::Printf(TEXT("%d / %d W"),int(Store.acIn),int(Store.acOut)),Snow);
             if(Added)
@@ -456,7 +462,9 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             else
             {
                 right(371,TEXT("Wirkungsgrad im Spiel"),Num(Store.roundTrip*100.,1)+TEXT(" %"),Mint);
-                right(398,TEXT("Smart Meter"),O.acStore==solar::solarbankMaxAC?TEXT("im Spiel"):TEXT("inklusive"),Mint);
+                const FString Cost=SensorPrice.separate()?Euros(SensorPrice.separate()):Local(TEXT("inklusive"));
+                right(398,TEXT("Smart Meter"),SensorPrice.open?Local(TEXT("Preis offen")):
+                    SoldOut?Cost+TEXT(" · ")+Local(TEXT("Ausverkauft")):Cost,SensorPrice.open || SoldOut?Coral:Mint);
             }
         }
         else
@@ -485,7 +493,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
                 right(406,CableTitle,Euros(O.cableCents),Snow);
             }
         }
-        right(432,TEXT("Zu zahlen"),Euros(O.dueCents),Mint,true);
+        right(432,SensorPrice.open?TEXT("Zwischensumme"):TEXT("Zu zahlen"),Euros(O.dueCents),Mint,true);
         right(462,Funds?TEXT("Restguthaben"):TEXT("Es fehlen"),Euros(std::abs(G.balanceCents-O.dueCents)),Funds?Snow:Coral);
         Box(1040,492,352,1,Edge);
         const auto Charges=O.charges();

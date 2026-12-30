@@ -19,6 +19,16 @@ struct Grid
     }
 };
 constexpr double railPlane=14.8, tileGap=.57, stemHalf=.32;
+// The pans and hook bases follow the roof, even if an adjustable post
+// raises the rail above them. Use the same coordinates for the tool and art.
+inline V frame(const Build& b,int i,double u,double v,double n)
+{
+    if(!b.tileOffset) return b.local(i,u,v,n);
+    const auto h=b.house();
+    const auto p=b.center(i);
+    const double c=std::cos(h.slope*rad),s=std::sin(h.slope*rad);
+    return {p.x+u*c-n*s,p.y+v,h.roofZ(p.x)+railPlane/c+u*s+n*c};
+}
 struct Seat
 {
     int row, col;
@@ -29,19 +39,20 @@ inline Seat locate(const Build& b,int i,double rail,double at)
 {
     const auto h=b.house();
     const Grid grid(h);
-    const auto base=b.local(i,rail,at,-railPlane);
+    const auto base=frame(b,i,rail,at,-railPlane);
     const double run=std::cos(h.slope*rad);
     const double u=(base.x-h.left)/run;
     // The foot of the rail is railPlane*tan(slope) uphill of its surveyed
     // position. Bound the full pan by the vertical projection of the panel
     // edge. On short panels the lower hook must leave a course for the upper.
-    const double edge=(b.center(i).x-h.left)/run+.5*b.panelHeight(i);
+    const double span=b.tileOffset?2.*b.panelHalfRun(i)/run:b.panelHeight(i);
+    const double edge=(b.center(i).x-h.left)/run+.5*span;
     const int complete=std::min(grid.rows,int(std::floor(edge/grid.depth)));
     const auto course=[&](double along){return int(std::round((along+4.)/grid.depth));};
     // Keep an idle course between the two seats. In batch mode the folded
     // arm projects 6.82 cm downhill before the lower pan swings back.
     // Measured rail pads stay put, only the sliding shoe changes its reach.
-    const int baseRow=std::clamp(int(std::ceil((edge-b.panelHeight(i))/grid.depth)),0,std::max(0,complete-2));
+    const int baseRow=std::clamp(int(std::ceil((edge-span)/grid.depth)),0,std::max(0,complete-2));
     const int upper=std::clamp(course(u+std::abs(rail)-rail),baseRow+1,std::max(baseRow+1,complete-1));
     // A compact flexible panel may cover only two complete courses.
     // Keep the entire moving tile inside its footprint. Its projecting

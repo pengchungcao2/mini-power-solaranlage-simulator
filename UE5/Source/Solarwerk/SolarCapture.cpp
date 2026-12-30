@@ -1,4 +1,5 @@
 #include "SolarRuntime.h"
+#include "SolarLocalPicker.h"
 #include "SolarAdvisor.h"
 #include "SolarUpgradePlug.h"
 #include "SolarWidth.h"
@@ -120,6 +121,7 @@ bool ASolarPawn::StartCapture()
     else if(Chosen==TEXT("innen")) { CaptureGroup=5; CaptureLimit=10; }
     else if(Chosen==TEXT("abnahme")) { CaptureGroup=6; CaptureLimit=11; }
     else if(Chosen==TEXT("optimieren")) { CaptureGroup=7; CaptureLimit=17; }
+    else if(Chosen==TEXT("rack")) { CaptureGroup=7; CaptureIndex=5; CaptureLimit=7; }
     else if(Chosen==TEXT("beratung")) { CaptureGroup=8; CaptureLimit=15; }
     else if(Chosen==TEXT("dock")) { CaptureGroup=9; CaptureLimit=13; }
     else if(Chosen==TEXT("handover")) { CaptureGroup=9; CaptureIndex=13; CaptureLimit=22; }
@@ -136,6 +138,8 @@ bool ASolarPawn::StartCapture()
     else if(Chosen==TEXT("auswahl")) { CaptureGroup=8; CaptureIndex=15; CaptureLimit=25; }
     else if(Chosen==TEXT("steckdose")) { CaptureGroup=11; CaptureLimit=3; }
     else if(Chosen==TEXT("zusatz")) { CaptureGroup=7; CaptureIndex=8; CaptureLimit=9; }
+    else if(Chosen==TEXT("ausbau")) { CaptureGroup=7; CaptureIndex=6; CaptureLimit=7; }
+    else if(Chosen==TEXT("rechnung")) { CaptureGroup=8; CaptureIndex=7; CaptureLimit=10; }
     else if(Chosen==TEXT("betrieb")) { CaptureGroup=12; CaptureLimit=10; }
     else if(Chosen==TEXT("garten")) { CaptureGroup=12; CaptureIndex=10; CaptureLimit=13; }
     else if(Chosen==TEXT("aufstieg")) { CaptureGroup=12; CaptureIndex=13; CaptureLimit=15; }
@@ -344,10 +348,37 @@ void ASolarPawn::SetCaptureFrame()
     // Render through the same pawn, receipt, animated lift and camera as real play.
     if(Shot>=0 && Shot<=5)
     {
+        // -SolarCapture=cart -SolarMeterOrder=3CT|D0|Pro uses the regular
+        // checkout with an identical two-panel basket for all three variants.
+        FString MeterCase;
+        const bool MeterOrder=Shot==4 && FParse::Value(FCommandLine::Get(),TEXT("-SolarMeterOrder="),MeterCase);
+        if(MeterOrder)
+        {
+            auto& SitePlan=Session.cfg;
+            SitePlan=solar::Build{};
+            SitePlan.site=solar::Site::Tile;
+            SitePlan.city=1;
+            SitePlan.homeStyle=0;
+            solar::HouseEditor::selectHouse(SitePlan);
+            SitePlan.resetPose();
+            SitePlan.panel=0;
+            SitePlan.count=2;
+            SitePlan.unit=3;
+            SitePlan.configureStations();
+            Session.budgetCents=solar::baseBudget;
+        }
         Session.cfg.emptyLot=false;
         Session.plan(true);
         if(!Session.reviewOrder() || (Shot!=4&&!Session.approveOrder()))
         { StopCapture(TEXT("Checkout rejected the preset.")); return; }
+        if(MeterOrder)
+        {
+            using MeterId=solar::meterchoice::Id;
+            const auto Requested=MeterCase==TEXT("3CT")?MeterId::ZenCT:MeterCase==TEXT("D0")?MeterId::ZenD0:
+                MeterCase==TEXT("Pro")?MeterId::ShellyPro:MeterId::Legacy;
+            if(Requested==MeterId::Legacy || (Session.cfg.meterId!=Requested && !Session.selectMeter(Requested)))
+            { StopCapture(TEXT("Meter checkout selection failed.")); return; }
+        }
         if(Shot!=4 && !Film)
         {
             constexpr double Times[]={.158,.587,.946,1.,0.,1.};
@@ -849,9 +880,23 @@ void ASolarPawn::SetCaptureFrame()
             UpgradeChoice=solar::moveOfferIndex;
             UpgradePlan=solar::movePanelScreen;
             UpgradePanelSlot=0;
-            if(!Session.switchInstalled(0,solar::Site::Balcony))
+            FString Scenario;
+            if(FParse::Value(FCommandLine::Get(),TEXT("-SolarCapture="),Scenario) && Scenario==TEXT("rack"))
+            {
+                if(!Session.adjustInstalled(0,0,1) || !Session.adjustInstalled(0,1,3))
+                { StopCapture(TEXT("Cannot adjust installed rack")); return; }
+                if(CaptureIndex==6)
+                {
+                    solar::Build Check;
+                    if(!Session.previewUpgrade(Session.panelMove.offer,Check))
+                    { StopCapture(TEXT("Invalid rack proposal")); return; }
+                    for(int I=0;I<2;++I) Session.panelMove.annualKWh[I]=Session.adjustmentEnergy(Life,I!=0);
+                    UpgradeConfirm=true;
+                }
+            }
+            else if(!Session.switchInstalled(0,solar::Site::Balcony))
             { StopCapture(TEXT("Cannot move panel to balcony")); return; }
-            if(CaptureIndex==6)
+            else if(CaptureIndex==6)
             {
                 UpgradeConfirm=UpgradeComparing=true;
                 if(TestBench.openUpgrade(Session,Life,AppView,UpgradeChoice,-1)) OpenTestBench();
@@ -866,6 +911,68 @@ void ASolarPawn::SetCaptureFrame()
             { StopCapture(TEXT("Cannot prepare second inverter")); return; }
             AuxiliaryOpen=CaptureIndex==8;
         }
+    }
+    // Exercise the same pair parser, local dataset and comparison replay
+    // as the picker, using public city-centre points only.
+    FString AddressCase;
+    if(FParse::Value(FCommandLine::Get(),TEXT("-SolarLocation="),AddressCase))
+    {
+        solarcity::Coordinates Input;
+        const bool Foreign=AddressCase==TEXT("regional");
+        const bool Average=AddressCase==TEXT("mean");
+        Input.entering=true;
+        Input.year=Average?0:2025;
+        if(!Input.pastePair(Foreign?"48.85661, 2.35222":"50.11092, 8.68213")) {StopCapture(TEXT("Location input"));return;}
+        const auto Climate=solarcity::localData(Input);
+        if(Climate.active(Input.station)==Foreign) {StopCapture(TEXT("Unexpected weather provider"));return;}
+        UE_LOG(LogTemp,Display,TEXT("SolarCapture local weather grid=%d yyyy=%d source=%d Jan=%.3f Jun=%.3f"),
+               Climate.cell,Climate.year,Input.station,Climate.ghi[0],Climate.ghi[5]);
+        if(AppView==8)
+        {
+            if(!TestBench.setCity(Input.station,Climate)) {StopCapture(TEXT("Comparison location"));return;}
+            LabDirty=7;
+        }
+        else
+        {
+            if(AddressCase==TEXT("map") || AddressCase==TEXT("zoom") || AddressCase==TEXT("edge") || AddressCase==TEXT("foreign"))
+            {
+                if(AddressCase==TEXT("edge")) Input.pastePair("50.77535, 6.08389");
+                if(AddressCase==TEXT("foreign")) Input.pastePair("48.85661, 2.35222");
+                Input.openMap(Input.station);
+                if(AddressCase==TEXT("zoom") || AddressCase==TEXT("edge"))
+                {
+                    if(!solarcity::openDetail(Input)) {StopCapture(TEXT("Missing German detail"));return;}
+                    const auto& Grid=solarcity::detailFor(Input.col,Input.row).grid;
+                    const solarcity::LocalFrame Area(Grid);
+                    const int OriginalCell=solarcity::localData(Input).cell;
+                    const int RightCell=Area.next(OriginalCell,1,0);
+                    if(RightCell<0 || !Area.selectCell(Input,Area.hit(Area.cx(RightCell),Area.cy(RightCell))) ||
+                       solarcity::localData(Input).cell!=RightCell || !Area.selectCell(Input,Area.next(RightCell,-1,0)) ||
+                       solarcity::localData(Input).cell!=OriginalCell)
+                    {StopCapture(TEXT("Refinement hit test"));return;}
+                    UE_LOG(LogTemp,Display,TEXT("SolarCapture detail cells=%d original=%d right=%d"),Grid.count,OriginalCell,RightCell);
+                }
+                if(AddressCase==TEXT("foreign") && (solarcity::openDetail(Input) || solarcity::localData(Input).cell>=0))
+                {StopCapture(TEXT("Foreign location zoomed"));return;}
+            }
+            if(AddressCase==TEXT("cities")) Input={};
+            CityCoordinates=Input;
+            CityChoice=solarcity::first(Input.station);
+        }
+    }
+    // -SolarTrace=1..5 exercises the actual ledger of a completed test
+    // or the active retrofit proposal, without confirming a purchase.
+    int32 TracePage=0;
+    LabTrace=-1;
+    if(FParse::Value(FCommandLine::Get(),TEXT("-SolarTrace="),TracePage) && CaptureGroup!=8)
+    {
+        if(AppView==8 && !TestBench.upgradeView())
+        {
+            TestBench.period(365);
+            TestBench.finish();
+        }
+        if(AppView!=8 && !UpgradeComparing && !AuxiliaryOpen) {StopCapture(TEXT("No calculation to inspect"));return;}
+        LabTrace=FMath::Clamp(TracePage-1,0,4);
     }
     CaptureWithHud=!Study && (Film || View==solar::photo::View::Plan || Shot>=4);
     PlanningFace=CaptureWithHud?Session.cfg.workFace():solar::Face::Auto;
@@ -1324,6 +1431,11 @@ void ASolarPawn::TickCapture()
             for(int I=0;I<int(Options.size());++I)
                 if(Options[I].priorCents>=0 && Options[I].build.count==4 && Options[I].build.panel==0)
                 { A.selection=I; break; }
+        }
+        if(FParse::Param(FCommandLine::Get(),TEXT("SolarAdvisorMath")) && CaptureIndex>=7 && CaptureIndex<=9)
+        {
+            if(CaptureIndex!=8 && A.pending->result.pickCount) A.choosePick(0);
+            A.mathPage=CaptureIndex==8?2:1;
         }
         StableFrames=0;
     }

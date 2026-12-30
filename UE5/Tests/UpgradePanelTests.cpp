@@ -519,7 +519,7 @@ void complete(ASolarPawn& p,int index,bool keyboard=false,bool expectRefusal=fal
         rack.acStoreOffset=q.acStoreOffset;
         const auto lead=rack.acStoreLead(rack.outletAnchor(),solar::retrofit::owns15(g,true));
         assert(!shopping.has(L"Standort wählen   ·   P") && !q.creditCents && lead.allowed());
-        assert(q.cableCents==lead.cents && q.dueCents==solar::acStores[q.acStore].cents+lead.cents);
+        assert(q.cableCents==lead.cents && q.dueCents==solar::acStores[q.acStore].cents+lead.cents+q.meterCents());
         if(lead.state==solar::aclead::State::Unavailable)
             assert(shopping.has(FString(L"AC ")+solarui::Num(.01*lead.cm,2)+L" m · Keine fertige Leitung in dieser Länge"));
     }
@@ -1388,7 +1388,7 @@ void acStorage()
                 const auto offer=g.upgradeOffer(index);
                 assert(offer.valid() && offer.newPacks()==n && offer.afterWh==7000*(1+n));
                 assert(n?offer.newPack()==solar::bp7000Pack:offer==quote);
-                assert(offer.dueCents==148900+n*126634 && !offer.creditCents && !offer.freightCents);
+                assert(offer.dueCents==148900+7390+n*126634 && !offer.creditCents && !offer.freightCents);
                 assert(screen(p).has(solarui::Euros(offer.dueCents)));
                 if(n) assert(screen(p).has(solarui::Euros(offer.packCents())));
                 assert(g.balanceCents==budget && !g.upgrade.orders);
@@ -1420,7 +1420,7 @@ void acStorage()
             complete(p,extension,true);
             assert(g.cfg.unit==before.unit && g.cfg.wireLength()==before.wireLength() && g.cfg.meterId==meter);
             assert(g.cfg.packs==1 && g.cfg.pack==solar::bp7000Pack && g.cfg.storage()==14000.);
-            assert(g.upgrade.orders==2 && g.upgrade.spentCents==275534);
+            assert(g.upgrade.orders==2 && g.upgrade.spentCents==275534+7390);
             assert(screen(p).has(L"Max AC   ·   1 × BP7000"));
         }
     }

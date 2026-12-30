@@ -477,6 +477,45 @@ void paidMove(const fs::path& dir)
     std::puts("PASS archive: paid Anker and Zendure position changes, zero duplicate charges");
 }
 
+void rackAngles(const fs::path& dir)
+{
+    HomeState a,b;
+    a.start(Site::Tile,1,4);
+    const auto old=dir/"BeforeTilt.swa",changed=dir/"RackTilt.swa",copy=dir/"RackTiltAgain.swa";
+    assert(a.store(old));
+    const auto original=read(old);
+    // Header, career award, site, panel, inverter, count, wall, city, roof.
+    constexpr int wall=36,roof=44;
+    assert(original[wall]==70 && original[roof]==30);
+    assert(b.open(old) && b.g.cfg.rearEnabled && b.g.cfg.tileOffset==0);
+    auto& cfg=a.g.cfg;
+    assert(cfg.adjustTilt(Site::Tile,1));
+    assert(cfg.adjustTilt(Site::Flat,-1));
+    assert(cfg.adjustTilt(Site::Garden,2));
+    assert(cfg.adjustTilt(Site::Balcony,1));
+    cfg.rearEnabled=false;
+    a.l.begin(cfg,a.g.settledPolicy,2027,1,1,9.);
+    a.l.setInvestment(a.g.receipt.total,a.g.upgrade.spentCents);
+    assert(a.store(changed));
+    const auto bytes=read(changed);
+    assert(bytes.size()==original.size() && bytes[4]==original[4]);
+    assert(b.open(changed));
+    const auto& restored=b.g.cfg;
+    assert(restored.spec()==cfg.spec() && !restored.rearEnabled && restored.roofAngle==30);
+    assert(restored.mountTilt(Site::Tile)==35 && restored.mountTilt(Site::Flat)==15 &&
+        restored.mountTilt(Site::Garden)==30 && restored.mountTilt(Site::Balcony)==75 &&
+        restored.mountTilt(Site::Wall)==70);
+    assert(b.store(copy) && read(copy)==bytes);
+    for(int offset:{wall+1,roof+2,roof+3})
+    {
+        auto damaged=bytes;
+        damaged[offset]=255;
+        repairCRC(damaged);
+        assert(!archive::prepare(damaged));
+    }
+    std::puts("PASS archive: legacy and independently adjusted mounts, rear switch, invalid angles");
+}
+
 void mixedOrientation(const fs::path& dir)
 {
     HomeState created,restored;
@@ -1278,8 +1317,8 @@ void phoneTrend(const fs::path& dir)
     assert(b.l.reservePercent==40 && b.l.pendingConnection() && b.l.outage());
     auto compare=[&]()
     {
-        assert(b.l.recent.count==29);
-        for(int i=0;i<30;++i)
+        assert(b.l.recent.count==29 && b.l.recent.size()==l.recent.size() && l.recent.size()==l.days);
+        for(int i=0;i<=l.recent.size();++i)
         {
             const auto x=l.reading(i),y=b.l.reading(i);
             assert(x.pv==y.pv && x.load==y.load && x.used==y.used && x.gridIn==y.gridIn &&
@@ -1287,6 +1326,11 @@ void phoneTrend(const fs::path& dir)
                    x.unmet==y.unmet && x.savings==y.savings);
         }
     };
+    compare();
+    const auto legacy=dir/"ShortV8.swa";
+    write(legacy,read(slot));
+    assert(b.open(legacy) && b.l.recent.size()==29 && !b.l.reading(30).load);
+    assert(b.open(slot));
     compare();
     assert(l.callRepair() && b.l.callRepair());
     l.advance(g.cfg,g.settledPolicy,49.);
@@ -1799,7 +1843,7 @@ void solarbankMax(const fs::path& dir)
         probe.fitMeter();
         assert(probe.solixMeter() && probe.meterId==Id::Solix2 && probe.validMeter());
         const auto bill=quote(probe,baseBudget);
-        assert(bill.valid() && bill.groups[2]==191900 && bill.schedule.runs==(n==8?2:3));
+        assert(bill.valid() && bill.groups[2]==191900+7390 && bill.schedule.runs==(n==8?2:3));
         assert(probe.inputs()==20 && !probe.branchPairs(2) && !probe.branchPairs(3) && probe.stringInverter());
         int panels[3]{},tails[3]{};
         for(int i=0;i<n;++i)
@@ -1899,7 +1943,7 @@ void solarbankMax(const fs::path& dir)
         a.buy(solarbankMaxUnit,bp7000Pack);
         const auto spec=g.cfg.spec();
         assert(g.cfg.storage()==7000*(n+1) && spec.dcChargeW==(n==1?7000.:10000.) && spec.batteryLimitW==4600.);
-        assert(economics::equipmentCents(g.cfg)==191900+126634*n);
+        assert(economics::equipmentCents(g.cfg)==191900+7390+126634*n);
     }
     assert(a.store(slot) && b.open(slot) && b.store(copy) && read(slot)==read(copy));
     assert(b.g.cfg.unit==solarbankMaxUnit && b.g.cfg.packs==5 && b.g.cfg.storage()==42000.);
@@ -1993,7 +2037,7 @@ void mapStorage(const fs::path& dir)
         a.start(Site::Tile,26+packs,n,true,0);
         const auto& cfg=a.g.cfg;
         assert(cfg.map0Modules()==packs && cfg.luna()==bool(packs) && cfg.storage()==6900*packs);
-        assert(a.g.receipt.hasMeter() && a.g.receipt.groups[2]==cfg.map0Price() && a.g.receipt.schedule.runs==2);
+        assert(a.g.receipt.hasMeter() && a.g.receipt.groups[2]==cfg.map0Price()+12990 && a.g.receipt.schedule.runs==2);
         int inputs[2]{};
         for(int p=0;p<n;++p) ++inputs[routing::channel(cfg,p)];
         assert(inputs[0]==(n+1)/2 && inputs[1]==n/2);
@@ -2010,7 +2054,7 @@ void mapStorage(const fs::path& dir)
     assert(checked==28);
     HomeState primary,reloaded;
     primary.start(Site::Tile,27,15,true,0);
-    const int original=primary.g.receipt.groups[2];
+    const int original=primary.g.receipt.groups[2]-12990; // 13103, retained through the extension
     for(int n=16;n<=18;++n)
     {
         primary.buy(-1);
@@ -2170,6 +2214,7 @@ int main(int argc,char** argv)
     relocatedOutlet(dir);
     historicLead(dir);
     paidMove(dir);
+    rackAngles(dir);
     mixedOrientation(dir);
     uprightBalcony(dir);
     unavailableLead(dir);

@@ -69,7 +69,8 @@ void paths(const solar::Build& b)
         const auto in=gd::step(sys,state,noon,direct?0.:1.e4,false);
         const double before=state.level();
         const auto out=gd::step(sys,state,eve,0.,false);
-        equal(out.output/out.taken*before/(in.gridCharge+in.pvCharge),direct?.835:.643);
+        const double required=150./.716+(300.-150.)*(800./.835-150./.716)/(800.-150.);
+        equal(out.output/out.taken*before/(in.gridCharge+in.pvCharge),(300./required)*(direct?1.:.813/.835));
     }
     gd::Slot day[24]{};
     for(int i=0;i<24;++i) day[i]={i,.25,i>=18?100.:0.,0.,0.,20.};
@@ -95,7 +96,7 @@ void paths(const solar::Build& b)
     r=run();
     equal(r.flow[2][18].output,0.);
     equal(r.flow[2][23].output,100.);
-    equal(r.saving,.05-.01/.643);
+    equal(r.saving,.05-.01/(.716*.813/.835));
     for(int h=18;h<24;++h) day[h].load=0.;
     day[12].price=-.20;
     equal(run().saving,0.);

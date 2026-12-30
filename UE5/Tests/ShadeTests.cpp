@@ -29,10 +29,18 @@ static void checkRays()
                 obj={j%5,sx*t+80.+(j%3-1)*90.,sy*t+60.,sun.up*t+240.-.4*h,
                      64.,54.,h,.8*h,j%5>2?.7:0.};
                 const auto& p=f.panels[0];
-                double total=0.;
-                for(int u=-2;u<=2;++u) for(int v=-2;v<=2;++v)
-                    total+=obj.opacity(p.x+p.ux*u+p.vx*v,p.y+p.uy*u+p.vy*v,p.z+p.uz*u,sx,sy,sun.up);
-                assert(f.cover(0,sun)==total/25.);
+                // Include the outer half cells, which now also receive
+                // sub-cell shadow projections. A culled ray must be clear.
+                const bool keep=f.candidate(p,obj,sx,sy,sun.up);
+                double total=0.,filtered=0.;
+                for(double u=-2.5;u<=2.5;u+=.5) for(double v=-2.5;v<=2.5;v+=.5)
+                {
+                    const double a=obj.opacity(p.x+p.ux*u+p.vx*v,p.y+p.uy*u+p.vy*v,p.z+p.uz*u,sx,sy,sun.up);
+                    total+=a;
+                    if(keep) filtered+=a;
+                }
+                assert(filtered==total);
+                if(!keep) assert(f.cover(0,sun)==0.);
                 if(total) ++hits; else ++misses;
             }
         }
@@ -166,16 +174,33 @@ int main()
     empty.items=0;
     const auto ceiling=empty.forecast().total;
     assert(ceiling>after);
-    // Without a shadow a fitted optimizer changes nothing but its own draw.
+    // Removing the tree still leaves a 4+2 rack. The front row can shade
+    // the back row in winter and vice versa under rear illumination.
     const auto fitted=empty.tigoMask;
+    assert(empty.spec().shadows.active());
     empty.tigoMask=0;
     const double bare=empty.forecast().total;
     assert(ceiling<bare && bare-ceiling<.006*bare);
     solar::storagecycle::setOwnDrawEnabled(false);
     assert(empty.forecast().total==bare);
     empty.tigoMask=fitted;
-    assert(empty.forecast().total==bare);
+    const double rack=empty.forecast().total;
+    assert(rack>=bare);
+    // With no obstruction at all, an optimizer with its own draw disabled
+    // must not change this otherwise identical bifacial array.
+    auto open=empty.spec();
+    open.shadows={};
+    energy::Annual result;
+    result.update(open);
+    const double clear=result.total;
+    open.optimized=0;
+    result.update(open);
+    assert(result.total==clear && clear>rack);
+    // Preserve the original single-face control with both rows in place.
+    empty.rearEnabled=false;
+    const double frontOnly=empty.forecast().total;
     empty.tigoMask=0;
+    assert(empty.forecast().total==frontOnly);
     solar::storagecycle::setOwnDrawEnabled(true);
     b.unit=4;
     assert(!tigoLayoutOK(b) && tigoMaskFor(b,1)==0 && !b.spec().optimized);
@@ -185,6 +210,7 @@ int main()
     tree.heightCm=200.;
     b.items=1;
     assert(shadeAt(b,0,6,hour)<shade);
-    std::printf("Shade: %.2f kWh shaded, %.2f with Tigo, %.2f unobstructed; %.2f W -> %.2f W\n",
+    std::printf("Shade: %.2f kWh shaded, %.2f with Tigo, %.2f without tree; %.2f W -> %.2f W\n",
                 shadow,after,ceiling,before,preview);
+    std::printf("No idle draw: row mismatch %.6f kWh, clear control %.6f kWh.\n",rack-bare,clear);
 }

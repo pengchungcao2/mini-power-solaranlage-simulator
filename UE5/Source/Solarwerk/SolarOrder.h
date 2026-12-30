@@ -182,7 +182,6 @@ inline int devicePrice(const Build& b) { return b.map0()?b.map0Price():devicePri
 inline constexpr int modulePrices[panelCount]={7800,11900,7000,9500};
 namespace meterprice
 {
-using Id=meterchoice::Id;
 // This kit shares its SKU with the solo E5000 Pro. Only the exact
 // variant includes a Gen 2 meter. The EUR 29.90 difference is never
 // quoted as a standalone meter price.
@@ -196,27 +195,35 @@ struct Price
 };
 constexpr Price lookup(int unit,Id id)
 {
-    // Leave the pre-existing kits outside the refreshed range untouched.
-    if(unit!=2 && (unit<4 || unit>7)) return {};
-    if(id==Id::Legacy) id=meterchoice::next(unit,-1);
+    id=resolved(unit,id);
     if(unit==4 && id==Id::Solix2) return {sb4.cents-devicePrices[4],true};
-    switch(id)
-    {
-        case Id::Solix: return {6390};     // 10101
-        case Id::Solix2: return {7390};    // 10102
-        case Id::ShellyPro: return {10290}; // 38101
-        case Id::HoyCT: return {8900};     // 23990, sold out
-        case Id::TrackerIR: return {7500}; // 33100, sold out
-        default: return {0,false,true};    // no verified retail variant
-    }
+    if(supplied(unit,id)) return {};
+    const int cents=standalone(unit,id);
+    return {cents,false,!cents};
 }
 inline Price initial(const Build& b)
 {
-    return b.needsMeter() && !b.hasACStore()?lookup(b.unit,b.meterId):Price{};
+    return b.needsMeter()?lookup(meterchoice::profile(b.unit,b.acStore),b.meterId):Price{};
 }
 inline Price exchange(const UpgradeOffer& q)
 {
-    return q.includesMeter()?lookup(q.unit,q.proposedMeter()):Price{};
+    return q.commissionsMeter()?lookup(q.meterProfile(),q.proposedMeter()):Price{};
+}
+// Inspect the paid line, never the currently selected model after a swap.
+// No meter line means no new purchase. Kits and old inclusive receipts
+// also have zero-price lines, so zero alone cannot signal an open price.
+inline bool missingCost(const Order& order)
+{
+    for(int i=0;i<order.size;++i)
+        if(order.rows[i].kind==Supply::SmartMeter)
+            return !order.rows[i].cents && lookup(order.unit,order.meterModel()).open;
+    return false;
+}
+template<class G> inline bool missingCost(const G& game)
+{
+    if(missingCost(game.receipt)) return true;
+    for(const auto& item:game.upgrade.history) if(exchange(item).open) return true;
+    return game.upgrade.phase!=UpgradePhase::Idle && exchange(game.upgrade.offer).open;
 }
 }
 // One kit per module: 55103 (balcony), 55102 (ballast), 55100 (tile).

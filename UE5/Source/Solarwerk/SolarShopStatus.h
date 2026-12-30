@@ -113,19 +113,9 @@ constexpr int trialPrice(std::string_view key)
 
 constexpr Variant meter(meterchoice::Id id)
 {
-    using Id=meterchoice::Id;
-    switch(id)
-    {
-        case Id::Solix2: return listed("10102","53049868878171");
-        case Id::Solix: return listed("10101","48790792307035");
-        case Id::ShellyPro: return listed("38101","54212398809435");
-        case Id::ZenCT: return soldOut("12102","50996903444827");
-        case Id::HoyCT: return soldOut("23990","52502873211227");
-        case Id::EcoDual: return listed("15101","54014264148315");
-        case Id::TrackerIR: return soldOut("33100","51310167621979");
-        case Id::Dhsu: return listed("13018","52172996772187");
-        default: return {};
-    }
+    const auto item=meterprice::retail(id);
+    if(!item.variant) return {};
+    return item.available?listed(item.sku,item.variant):soldOut(item.sku,item.variant);
 }
 
 // The comparison picker describes the chosen hardware, not the home's
@@ -162,7 +152,8 @@ inline Status order(const Build& b)
         const auto price=meterprice::initial(b);
         if(price.kit) return combine(state,listed(meterprice::sb4.sku,meterprice::sb4.variant).status);
         if(price.open) return combine(state,Status::PriceOpen);
-        const auto sensor=meter(b.meterId).status;
+        if(!price.separate()) return state;
+        const auto sensor=meter(meterprice::resolved(meterchoice::profile(b.unit,b.acStore),b.meterId)).status;
         if(sensor!=Status::Unknown) state=combine(state,sensor);
     }
     return state;

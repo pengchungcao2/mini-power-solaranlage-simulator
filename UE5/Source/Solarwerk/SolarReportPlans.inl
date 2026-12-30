@@ -560,8 +560,8 @@ struct SunTotals
     void add(const energy::ArraySpec& spec,const Life& clock,double hours)
     {
         const int month=clock.month-1;
-        const auto& climate=weather::sites[spec.city].months[month];
-        const energy::MonthShape shape(spec,month);
+        const int civilDays=Life::monthLength(clock.year,clock.month);
+        const energy::MonthShape shape(spec,month,true,civilDays);
         const int chosen=clock.weatherTest()==energy::Irradiance::Sunny?2:0;
         double trial=clock.weatherHours();
         auto unlimited=spec;
@@ -573,10 +573,13 @@ struct SunTotals
             if(to<=from) return;
             const int date=automatic?d:0;
             const int c=automatic?0:chosen;
-            const energy::Sky sky(spec.city,month,d);
+            const energy::Sky sky(spec.city,month,d,spec.localWeather);
             const auto mode=automatic?energy::Irradiance::Typical:clock.weatherTest();
-            energy::production(spec,month,nullptr,mode,d,automatic?&shape:nullptr,capped.get());
-            energy::production(unlimited,month,nullptr,mode,d,automatic?&shape:nullptr,open.get());
+            // Local overrides share the selected coordinates and month length.
+            // Legacy trial days still use their reference-station geometry.
+            const auto* curve=automatic || shape.local?&shape:nullptr;
+            energy::production(spec,month,nullptr,mode,d,curve,capped.get());
+            energy::production(unlimited,month,nullptr,mode,d,curve,open.get());
             // Only include the sunlit fraction of the minutes covered by the report.
             const double noon=12.+sky.offset,half=sky.halfDay();
             for(int i=0;i<1440;++i)
@@ -597,10 +600,10 @@ struct SunTotals
                     return std::max(0.,std::min(to,slot+1.)-std::max(from,double(slot)));
                 };
                 const double weight=((1.-split)*overlap(first)+split*overlap(first+1))*.001;
-                horizontal+=weight*(date?shape.radiation(date,k).ghi:climate.sun[c][0][k]);
+                horizontal+=weight*(date?shape.radiation(date,k).ghi:shape.typical(c,k).ghi);
             }
         };
-        for(int d=clock.day;hours>1.e-9 && d<=Life::monthLength(clock.year,clock.month);++d)
+        for(int d=clock.day;hours>1.e-9 && d<=civilDays;++d)
         {
             const double start=d==clock.day?clock.hour:0.;
             const double span=std::min(hours,24.-start),overrideHours=std::min(span,trial);
@@ -698,16 +701,36 @@ void Book::outlook()
     bill(49,"Stromkosten ohne PV",sim->total.gridCost()+sim->total.euro());
     bill(218,"Stromkosten mit PV",sim->total.gridCost());
     bill(390,"Jährliche Ersparnis",sim->total.euro());
-    const double lat=weather::latitudes[b.city],lon=weather::longitudes[b.city];
-    const Text source=l.weatherHours()>0. && b.city<3?" + DWD 2005-2024 (Test)":"";
-    p.text(38,707,"Sonne / Horizontale Globalstrahlung in kWh/m² / NASA POWER 2021-2025 Tagesmittel"+source+
-        " / "+num(std::abs(lat),4)+(lat<0.?"° S, ":"° N, ")+num(std::abs(lon),4)+(lon<0.?"° W":"° O"),9.5,519,slate);
+    if(b.localWeather.active(b.city))
+    {
+        const auto& site=b.localWeather;
+        const Text radiationYears=site.year?std::to_string(site.year):"2021-2025";
+        // Keep the resolution and year in the PDF, not the house coordinate or cell.
+        p.text(38,707,spoken("Globalstrahlung")+" (kWh/m²) / DWD 1 km / "+radiationYears+" / "+
+               spoken("Monatssummen am Standort, Tagesverlauf modelliert."),9.5,519,slate);
+    }
+    else
+    {
+        const double lat=weather::latitudes[b.city],lon=weather::longitudes[b.city];
+        const Text source=l.weatherHours()>0. && b.city<3?" + DWD 2005-2024 (Test)":"";
+        p.text(38,707,"Sonne / Horizontale Globalstrahlung in kWh/m² / NASA POWER 2021-2025 Tagesmittel"+source+
+            " / "+num(std::abs(lat),4)+(lat<0.?"° S, ":"° N, ")+num(std::abs(lon),4)+(lon<0.?"° W":"° O"),9.5,519,slate);
+    }
     // Show losses and delivered kWh on the same yield basis as the web forecast.
     const double captured=withoutDC?std::max(0.,sim->total.pv-withoutDC->total.pv):0.;
     const double clipped=std::max(0.,sun.aboveAC-captured);
     const double adjustedBeforeAC=sim->total.pv+clipped;
+    // The bundled loss is replaced by the unit's own conversion on some inverters.
+    const auto loss=[](double conversion)
+    {
+        const double pct=100.*(1.-conversion);
+        return num(pct,std::abs(pct-std::round(pct))<1.e-9?0:2)+" %";
+    };
+    Text lossText=loss(spec.conversion);
+    if(spec.balcony && spec.balcony->conversion!=spec.conversion)
+        lossText+=" / "+loss(spec.balcony->conversion);
     p.text(38,724,"PV-Faktor    "+num(energy::yieldFactor,3)+"    /    Vor AC-Limit    "+energyValue(adjustedBeforeAC)+
-        "    /    Abgeregelt    "+energyValue(clipped)+"    /    Systemverlust    14 %",9.5,519,slate);
+        "    /    Abgeregelt    "+energyValue(clipped)+"    /    Systemverlust    "+lossText,9.5,519,slate);
     p.text(38,741,"Mit Verschattung, Nutzungsplänen und Ladeständen, ohne neue Störungen. Anfangs- und Endmonat ggf. anteilig.",9.5,519,slate);
     p.text(38,758,"Eigenstrom umfasst direkten Verbrauch und Entladung. Abgabe bezeichnet die Einspeisung ohne Vergütung.",9.5,519,slate);
     p.text(38,775,withoutDC?

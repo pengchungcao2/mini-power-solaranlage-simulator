@@ -43,8 +43,8 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     const auto Back=solarupgrade::catalog::back;
     const bool Checkout=Pawn.UpgradeConfirm || Pawn.TigoConfirm;
     Chip(Back.x,Back.y,Back.w,Back.h,Checkout?TEXT("Angebot prüfen"):TEXT("Zurück   ·   Esc"),false,true);
-    Typeface(281,38,TEXT("Optimierung vergleichen"),32,Snow,475,false,1);
-    Label(758,48,FString::Printf(TEXT("Modelljahr ab %02d.%02d.%04d"),L.day,L.month,L.year),21,Mint,312);
+    Typeface(281,38,TEXT("Optimierung vergleichen"),32,Snow,419,false,1);
+    Label(904,48,FString::Printf(TEXT("%02d.%02d.%04d"),L.day,L.month,L.year),21,Mint,168);
     const bool Branches=!Optimizer && Q.Offer.addPanel() && Q.Offer.yCents>0;
     Label(45,97,Project,22,Snow,Branches?465.f:980.f);
     if(Branches)
@@ -71,7 +71,10 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     const auto Coral=Snow.R+Snow.G+Snow.B>1.5f?rgb(0xff9f73):rgb(0xc9501c);
     const double Original=G.receipt.total*.01+G.upgrade.spentCents*.01;
     const double Future=Original+D.cost;
-    const bool Valid=Original>0. && Future>0.;
+    const bool MissingBefore=solar::meterprice::missingCost(G);
+    const bool MissingAfter=MissingBefore || D.missingCost;
+    const bool Valid=!MissingAfter && Original>0. && Future>0.;
+    const FString OpenCost=Local(TEXT("Kosten offen"));
     const double Before=Valid?100.*D.before/Original:0.,After=Valid?100.*D.after/Future:0.;
     const auto Signed=[](double N)
     { return (N>=.005?FString(TEXT("+")):FString())+Num(std::abs(N)<.005?0.:N,2); };
@@ -90,10 +93,10 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
         Caps(X+20,159,Caption,289,false,Soft);
         DrawFace(X+19,185,Local(Value),32,Tint,289,false,3);
     };
-    Summary(0,TEXT("Mehrinvestition netto"),Money(D.cost),Snow);
+    Summary(0,TEXT("Mehrinvestition netto"),D.missingCost?OpenCost:Money(D.cost),Snow);
     Summary(1,TEXT("Mehrersparnis pro Jahr"),Money(D.annual,true),D.annual<-.005?Coral:Mint);
-    Summary(2,TEXT("Amortisation der Optimierung"),D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Mint);
-    Summary(3,TEXT("Änderung der Jahresrendite"),Valid?Signed(After-Before)+TEXT(" Prozentpunkte"):FString(TEXT("–")),
+    Summary(2,TEXT("Amortisation der Optimierung"),D.missingCost?OpenCost:D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Mint);
+    Summary(3,TEXT("Änderung der Jahresrendite"),MissingAfter?OpenCost:Valid?Signed(After-Before)+TEXT(" Prozentpunkte"):FString(TEXT("–")),
             After<Before-.005?Coral:Mint);
     Round(44,265,1352,406,24,rgb(0x1e3c5a,.10f));
     Round(44,262,1352,406,22,Ink);
@@ -110,10 +113,12 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
         const float Y=306.f+Pitch*I;
         const auto Tone=Verdict>0?Mint:Verdict<0?Coral:Soft;
         Label(67,Y+1,Caption,19,Snow,361);
-        Label(579,Y,A,20,Soft,268,true);
-        Typeface(901,Y,B,20,Snow,268,true,1);
-        Typeface(1221,Y,Change,20,Tone,250,true,1);
-        if(Direction)
+        const bool CostRow=I==0 || I==10 || I==11;
+        const bool OpenChange=I==0?D.missingCost:CostRow && MissingAfter;
+        Label(579,Y,CostRow && MissingBefore?OpenCost:A,20,Soft,268,true);
+        Typeface(901,Y,CostRow && MissingAfter?OpenCost:B,20,Snow,268,true,1);
+        Typeface(1221,Y,OpenChange?OpenCost:Change,20,OpenChange?Soft:Tone,250,true,1);
+        if(Direction && !OpenChange)
         {
             const float X=1084.f,Mid=Y+10.f,Tip=Mid-6.f*Direction;
             Line(X,Mid+6.f*Direction,X,Tip,2.2f,Tone);
@@ -161,14 +166,14 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     }
     {
         const bool Same=std::abs(After-Before)<.005;
-        Row(11,TEXT("Jahresrendite gesamt"),Valid?Num(Before,2)+TEXT(" %"):FString(TEXT("–")),
+        Row(11,TEXT("Jahresrendite gesamt"),Original>0.?Num(100.*D.before/Original,2)+TEXT(" %"):FString(TEXT("–")),
             Valid?Num(After,2)+TEXT(" %"):FString(TEXT("–")),Valid?Signed(After-Before)+TEXT(" %-Punkte"):FString(TEXT("–")),
             !Valid || Same?0:After>Before?1:-1,!Valid || Same?0:After>Before?1:-1);
     }
     Box(67,627,1304,1,Edge);
     Label(67,637,TEXT("Saldo des Ausbaus nach dem ersten Jahr"),20,Snow,555);
     Label(874,638,TEXT("Mehrersparnis minus Zusatzkosten"),19,Soft,342,true);
-    Typeface(1221,635,Money(D.net,true),23,D.net<-.005?Coral:Mint,250,true,1);
+    Typeface(1221,635,D.missingCost?OpenCost:Money(D.net,true),23,D.missingCost?Soft:D.net<-.005?Coral:Mint,250,true,1);
     Label(46,678,TEXT("Jahresrendite = jährliche Ersparnis ÷ Gesamtinvestition. Die Amortisation gilt hier nur für den Ausbau."),18,Snow,1341);
     // Result of the per-input check for the planned array, when the order changes it.
     if(E->CheckInputs)
@@ -196,8 +201,8 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
 }
 
 // The same year in figures on the 3D comparison, below the two views: two
-// blocks of six rows. The gains add the best result of charging by price
-// (four tariffs, see SolarTariffPlan.h) to the saving of either side.
+// blocks of six rows. The alternative tariff trial stays outside the bill,
+// return and payback of this installation.
 void ASolarHUD::UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double GainAfter,int OfferBefore,int OfferAfter)
 {
     using namespace solarui;
@@ -224,8 +229,11 @@ void ASolarHUD::UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double G
     const auto Coral=Snow.R+Snow.G+Snow.B>1.5f?rgb(0xff9f73):rgb(0xc9501c);
     const double Original=G.receipt.total*.01+G.upgrade.spentCents*.01;
     const double Future=Original+D.cost;
-    const bool Valid=Original>0. && Future>0.;
-    const double SavedBefore=D.before+FMath::Max(0.,GainBefore),SavedAfter=D.after+FMath::Max(0.,GainAfter);
+    const bool MissingBefore=solar::meterprice::missingCost(G);
+    const bool MissingAfter=MissingBefore || D.missingCost;
+    const bool Valid=!MissingAfter && Original>0. && Future>0.;
+    const FString OpenCost=Local(TEXT("Kosten offen"));
+    const double SavedBefore=D.before,SavedAfter=D.after;
     const double Before=Valid?100.*SavedBefore/Original:0.,After=Valid?100.*SavedAfter/Future:0.;
     const auto Signed=[](double N)
     { return (N>=.005?FString(TEXT("+")):FString())+Num(std::abs(N)<.005?0.:N,2); };
@@ -248,10 +256,12 @@ void ASolarHUD::UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double G
         const float X=Sheet.x+22.f+BlockWidth*(I/6),Y=Sheet.y+34.f+Pitch*(I%6);
         const auto Tone=Verdict>0?Mint:Verdict<0?Coral:Soft;
         Label(X,Y+1,Caption,16,Snow,236);
-        Label(X+322,Y,A,16.5f,Soft,118,true);
-        Typeface(X+446,Y,B,16.5f,Snow,118,true,1);
-        Typeface(X+596,Y,Change,16.5f,Tone,132,true,1);
-        if(Direction)
+        const bool CostRow=I==0 || I==10 || I==11;
+        const bool OpenChange=I==0?D.missingCost:CostRow && MissingAfter;
+        Label(X+322,Y,CostRow && MissingBefore?OpenCost:A,16.5f,Soft,118,true);
+        Typeface(X+446,Y,CostRow && MissingAfter?OpenCost:B,16.5f,Snow,118,true,1);
+        Typeface(X+596,Y,OpenChange?OpenCost:Change,16.5f,OpenChange?Soft:Tone,132,true,1);
+        if(Direction && !OpenChange)
         {
             const float At=X+517.f,Mid=Y+9.f,Tip=Mid-5.f*Direction;
             Line(At,Mid+5.f*Direction,At,Tip,2.f,Tone);
@@ -296,23 +306,22 @@ void ASolarHUD::UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double G
     }
     {
         const bool Same=std::abs(After-Before)<.005;
-        Row(11,TEXT("Jahresrendite gesamt"),Valid?Num(Before,2)+TEXT(" %"):FString(TEXT("–")),
+        Row(11,TEXT("Jahresrendite gesamt"),Original>0.?Num(100.*D.before/Original,2)+TEXT(" %"):FString(TEXT("–")),
             Valid?Num(After,2)+TEXT(" %"):FString(TEXT("–")),Valid?Signed(After-Before)+TEXT(" %-Punkte"):FString(TEXT("–")),
             !Valid || Same?0:After>Before?1:-1,!Valid || Same?0:After>Before?1:-1);
     }
     Box(Sheet.x+22,Sheet.y+173,Sheet.w-44,1,Edge);
-    // Where the saving of either side gains from charging by price.
-    if(GainBefore>.005 || GainAfter>.005)
+    if(OfferBefore>=0 || OfferAfter>=0)
     {
         constexpr const TCHAR* Tariffs[]={TEXT("aWATTar"),TEXT("Rheine"),TEXT("aWATTar *"),TEXT("Rheine *")};
         auto Share=[&](const TCHAR* Side,double Gain,int Offer)
         {
-            return Local(Side)+TEXT("  ")+(Gain>.005 && Offer>=0 && Offer<4?FString(Tariffs[Offer])+TEXT("  ")+Money(Gain,true):FString(TEXT("–")));
+            return Local(Side)+TEXT("  ")+(Offer>=0 && Offer<4?FString(Tariffs[Offer])+TEXT("  ")+Money(Gain,true):FString(TEXT("–")));
         };
-        DrawFace(Sheet.x+22,Sheet.y+178,Local(TEXT("Gesparte Stromkosten"))+TEXT("  ·  ")+Local(TEXT("Intelligent"))+TEXT(":   ")+
-            Share(TEXT("Vorher"),GainBefore,OfferBefore)+TEXT("   ·   ")+Share(TEXT("Nachher"),GainAfter,OfferAfter),15.5f,Mint,820,false,1);
+        DrawFace(Sheet.x+22,Sheet.y+178,Local(TEXT("Tarif separat"))+TEXT("   ·   ")+
+            Share(TEXT("Vorher"),GainBefore,OfferBefore)+TEXT("   ·   ")+Share(TEXT("Nachher"),GainAfter,OfferAfter),15.5f,Soft,820,false,1);
     }
-    const double Balance=D.net+FMath::Max(0.,GainAfter)-FMath::Max(0.,GainBefore);
+    const double Balance=D.net;
     Label(Sheet.x+1110,Sheet.y+178,TEXT("Saldo des Ausbaus nach dem ersten Jahr"),15.5f,Soft,340,true);
-    Typeface(Sheet.x+1330,Sheet.y+176,Money(Balance,true),17,Balance<-.005?Coral:Mint,110,true,1);
+    Typeface(Sheet.x+1330,Sheet.y+176,D.missingCost?OpenCost:Money(Balance,true),17,D.missingCost?Soft:Balance<-.005?Coral:Mint,110,true,1);
 }

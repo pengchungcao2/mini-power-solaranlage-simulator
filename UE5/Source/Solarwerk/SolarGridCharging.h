@@ -181,7 +181,7 @@ struct System
     double cap,outW,pvW,gridW,busW,ratedGridW,ratedOutW;
     System(const energy::ArraySpec& s,Device unit):spec(s),ac(s.storage),gridW(unit.chargeW)
     {
-        ac.path=storagecycle::Path::AC;
+        ac.gridInput=true;
         busW=unit.tariffBusW>0.?unit.tariffBusW:s.busLimitW();
         outW=unit.tariffBusW>0.?busW:std::min(busW,s.batteryLimitW>0.?s.batteryLimitW:s.storageWh*.5);
         pvW=s.dcChargeW>0.?s.dcChargeW:s.acChargeW>0.?s.acChargeW:outW;
@@ -269,7 +269,7 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
         storagecycle::dispatch(s.storage,t.outdoor,s.batteryLeg,sys.pvW,sys.ratedOutW,surplus,need,solarRequest);
     const auto room=[&](){return std::max(0.,sys.cap-soc.level());};
     f.pvCharge=std::min(pv.chargeW*hours,room()/pv.inLeg);
-    const double recovered=std::min({f.pvCharge,t.extra*hours,pv.captureW*hours});
+    const double recovered=f.pvCharge*energy::clippedShare(t.extra,pv);
     f.solar=t.solar*hours+recovered;
     f.added=f.pvCharge*pv.inLeg;
     soc.sun+=f.added;
@@ -321,15 +321,12 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
     // Idle storage still feeds its electronics for the duration of this slot.
     if(f.gridCharge==0. && f.pvCharge==0. && f.output==0.)
         f.own=storagecycle::idleW(s.storage,soc.level()<=1.e-8)*hours;
-    else if(!t.levels && sys.gridW==0. && soc.grid==0. && s.storage.awakeW>0.)
-    {
-        // As in Life::integrate, the remainder of a steady solar-only
-        // interval after the pack fills or empties still has an idle draw.
-        if(f.output>0. && pv.dischargeW>0.)
-            f.own=s.storage.restW*std::max(0.,hours-f.output/pv.dischargeW);
-        else if(f.pvCharge>0. && pv.chargeW>0.)
-            f.own=s.storage.awakeW*std::max(0.,hours-f.pvCharge/pv.chargeW);
-    }
+    // A PV-only fill leaves an idle tail even if the device also supports
+    // grid charging. Concurrent output or a purchase uses that time too.
+    else if(f.gridCharge==0. && f.output==0. && f.pvCharge>0. && pv.chargeW>0.)
+        f.own=s.storage.awakeW*std::max(0.,hours-pv.chargeShare*f.pvCharge/pv.chargeW);
+    else if(!t.levels && sys.gridW==0. && soc.grid==0. && f.output>0. && pv.dischargeW>0.)
+        f.own=s.storage.restW*std::max(0.,hours-f.output/pv.dischargeW);
     const double net=t.load*hours+f.own+f.gridCharge+f.pvCharge-f.solar-f.output;
     f.netSold=std::max(0.,-net);
     if(!t.levels)

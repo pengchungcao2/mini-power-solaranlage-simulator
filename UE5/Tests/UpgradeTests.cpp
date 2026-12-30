@@ -1208,7 +1208,7 @@ void bundledPacks()
         assert(g.setUpgradePacks(zendure,7,count));
         const auto kit=g.upgradeOffer(zendure);
         assert(kit.zendureKit()==(count>0) && !kit.freightCents);
-        assert(kit.priceCents==sets[count]+kit.cableCents && kit.dueCents==kit.priceCents-kit.creditCents);
+        assert(kit.priceCents==sets[count]+6890+kit.cableCents && kit.dueCents==kit.priceCents-kit.creditCents);
         assert(kit.grams>=28000+count*26300 && !kit.pallet());
     }
     l.complete(zendure);

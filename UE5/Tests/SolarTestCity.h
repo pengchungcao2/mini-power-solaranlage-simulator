@@ -13,4 +13,9 @@ inline FString name(int city)
     assert(city>=0 && city<int(std::size(names)));
     return names[city];
 }
+template<class Climate>
+inline FString place(int city,const Climate&)
+{
+    return name(city);
+}
 }

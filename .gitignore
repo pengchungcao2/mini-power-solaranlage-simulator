@@ -89,3 +89,4 @@ UE5/Tests/*.obj
 *.token
 Thumbs.db
 .DS_Store
+/UE5/Content/Weather/Germany-2021-25.dwd

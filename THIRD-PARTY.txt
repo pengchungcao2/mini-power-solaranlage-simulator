@@ -5,6 +5,21 @@ Daily solar radiation, temperature and precipitation - NASA POWER Project,
 NASA Langley Research Center, https://power.larc.nasa.gov/
 Calendar means derived from 2021–2025 data. Source products include MERRA-2
 and CERES SYN1deg. No endorsement by NASA is implied.
+Local irradiation for sites in Germany, 2021-2025
+DWD Climate Data Center (CDC), Germany, monthly horizontal global and
+diffuse radiation grids V003, 1 km. Based on ground and satellite data.
+Repacked in hundredths of kWh/m2. Incomplete or inconsistent cells omitted.
+The simulator models sub-monthly timing and the roof energy conversion.
+https://opendata.dwd.de/climate_environment/CDC/grids_germany/monthly/radiation_global/
+https://opendata.dwd.de/climate_environment/CDC/grids_germany/monthly/radiation_diffuse/
+https://opendata.dwd.de/climate_environment/CDC/Terms_of_use.pdf
+Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/
+AdV BeTA2007 (Germany), NTv2 geographic shifts converted to integer
+microarcseconds. Free redistribution, https://cdn.proj.org/de_adv_README.txt
+German map labels - GeoNames, https://www.geonames.org/
+Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/
+Source https://download.geonames.org/export/dump/cities5000.zip
+Selected German settlements, names normalized and coordinates rounded.
 Approximate time zones for the European grid - tz-lookup 6.1.25, CC0 1.0.
 ## three
 The MIT License

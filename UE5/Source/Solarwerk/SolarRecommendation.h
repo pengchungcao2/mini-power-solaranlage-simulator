@@ -145,7 +145,7 @@ inline void annual(Option& option,const usage::Timeline& loads,double price)
                         filled=true;
                         // Excess above the AC limit, excluding any DC recovered
                         // by the charger. Export is metered separately.
-                        month.clippedFullKWh+=std::max(0.,slot.extra*slot.hours-flow.pvCharge)*.001;
+                        month.clippedFullKWh+=std::max(0.,(slot.solar+slot.extra)*slot.hours-flow.solar)*.001;
                     }
                 }
             }
@@ -168,7 +168,7 @@ inline void annual(Option& option,const usage::Timeline& loads,double price)
 inline bool missingPrice(const Build& b,shopstatus::Status stock)
 {
     const auto state=b.acLead(b.outletAnchor()).state;
-    return stock==shopstatus::Status::PriceOpen ||
+    return meterprice::initial(b).open || stock==shopstatus::Status::PriceOpen ||
         state==aclead::State::Unavailable || state==aclead::State::Pending;
 }
 
@@ -181,7 +181,7 @@ inline bool evaluate(Option& p,const usage::Timeline& loads,double price,double 
     p.bill=p.gridKWh*price+fixedAnnual-p.exportKWh*feed;
     p.saved=p.usedKWh*price+p.exportKWh*feed;
     p.net=p.saved*horizon-p.costCents*.01;
-    if(!p.missingCost) p.years=payback(p.costCents,p.saved);
+    p.years=p.missingCost?-1.:payback(p.costCents,p.saved);
     return std::isfinite(p.net) && std::isfinite(p.bill);
 }
 
@@ -377,7 +377,8 @@ inline Result run(const Build& house,const usage::Timeline& loads,double price,d
                 if(b.meterId==meterchoice::Id::Legacy || !b.validMeter())
                 {
                     if(unit==2) b.chooseMeter(meterchoice::Id::Solix);
-                    if(unit>=5 && unit<=7) b.chooseMeter(meterchoice::Id::ShellyPro);
+                    if((unit>=5 && unit<=7) || unit==3 || unit==23)
+                        b.chooseMeter(meterchoice::Id::ShellyPro);
                 }
                 if(!game->siteAvailable() || b.acLimitW()>800.) continue;
                 game->plan(true);
@@ -447,13 +448,44 @@ inline Result run(const Build& house,const std::vector<double>& hourlyWh,double 
     return run(house,loads,price,fixedAnnual,budgetCents,horizon,feed,progress);
 }
 
+// The module comparison has a typical-day graph, but its annual columns
+// must use the same dated year, household and storage as the score card.
+// Only change the panel variant. No quote is issued for the alternatives.
+using PanelYears=std::array<economics::Report,panelCount>;
+inline PanelYears panelYears(const Build& house,Policy policy,const usage::Timeline* loads,
+                             double price,double fixedAnnual,double feed)
+{
+    PanelYears years{};
+    if(house.park()) return years;
+    for(int i=0;i<panelCount;++i)
+    {
+        auto b=house;
+        b.panel=i;
+        auto& year=years[i];
+        if(!loads)
+        {
+            year=economics::Cache{}.projection(b,policy);
+            continue;
+        }
+        Option p;
+        p.build=b;
+        if(!detail::evaluate(p,*loads,price,fixedAnnual,10,feed)) continue;
+        year.generated=p.pvKWh;
+        year.annualUsed=p.usedKWh;
+        year.annual=p.saved;
+        year.valid=true;
+    }
+    return years;
+}
+
 inline economics::Report plan(const Build& b,const Order& q,const usage::Timeline& loads,
                               double price,double fixedAnnual,double feed)
 {
     economics::Report r;
     if(!q.valid() || q.unit!=b.unit || q.panel!=b.panel || q.rows[0].kind!=Supply::Panel || q.rows[0].amount!=b.count ||
        b.unit<0 || b.unit>=deviceCount || b.panel<0 || b.panel>=panelCount || b.city<0 || b.city>=weather::cityCount ||
-       b.park() || b.hasAuxiliary() || b.hasACStore() || detail::missingPrice(b,shopstatus::order(b)) ||
+       b.park() || b.hasAuxiliary() || b.hasACStore() ||
+       (!meterprice::missingCost(q) && detail::missingPrice(b,shopstatus::order(b))) ||
        !std::isfinite(price) || !std::isfinite(fixedAnnual) || !std::isfinite(feed) ||
        price<0. || fixedAnnual<0. || feed<0.) return r;
     r.annualLoad=usage::demandKWh(loads);
@@ -461,10 +493,12 @@ inline economics::Report plan(const Build& b,const Order& q,const usage::Timelin
     Option p;
     p.build=b;
     p.costCents=q.total;
+    p.missingCost=meterprice::missingCost(q);
     if(!detail::evaluate(p,loads,price,fixedAnnual,10,feed)) return {};
-    r.initial=r.invested=r.remaining=q.total*.01;
+    r.missingCost=p.missingCost;
+    r.initial=r.invested=q.total*.01;
     r.balance=q.remaining()*.01;
-    r.net=-r.invested;
+    if(!r.missingCost) { r.remaining=r.invested; r.net=-r.invested; }
     r.years=r.left=p.years;
     r.generated=p.pvKWh;
     r.annual=p.saved;

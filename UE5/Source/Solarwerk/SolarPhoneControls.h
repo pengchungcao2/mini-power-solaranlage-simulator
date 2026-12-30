@@ -23,6 +23,7 @@ constexpr Area period(int i) { return {95.f+i*82,467,78,44}; }
 constexpr Area adjust(int dir) { return {dir<0?95.f:455.f,468,51,48}; }
 constexpr Area slider{154,468,293,48},pause{423,467,83,44},action{95,551,411,59};
 constexpr Area history{110,550,381,69};
+constexpr Area historyPage(int dir) { return {dir<0?98.f:465.f,520,38,29}; }
 constexpr Area savings{305,545,201,79};
 constexpr Area powerButton{364,148,132,34},powerCard{95,145,411,479};
 constexpr Area powerTrack(int i) { return {126,236.f+109*i,349,48}; }
@@ -57,15 +58,27 @@ struct Trend
         const float u=std::clamp((x-history.x)/history.w,0.f,1.f);
         index=span-1-std::min(span-1,int(u*span));
     }
-    void begin(const solar::Life& l,int range,float x)
+    static Day date(const solar::Life& l,int ago)
     {
-        span=range;
-        count=std::min(span,l.recent.count+1);
-        int y=l.year,m=l.month,d=l.day;
+        int y=l.year-400*(ago/146097),m=l.month,d=l.day-ago%146097;
+        while(d<=0 && y>0)
+        {
+            if(--m==0) { m=12; --y; }
+            d+=solar::Life::monthLength(y,m);
+        }
+        return {y,m,d};
+    }
+    void begin(const solar::Life& l,int range,float x,int ago=0)
+    {
+        span=std::clamp(range,1,capacity);
+        ago=std::clamp(ago,0,l.recent.size());
+        count=std::min(span,l.recent.size()+1-ago);
+        auto last=date(l,ago);
+        int y=last.year,m=last.month,d=last.day;
         for(int i=0;i<span;++i)
         {
             auto& record=days[i];
-            record=i<count?sample(l,i):Day{};
+            record=i<count?sample(l,ago+i):Day{};
             record.year=y;
             record.month=m;
             record.day=d;
@@ -157,6 +170,23 @@ struct State
     solar::gridcharge::Window interval{};
     Power power;
     Trend trend;
+    // Pin a past page to its calendar date when playback crosses midnight.
+    // A negative endpoint follows the live day.
+    int lastDay=-1;
+    int historyOffset(const solar::Life& l) const
+    {
+        const int ago=lastDay>=0?l.days-lastDay:0;
+        return ago>0 && ago<=l.recent.size()?ago:0;
+    }
+    void turnHistory(const solar::Life& l,int dir)
+    {
+        const int span=windowDays(period);
+        if(page || !span || l.pendingConnection()) return;
+        const int next=historyOffset(l)-dir*span;
+        if(next>l.recent.size()) return;
+        trend.close();
+        lastDay=next>0?l.days-next:-1;
+    }
     void open()
     {
         const auto lastWindow=interval;
@@ -228,9 +258,15 @@ struct State
         const int range=windowDays(period);
         const bool available=!page && range && l && !l->pendingConnection();
         if(!available || !held || click || trend.span!=range) trend.close();
+        if(available && click)
+            for(int dir:{-1,1}) if(historyPage(dir).hit(x,y))
+            {
+                turnHistory(*l,dir);
+                return Destination::Stay;
+            }
         if(available && click && history.hit(x,y))
         {
-            trend.begin(*l,range,x);
+            trend.begin(*l,range,x,historyOffset(*l));
             return Destination::Stay;
         }
         if(trend.active()) { trend.point(x); return Destination::Stay; }
@@ -267,7 +303,7 @@ struct State
             if(page!=0 && action.hit(x,y)) return activate(g,l);
             if(!page && l)
             {
-                for(int i=0;i<4;++i) if(solarphone::period(i).hit(x,y)) period=i;
+                for(int i=0;i<4;++i) if(solarphone::period(i).hit(x,y)) { period=i; lastDay=-1; }
                 if(pause.hit(x,y)) l->running=!l->running;
             }
             if(!page && !l) scrub=clock.hit(x,y);

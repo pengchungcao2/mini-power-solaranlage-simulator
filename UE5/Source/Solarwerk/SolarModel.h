@@ -47,6 +47,34 @@ struct Meter
     }
 };
 
+// Preview the tutorial fault at the same clock time and battery state.
+// A model day with/without this fault is not an adjustment to the annual bill.
+struct ShadeReadout
+{
+    bool visible=false;
+    Meter restored{};
+    double beforeW=0., beforeKWh=0., afterKWh=0.;
+    double afterW() const { return restored.pv+restored.charge; }
+    void show(const Build& b,const Meter& source)
+    {
+        auto prior=source;
+        restored=source;
+        prior.advance(b,1./60.,true,Fault::Shade);
+        restored.advance(b,1./60.,false,Fault::Shade);
+        beforeW=prior.pv+prior.charge;
+        auto daily=[&](bool shaded)
+        {
+            auto day=source;
+            day.hour=day.total=0.;
+            for(int h=0;h<24;++h) day.advance(b,1.,shaded,Fault::Shade);
+            return day.total*.001;
+        };
+        beforeKWh=daily(true);
+        afterKWh=daily(false);
+        visible=true;
+    }
+};
+
 constexpr double euroPerKWh = .3797;
 constexpr double kgPerKWh = .344;
 constexpr double creditPerKWh = .08;
@@ -123,7 +151,9 @@ struct Career
     {
         if(!parkReady()) return false;
         const auto city=b.city;
+        const auto local=b.localWeather;
         b=Build{Site::Park};
+        b.localWeather=local;
         b.city=city;
         b.count=4;
         b.unit=1;
@@ -181,7 +211,19 @@ struct Game
     ReplacementPlan replacement;
     // Draft only. Archive writes just the accepted pose and the ordinary
     // mounting order; leave the live household untouched until payment.
-    struct PanelMove { Pose pose{}; UpgradeOffer offer{}; } panelMove;
+    struct PanelMove
+    {
+        Pose pose{};
+        UpgradeOffer offer{};
+        // Only the adjustable degrees of freedom may be applied for free.
+        // The physical relocation quote stays a separate transaction.
+        int slot=-1,tiltDelta=0,headingDelta=0,city=-1,yawDelta=0;
+        bool toggleRear=false;
+        double annualKWh[2]{};
+        bool adjusted() const { return slot>=0; }
+    } panelMove;
+    bool adjustInstalled(int slot,int field,int by,bool fine=false);
+    double adjustmentEnergy(const Life& household,bool after) const;
     bool moveInstalled(int i,double u,double v);
     bool rotateInstalled(int i);
     bool switchInstalled(int i,Site destination);
@@ -578,7 +620,7 @@ struct Game
     bool installationChanged() const
     {
         if(cfg.widthStep!=original.widthStep || cfg.depthStep!=original.depthStep ||
-           cfg.headingDeg!=original.headingDeg || cfg.city!=original.city || cfg.platform()!=original.platform() ||
+           cfg.headingDeg!=original.headingDeg || cfg.city!=original.city || cfg.localWeather!=original.localWeather || cfg.platform()!=original.platform() ||
            cfg.unitAnchor().face!=original.unitAnchor().face ||
            (cfg.homeOutlet()-original.homeOutlet()).size()>.001 ||
            (cfg.unitPos()-original.unitPos()).size()>.001) return true;

@@ -6,7 +6,7 @@
 #include "SolarLook.h"
 #include "SolarLabControls.h"
 #include "SolarRoomUI.h"
-#include "SolarEconomics.h"
+#include "SolarCalculation.h"
 #include "SolarTariffPlan.h"
 #include "Async/Async.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -208,6 +208,28 @@ const TariffSet* LabTariffs(const ASolarPawn& P,int Col)
         });
     return nullptr;
 }
+
+// 2025 tariff replay and the household's running bill have different
+// baselines. Only the optional tariff line may use this result.
+struct TariffPreview
+{
+    int Cents=0,Offer=-1;
+};
+TariffPreview PreviewTariff(const ASolarPawn& P,int Col)
+{
+    TariffPreview Result;
+    const int Way=FMath::Clamp(P.LabStrategy[Col],0,solar::tariff::strategyCount-1);
+    if(!solar::TestBench::smartTariffOn || !Way || !P.TestBench.columns[Col].wh) return Result;
+    if(const auto* Sheet=LabTariffs(P,Col))
+        for(int I=0;I<solar::tariff::planCount;++I)
+        {
+            const auto& Rate=Sheet->Plan[I];
+            if(!Rate.valid || !Rate.supported) continue;
+            const int Cents=FMath::RoundToInt(Rate.rows[Way].energy.savedEuro*100.);
+            if(Result.Offer<0 || Cents>Result.Cents) Result={Cents,I};
+        }
+    return Result;
+}
 }
 
 void ASolarPawn::LabView(bool Device,bool Plan,bool Blueprint)
@@ -312,11 +334,13 @@ void ASolarPawn::OpenTestBench()
     // Daily credits increase the available balance, never reduce the
     // invoiced cost of the system, its deliveries or later upgrades.
     LabPrice=TestBench.demo?solar::economics::estimate(TestBench.originalSetup()):
+        solar::meterprice::missingCost(Session)?-1.:
         (Session.receipt.total+Session.upgrade.spentCents)*.01;
     AppView=8;
     NoticeTime=0.f;
     LabSetup=true;
     LabAdvanced=false;
+    LabTrace=-1;
     LabJumped=false;
     for(int& Station:LabStation) Station=0;
     LabView(UpgradeComparing && UpgradePlan!=solar::movePanelScreen && TestBench.setup(0).count==TestBench.setup(1).count &&
@@ -325,6 +349,7 @@ void ASolarPawn::OpenTestBench()
 
 void ASolarPawn::CloseLab()
 {
+    LabTrace=-1;
     PairLift=0.f;
     LabLoads.close();
     LabPicker.close();
@@ -348,7 +373,7 @@ void ASolarPawn::CloseLab()
 void ASolarPawn::UpdateLab(double Dt)
 {
     using solartestui::Point;
-    if(LabLoads.open() || LabPicker.open() || LabMeter.Visible || CityChoice>=0) return;
+    if(LabTrace>=0 || LabLoads.open() || LabPicker.open() || LabMeter.Visible || CityChoice>=0) return;
     // Show the exact destination on the click frame, even at maximum speed.
     if(!StartTime.open && !LabJumped && ACLane<0) TestBench.tick(Dt);
     LabJumped=false;
@@ -735,6 +760,7 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
         }
         return;
     }
+    if(TraceInput(PC)) return;
     // The quoted comparison has no page behind it any more: Esc drops the
     // quote, every way back leads to the offer as the figures page did.
     if(TestBench.upgradeView() && UpgradeComparing)
@@ -764,6 +790,7 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
     {
         LabDrag=-1;
         CityChoice=solarcity::first(TestBench.city());
+        CityCoordinates.reopen(TestBench.location());
         return;
     }
     if(!Pair && On(household))
@@ -978,8 +1005,10 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
     }
 }
 
+#include "SolarTracePanel.inl"
 void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
 {
+    if(PlayerView.LabTrace>=0) { TracePanel(PlayerView); return; }
     using namespace solarui;
     using namespace solartestui;
     const auto& Test=PlayerView.TestBench;
@@ -1043,27 +1072,28 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
     Hover(leave.x,leave.y,leave.w,leave.h,20);
     Line(47,20,41,26,2,Snow); Line(41,26,47,32,2,Snow);
     Typeface(78,10,Test.demo?TEXT("Freier Test"):Pair?TEXT("Optimierung vergleichen"):TEXT("Anlagentest"),30,Snow,Pair?310:173,false,1);
+    Button(traceOpen(Pair,Test.demo),Local(TEXT("Rechenweg")));
     if(Pair)
     {
         Label(395,16,FString::Printf(TEXT("%s   ·   %s   ·   Gleicher Haushalt   ·   Vorschau ohne Kauf"),
-            *solarcity::name(Test.city()),Sites[int(Test.site())]),19,Soft,804);
+            *solarcity::place(Test.city(),Test.location()),Sites[int(Test.site())]),19,Soft,804);
         Button(origin,TEXT("Zum Angebot"));
     }
     else
     {
         if(Test.demo)
         {
-            Label(258,16,FString::Printf(TEXT("%s   ·   %s kWp"),Sites[int(Test.site())],*Num(Test.watts()*.001,2)),19,Soft,430);
+            Label(258,16,FString::Printf(TEXT("%s   ·   %s kWp"),Sites[int(Test.site())],*Num(Test.watts()*.001,2)),19,Soft,242);
             Button(less,TEXT("−"));
             Label(803,15,FString::Printf(TEXT("%d %s"),Test.panels(),Test.panels()==1?TEXT("Modul"):TEXT("Module")),20,Snow,107,true);
             Button(more,TEXT("+"));
         }
         else Label(258,16,FString::Printf(TEXT("%s   ·   %d %s   ·   %s kWp   ·   %s"),
             *DeviceName(Test.originalSetup()),Test.panels(),Test.panels()==1?TEXT("Modul"):TEXT("Module"),
-            *Num(Test.watts()*.001,2),Sites[int(Test.site())]),19,Soft,643);
+            *Num(Test.watts()*.001,2),Sites[int(Test.site())]),19,Soft,435);
         Frame(city,KeyColor);
         Hover(city.x,city.y,city.w,city.h,7);
-        Typeface(city.x+9,city.mid()-10,solarcity::name(Test.city()),19,Snow,city.w-31,false,1);
+        Typeface(city.x+9,city.mid()-10,solarcity::place(Test.city(),Test.location()),19,Snow,city.w-31,false,1);
         Arrow(city.x+city.w-12,city.mid(),6,Mint);
         if(Expanded)
         {
@@ -1279,13 +1309,11 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             if(B.hasACStore()) Details+=TEXT("   ·   AC-Rundlauf ")+Num(C.cycle.roundTrip*100.,1)+TEXT(" %");
             if(!PlayerView.LabStats) Label(Middle,Top0+588,Details,18,Tint,647,true);
             if(Year)
-                if(const auto* Tariffs=LabTariffs(PlayerView,Col))
-                    for(int K=0;K<solar::tariff::planCount;++K)
-                    {
-                        const auto& Rate=Tariffs->Plan[K];
-                        const double Won=Rate.valid && Rate.supported?Rate.rows[2].energy.savedEuro:0.;
-                        if(Won>PairGain[Col]) { PairGain[Col]=Won; PairOffer[Col]=K; }
-                    }
+            {
+                const auto Trial=PreviewTariff(PlayerView,Col);
+                PairGain[Col]=Trial.Cents*.01;
+                PairOffer[Col]=Trial.Offer;
+            }
             if(Col)
             {
                 if(PlayerView.UpgradeComparing)
@@ -1374,6 +1402,14 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
                 Metric(2,Col?TEXT("Mehrersparnis zu A"):TEXT("Ersparnis im Jahr"),Col?Signed(Annual):Money(C.saved));
                 Metric(3,Col?TEXT("Mehrpreis zurück"):TEXT("Amortisation"),Years>0.?Num(Years,1)+TEXT(" Jahre"):
                     Col && Extra<=0.?FString(TEXT("Kein Mehrpreis")):FString(TEXT("Nicht erreicht")));
+            }
+            else if(Year && (solar::meterprice::initial(B).open || solar::meterprice::initial(Original).open ||
+                    solar::meterprice::initial(Test.setup(0)).open || (!Test.demo && solar::meterprice::missingCost(PlayerView.Session))))
+            {
+                Metric(0,TEXT("Smart Meter"),Local(TEXT("Preis offen")));
+                Metric(1,TEXT("Anlagenpreis"),Local(TEXT("Kosten offen")));
+                Metric(2,TEXT("Ersparnis im Jahr"),Euros(FMath::RoundToInt(100.*C.saved)));
+                Metric(3,TEXT("Amortisation"),Local(TEXT("Kosten offen")));
             }
             else
             {
@@ -1472,22 +1508,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         const FString CapacityText=C.wh?Num(Live.stored*.001,2)+TEXT(" / ")+Kwh(C.wh*.001):FString(TEXT("Ohne Speicher"));
         const FString Power=Num(Live.pv,0)+TEXT(" W");
         const auto SavingLabel=Year?TEXT("Ersparnis/Jahr"):TEXT("Ersparnis");
-        // After a full year the saving carries the best result of charging
-        // by price among the four tariffs, in cents, for this column and for
-        // the reference A.
-        int PriceGain=0,PriceOffer=-1,PriceGainA=0;
-        if(Year && solar::TestBench::smartTariffOn)
-            for(int Side=0;Side<(Col?2:1);++Side)
-                if(const auto* Sheet=LabTariffs(PlayerView,Side?0:Col))
-                    for(int I=0;I<solar::tariff::planCount;++I)
-                    {
-                        const auto& Offer=Sheet->Plan[I];
-                        const int Gain=Offer.valid && Offer.supported?int32(FMath::RoundToInt(Offer.rows[2].energy.savedEuro*100.)):0;
-                        if(Side) PriceGainA=FMath::Max(PriceGainA,Gain);
-                        else if(Gain>PriceGain) { PriceGain=Gain; PriceOffer=I; }
-                    }
-        const int DeltaSmart=Delta+PriceGain-PriceGainA;
-        const FString Compared=Col?(DeltaSmart>0?FString(TEXT("+")):FString())+Euros(DeltaSmart):Duration;
+        const FString Compared=Col?(Delta>0?FString(TEXT("+")):FString())+Euros(Delta):Duration;
         if(Expanded)
         {
             if(Model && Model->coupling==1)
@@ -1709,14 +1730,14 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         }
         const float Divider=Expanded?710.f:698.f;
         Box(X+1,Divider,454,1,Border);
-        Label(X+15,Divider+(Expanded?7:13),SavingLabel,19,Soft,157);
-        Typeface(X+337,Divider+5,Euros(Saved+PriceGain),Expanded?32:37,Accent,207,true,1);
-        if(PriceGain>0)
+        const auto Trial=Year?PreviewTariff(PlayerView,Col):TariffPreview{};
+        Label(X+15,Divider+(Expanded?4:10),SavingLabel,19,Soft,208);
+        Typeface(X+337,Divider+5,Euros(Saved),Expanded?32:37,Accent,207,true,1);
+        if(Trial.Offer>=0)
         {
-            // Which tariff the best result of price-led charging comes from.
             constexpr const TCHAR* OfferNames[]={TEXT("aWATTar"),TEXT("Rheine"),TEXT("aWATTar *"),TEXT("Rheine *")};
-            DrawFace(X+15,Divider+(Expanded?27:35),Local(TEXT("Intelligent"))+TEXT("  ·  ")+OfferNames[PriceOffer]+TEXT("  +")+Euros(PriceGain),
-                14.f,LocalBar,230,false,1);
+            DrawFace(X+15,Divider+(Expanded?25:32),Local(TEXT("Tarif separat"))+TEXT(" · ")+OfferNames[Trial.Offer]+
+                (Trial.Cents>0?TEXT(" +"):TEXT(" "))+Euros(Trial.Cents),14.f,Trial.Cents<0?Caution:Soft,215,false,1);
         }
         Label(X+15,751,Col?TEXT("Gegenüber A"):TEXT("Referenz A"),18,Soft,170);
         Typeface(X+360,750,Compared,19,Snow,164,true,1);

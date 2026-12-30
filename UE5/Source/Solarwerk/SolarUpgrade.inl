@@ -678,7 +678,7 @@ inline UpgradeOffer acQuote(const Game& g,int id)
     else if(id==solarbankMaxAC) q.meterId=meterchoice::Id::Solix2;
     q.acStoreOffset=id==solarbankMaxAC?g.upgrade.maxACOffset:id==1 || id==2?
         g.upgrade.zendureOffset[id-1]:g.upgrade.acStoreOffset;
-    q.priceCents=q.dueCents=product.cents;
+    q.priceCents=q.dueCents=product.cents+meterprice::exchange(q).extra;
     q.afterWh=product.wh;
     q.grams=product.grams;
     q.priceDelivery();
@@ -1227,6 +1227,18 @@ inline void Game::clearUpgradePacks()
 
 inline bool Game::previewUpgrade(const UpgradeOffer& q,Build& next) const
 {
+    if(panelMove.adjusted() && q==UpgradeOffer{})
+    {
+        if(!retrofit::canPlan(*this) || replacement.active || panelMove.slot>=cfg.count || cfg.park() ||
+           panelMove.city>=weather::cityCount || panelMove.city< -1 ||
+           panelMove.headingDelta< -359 || panelMove.headingDelta>359 ||
+           panelMove.yawDelta< -359 || panelMove.yawDelta>359 ||
+           (panelMove.yawDelta && !cfg.panelBallast(panelMove.slot))) return false;
+        auto trial=movePreview();
+        if(!retrofit::planFits(cfg,trial) || pvplan::plan(trial).unsafe()) return false;
+        next=trial;
+        return true;
+    }
     if(!q.valid()) return false;
     if(q.movesPanel())
     {

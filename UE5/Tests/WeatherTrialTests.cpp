@@ -87,7 +87,8 @@ int main()
         auto run=l;
         assert(run.setWeatherTest(SkyMode(i)));
         run.advance(b,Policy::Direct,8.75);
-        assert(run.weatherHours()==(i?15.25:0.));
+        // Minute-by-minute subtraction can round a nonzero remaining duration.
+        assert(i ? std::abs(run.weatherHours()-15.25)<1.e-10 : run.weatherHours()==0.);
         run.advance(b,Policy::Direct,15.25);
         assert(run.weatherTest()==SkyMode::Typical && run.weatherHours()==0.);
         auto nextDate=l;

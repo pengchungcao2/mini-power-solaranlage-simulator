@@ -1,4 +1,4 @@
-#include "../Source/Solarwerk/SolarTestBench.h"
+#include "../Source/Solarwerk/SolarCalculation.h"
 #include <cassert>
 #include <chrono>
 #include <cstdio>
@@ -9,8 +9,22 @@ static bool near(double a,double b) { return std::abs(a-b)<1.e-7; }
 
 static void balance(const TestBench& test)
 {
+    const auto detail=calculation::trial(test,1234.);
+    assert(detail.count==3 && !test.upgradeView());
+    assert(detail.year==(test.days==365 && test.intervals()==1 && test.finished()));
     for(int col=0;col<3;++col)
     {
+        const auto& row=detail.col[col];
+        const auto& ledger=test.live(col).total;
+        assert(near(row.raw()+row.creditCorrection(),ledger.euro()));
+        assert(near(row.tariffCorrection(),ledger.evGridCorrection));
+        assert(near(row.creditCorrection(),ledger.evRateCorrection));
+        assert(near(row.bill,ledger.gridCost()));
+        assert(near(row.coverage(),test.columns[col].coverage()));
+        assert(near(row.storage.ownWh,test.live(col).ownDrawWh));
+        assert(row.storageLoss()>-1.e-7);
+        if(!detail.year) assert(row.years<0. && row.extraYears<0.);
+        else if(row.priced) assert(near(row.years,economics::payback(row.price,test.columns[col].saved)));
         const auto& c=test.columns[col];
         const auto& s=test.live(col);
         const auto& b=test.setup(col);
@@ -648,17 +662,17 @@ static void clippedYield()
             const auto& setup=test.setup(col);
             assert(setup.watts()==500 && setup.acLimitW()==800.);
             const auto& row=test.columns[col];
-            assert(near(setup.juneW(13),756.) && row.pv>.756 && row.pv<=.756+row.charge+1.e-7);
+            assert(near(setup.juneW(13),800.) && row.pv>.800 && row.pv<=.800+row.charge+1.e-7);
             assert(row.charge>0. && row.charge<=setup.spec().dcChargeW*.001+1.e-7);
             double sum=0.;
             for(int i=0;i<setup.count;++i) sum+=test.live(col).module[i];
-            assert(sum>756. && near(test.live(col).pv,sum) && sum-test.live(col).charge<=756.+1.e-7);
+            assert(sum>800. && near(test.live(col).pv,sum) && sum-test.live(col).charge<=800.+1.e-7);
         }
         balance(test);
     }
     test.open(b,Policy::Direct,home,false,0,2,0,1);
     test.advance(1.);
-    assert(near(test.columns[0].pv,.756) && test.columns[0].charge==0.);
+    assert(near(test.columns[0].pv,.800) && test.columns[0].charge==0.);
 }
 
 static void acLimits()
@@ -673,7 +687,7 @@ static void acLimits()
     t.open(b,Policy::Direct,home,false,0,2,0,1);
     t.advance(1.);
     const auto ref=t.columns[0];
-    assert(near(ref.pv,.756) && t.acMaximum(0)==2500 && t.acMaximum(-1)==0);
+    assert(near(ref.pv,.800) && t.acMaximum(0)==2500 && t.acMaximum(-1)==0);
     for(int watts:{-100,0,99,150,800,2501,2600}) assert(!t.requestAC(1,watts));
     assert(!t.requestAC(-1,900) && !t.requestAC(3,900));
     assert(t.requestAC(1,2500) && t.pendingColumn()==1 && t.pendingAC()==2500);
@@ -686,7 +700,7 @@ static void acLimits()
     assert(t.requestAC(2,400) && !t.pendingAC() && t.columns[2].ac==400);
     const auto& a=t.columns[0]; const auto& high=t.columns[1]; const auto& low=t.columns[2];
     assert(t.elapsed==1. && a.ac==800 && near(a.pv,ref.pv) && near(a.saved,ref.saved));
-    assert(near(low.pv,.378) && high.pv>a.pv && high.saved>a.saved && low.saved<a.saved);
+    assert(near(low.pv,.400) && high.pv>a.pv && high.saved>a.saved && low.saved<a.saved);
     assert(t.renderSource(1)==0 && t.renderSource(2)==0);
     std::printf("AC A/B/C %d/%d/%d W: %.4f/%.4f/%.4f kWh and %.4f/%.4f/%.4f EUR.\n",
         a.ac,high.ac,low.ac,a.pv,high.pv,low.pv,a.saved,high.saved,low.saved);

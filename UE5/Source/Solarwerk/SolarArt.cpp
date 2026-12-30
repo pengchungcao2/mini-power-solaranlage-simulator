@@ -2241,9 +2241,9 @@ public:
         using namespace solar::roofhook;
         const auto Seat=locate(B,I,U,V);
         const auto MotionNow=motion(T);
-        const auto Basis=PoseOf(B,I);
+        const auto Basis=B.tileOffset?FRotator(B.tilePitch(),0.,0.).Quaternion():PoseOf(B,I);
         const double X=Seat.seam,Y=Seat.trough;
-        auto At=[&](double A,double L,double N){return P(B.local(I,X+A,Y+L,N-railPlane))+Shift;};
+        auto At=[&](double A,double L,double N){return P(solar::roofhook::frame(B,I,X+A,Y+L,N-railPlane))+Shift;};
         auto Steel=[&](double A,double L,double N,double Length,double Width,double Gauge,int32 Tint){
             Part(At(A,L,N),{Length,Width,Gauge},Tint,Basis);
         };
@@ -2262,7 +2262,7 @@ public:
         }
         if(T<insertion)return;
         const double Rise=MotionNow.drop*approachHeight;
-        if(T<.34)Shift-=P(B.upAxis(I))*approach(T);
+        if(T<.34)Shift-=Basis.RotateVector(FVector::ForwardVector)*approach(T);
         Steel(5.3,0.,-2.7+Rise,9.9,13.4,.56,Iron);
         Steel(.33,0.,-2.7+Rise,1.3,3.4,.56,Alloy);
         Steel(0.,0.,1.04+Rise,2.*stemHalf,3.4,6.92,Zinc);
@@ -2275,7 +2275,7 @@ public:
             Steel(Reach*.5,0.,4.81+Shoulder,.64-Reach,3.4,.62,Zinc);
             Steel(Reach,0.,6.67+Shoulder,.64,3.4,3.10,Zinc);
         }
-        const auto Normal=P(B.normal(I));
+        const auto Normal=Basis.RotateVector(FVector::UpVector);
         // Two punched rows on the base plate. They disappear under the
         // pan after seating, so the finished roof needs no extra instances.
         if(T<.81)for(double D:{2.2,8.4})for(double Side:{-4.3,0.,4.3})
@@ -2299,6 +2299,23 @@ public:
         Steel(Along,.5*Cross,8.52+Lift,3.2,std::abs(Cross)+3.4,.58,Zinc);
         Steel(Along-1.75,Cross,8.98+Lift,7.7,4.7,.35,Iron);
         Steel(Along,Cross,9.34+Lift,2.77,4.7,.38,Zinc);
+        if(B.tileOffset)
+        {
+            // The bottom shoe remains on its original pan. Connect it to
+            // the actual rail, whose two heights now differ across a module.
+            const auto Upper=PoseOf(B,I);
+            const auto Axis=P(B.normal(I));
+            const auto Move=Shift+Normal*Lift;
+            const auto Base=At(Along,Cross,9.34+Lift);
+            const auto Shoe=P(B.local(I,U+4.1,V,-5.46))+Move;
+            const auto Lateral=P(B.sideAxis(I));
+            Strip(Base,Shoe,Lateral,4.4,1.58,Zinc);
+            Part(Shoe,{2.77,4.7,.38},Zinc,Upper);
+            Part(P(B.local(I,U+2.42,V,-5.07))+Move,{.61,4.7,1.15},Alloy,Upper);
+            const auto Washer=Shoe+Axis*.19;
+            Beam(Washer,Washer+Axis*.16,2.14,Iron,true);
+            return;
+        }
         // Keep the clamp jaw on the uphill side of the rail (nearest edge
         // at Along - 2.05 cm). The fastener stays under the panel frame.
         Steel(Along-1.68,Cross,9.73+Lift,.61,4.7,1.15,Alloy);
@@ -3211,7 +3228,7 @@ public:
             // flat patch of decorative clay here used to cut through the foot.
             const auto H=B.house();
             const solar::roofhook::Grid Grid(H);
-            const auto Pitch=PoseOf(B,I);
+            const auto Pitch=FRotator(H.slope,0.,0.).Quaternion();
             const auto Edge=FVector(H.left,0.,H.edgeZ);
             const auto Anchor=Pitch.UnrotateVector(P(Active.pos)-Edge);
             auto Surface=[&](double X,double Y,double Z){return Edge+Pitch.RotateVector(FVector(X,Y,Z));};

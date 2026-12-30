@@ -1,4 +1,5 @@
 #include "SolarRuntime.h"
+#include "SolarFlowReadout.h"
 #include "SolarRoomUI.h"
 #include "SolarFreightView.h"
 #include "SolarUpgradePlug.h"
@@ -171,6 +172,7 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         return;
     }
     if(AppView==7) { EditEnvironment(PC); return; }
+    if((UpgradeComparing || (AppView==6 && AuxiliaryOpen)) && TraceInput(PC)) return;
     if(!UpgradeComparing) UpgradePairFailed=false;
     if(UpgradeComparing)
     {
@@ -455,7 +457,28 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         const int Horizontal=int(Press(EKeys::Right))-int(Press(EKeys::Left));
         const bool InView=Viewport && !ShopGrip;
         if(!Draft || !PC->IsInputKeyDown(EKeys::LeftMouseButton) || Click) UpgradeDragging=false;
-        if(Draft && InView && (Click || UpgradeDragging))
+        if(Draft && Relocating && !G.panelMove.offer.valid() && Cursor && !UpgradeDragging && !Back && !Enter)
+        {
+            int Field=-1,Steps=0;
+            if(On(solarupgrade::installedRear)) {Field=4;Steps=1;}
+            else for(int Param=0;Param<4;++Param)
+                for(int Direction:{-1,1})
+                    if(solarupgrade::installedStep(Param,Direction).hit(X,Y))
+                    {
+                        Field=Param;
+                        Steps=Direction*RepeatStep(PC,Direction*(8200+Param),Param==2?3:4);
+                    }
+            if(Steps && Field>=0)
+            {
+                if(solarupgrade::installedField(G.movePreview(),UpgradePanelSlot,Field))
+                {
+                    UpgradeError=!G.adjustInstalled(UpgradePanelSlot,Field,Steps,ClockStep==1);
+                    ++UpgradeRevision;
+                }
+                return;
+            }
+        }
+        if(Draft && (!Relocating || !G.panelMove.adjusted()) && InView && (Click || UpgradeDragging))
         {
             solar::Anchor At{};
             const int Picked=Click?ASolarSet::UpgradePanelHit(*this,X,Y):-1;
@@ -500,10 +523,12 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         if(Relocating && !UpgradePlan && AppView==0)
         {
             Installed->Installation(G);
+            ++ForecastRevision;
+            L.layoutDirty=true;
             CarStamp=-1;
             LastCover=-1;
         }
-        if(!Reviewing && UpgradeConfirm)
+        if(!Reviewing && UpgradeConfirm && !(Relocating && G.panelMove.adjusted()))
         {
             UpgradeComparing=true;
             ShopGrip=0;
@@ -976,7 +1001,14 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
     const auto& B=Pawn.Session.cfg;
     const auto& Tot=L.total;
     const int Page=Pawn.AppView;
-    if(Pawn.UpgradeComparing) {UpgradeComparison(Pawn);return;}
+    if(Pawn.LabTrace>=0 && (Pawn.UpgradeComparing || (Page==6 && Pawn.AuxiliaryOpen))) {TracePanel(Pawn);return;}
+    if(Pawn.UpgradeComparing)
+    {
+        UpgradeComparison(Pawn);
+        const auto R=solartestui::traceQuote;
+        Chip(R.x,R.y,R.w,R.h,TEXT("Rechenweg"),true);
+        return;
+    }
     if(Page==7) { EnvironmentPanel(Pawn); return; }
     if(Page==6)
     {
@@ -1251,6 +1283,8 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
             // mean of the step: half a second of the player's time per reading,
             // so the figures hold still at speed. Far faster, the step's means.
             const auto Now=L.moment(L.running?FMath::Max(1.,L.effectiveSpeed()*.5):1.);
+            const auto Why=FlowReadout(L.explain(Now));
+            if(!Why.IsEmpty()) Label(CardL,616,Why,15,Mint,CardR-CardL);
             const double Battery=Now.charge-Now.discharge;
             const bool Sun=Now.pv>.05,Out=Now.gridOut>.05,In=Now.gridIn>.05;
             const int GridWay=Out && Now.gridOut>=Now.gridIn?1:In?-1:0;
@@ -1337,6 +1371,11 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         Label(50,202,L.pendingConnection()?TEXT("LOKALE SIMULATION"):B.needsMeter()?TEXT("SMART METER    /    JETZT"):TEXT("ENERGIEFLUSS    /    JETZT"),16,Mint,236);
         const TCHAR* Names[]={TEXT("PV"),TEXT("Haus"),TEXT("Netzbezug"),TEXT("Einspeisung"),TEXT("Batterie"),TEXT("Ladestand")};
         const double Data[]={L.pv,L.load,L.gridIn,L.gridOut,L.charge-L.discharge,L.stored*.001};
+        if(!Catalogue)
+        {
+            const auto Why=FlowReadout(L.explain({L.pv,L.load,L.gridIn,L.gridOut,L.charge,L.discharge}));
+            if(!Why.IsEmpty()) Label(50,464,Why,15,Mint,235);
+        }
         for(int I=0;I<6;++I)
         {
             const float Y=Catalogue?232.f+26.f*I:242.f+38.f*I;

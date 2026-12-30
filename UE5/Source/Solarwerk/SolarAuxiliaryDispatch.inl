@@ -30,6 +30,7 @@ void prepareAuxiliary()
     // shadow and cell-group treatment as a stand-alone installation.
     secondCurve=std::make_shared<Life>();
     secondCurve->spec=*spec.balcony;
+    secondCurve->year=year;
     secondCurve->month=month;
     secondCurve->day=day;
     secondCurve->trialSky=trialSky;

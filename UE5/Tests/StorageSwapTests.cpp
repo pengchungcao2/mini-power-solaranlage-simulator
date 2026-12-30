@@ -159,7 +159,7 @@ void dcHead(const fs::path& dir)
     assert(p.choose(2)<0 && g.upgradeCount()<=9);
     const int zen=p.choose(3);
     auto q=g.upgradeOffer(zen);
-    assert(q.replacesStorage() && q.includesMeter() && !q.creditCents && q.dueCents==devicePrices[3]);
+    assert(q.replacesStorage() && q.includesMeter() && !q.creditCents && q.dueCents==devicePrices[3]+6890);
     assert(q.beforeWh>q.afterWh && !g.setUpgradePacks(zen,1,1));
     assert(g.switchUpgradeMeter(zen,1));
     const auto meter=g.upgradeOffer(zen).proposedMeter();

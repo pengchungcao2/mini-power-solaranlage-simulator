@@ -73,9 +73,9 @@ int main()
     for(const auto& p:places)
     {
         const bool on=locate(p.lat,p.lon,c,r);
-        const bool land=on && isLand(c,r);
-        if(land!=p.land) std::printf("FAIL: %s\n",p.name);
-        assert(land==p.land);
+        const bool onLand=on && isLand(c,r);
+        if(onLand!=p.land) std::printf("FAIL: %s\n",p.name);
+        assert(onLand==p.land);
     }
     assert(landCells>900 && landCells<1300);
     // Distances: Munich to Berlin is about 504 km; a cell centre near Munich

@@ -358,6 +358,7 @@ struct Build
     // Independent circuits at the same meter. Rebuilt from the existing
     // purchase history on load, never folded into the main MPPT indices.
     int balconyUnit=-1, balconyPanels=0, balconyPanel=1, sharedStore=-1, sharedOffset=0;
+    weather::LocalClimate localWeather{};
     double householdLimitW() const { return balconyUnit>=0?std::min(800.,acLimitW())+800.:acLimitW(); }
     int householdWp() const { return count*watts()+(balconyUnit>=0?balconyPanels*balconySystem().watts():0); }
     bool hasAuxiliary() const { return balconyUnit>=0 || sharedStore>=0; }
@@ -843,7 +844,60 @@ struct Build
     double flange() const { return panel==0 ? 3.3 : panel==1 ? 2.85 : 2.8; }
     double holeU() const { return balcony() && flex()?48.5:panel==0 ? 54.5 : panel==1 ? 54.75 : 54.7; }
     double hookV(int i) const { return std::min(70.,.5*panelWidth(i)-9.5); }
-    double tilt() const { return wall() || balcony()?wallAngle:fence()?90.:tile()?roofAngle:20.; }
+    // Surface settings are shared by all the modules on that support, never
+    // by a different rack behind the same inverter. The roof itself retains
+    // its original slope. Legacy installations used wallAngle for both the
+    // wall and the balcony until either is adjusted separately.
+    int flatTilt=20,gardenTilt=20,tileOffset=0,facadeTilt=0;
+    bool rearEnabled=true;
+    static constexpr bool tiltAdjustable(Site s)
+    {
+        return s==Site::Balcony || s==Site::Wall || s==Site::Flat || s==Site::Garden || s==Site::Tile;
+    }
+    bool mountAnglesOK() const
+    {
+        return flatTilt>=10 && flatTilt<=45 && gardenTilt>=10 && gardenTilt<=45 &&
+            tileOffset>=-15 && tileOffset<=15 && (!facadeTilt || (facadeTilt>=60 && facadeTilt<=90));
+    }
+    int tilePitch() const { return tile()?roofAngle:int(house().slope); }
+    int mountTilt(Site s) const
+    {
+        if(s==Site::Tile) return std::max(10,tilePitch()+tileOffset);
+        if(s==Site::Wall) return facadeTilt?facadeTilt:wallAngle;
+        if(s==Site::Balcony) return wallAngle;
+        if(s==Site::Flat) return flatTilt;
+        if(s==Site::Garden) return gardenTilt;
+        return s==Site::Fence?90:20;
+    }
+    bool adjustTilt(Site s,int by,bool fine=false)
+    {
+        if(!tiltAdjustable(s) || !by || park()) return false;
+        const int before=mountTilt(s);
+        const int low=s==Site::Tile?std::max(10,tilePitch()-15):s==Site::Wall || s==Site::Balcony?60:10;
+        const int high=s==Site::Tile?tilePitch()+15:s==Site::Wall?75:s==Site::Balcony?90:45;
+        const int after=std::clamp(before+std::clamp(by,-90,90)*(fine?1:5),low,high);
+        if(before==after || (by>0 && after<before)) return false;
+        // Multi-row centres normally follow the initial packing preset.
+        // A rack adjustment must not move any installed anchor horizontally.
+        const bool pin=s==site && large() && !vertical();
+        double prior[energy::maxPanels]{};
+        if(pin) for(int i=0;i<count && i<energy::maxPanels;++i) prior[i]=rowX(i);
+        if(s==Site::Flat) flatTilt=after;
+        else if(s==Site::Garden) gardenTilt=after;
+        else if(s==Site::Tile) tileOffset=after-tilePitch();
+        else if(s==Site::Wall && (balcony() || balconyUnit>=0 || panelCountOn(Site::Balcony)>0))
+            facadeTilt=after==wallAngle?0:after;
+        else
+        {
+            const int wallBefore=mountTilt(Site::Wall);
+            wallAngle=after;
+            facadeTilt=s==Site::Balcony && after!=wallBefore?wallBefore:0;
+        }
+        if(pin) for(int i=0;i<count && i<energy::maxPanels;++i)
+            if(pose[i].site==Site::Park) pose[i].up+=(prior[i]-rowX(i))/std::cos(pitch()*rad);
+        return true;
+    }
+    double tilt() const { return mountTilt(site); }
     double pitch() const { return tile()?roofAngle:0.; }
     Site panelSite(int i) const { return pose[i].site==Site::Park?site:pose[i].site; }
     static Face siteFace(Site s)
@@ -867,12 +921,7 @@ struct Build
     void locatePanel(int i,double u,double v,bool turned);
     bool rotatePanel(int i);
     int fillSurface(int& areaCount,packing::Result* preview=nullptr);
-    double panelTilt(int i) const
-    {
-        const auto s=panelSite(i);
-        if(s==site) return tilt();
-        return s==Site::Wall || s==Site::Balcony?wallAngle:s==Site::Fence?90.:s==Site::Tile?house().slope:20.;
-    }
+    double panelTilt(int i) const { return mountTilt(panelSite(i)); }
     double panelGap(int i) const
     {
         const auto s=panelSite(i);
@@ -922,9 +971,34 @@ struct Build
         }
         if(groupedPV()) groupNearby();
     }
+    // Opaque walls and flush tile roofs have no exposed rear surface.
+    // Normalise all lengths by the panel chord, including rotated racks.
+    energy::RearView rearView(int i) const
+    {
+        const auto place=panelSite(i);
+        const double chord=panelHeight(i);
+        if(place==Site::Balcony)
+        {
+            const auto p=center(i);
+            const auto shell=house();
+            return energy::RearView::rack((p.z-balconyDeck())/chord,std::max(0.,shell.front-p.x)/chord,
+                    std::max(0.,shell.edgeZ-p.z)/chord,panelTilt(i));
+        }
+        if(place==Site::Garden || place==Site::Flat)
+            return energy::RearView::rack(.5*std::sin(panelTilt(i)*rad)+(5.+1.5*std::cos(panelTilt(i)*rad))/chord,
+                                          0.,0.,panelTilt(i));
+        return {};
+    }
+    bool rearApplicable() const
+    {
+        if(energy::bifaciality(panel,watts())>0.)
+            for(int i=0;i<count;++i) if(rearView(i).clearance>0.) return true;
+        return balconyUnit>=0 && balconyPanels>0 && (balconyPanel==0 || balconyPanel==2);
+    }
     energy::ArraySpec spec() const
     {
         energy::ArraySpec values{city,int(tilt()),watts(),count};
+        if(localWeather.active(city)) values.localWeather=localWeather;
         // Shadows act on the cell groups of each module and on its MPPT input.
         values.cellStrings=true;
         values.module=panel;
@@ -935,6 +1009,7 @@ struct Build
         {
             values.azimuth[i]=(angle(i)+headingDeg+540)%360-180;
             values.panelTilt[i]=int(panelTilt(i));
+            if(rearEnabled) values.rear[i]=rearView(i);
         }
         values.acLimitW=acLimitW();
         values.storageWh=storage();
@@ -1221,6 +1296,13 @@ struct Build
         const double reach=balconyReach(panelHeight(i),64.2+(transposed(i)?.5*(panelHeight(i)-height()):0.));
         return {balconyFront()-reach*c-4.2*s,across(i),balconyDeck()+126.1-reach*s+4.2*c};
     }
+    // Maintain the 14.8 cm minimum distance along the roof normal at
+    // the closer frame edge. The two rail elevations differ on a tilted rack.
+    double tileLift(int i) const
+    {
+        const double slope=tilePitch();
+        return (14.8+.5*panelHeight(i)*std::abs(std::sin((panelTilt(i)-slope)*rad)))/std::cos(slope*rad);
+    }
     V center(int i) const
     {
         const double s=std::sin(panelTilt(i)*rad), c=std::cos(panelTilt(i)*rad), y=across(i);
@@ -1236,13 +1318,13 @@ struct Build
             }
             if(location==Site::Wall) return {house().front-2.6-55.7*c-3.3*s,y,x};
             const double floor=panelRoof(i)?house().roofZ(x):0.;
-            return {x,y,floor+(location==Site::Tile?14.8/c:5.+.5*panelHeight(i)*s+1.5*c)};
+            return {x,y,floor+(location==Site::Tile?tileLift(i):5.+.5*panelHeight(i)*s+1.5*c)};
         }
         if(wall()) return {341.-55.7*c-3.3*s-standOffset, y, 136.+pose[i].up-(29.+pose[i].up)*standOffset/124.};
         if(fence()) return {338.7,y,92.+pose[i].up};
         if(balcony()) return staged?balconyStand(i):balconySeat(i);
         const double x=rowX(i)+pose[i].up*std::cos(pitch()*rad);
-        return {x,y,deck(x)+(tile()?14.8/c:5.+.5*panelHeight(i)*s+1.5*c)};
+        return {x,y,deck(x)+(tile()?tileLift(i):5.+.5*panelHeight(i)*s+1.5*c)};
     }
     V local(int i,double u,double v,double n) const
     {
@@ -1557,7 +1639,7 @@ struct Build
 
     // Positioning constraints are for game collision and clipping only.
     double halfRun() const { return height()*.5*std::cos(tilt()*rad); }
-    double rowGap() const { return vertical()?7.:tile()?(compactRows?2.2*std::cos(pitch()*rad):12.):5.; }
+    double rowGap() const { return vertical()?7.:tile()?(compactRows?2.2*std::cos(tilt()*rad):12.):5.; }
     bool parallel(int i,int k) const { return (angle(i)-angle(k))%180==0; }
     double extent(int i,V axis) const
     {
@@ -1572,7 +1654,7 @@ struct Build
     }
     bool layoutOK(bool legacy=false) const
     {
-        if(!dimensionsOK() || count<1 || count>energy::maxPanels || unit<0 || unit>=deviceCount ||
+        if(!mountAnglesOK() || !dimensionsOK() || count<1 || count>energy::maxPanels || unit<0 || unit>=deviceCount ||
            !systemOK() || !zonesOK() || !sceneOK() || !(legacy?legacyUnitOK():unitOK()) ||
            !design.valid(*this)) return false;
         if(hasACStore() && !(legacy?legacyACStorePositionOK():acStorePositionOK())) return false;
@@ -1639,7 +1721,7 @@ struct Build
     void turn(int i,int direction)
     {
         if(i>=count) return;
-        if(ballast()) pose[i].yaw=(pose[i].yaw+360+15*direction)%360;
+        if(panelBallast(i)) pose[i].yaw=(pose[i].yaw+360+15*direction)%360;
     }
     // side = +/-1 is the explicit F/G command. A drag (0) only considers
     // nearby matches and never changes the chosen module orientation.
@@ -1720,10 +1802,19 @@ struct Build
     V ballastBlock(int i,int slot) const
     {
         const int row=slot<2?-1:1, side=slot%2?1:-1;
-        // The front stone sits 29 cm behind its shoe. At 20 cm its top
-        // stood 2.5 cm inside the low rim of a neighbouring module when
-        // parallel racks close the side gap (free play).
-        return foot(i,row,side)+run(i)*(row<0?29.:-20.)+V{0.,0.,4.14};
+        // The 20 degree kit uses offsets +29/-20 cm. At steep tilts the
+        // shoes approach each other, so separate the two 27.5 cm blocks.
+        // At shallow tilts the near corner also needs headroom below glass.
+        double off=row<0?29.:-20.;
+        if(panelBallast(i) && panelTilt(i)!=20.)
+        {
+            const double a=panelTilt(i)*rad;
+            const double spacing=2.*holeU()*std::cos(a)-5.8-8.3;
+            const double rear=std::min(20.,(spacing-29.)*.5);
+            const double low=13.75+5.2/std::tan(a)-5.8-(.5*panelHeight(i)-holeU())*std::cos(a);
+            off=row<0?std::clamp(29.,low,spacing-rear-29.):-rear;
+        }
+        return foot(i,row,side)+run(i)*off+V{0.,0.,4.14};
     }
     V stoneDepot(int i,int slot) const
     {

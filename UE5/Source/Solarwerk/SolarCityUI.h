@@ -1,7 +1,10 @@
 #pragma once
 
+#ifndef SOLAR_CITY_HEADLESS
 #include "SolarFront.h"
+#endif
 #include "SolarClimate.h"
+#include "SolarLocalClimate.h"
 #include "SolarEuropeMap.h"
 #include <algorithm>
 #include <cmath>
@@ -21,6 +24,11 @@ constexpr Rect key(int i) { return {807.f+192.f*(i%3),200.f+99.f*(i/3),180,86}; 
 constexpr Rect erase{807,596,276,83},clear{1095,596,276,83};
 // Map view: the one-degree grid of SolarEuropeMap.h on the left, the two
 // coordinate fields and the matched weather location on the right.
+constexpr Rect address{805,99,566,37},maps{807,128,320,55},paste{1138,128,233,55};
+constexpr Rect yearButton(bool map,bool next)
+{
+    return map?Rect{next?1308.f:806.f,413,56,48}:Rect{next?673.f:76.f,516,58,50};
+}
 constexpr Rect mapSwitch{748,27,128,50};
 constexpr Rect mapArea{60,114,690,629},mapCard{782,106,606,643},mapApply{806,672,558,58};
 constexpr float mapCellW=mapArea.w/europe::columns,mapCellH=mapArea.h/europe::rows;
@@ -68,16 +76,23 @@ static_assert(input(0).x+input(0).w<key(0).x && key(11).y+key(11).h<erase.y && c
 static_assert(mapSwitch.x+mapSwitch.w<toggle.x && mapArea.x+mapArea.w<mapCard.x && mapArea.y+mapArea.h<756.f &&
               mapInput(1).x+mapInput(1).w<=mapApply.x+mapApply.w && mapApply.y+mapApply.h<mapCard.y+mapCard.h);
 
-// Keep only the matched weather ID when the picker closes. Decimal parsing is
+// Decimal parsing is
 // locale independent and permits both keyboard separators, including numpad.
 struct Coordinates
 {
     bool entering=false,outside=false;
     // Map view and its cursor cell. No cell while the typed position lies
     // outside the grid or is incomplete.
-    bool map=false;
+    bool map=false,detail=false,regionalOnly=false;
     int col=-1,row=-1;
-    int field=0,station=-1;
+    int field=0,station=-1,year=0;
+    bool pasteError=false;
+    void changeYear(int delta)
+    {
+        const int n=year?year-2020:0;
+        const int slot=(n+6+delta)%6;
+        year=slot?2020+slot:0;
+    }
     std::string values[2];
     double distance=0.;
     static bool read(const std::string& value,double limit,double& number)
@@ -135,6 +150,8 @@ struct Coordinates
     void match()
     {
         station=-1;
+        pasteError=false;
+        regionalOnly=false;
         outside=false;
         distance=0.;
         double lat=0.,lon=0.;
@@ -164,6 +181,68 @@ struct Coordinates
         }
         distance=2.*earthKm*std::asin(std::sqrt(std::clamp(closest,0.,1.)));
     }
+    // Accept a single copied location. Never consume a URL, an address or
+    // extra fields, and leave the previous pair untouched on invalid paste.
+    bool pastePair(std::string text)
+    {
+        pasteError=true;
+        if(text.empty() || text.size()>96) return false;
+        const auto blank=" \r\n\t";
+        auto trim=[&](std::string value)
+        {
+            const auto first=value.find_first_not_of(blank);
+            if(first==std::string::npos) return std::string{};
+            return value.substr(first,value.find_last_not_of(blank)-first+1);
+        };
+        text=trim(text);
+        auto sep=text.find(';');
+        if(sep==std::string::npos)
+        {
+            if(std::count(text.begin(),text.end(),',')==1) sep=text.find(',');
+            else sep=text.find_first_of(blank);
+        }
+        if(sep==std::string::npos) return false;
+        std::string pair[]={trim(text.substr(0,sep)),trim(text.substr(sep+1))};
+        for(int i=0;i<2;++i)
+        {
+            std::replace(pair[i].begin(),pair[i].end(),',','.');
+            double x=0.;
+            if(pair[i].size()>20 || !read(pair[i],i?180.:90.,x)) return false;
+        }
+        values[0]=pair[0]; values[1]=pair[1]; field=1;
+        match();
+        if(map) follow();
+        return true;
+    }
+    void reopen(const solar::weather::LocalClimate& local)
+    {
+        *this={};
+        if(!local.valid()) return;
+        entering=true;
+        year=local.year;
+        values[0]=std::to_string(local.latitude);
+        values[1]=std::to_string(local.longitude);
+        match();
+    }
+    int coarseStation() const
+    {
+        double lat=0.,lon=0.;
+        if(station<0 || !read(values[0],90.,lat) || !read(values[1],180.,lon)) return -1;
+        const int area=regional(lat,lon);
+        return area>=0 && area<solar::weather::cityCount?area:station;
+    }
+    double coarseDistance() const
+    {
+        const int area=coarseStation();
+        if(area<0 || area==station) return distance;
+        double lat=0.,lon=0.;
+        if(!read(values[0],90.,lat) || !read(values[1],180.,lon)) return 0.;
+        constexpr double degree=3.14159265358979323846/180.;
+        const double site=solar::weather::latitudes[area];
+        const double x=std::sin((lat-site)*degree*.5),y=std::sin((lon-solar::weather::longitudes[area])*degree*.5);
+        const double h=x*x+std::cos(lat*degree)*std::cos(site*degree)*y*y;
+        return 2.*6371.0088*std::asin(std::sqrt(std::clamp(h,0.,1.)));
+    }
     // Move the map cursor to the typed position.
     void follow()
     {
@@ -177,6 +256,7 @@ struct Coordinates
         values[0]=europe::text(europe::latitude(r));
         values[1]=europe::text(europe::longitude(c));
         match();
+        detail=false;
         col=c; row=r;
     }
     // Open the map on the typed position, otherwise on the given location.
@@ -222,4 +302,6 @@ struct Coordinates
     }
 };
 FString name(int location);
+FString place(int location,const solar::weather::LocalClimate& local);
+solar::weather::LocalClimate localData(const Coordinates& coords);
 }

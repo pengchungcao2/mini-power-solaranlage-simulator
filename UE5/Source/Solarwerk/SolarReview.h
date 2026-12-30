@@ -26,7 +26,7 @@ struct Review
     double module[energy::maxPanels]{}, moduleWh[energy::maxPanels]{}, limited=0.,captured=0.;
     struct Today
     {
-        double ac=0., used=0., feed=0., stored=0., battery=0., captured=0.;
+        double ac=0., used=0., feed=0., stored=0., battery=0., captured=0., captureW=0.;
     };
     std::vector<Today> ledger;
     const Today& today() const { return ledger[std::clamp(int(hour*60.),0,1440)]; }
@@ -50,6 +50,7 @@ struct Review
             const auto& m=minutes[i];
             const auto& prior=ledger[i];
             ledger[i].battery=m.battery;
+            ledger[i].captureW=m.captured;
             auto& out=ledger[i+1];
             out.ac=prior.ac+m.pv/60000.;
             out.captured=prior.captured+m.captured/60000.;
@@ -92,7 +93,7 @@ struct Review
         const int q=b.column(policy);
         if(curveMonth!=month || !(estimate[model].spec==setup))
         {
-            // Only nameplate wattage changes across these four comparisons.
+            // Module electrical and rear-side properties vary across columns.
             // Share the shadow rays for this layout, not the electrical output.
             std::vector<energy::MonthShape> shapes;
             if(setup.shadows.active() && !(estimate[model].spec==setup))
@@ -104,6 +105,7 @@ struct Review
             for(int i=0;i<panelCount;++i)
             {
                 setup.watts=nameplate[i];
+                setup.module=i;
                 if(setup.tracked()) setup.inputs.moduleIndex=i;
                 estimate[i].update(setup,shapes);
                 energy::Raw raw;
@@ -131,7 +133,7 @@ struct Review
             measuredEnd=end;
         }
     }
-    energy::Sun sun() const { return energy::Sky(estimate[model].spec.city,month).at(hour); }
+    energy::Sun sun() const { return energy::Sky(estimate[model].spec.city,month,0,estimate[model].spec.localWeather).at(hour); }
     // Keep metering on the same local-minute ledger as the day totals.
     template<class MeterType>
     void display(const Build& b,MeterType& meter)
@@ -157,7 +159,9 @@ struct Review
         const double net=now[model]-meter.load;
         const double battery=today().battery;
         const auto& curve=curves[model];
-        const double extra=std::min(limited,curve.at(curve.dc,hour));
+        // The minute's average charge can include AC surplus. Only the DC
+        // actually captured before the pack filled belongs on this meter.
+        const double extra=std::min({limited,curve.at(curve.dc,hour),today().captureW});
         meter.charge=std::max(0.,std::min(-battery,std::max(0.,net)+extra));
         captured=std::min(extra,meter.charge);
         limited-=captured;

@@ -12,6 +12,17 @@ struct Record
 {
     std::string_view id;
     double ac, low, pv, delivered;
+    double pvLowW=0.,pvLow=0.; // paired PV -> cells -> AC test, below 800 W
+    double pvCycle(double watts) const
+    {
+        if(pvLowW<=0. || watts>=800.) return pv;
+        if(watts<=pvLowW) return pvLow;
+        // Interpolate the input watts required for a given AC output.
+        // This is a fixed loss plus a proportional loss between the two
+        // readings. Above the last test point do not extrapolate gains.
+        const double f=(watts-pvLowW)/(800.-pvLowW);
+        return watts/((1.-f)*(pvLowW/pvLow)+f*(800./pv));
+    }
 };
 inline constexpr Record records[]={
 #include "SolarStorageData.inl"
@@ -53,6 +64,9 @@ struct Profile
     // On the mixed Power Dock only the 4 Pro is wired to the modules.
     // Use the AE111's AC curve for its share of the common stock.
     bool acPeer=false;
+    // A grid charge changes the input converter, never the cell-to-house
+    // path. In particular a mixed dock keeps the remote head AC-coupled.
+    bool gridInput=false;
     double chargeCeiling=1.e12,dischargeCeiling=1.e12;
     struct DockHead
     {
@@ -192,16 +206,56 @@ inline double interpolate(double t,double a,double b,double low,double high)
 {
     return low+(high-low)*std::clamp((t-a)/(b-a),0.,1.);
 }
-// Keep the entire measured low-load band (200..400 W), then transition
-// continuously to the normal-load value at 500 W. Some units improve at low load.
+// The comparison label shows the nominal cycle of each unit. Actual
+// discharges use the power at that head, including in multi-unit setups.
+inline double nominalCycle(const Profile& p)
+{
+    double result=0.;
+    for(int i=0;i<p.count;++i)
+    {
+        const auto& r=*p.device[i];
+        result+=p.share[i]*(p.pathFor(i)==Path::DirectPV && r.pv>0.?r.pv:r.ac);
+    }
+    return result;
+}
+// Tweakers tested both legs at 200/500 W and full-rate charging
+// with 200 W discharge on the same AC units. Keep the cross-source
+// nominal cycle at 800 W. The two constant-output measurements constrain
+// the discharge leg, the paired cycles determine the remaining inlet loss.
+// https://tweakers.net/reviews/15692/hoymiles-hibattery-4020-x-nul-op-de-meter-maar-matig-rendement.html
+struct ACMeasure
+{
+    double paired200=0.,paired500=0.,fastTo200=0.;
+    double dischargeCycle(double watts,double nominal) const
+    {
+        const double w=std::clamp(watts,200.,800.),f=(w-200.)/600.;
+        return w/((1.-f)*200./fastTo200+f*800./nominal);
+    }
+    double chargeRatio(double watts,double nominal) const
+    {
+        const auto half=paired500/dischargeCycle(500.,nominal);
+        return watts<500.?interpolate(watts,200.,500.,paired200/fastTo200,half):
+            interpolate(watts,500.,800.,half,1.);
+    }
+};
+constexpr ACMeasure acMeasure(std::string_view id)
+{
+    if(id=="streamac5000") return {.515,.713,.653};
+    if(id=="sf2400acplus") return {.704,.856,.830};
+    if(id=="sbmaxac") return {.600,.793,.705};
+    return {};
+}
+// For the remaining AC-only models the older 200..400 W band applies.
 inline double roundTrip(const Profile& p,double demandW)
 {
     double result=0.;
     for(int i=0;i<p.count;++i)
     {
         const auto& r=*p.device[i];
-        result+=p.share[i]*(p.pathFor(i)==Path::DirectPV && r.pv>0.?r.pv:
-            interpolate(demandW*p.share[i],400.,500.,r.low,r.ac));
+        const double w=demandW*p.share[i];
+        const auto ac=acMeasure(r.id);
+        result+=p.share[i]*(p.pathFor(i)==Path::DirectPV && r.pv>0.?r.pvCycle(w):
+            ac.fastTo200?ac.dischargeCycle(w,r.ac):interpolate(w,400.,500.,r.low,r.ac));
     }
     return result;
 }
@@ -217,6 +271,7 @@ struct Point
 {
     double chargeW,dischargeW,inLeg,outLeg,floor;
     double captureW=1.e12; // upper bound for recovery of surplus DC
+    double chargeShare=1.; // active fraction when dock rates already include cell headroom
 };
 // Own draw in a step without charge or discharge, W at the AC side. Above
 // the floor the unit stays awake, at the floor it rests. Units that feed
@@ -241,7 +296,13 @@ inline SingleSetup prepareSingle(const Profile& p,double outdoorC,double inLimit
     if(p.thermal)
     {
         const double t=p.indoor?p.roomC:outdoorC;
-        if(p.count) climate=limits(p,t,inLimit,outLimit);
+        if(p.count && p.gridInput)
+        {
+            Profile inlet=p;
+            inlet.path=Path::AC;
+            climate=limits(inlet,t,inLimit,outLimit);
+        }
+        else if(p.count) climate=limits(p,t,inLimit,outLimit);
         else if(!p.thermalOnly.empty()) climate=singleClimate(p.thermalOnly,p.path,t,inLimit,outLimit);
     }
     if(!p.count) return {climate};
@@ -263,6 +324,43 @@ inline SingleSetup prepareSingle(const Profile& p,double outdoorC,double inLimit
     const double inLeg=normal/normalOut;
     return {climate,inLeg,1.-delivered/normalOut};
 }
+// Same cells and same inverter irrespective of the energy ledger. At
+// nominal load, eta_grid_in / eta_pv_in = grid_cycle / pv_cycle. For
+// explicitly paired, equal-power AC tests the remaining losses belong to
+// the inlet at the measured charging power. A class estimate for a whole
+// AC cycle is not a measurement of a second, less efficient inverter.
+inline double gridInlet(const Profile& p,double watts,double solarIn)
+{
+    if(!p.gridInput || p.path==Path::AC || !p.count) return solarIn;
+    double gridCycle=0.,solarCycle=0.;
+    for(int i=0;i<p.count;++i)
+    {
+        const auto& r=*p.device[i];
+        double grid=r.ac,solar=r.ac;
+        if(p.pathFor(i)==Path::DirectPV && r.pv>0.)
+        {
+            solar=r.pv;
+            // Measured whole cycles, storage-roundtrip.csv and lab-evidence.json.
+            const double w=watts*p.share[i];
+            if(r.id=="hb4020x")
+            {
+                grid=w<=500.?interpolate(w,200.,500.,.503,.807):interpolate(w,500.,800.,.807,.858);
+                // Tweakers measured 80% for full-rate charging followed by
+                // a 200 W discharge on the single head. Use its simulated
+                // charge ceiling (2 kW), not the chart's generic 3.5 kW.
+                if(w>800. && p.column==7) grid=interpolate(w,800.,2000.,.858,.800);
+            }
+            else if(r.id=="sf2400pro")
+            {
+                grid=interpolate(w,250.,800.,r.low,r.ac);
+                solar=r.pvCycle(std::clamp(w,250.,800.));
+            }
+        }
+        gridCycle+=p.share[i]*grid;
+        solarCycle+=p.share[i]*solar;
+    }
+    return solarCycle>0.?std::min(1.,solarIn*gridCycle/solarCycle):solarIn;
+}
 inline Point singlePrepared(const Profile& p,const SingleSetup& base,double legacyLeg,
     double outLimit,double surplusW,double demandW)
 {
@@ -277,12 +375,22 @@ inline Point singlePrepared(const Profile& p,const SingleSetup& base,double lega
 
     // Below the lowest test point the fixed draw of the electronics takes a
     // growing share of what leaves the cells.
-    const double outLeg=standby::smallLoadLeg(roundTrip(p,output)/inLeg,p.awakeW,output);
+    const double floorW=p.count==1 && p.path==Path::DirectPV && p.device[0]->pvLowW>0.?
+        p.device[0]->pvLowW:standby::testFloorW;
+    const double outLeg=standby::smallLoadLeg(roundTrip(p,output)/inLeg,p.awakeW,output,floorW);
     // Heater consumption belongs to the available charging supply. If there
     // is not enough surplus to sustain it, defer charging, never import silently.
     const bool charging=input>climate.heatW;
     const double net=charging?1.-climate.heatW/input:1.;
-    return {charging?input:0.,output,inLeg*climate.leg*net,outLeg*climate.leg,base.floor};
+    double chargeLeg=p.gridInput?gridInlet(p,input,inLeg):inLeg;
+    // A standalone AC store has the same physical inlet for both sources.
+    if(p.count==1 && p.path==Path::AC)
+    {
+        const auto& r=*p.device[0];
+        const auto ac=acMeasure(r.id);
+        if(ac.fastTo200) chargeLeg*=ac.chargeRatio(input,r.ac);
+    }
+    return {charging?input:0.,output,chargeLeg*climate.leg*net,outLeg*climate.leg,base.floor};
 }
 inline Point singlePath(const Profile& p,double outdoorC,double legacyLeg,
     double inLimit,double outLimit,double surplusW,double demandW)
@@ -315,7 +423,7 @@ inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
     if(!p.docked()) return singlePath(p,outdoorC,legacyLeg,inLimit,outLimit,std::min(surplusW,p.chargeCeiling),demandW);
     Point result{0.,0.,1.,1.,0.,0.};
     const double wanted=std::max(0.,std::min(demandW,outLimit));
-    const bool grid=p.path==Path::AC;
+    const bool grid=p.gridInput || p.path==Path::AC;
     double clipped=grid?0.:std::max(0.,std::min(state.extra,surplusW));
     double rest=std::max(0.,surplusW-clipped),budget=state.cellBudget,occupied=state.occupiedW;
     // Reserve belongs to each battery. The new head's reserve must
@@ -332,6 +440,7 @@ inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
         one.device[0]=p.device[i];
         one.share[0]=1.;
         one.path=p.pathFor(i);
+        one.gridInput=p.gridInput;
         one.thermal=p.thermal;
         one.indoor=p.indoor;
         one.roomC=p.roomC;
@@ -340,7 +449,7 @@ inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
         const double stored=state.usableWh?state.reserve*d.wh+state.usableWh[i]:
             std::min(reserve,std::max(0.,state.stored))*p.share[i]+std::clamp(state.stored-base,0.,usable);
         base+=usable;
-        const double limit=one.path==Path::AC?d.acW:d.dcW;
+        const double limit=grid || one.path==Path::AC?d.acW:d.dcW;
         // A head without modules sees the surplus AC left by the home
         // and the local DC charger. No new inverter ceiling is assumed.
         const bool remote=!grid && d.dcW==0.;
@@ -356,11 +465,24 @@ inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
         const double room=state.hours>0.?(d.wh-stored)/state.hours:1.e12;
         const double free=std::max(0.,point.chargeW-occupied);
         occupied=std::max(0.,occupied-point.chargeW);
-        const double input=std::max(0.,std::min({free,source,room/point.inLeg,budget/point.inLeg,
+        const double rate=std::max(0.,std::min({free,source,
             std::min(p.chargeCeiling,inLimit+(remote?800.:0.))-result.chargeW}));
+        const double input=std::max(0.,std::min({rate,room/point.inLeg,budget/point.inLeg}));
         if(input>0. && stored<d.wh-1.e-6)
         {
-            const double dc=remote?0.:std::min(clipped,input);
+            if(result.chargeW<=0.) result.chargeShare=input/rate;
+            else if(result.chargeShare<1.)
+            {
+                // Once the earlier heads have stopped, this head alone can
+                // use its whole path. Convert the unused input to idle time
+                // at that rate. Parallel charging must not count twice.
+                const double alone=remote?std::min(800.,std::max(0.,surplusW-state.extra)):surplusW;
+                const auto tail=singlePath(one,outdoorC,legacyLeg,limit,d.acW,alone,0.);
+                const double last=std::min({tail.chargeW,p.chargeCeiling,inLimit+(remote?800.:0.)});
+                result.chargeShare=std::max(result.chargeShare,1.-(rate-input)/std::max(rate,last));
+            }
+            // A full head stops capturing DC partway through this interval.
+            const double dc=remote?0.:std::min(clipped,rate)*(input/rate);
             clipped-=dc;
             rest=std::max(0.,rest-(input-dc));
             result.captureW+=dc;

@@ -1,5 +1,5 @@
 #include "../Source/Solarwerk/SolarTestBench.h"
-#include "../Source/Solarwerk/SolarEconomics.h"
+#include "../Source/Solarwerk/SolarCalculation.h"
 #include <cassert>
 #include <cstdio>
 
@@ -54,6 +54,11 @@ struct Trial
         assert(bench.finished() && bench.paused && bench.days==365 && bench.intervals()==1);
         const auto& a=bench.columns[0];
         const auto& b=bench.columns[1];
+        const auto detail=calculation::upgrade(expected,g.receipt.total*.01,false);
+        assert(detail.year && detail.count==2);
+        assert(detail.col[1].gain==expected.annual && detail.col[1].extra==expected.cost);
+        assert(detail.col[1].extraYears==(expected.missingCost?-1.:expected.years));
+        assert(!calculation::upgrade(expected,100.,true).col[1].priced);
         assert(bench.columns[2].saved==a.saved);
         assert(std::abs(a.saved-expected.before)<1.e-7 && std::abs(b.saved-expected.after)<1.e-7);
         assert(std::llround(100.*(b.saved-a.saved))==std::llround(100.*expected.annual));
@@ -64,6 +69,12 @@ struct Trial
             assert(std::abs(v.pv+v.discharge-v.used-v.exported-v.charge)<1.e-7);
             assert(std::abs(v.demand-v.used-v.imported-v.unmet)<1.e-7);
             assert(v.startWh==home.stored && !bench.live(col).incident() && !bench.live(col).autoEvents);
+            const auto& trace=detail.col[col];
+            assert(std::abs(trace.storage.startWh-v.startWh)<1.e-6);
+            assert(std::abs(trace.storage.endWh-bench.live(col).stored)<1.e-5);
+            assert(std::abs(trace.storage.ownWh-bench.live(col).ownDrawWh)<1.e-5);
+            assert(std::abs(trace.bill-v.gridCost)<1.e-7);
+            assert(std::abs(trace.energy.savings-v.saved)<1.e-7);
         }
     }
     void compare(int index,int tigo=-1)
@@ -235,7 +246,7 @@ void dcCapture()
     const auto reference=energy::production(raw,5,nullptr,Sky::Sunny,1,nullptr,&forecast);
     const auto& row=reference.h[13];
     const auto& first=forecast[13*60];
-    const double ac=800.*energy::yieldFactor,available=first.pv+first.captureW;
+    const double ac=800.,available=first.pv+first.captureW;
     // At 13:00 the unclipped input changes from minute to minute. Keep
     // the AC ceiling and potential DC surplus independent throughout.
     double hourWh=0.,quarterWh=0.;
@@ -369,9 +380,11 @@ void berlinExpansion(bool thermal)
         assert(std::abs(live.stored-row.startWh-live.acceptedWh+live.withdrawnWh)<1.e-5);
         if(!thermal)
         {
-            // Solarbank 4: nominal-output calibration fixes the one-way
-            // output coefficient at .931 and the PV cycle at .843.
-            assert(std::abs(live.stored*.001-row.charge*(.843/.931)+row.discharge/.931)<1.e-7);
+            // The input leg is fixed. The output leg changes with demand.
+            assert(std::abs(live.acceptedWh*.001-row.charge*(.843/.931))<1.e-7);
+            assert(std::abs(live.stored*.001-row.charge*(.843/.931)+live.withdrawnWh*.001)<1.e-7);
+            assert(row.discharge<=live.withdrawnWh*.001*.931+1.e-7);
+            assert(row.discharge>=live.withdrawnWh*.001*(.770*.931/.843)-1.e-7);
         }
     }
     std::printf("Berlin thermal=%d, starter delta discharge %.6f kWh, one cycle %.6f kWh\n",

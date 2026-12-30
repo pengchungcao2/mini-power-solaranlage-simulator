@@ -16,7 +16,7 @@ namespace solarreturns
 using solar::economics::Cache;
 using solar::economics::Report;
 using solar::economics::Delta;
-enum class Kind { Plan, Household, Retrofit, Optimizer, Load, GridCharging, Auxiliary };
+enum class Kind { Plan, Household, Retrofit, Optimizer, Load, GridCharging, Auxiliary, Panels };
 struct Selection
 {
     explicit Selection(Kind K):Type(K) {}
@@ -32,6 +32,7 @@ struct Selection
 struct Estimate
 {
     Report Totals{};
+    solar::recommend::PanelYears Panels{};
     Delta Change{};
     solar::pvplan::Plan Inputs{};
     solar::energy::InputYear Loss{};
@@ -75,7 +76,7 @@ struct Snapshot
     unsigned char CarBytes[sizeof(solar::EVConfig)]{};
     Snapshot(const ASolarPawn& P,const Selection& In):G(P.Session),L(P.Life),Q(In),Revision(P.ForecastRevision)
     {
-        if(Q.Type==Kind::Plan)
+        if(Q.Type==Kind::Plan || Q.Type==Kind::Panels)
         {
             Curve=PlanLoads(P);
             Guided=!Curve.expired();
@@ -99,7 +100,7 @@ struct Snapshot
            G.balanceCents!=Game.balanceCents || G.receipt.total!=Game.receipt.total ||
            G.upgrade.spentCents!=Game.upgrade.spentCents || G.settledPolicy!=Game.settledPolicy ||
            std::memcmp(LayoutBytes,&Game.cfg,sizeof(LayoutBytes))!=0) return false;
-        if(Q.Type==Kind::Plan)
+        if(Q.Type==Kind::Plan || Q.Type==Kind::Panels)
         {
             const auto Current=PlanLoads(P);
             if(bool(Current)!=Guided || (Guided && (Current!=Curve.lock() ||
@@ -125,6 +126,13 @@ struct Snapshot
         Estimate E;
         switch(Q.Type)
         {
+            case Kind::Panels:
+            {
+                const auto Loads=Curve.lock();
+                if(!Guided || Loads)
+                    E.Panels=solar::recommend::panelYears(G.cfg,G.settledPolicy,Loads.get(),Price,Standing,Feed);
+                break;
+            }
             case Kind::Plan:
                 E.Check(G.cfg,G.finished()?G.settledPolicy:G.meter.policy,&G);
                 if(Guided)
@@ -214,6 +222,11 @@ const Report* PlanningYear(const ASolarPawn& Pawn)
     const solar::energy::InputYear* Ignored=nullptr;
     return PlanningYear(Pawn,Ignored);
 }
+const solar::recommend::PanelYears* PanelComparison(const ASolarPawn& Pawn)
+{
+    const auto* E=Read(Pawn,Selection(Kind::Panels));
+    return E?&E->Panels:nullptr;
+}
 inline FString Money(double Value,bool Sign=false)
 {
     const auto Cents=FMath::RoundToInt(Value*100.);
@@ -294,10 +307,10 @@ void ASolarHUD::InvestmentPreview(const ASolarPawn& Pawn)
         Label(OriginX,Y+34,Caption,17,Soft,Pitch-21);
         Typeface(OriginX,Y+54,Reading,27,Strong?Mint:Snow,Pitch-22,false,1);
     };
-    Metric(0,TEXT("Investition"),Money(S.invested));
+    Metric(0,S.missingCost?TEXT("Zwischensumme"):TEXT("Investition"),Money(S.invested));
     Metric(1,TEXT("Erzeugung / Jahr"),Num(S.generated,0)+TEXT(" kWh"));
     Metric(2,TEXT("Ersparnis / Jahr"),Money(S.annual),true);
-    Metric(3,TEXT("Amortisation ca."),Duration(S.years));
+    Metric(3,TEXT("Amortisation ca."),S.missingCost?Local(TEXT("Kosten offen")):Duration(S.years));
 }
 
 void ASolarHUD::InvestmentPanel(const ASolarPawn& Pawn)
@@ -322,7 +335,7 @@ void ASolarHUD::InvestmentPanel(const ASolarPawn& Pawn)
     const double Saved=Pawn.Life.total.euro(),Net=Saved-R.invested;
     const double Remaining=std::max(0.,-Net);
     const double Left=solar::economics::payback(Remaining,R.annual);
-    const bool Paid=Net>=0.;
+    const bool Paid=!R.missingCost && Net>=0.;
     const double Ratio=R.invested>0.?std::clamp(Saved/R.invested,0.,1.):1.;
     const auto Coral=rgb(0xff9f73);
     Round(56,249,650,319,11,Panel);
@@ -334,17 +347,24 @@ void ASolarHUD::InvestmentPanel(const ASolarPawn& Pawn)
     Label(80,268,TEXT("Seit Simulationsbeginn"),22,Mint,579);
     Row(80,311,TEXT("Erstkauf"),Money(R.initial),Snow);
     Row(80,346,TEXT("Nachrüstungen abzüglich Gutschriften"),Money(R.upgrades),Snow);
-    Row(80,381,TEXT("Gesamtinvestition"),Money(R.invested),Mint);
+    Row(80,381,R.missingCost?TEXT("Zwischensumme"):TEXT("Gesamtinvestition"),Money(R.invested),Mint);
     Row(80,416,TEXT("Stromkosten gespart"),Money(Saved),Mint);
     Row(80,451,TEXT("Strom aus dem Netz bezahlt"),Money(Pawn.Life.total.gridCost()),Snow);
     Box(80,489,600,1,Edge);
-    Row(80,511,TEXT("Netto nach Investition"),Money(Net,true),Paid?Mint:Coral);
+    const auto PendingCost=Local(TEXT("Kosten offen"));
+    Row(80,511,TEXT("Netto nach Investition"),R.missingCost?PendingCost:Money(Net,true),Paid?Mint:Coral);
     Label(747,268,TEXT("Prognose mit heutigen Einstellungen"),22,Mint,595);
     Row(747,311,TEXT("Ersparnis im Modelljahr"),Money(R.annual),Snow);
-    Row(747,346,TEXT("Amortisation bei gleicher Ersparnis"),Duration(R.years),Snow);
-    Row(747,381,TEXT("Noch zu decken"),Money(Remaining),Snow);
-    Row(747,416,TEXT("Voraussichtliche Restzeit"),Paid?FString(TEXT("Bereits amortisiert")):Duration(Left),Paid?Mint:Gold);
+    Row(747,346,TEXT("Amortisation bei gleicher Ersparnis"),R.missingCost?PendingCost:Duration(R.years),Snow);
+    Row(747,381,TEXT("Noch zu decken"),R.missingCost?PendingCost:Money(Remaining),Snow);
+    Row(747,416,TEXT("Voraussichtliche Restzeit"),R.missingCost?PendingCost:Paid?FString(TEXT("Bereits amortisiert")):Duration(Left),Paid?Mint:Gold);
     Row(747,451,TEXT("Verfügbares Projektbudget"),Money(R.balance),Snow);
+    if(R.missingCost)
+    {
+        Label(747,510,TEXT("Zählerpreis offen · Kosten unvollständig"),19,Gold,590);
+        Label(59,625,TEXT("Prognose über zwölf Monate mit aktuellem Verbrauch und Tarif. Keine Vergütung für Einspeisung, keine Finanzierung oder Preissteigerung."),17,Soft,1310);
+        return;
+    }
     Round(747,500,594,11,5,Sub);
     if(Ratio>.001) Round(747,500,float(594.*Ratio),11,float(std::min(5.,297.*Ratio)),Mint);
     Label(747,525,Paid?FString(TEXT("Investition vollständig gedeckt")):
@@ -399,9 +419,9 @@ void ASolarHUD::UpgradeReturns(const ASolarPawn& Pawn)
         FaceTracking=0;
         DrawFace(X,600,Local(Value),26,Tint,190,true,3);
     };
-    Column(477,TEXT("Nettokosten"),Money(D.cost),Snow);
+    Column(477,D.missingCost?TEXT("Zwischensumme"):TEXT("Nettokosten"),Money(D.cost),Snow);
     Column(686,TEXT("Mehrersparnis/Jahr"),Money(D.annual,true),Tone);
-    Column(894,TEXT("Amortisation"),D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Mint);
+    Column(894,TEXT("Amortisation"),D.missingCost?Local(TEXT("Kosten offen")):D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Mint);
     Box(390,633,595,1,Edge);
     const bool WarnLoss=E->CheckInputs && E->Loss.discourage();
     const int K=solarpvtext::Focus(E->Inputs);
@@ -412,6 +432,41 @@ void ASolarHUD::UpgradeReturns(const ASolarPawn& Pawn)
 }
 
 #include "SolarLabControls.h"
+
+namespace solarreturns
+{
+// Reuse Read and its exact selection key, including Tigo and AC add-ons.
+// A preceding selection may still be in flight, never show its figures.
+const Delta* TraceUpgrade(const ASolarPawn& Pawn,solar::Build& Next)
+{
+    const auto& G=Pawn.Session;
+    const bool Auxiliary=Pawn.AppView==6 && Pawn.AuxiliaryOpen;
+    const int Source=Pawn.AppView==8?Pawn.TestBench.previousView:Pawn.AppView;
+    const bool Tigo=Source==4 || Pawn.UpgradePlan==solarupgrade::catalog::tigo;
+    Selection Q(Auxiliary?Kind::Auxiliary:Tigo?Kind::Optimizer:Kind::Retrofit);
+    Q.Exact=true;
+    if(Auxiliary)
+    {
+        const auto Draft=solar::auxiliary::plan(G,Pawn.AuxiliaryChoice,&Pawn.Life);
+        if(!Draft.ready()) return nullptr;
+        Q.Offer=Draft.order;
+        Next=G.cfg;
+        solar::auxiliary::configure(Next,Q.Offer);
+    }
+    else if(Tigo)
+    {
+        Q.Tigo=G.tigoQuote(Pawn.Life,Pawn.TigoPanel);
+        if(!G.previewTigo(Q.Tigo,Next)) return nullptr;
+    }
+    else
+    {
+        Q.Offer=G.upgradeOffer(Pawn.UpgradeChoice);
+        if(!G.previewUpgrade(Q.Offer,Next)) return nullptr;
+    }
+    const auto* E=Read(Pawn,Q);
+    return E?&E->Change:nullptr;
+}
+}
 #include "SolarUpgradeComparison.inl"
 
 void ASolarHUD::OptimizerReturns(const ASolarPawn& Pawn,const solar::TigoOffer& Offer)

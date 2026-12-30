@@ -510,7 +510,7 @@ void microAndHuaweiOrders()
         b.switchPort(0,-1);
         assert(g.reviewOrder());
         const auto& bill=g.receipt;
-        assert(bill.hasMeter()==hybrid && bill.groups[2]==devicePrices[id]);
+        assert(bill.hasMeter()==hybrid && bill.groups[2]==devicePrices[id]+(id==20?12990:0));
         assert(!bill.meterLan && bill.meterModel()==(hybrid?meterchoice::Id::Dtsu:meterchoice::Id::Legacy));
         assert(b.meterSwitchable()==(id==20));
         checkBill(b,bill);

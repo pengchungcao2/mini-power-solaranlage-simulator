@@ -536,12 +536,17 @@ void mixedTiltChecks()
 // storage-cycle implementation for this calculation.
 // Retain the published hourly atlas and browser fixtures as a reference.
 // The game uses a separate minute dispatch tested against bisection below.
-static energy::Annual hourlyReference(const energy::ArraySpec& spec)
+static energy::Annual hourlyReference(const energy::ArraySpec& spec,bool publishedAtlas=false)
 {
     energy::Annual r;
     for(int m=0;m<12;++m)
     {
-        auto day=energy::production(spec,m);
+        auto source=spec;
+        // The archived browser atlas applied the loss after clipping.
+        // min(P,L)*f == min(P*f,L*f). Keep the original battery limit.
+        if(publishedAtlas) source.acLimitW*=energy::yieldFactor;
+        auto day=energy::production(source,m);
+        day.acLimitW=spec.acLimitW;
         r.pvKWh[m]=day.kWh()*weather::days[m];
         r.total+=r.pvKWh[m];
         if(m==5) for(int h=0;h<24;++h) r.juneW[h]=day.h[h].pv;
@@ -571,9 +576,13 @@ static PVReference solarbankReference(const energy::ArraySpec& spec)
                 const double load=energy::homeW(t/60);
                 const double surplus=std::max(0.,row.pv-load)+row.captureW;
                 const double charge=std::min({surplus,1800.,(usable-soc)*60./leg});
-                const double output=surplus>0.?0.:std::max(0.,std::min({load-row.pv,800.-row.pv,soc*leg*60.}));
-                const double extra=std::min(row.captureW,charge);
-                soc=std::clamp(soc+(charge*leg-output/leg)/60.,0.,usable);
+                const double need=std::max(0.,std::min(load,800.)-row.pv);
+                const double testW=std::clamp(need,150.,800.);
+                const double input=150./.716+(testW-150.)*(800./.835-150./.716)/650.;
+                const double outLeg=testW/input/leg;
+                const double output=surplus>0.?0.:std::min(need,soc*outLeg*60.);
+                const double extra=surplus>0.?charge*std::min(1.,row.captureW/std::min(surplus,1800.)):0.;
+                soc=std::clamp(soc+(charge*leg-output/outLeg)/60.,0.,usable);
                 if(reading)
                 {
                     reading->generated+=(row.pv+extra)/60000.*weather::days[m];
@@ -603,7 +612,7 @@ void energyChecks()
         auto compare=[&](int tilt,int watts,int yaw)
         {
             const auto& reference=atlas::lookup(city,tilt,watts,yaw);
-            const auto result=hourlyReference({city,tilt,watts,1,{yaw}});
+            const auto result=hourlyReference({city,tilt,watts,1,{yaw}},true);
             for(int m=0;m<12;++m) assert(std::abs(result.pvKWh[m]-reference.pvKWh[m])<.000501);
             for(int h=0;h<24;++h) assert(std::abs(result.juneW[h]-reference.juneW[h])<.05001);
             for(int q=0;q<5;++q)
@@ -623,6 +632,9 @@ void energyChecks()
     storagecycle::setTemperatureEnabled(false);
     Game g;
     g.cfg=Build{Site::Garden,0,2,4};
+    // The independently computed atlas below is front-only. Rear production
+    // is exercised separately against exposed and opaque mounting surfaces.
+    g.cfg.rearEnabled=false;
     const int az[]={270,90,0,180};
     for(int i=0;i<4;++i) g.cfg.pose[i].yaw=az[i];
     const double closeRows=g.cfg.forecast().total;
@@ -634,16 +646,16 @@ void energyChecks()
     auto& r=g.review;
     // Independent simulate() and dayModel() references: München, four
     // orientations, 20°, normal weather, 800 W limit, 2.688 kWh, 3200 kWh load.
-    // The generation series retain 94.5% after clipping. Re-run dispatch
+    // The generation series retain 94.5% before clipping. Re-run dispatch
     // for self-consumption, since the battery and load do not scale with PV.
-    const double pv[]={1622.3514932634,1580.6343928058,1514.1657539431,891.6984640371};
-    // Independent hourly references: simulate() at 800 and 3600 W. The
-    // positive difference can be charged at up to 1800 W with 95% per leg.
-    const double generated[]={1769.8439985366,1703.4979890159,1603.8433646641,891.6984640371};
-    const double used[]={1651.8090872039,1615.0562761429,1542.2464990005,888.4076637286};
-    const double day[]={7.3690420688,7.2305237296,7.0044208596,4.3306420348};
-    const double overnight[]={1.3861548279,1.3324732752,1.2498646471,.6943692484};
-    const double live[]={691.5924656742,686.6449392960,679.2236497288,481.4142191279};
+    const double pv[]={1655.4838453107,1610.8992637808,1539.5123363009,891.6984640371};
+    // Hourly reference integrates the 800 and 3600 W branches separately.
+    // Recover surplus only while charging (1800 W max, 95% per leg).
+    const double generated[]={1766.8590744419,1704.0026855665,1603.2312367537,891.6984640371};
+    const double used[]={1652.0684206943,1615.2920410617,1542.3600505421,888.4076637286};
+    const double day[]={7.5938795295,7.4421922379,7.1927605084,4.3306420348};
+    const double overnight[]={1.3884156658,1.3331889569,1.2498646471,0.6943692484};
+    const double live[]={724.6450972531,719.6975708750,712.2762813077,481.4142191279};
     const double single[]={238.9304862970,244.6234802906,266.2978081997,212.9766634684};
     PVReference referenceYear[4]{};
     r.hour=803./60.;
@@ -666,8 +678,8 @@ void energyChecks()
         assert(std::abs(old.wattHours(old.ac,18.75,14.5)*.001-overnight[j])<eps);
         if(!j)
         {
-            assert(std::abs(legacyDay.h[9].pv-607.9814657304)<eps);
-            assert(std::abs(legacyDay.h[17].pv-509.6364158448)<eps);
+            assert(std::abs(legacyDay.h[9].pv-616.5114972931)<eps);
+            assert(std::abs(legacyDay.h[17].pv-512.0537527030)<eps);
         }
         assert(std::abs(before.generated(1)-generated[j])<eps && std::abs(before.usedKWh[1]-used[j])<eps);
         referenceYear[j]=solarbankReference(r.estimate[j].spec);
@@ -704,7 +716,7 @@ void energyChecks()
             r.display(g.cfg,g.meter);
             double sum=0.;
             for(double value:r.module) { assert(value>=0.); sum+=value; }
-            assert(r.now[0]<800.*.945+eps && std::abs(sum-r.now[0]-r.limited-r.captured)<eps && r.limited>=0.);
+            assert(r.now[0]<800.+eps && std::abs(sum-r.now[0]-r.limited-r.captured)<eps && r.limited>=0.);
             assert(std::abs(g.meter.pv+g.meter.charge-r.now[0]-r.captured)<eps);
             if(r.sun().up<=0.) assert(sum==0.);
         }
@@ -847,7 +859,7 @@ int main()
         ref.cfg.city=i;
         auto legacy=ref.cfg.spec();
         legacy.inputs={};
-        const auto prior=hourlyReference(legacy);
+        const auto prior=hourlyReference(legacy,true);
         assert(std::abs(prior.total-referencePV[i])<.1);
         assert(wholeEuros(prior.usedKWh[0])==referenceCredit[i]);
         assert(ref.year()==ref.cfg.forecast().total && ref.year()>0.);

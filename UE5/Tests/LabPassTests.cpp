@@ -229,7 +229,7 @@ static void products(int panels)
             for(int h=0;h<24;++h)
             {
                 assert(std::abs(measured.h[h].pv-reference.h[h].pv*spec.conversion)<1.e-6);
-                assert(capped.h[h].pv<=model.ac*energy::yieldFactor+1.e-6);
+                assert(capped.h[h].pv<=model.ac+1.e-6);
             }
         }
         std::printf("%s AC=%d Wh=%d PV=%.4f charged=%.4f saved=%.4f\n",

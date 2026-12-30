@@ -7,7 +7,9 @@
     if(id=="sf800pro2") return {true,1000.};
     // Trial units, including one AB2000X on the 1600 AC+. AC input
     // ratings and variant boundaries in research/spec/lab-comparison-1011.md.
-    if(id=="sf800pro" || id=="hb1920ac") return {true,1000.};
+    // A17C2 without an expansion pack. Anker's time-of-use mode:
+    // https://www.ankersolix.com/de/blogs/balkonkraftwerk-mit-speicher/solarbank2ac-ac-kopplung
+    if(id=="sb2ac" || id=="sf800pro" || id=="hb1920ac") return {true,1000.};
     if(id=="sf1600acplus") return {true,1600.};
     if(id=="venusa") return {true,1200.};
     if(id=="venusd") return {true,2200.};

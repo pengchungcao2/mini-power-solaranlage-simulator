@@ -42,12 +42,15 @@ constexpr Rect adjustButton(int i,int column,int direction)
 constexpr Rect shortlistRow(int i) {return {94,264+76.f*i,1252,68};}
 constexpr Rect filterBox(int i) {return {94+426.f*i,145,400,65};}
 constexpr Rect resultPages{1082,80,264,46};
+constexpr Rect mathOpen{508,78,196,46},mathCosts{806,78,248,46},mathEnergy{1069,78,277,46};
 constexpr int rows=6,kinds=15;
 struct Job
 {
     std::atomic<bool> done{false},cancelled{false};
     std::atomic<int> progress{0};
     std::shared_ptr<const solar::usage::Timeline> loads;
+    const solar::contract::Terms terms=solar::contract::applied;
+    static constexpr int horizon=10;
     solar::recommend::Result result;
 };
 struct State
@@ -55,6 +58,7 @@ struct State
     Screen view=Screen::Off;
     int focus=-1,page=0,group=0,editing=-1,selection=-1;
     bool overview=false;
+    int mathPage=0; // 1 invoice, 2 energy. Overlay retains the originating selection.
     int cursorPick=0,panelFilter=0,capacityFilter=-1,yearFilter=0;
     unsigned revision=0,powerRevision=0;
     int market=-1;
@@ -74,7 +78,7 @@ struct State
             pending->cancelled.store(true,std::memory_order_relaxed);
         applied=false;
         if(to==Screen::Usage && !suggested) { schedule.suggest(); suggested=true; }
-        view=to; focus=-1; digits.Reset();
+        view=to; focus=-1; mathPage=0; digits.Reset();
     }
     bool deviceTotal() const {return byDevices || schedule.annualKWh==0.;}
     void refresh() {profile=solar::usage::calculate(schedule,deviceTotal());}

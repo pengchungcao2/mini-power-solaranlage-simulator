@@ -97,9 +97,10 @@ struct Cart
     }
     void meter(meterchoice::Id id)
     {
-        // The MAX and MAX AC show a separate meter even at €0 in game.
-        if(id==meterchoice::Id::Solix2) return add({"53049868878171","10102"});
-        if(id==meterchoice::Id::ShellyPro) return add({"54212398809435","38101"});
+        // Only these two entries are in the website's import allow-list.
+        const auto item=meterprice::retail(id);
+        if(id==meterchoice::Id::Solix2 || id==meterchoice::Id::ShellyPro)
+            return add({item.variant,item.sku});
         block();
     }
     void lead(int unit)
@@ -131,9 +132,8 @@ struct Cart
                 // and Gen 1 standalone sensor are not on the export list.
                 // Never export just the head or silently replace the kit.
                 if(meterprice::initial(b).kit) return block("UNMAPPED");
-                if(order.unit==solarbankMaxUnit)
-                    meter(!row.number?meterchoice::Id::Solix2:meterchoice::Id(row.number));
-                else if(row.cents && (order.unit==2 || order.unit==4)) meter(order.meterModel());
+                if(row.cents && (order.unit==2 || order.unit==4 || order.unit==solarbankMaxUnit))
+                    meter(meterprice::resolved(order.unit,order.meterModel()));
                 else block("MISMATCH"); // No confirmed bundle with the advertised meter.
                 continue;
             }
@@ -179,7 +179,9 @@ struct Cart
             // 12208 is exactly the 2880 Wh set with one AB3000X. Neither
             // this nor AC+ confirms the in-game bundled meter. Never replace
             // it with 12210 (three batteries) or add a second battery.
-            if(q.acStore!=solarbankMaxAC) return block("MISMATCH");
+            if(q.acStore!=solarbankMaxAC || !q.meterCents() ||
+               q.priceCents!=acStores[q.acStore].cents+q.meterCents()+q.extraCents+q.cableCents+q.freightCents)
+                return block("MISMATCH");
             add({"55291409531227","10005"});
             meter(q.proposedMeter());
         }

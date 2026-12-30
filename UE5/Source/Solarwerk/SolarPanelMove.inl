@@ -84,6 +84,21 @@ inline bool draftMove(Game& g,const Build& next,int i)
 inline Build Game::movePreview() const
 {
     auto next=cfg;
+    if(panelMove.adjusted())
+    {
+        const auto& d=panelMove;
+        if(d.slot>=cfg.count) return cfg;
+        next.adjustTilt(cfg.panelSite(d.slot),d.tiltDelta,true);
+        next.headingDeg=(cfg.headingDeg+d.headingDelta+360)%360;
+        next.pose[d.slot].yaw=(cfg.pose[d.slot].yaw+d.yawDelta+360)%360;
+        if(d.city>=0 && d.city!=cfg.city)
+        {
+            next.city=d.city;
+            next.localWeather={};
+        }
+        if(d.toggleRear) next.rearEnabled=!cfg.rearEnabled;
+        return next;
+    }
     if(panelMove.offer.movesPanel())
     {
         const int i=retrofit::moveIndex(cfg,panelMove.offer.linePort);
@@ -91,8 +106,70 @@ inline Build Game::movePreview() const
     }
     return next;
 }
+inline bool Game::adjustInstalled(int i,int field,int by,bool fine)
+{
+    if(i<0 || i>=cfg.count || !by || field<0 || field>4 || !retrofit::canPlan(*this) ||
+       cfg.park() || replacement.active || panelMove.offer.movesPanel() ||
+       (panelMove.adjusted() && panelMove.slot!=i)) return false;
+    auto next=movePreview();
+    const auto surface=cfg.panelSite(i);
+    by=std::clamp(by,-360,360);
+    auto turn=[&](int angle){return (angle+(by*(fine?1:5))%360+360)%360;};
+    switch(field)
+    {
+        case 0: if(!next.adjustTilt(surface,by,fine)) return false; break;
+        case 1: next.headingDeg=turn(next.headingDeg); break;
+        case 2:
+        {
+            // Same named locations as the start page. Keep an existing
+            // custom grid point reachable when cycling back to the origin.
+            constexpr int presets=27;
+            const int n=presets+int(cfg.city>=presets);
+            const int id=(std::min(next.city,presets)+by%n+n)%n;
+            next.city=id==presets?cfg.city:id;
+            next.localWeather=next.city==cfg.city?cfg.localWeather:weather::LocalClimate{};
+            break;
+        }
+        case 3:
+            if(surface!=Site::Flat && surface!=Site::Garden) return false;
+            next.pose[i].yaw=turn(next.pose[i].yaw);
+            break;
+        case 4:
+            if(!next.rearApplicable()) return false;
+            next.rearEnabled=!next.rearEnabled;
+            break;
+    }
+    if(!retrofit::planFits(cfg,next) || pvplan::plan(next).unsafe()) return false;
+    PanelMove draft{};
+    draft.tiltDelta=next.mountTilt(surface)-cfg.mountTilt(surface);
+    draft.headingDelta=next.headingDeg-cfg.headingDeg;
+    draft.yawDelta=next.pose[i].yaw-cfg.pose[i].yaw;
+    draft.city=next.city==cfg.city?-1:next.city;
+    draft.toggleRear=next.rearEnabled!=cfg.rearEnabled;
+    if(draft.tiltDelta || draft.headingDelta || draft.yawDelta || draft.city>=0 || draft.toggleRear) draft.slot=i;
+    panelMove=draft;
+    return true;
+}
+inline double Game::adjustmentEnergy(const Life& household,bool after) const
+{
+    if(!household.active) return 0.;
+    const auto spec=after?movePreview().spec():cfg.spec();
+    auto annual=[](const energy::ArraySpec& s)
+    {
+        double kWh=0.;
+        for(int m=0;m<12;++m)
+        {
+            const energy::MonthShape shape(s,m);
+            for(int d=1;d<=weather::days[m];++d)
+                kWh+=energy::production(s,m,nullptr,energy::Irradiance::Typical,d,&shape).kWh();
+        }
+        return kWh;
+    };
+    return annual(spec)+(spec.balcony?annual(*spec.balcony):0.);
+}
 inline bool Game::moveInstalled(int i,double u,double v)
 {
+    if(panelMove.adjusted()) return false;
     if(i<0 || i>=cfg.count || !std::isfinite(u) || !std::isfinite(v)) return false;
     auto next=movePreview();
     if(panelMove.offer.movesPanel() && panelMove.offer.linePort!=cfg.lines[i].port) return false;
@@ -104,12 +181,14 @@ inline bool Game::moveInstalled(int i,double u,double v)
 }
 inline bool Game::rotateInstalled(int i)
 {
+    if(panelMove.adjusted()) return false;
     if(i<0 || i>=cfg.count || (panelMove.offer.movesPanel() && panelMove.offer.linePort!=cfg.lines[i].port)) return false;
     auto next=movePreview();
     return next.rotatePanel(i) && retrofit::draftMove(*this,next,i);
 }
 inline bool Game::switchInstalled(int i,Site destination)
 {
+    if(panelMove.adjusted()) return false;
     if(i<0 || i>=cfg.count || !cfg.supportsPanelSite(destination) ||
        (panelMove.offer.movesPanel() && panelMove.offer.linePort!=cfg.lines[i].port)) return false;
     if(destination==cfg.panelSite(i)) {panelMove={};return true;}
@@ -142,6 +221,18 @@ inline bool Game::commitInstalled(Life& household)
 {
     const auto q=panelMove.offer;
     Build next;
+    if(panelMove.adjusted())
+    {
+        if(!household.active || household.isolated || !household.currentBuild(cfg) || !previewUpgrade(q,next)) return false;
+        cfg=next;
+        rig.plan(cfg);
+        rig.cursor=rig.size;
+        household.applyEnvironment(cfg);
+        household.layoutDirty=true;
+        panelMove={};
+        refreshPanelOffer();
+        return true;
+    }
     if(!q.movesPanel() || !household.active || household.isolated || !household.currentBuild(cfg) ||
        upgrade.orders>=128 || q.dueCents>balanceCents || !previewUpgrade(q,next)) return false;
     upgrade.history.push_back(q);

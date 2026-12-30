@@ -204,7 +204,9 @@ void paintCard(Canvas& page,const Book& book,const CardStyle& c,int language)
     metric(82,243,"Module",number(book.b.householdWp()*.001,2)+" kWp");
     metric(350,322,"Speicherkapazität",number(book.b.totalStorage()*.001,3)+" kWh");
     Text duration="—";
-    if(book.cost.valid && book.cost.years>=0.)
+    if(book.cost.missingCost)
+        duration=local("Kosten offen");
+    else if(book.cost.valid && book.cost.years>=0.)
         duration=solartext::translate(number(book.cost.years,1)+" Jahre",language);
     metric(709,289,"Amortisationszeit",duration);
 

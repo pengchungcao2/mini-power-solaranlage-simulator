@@ -33,7 +33,7 @@ inline bool tigoLayoutOK(const Build& b)
 inline double shadeAt(const Build& b,int i,int month,double hour)
 {
     if(i<0 || i>=b.count || month<1 || month>12 || !std::isfinite(hour)) return 0.;
-    const energy::Sky sky(b.city,month-1);
+    const energy::Sky sky(b.city,month-1,0,b.localWeather);
     return b.spec().shadows.beamCover(i,sky.at(hour));
 }
 }

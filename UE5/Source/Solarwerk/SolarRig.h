@@ -23,7 +23,7 @@ struct Piece
             {
                 const auto socket=b.fixed(i,slot,Step::Bolts);
                 const auto seat=roofhook::locate(b,i,socket.row*.25*b.panelHeight(i),b.hookPosition(i,side));
-                return b.local(i,seat.seam,seat.trough,-8.3);
+                return roofhook::frame(b,i,seat.seam,seat.trough,-8.3);
             }
             case Part::Rail:
             {

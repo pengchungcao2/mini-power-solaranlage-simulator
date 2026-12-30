@@ -11,6 +11,16 @@
  },
  {
   "id": "sb3pro",
+  "metric": "dc",
+  "watts": 150,
+  "value": 71.6,
+  "source": "EnergieMagazin",
+  "type": "Fachtest",
+  "url": "https://www.energiemagazin.com/anker-solix-solarbank-3-pro-e2700-balkonkraftwerk-speicher-test/",
+  "details": "PV → Akku → Haus bei 150 W Dauerlast. 2,06 kWh entnommen. Veröffentlichter Wirkungsgrad für diesen Durchlauf."
+ },
+ {
+  "id": "sb3pro",
   "metric": "ac",
   "watts": 800,
   "value": 82.1,

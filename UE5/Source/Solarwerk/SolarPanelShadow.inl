@@ -3,6 +3,7 @@
 // on each axis, and a scenery sample represents exactly one unit of area.
 struct Footprints
 {
+    static constexpr int maxMasks=maxPanels+maxScenery;
     struct Point
     {
         double u,v,t;
@@ -13,9 +14,10 @@ struct Footprints
     };
     struct Polygon
     {
-        // Four corners plus one cut at the receiver plane and four edges
-        // of the receiving glass. A scenery cell can only narrow that box.
-        Point p[14];
+        // A gable prism has seven faces. Pairing lower and upper ray
+        // bounds including t=0 gives at most 16 cuts, plus the four
+        // glass edges. A cell can only narrow the same four edges.
+        Point p[24];
         int n;
         double area() const
         {
@@ -26,7 +28,7 @@ struct Footprints
         template<class Distance> void cut(Distance distance)
         {
             if(n<3) return;
-            Point next[14];
+            Point next[24];
             int size=0;
             Point a=p[n-1];
             double da=distance(a);
@@ -50,7 +52,7 @@ struct Footprints
             cut([=](Point x){return v+half-x.v;});
         }
     };
-    Polygon masks[maxPanels];
+    Polygon masks[maxMasks];
     int count=0;
     void project(const std::vector<Panel>& panels,int receiver,double sx,double sy,double sz)
     {
@@ -60,12 +62,12 @@ struct Footprints
         // the receiving face. Normal and sun direction are in site space.
         const double nx=-a.uz*a.vy, ny=a.uz*a.vx, nz=a.ux*a.vy-a.uy*a.vx;
         const double det=nx*sx+ny*sy+nz*sz;
-        if(det<=1.e-8) return;
+        if(std::abs(det)<=1.e-8) return;
         const auto map=[&](double x,double y,double z)->Point
         {
             return {((a.vy*x-a.vx*y)*sz+(a.vx*sy-a.vy*sx)*z)/det,
                 ((sy*a.uz-sz*a.uy)*x+(sz*a.ux-sx*a.uz)*y+(sx*a.uy-sy*a.ux)*z)/det,
-                nx*x+ny*y+nz*z};
+                (det>0.?1.:-1.)*(nx*x+ny*y+nz*z)};
         };
         constexpr double front=1.e-5;
         for(int i=0;i<int(panels.size());++i)
@@ -92,6 +94,44 @@ struct Footprints
         }
     }
 
+    // Clip the receiving glass directly in (u,v). For each half-space
+    // either the ray is parallel to it, or it bounds t from below/above.
+    // A hit exists precisely where every lower bound <= every upper one.
+    // This also handles a solid straddling the plane of a tilted panel.
+    void projectSolid(const Panel& p,const Solid& q,double sx,double sy,double sz)
+    {
+        auto& m=masks[count];
+        m.n=4;
+        m.p[0]={-2.5,-2.5,0.}; m.p[1]={2.5,-2.5,0.};
+        m.p[2]={2.5,2.5,0.}; m.p[3]={-2.5,2.5,0.};
+        Point lower[8]{{0.,0.,0.}},upper[7];
+        int nl=1,nh=0;
+        auto trim=[&](Point plane)
+        {
+            const double reach=2.5*(std::abs(plane.u)+std::abs(plane.v));
+            if(plane.t< -reach) return false;
+            if(plane.t<reach)
+                m.cut([=](Point a){return plane.u*a.u+plane.v*a.v+plane.t;});
+            return m.n>=3;
+        };
+        if(!q.boundaries([&](double nx,double ny,double nz,double limit)
+        {
+            Point bound{-(nx*p.ux+ny*p.uy+nz*p.uz),-(nx*p.vx+ny*p.vy),
+                        limit-nx*(p.x-q.x)-ny*(p.y-q.y)-nz*(p.z-q.z)};
+            const double step=nx*sx+ny*sy+nz*sz;
+            if(std::abs(step)<1.e-10) return trim(bound);
+            if(step>0.) upper[nh++]=bound*(1./step);
+            else lower[nl++]=bound*(1./step);
+            return true;
+        })) return;
+        for(int i=0;i<nh;++i) for(int j=0;j<nl;++j)
+        {
+            const auto gap=upper[i]-lower[j];
+            if((gap.u==0. && gap.v==0. && gap.t<=0.) || !trim(gap)) return;
+        }
+        if(m.area()>1.e-10) ++count;
+    }
+
     // Integrate the exposed parts of each counterclockwise boundary. Clip
     // each edge against the other convex silhouettes, then merge the inner
     // intervals. Shared edges facing the same way belong to one polygon.
@@ -100,7 +140,7 @@ struct Footprints
         if(!n) return 0.;
         if(n==1) return shapes[0].area();
         struct Interval {double lo,hi;};
-        Interval inside[maxPanels];
+        Interval inside[maxMasks];
         double twice=0.;
         for(int i=0;i<n;++i)
         for(int e=0;e<shapes[i].n;++e)
@@ -140,19 +180,19 @@ struct Footprints
         return std::clamp(.5*twice,0.,25.);
     }
     double area() const { return combined(masks,count); }
-    double openCell(int u,int v) const
+    double openCell(double u,double v,double half=.5) const
     {
         if(!count) return 1.;
-        Polygon patches[maxPanels];
+        Polygon patches[maxMasks];
         int n=0;
         for(int i=0;i<count;++i)
         {
             auto& q=patches[n];
             q.n=masks[i].n;
             std::copy_n(masks[i].p,q.n,q.p);
-            q.clip(u,v,.5);
+            q.clip(u,v,half);
             if(q.n>=3 && q.area()>1.e-10) ++n;
         }
-        return std::clamp(1.-combined(patches,n),0.,1.);
+        return std::clamp(1.-combined(patches,n)/(4.*half*half),0.,1.);
     }
 };

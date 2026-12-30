@@ -20,6 +20,8 @@
 #endif
 #include <windows.h>
 #endif
+#else
+#include <sys/stat.h>
 #endif
 
 namespace solar
@@ -150,10 +152,50 @@ struct Stream
     void layout(auto& b)
     {
         auto& io=*this;
-        io(b.site,b.panel,b.unit,b.count,b.wallAngle,b.city,b.roofAngle,b.emptyLot,b.items,
+        // Layout is validated from the portable bytes *before* a site's
+        // weather companion is available. Keep both angle slots and their
+        // exact legacy integers for unmodified mounts. A tagged angle keeps
+        // non-default supports in the same CRC, undo and backup transaction.
+        // Old readers reject the tagged range rather than load a wrong pose.
+        constexpr unsigned wallTag=0x57000000u,roofTag=0x54000000u;
+        unsigned wall=0,roof=0;
+        if constexpr(!Reading)
+        {
+            if(!b.mountAnglesOK() || b.wallAngle<60 || b.wallAngle>90 || b.roofAngle<20 || b.roofAngle>45)
+            { ok=false; return; }
+            wall=unsigned(b.wallAngle);
+            roof=unsigned(b.roofAngle);
+            if(b.facadeTilt || !b.rearEnabled)
+                wall=wallTag | wall | (unsigned(b.facadeTilt)<<7) | (unsigned(!b.rearEnabled)<<14);
+            if(b.flatTilt!=20 || b.gardenTilt!=20 || b.tileOffset)
+                roof=roofTag | unsigned(b.roofAngle-20) | (unsigned(b.tileOffset+15)<<5) |
+                    (unsigned(b.gardenTilt-10)<<10) | (unsigned(b.flatTilt-10)<<16);
+        }
+        io(b.site,b.panel,b.unit,b.count,wall,b.city,roof,b.emptyLot,b.items,
            b.staged,b.standOffset,b.headingDeg,b.homeStyle,b.heightStep,b.meterLan,b.compactRows,
            b.widthStep,b.depthStep,b.pack,b.packs,b.peer,b.dock,b.peerPack,b.peerPacks,
            b.third,b.thirdPack,b.thirdPacks,b.customEnvironment,b.tigoMask);
+        if constexpr(Reading)
+        {
+            if((wall&0xffff8000u)==wallTag)
+            {
+                b.facadeTilt=int((wall>>7)&127u);
+                b.rearEnabled=(wall&(1u<<14))==0;
+                wall&=127u;
+                if(!b.facadeTilt && b.rearEnabled) { ok=false; return; }
+            }
+            if((roof&0xffc00000u)==roofTag)
+            {
+                b.flatTilt=int((roof>>16)&63u)+10;
+                b.gardenTilt=int((roof>>10)&63u)+10;
+                b.tileOffset=int((roof>>5)&31u)-15;
+                roof=(roof&31u)+20;
+                if(b.flatTilt==20 && b.gardenTilt==20 && !b.tileOffset) { ok=false; return; }
+            }
+            if(wall<60 || wall>90 || roof<20 || roof>45 || !b.mountAnglesOK()) { ok=false; return; }
+            b.wallAngle=int(wall);
+            b.roofAngle=int(roof);
+        }
         if(acStoreRecords) io(b.acStore,b.acStoreOffset);
         if(!count(b.count,energy::maxPanels) || !count(b.items,capacity)) return;
         anchor(b.mount);
@@ -270,21 +312,17 @@ struct Stream
         scalar(history.count);
         if(!ok || history.count<(detailRecords?0:1) || history.count>Life::RecentDays::capacity || history.count>l.days ||
            history.next<0 || history.next>=Life::RecentDays::capacity) { ok=false; return; }
-        for(int i=1;i<=history.count;++i)
-        {
-            auto& t=history.ago(i);
-            (*this)(t.pv,t.load,t.used,t.gridIn,t.gridOut,t.charge,t.discharge,t.unmet,t.savings);
-            // Standby draw counts as demand and is deducted from the day's
-            // benefit. On a dark day it can outweigh all avoided purchases.
-            if(!ok || t.pv<0. || t.load<0. || t.used<0. || t.gridIn<0. || t.gridOut<-.00001 ||
-               t.charge<0. || t.discharge<0. || t.unmet<0. || t.savings< -t.load*Life::tariff-.00001 ||
-               std::abs(t.load-t.used-t.gridIn-t.unmet)>.00001 ||
-               std::abs(t.pv+t.discharge-t.charge-t.used-t.gridOut)>.00001)
-            {
-                ok=false;
-                return;
-            }
-        }
+        for(int i=1;i<=history.count && ok;++i) dailyReading(history.ago(i));
+    }
+    void dailyReading(auto& t)
+    {
+        (*this)(t.pv,t.load,t.used,t.gridIn,t.gridOut,t.charge,t.discharge,t.unmet,t.savings);
+        // Standby draw counts as demand and is deducted from the day's
+        // benefit. On a dark day it can outweigh all avoided purchases.
+        if(!ok || t.pv<0. || t.load<0. || t.used<0. || t.gridIn<0. || t.gridOut<-.00001 ||
+           t.charge<0. || t.discharge<0. || t.unmet<0. || t.savings< -t.load*Life::tariff-.00001 ||
+           std::abs(t.load-t.used-t.gridIn-t.unmet)>.00001 ||
+           std::abs(t.pv+t.discharge-t.charge-t.used-t.gridOut)>.00001) ok=false;
     }
     void trips(auto& t)
     {
@@ -871,10 +909,10 @@ bool validHouse(const Life& l,const Build& b,int kinds)
     return true;
 }
 
-std::uint32_t checksum(const Bytes& data)
+std::uint32_t checksum(const Bytes& data,std::size_t start=header)
 {
     std::uint32_t crc=0xffffffffu;
-    for(std::size_t i=header;i<data.size();++i)
+    for(std::size_t i=start;i<data.size();++i)
     {
         crc^=data[i];
         for(int bit=0;bit<8;++bit) crc=(crc>>1)^((crc&1u)?0xedb88320u:0u);
@@ -1246,6 +1284,9 @@ bool replaceAndRotate(const Path& temp,const Path& dest,const Path& backup,
     else if(matchesFile(dest,nullptr) && matchesFile(pending,&previous)) publish(pending,dest,false);
     return false;
 }
+
+#include "SolarDayHistory.inl"
+#include "SolarLocalArchive.inl"
 }
 
 bool replaceProgress(const wchar_t* path,const Bytes& expected,const Bytes& next)
@@ -1353,7 +1394,15 @@ bool renameSlot(const wchar_t* path,unsigned revision,std::wstring_view title,co
     auto data=titled(old,title);
     if(!decode(data)) return false;
     // Keep the last gameplay backup when only the title changed.
-    return replaceChecked(dest,&old,data);
+    const auto local=readLocal(localImage(dest,dest),old);
+    if(!local.active(snapshot->g.cfg.city)) return replaceChecked(dest,&old,data);
+    const Path temp=Path(dest).concat(L".tmp");
+    if(!stageFile(temp,data)) return false;
+    if(withLocal(dest,temp,data,local,dest,[&]{ return matchesFile(dest,&old) && publish(temp,dest,true); }))
+        return true;
+    std::error_code error;
+    fs::remove(temp,error);
+    return false;
 }
 bool save(const wchar_t* path,const Game& game,const Life& life,int award,std::wstring_view title)
 {
@@ -1391,12 +1440,21 @@ bool save(const wchar_t* path,const Game& game,const Life& life,int award,std::w
     // Unknown or damaged data without a verified recovery copy is never
     // an empty slot. A stale selection must fail even for an identical save.
     if(!matchesFile(dest,previous) || !matchesFile(backup,recovery)) return false;
-    if(rotate && *previous==data) return true;
+    const Local local=game.cfg.localWeather.active(game.cfg.city)?game.cfg.localWeather:Local{};
+    if(rotate && *previous==data && readLocal(localImage(dest,dest),data)==local)
+        return saveDays(dest,data,life);
     const Path temp=Path(dest).concat(L".tmp");
     if(!stageFile(temp,data)) return false;
-    if(matchesFile(backup,recovery) && matchesFile(dest,previous) &&
-       (rotate?replaceAndRotate(temp,dest,backup,*previous,recovery,data):
-               publish(temp,dest,previous!=nullptr))) return true;
+    const Path retired=rotate?backup:dest;
+    if(saveDays(dest,data,life) && withLocal(dest,temp,data,local,retired,[&]{
+        return matchesFile(backup,recovery) && matchesFile(dest,previous) &&
+            (rotate?replaceAndRotate(temp,dest,backup,*previous,recovery,data):
+                    publish(temp,dest,previous!=nullptr));
+    }))
+    {
+        if(rotate && recovery) retireDays(dest,*recovery,data,*previous);
+        return true;
+    }
     fs::remove(temp,error);
     return false;
 }
@@ -1480,11 +1538,12 @@ static void recoverEquipment(Game& g,const Life& home)
         return;
     }
 }
-static bool restore(Bytes& data,Game& game,Life& life,int& award,bool* adjustedAC)
+static bool restore(Bytes& data,Game& game,Life& life,int& award,bool* adjustedAC,const Local& local={})
 {
     auto snapshot=decode(data);
     if(!snapshot) return false;
     auto& g=snapshot->g;
+    if(local.active(g.cfg.city)) g.cfg.localWeather=local;
     recoverEquipment(g,snapshot->l);
     bool moved=false;
     if(g.cfg.legacyEquipment && g.cfg.hasACStore())
@@ -1563,10 +1622,27 @@ bool load(const wchar_t* path,Game& game,Life& life,int& award,bool* adjustedAC,
     if(!path || !*path) return false;
     auto data=readSelection(path,selected);
     if(data.empty()) return false;
-    if(!preview) return restore(data,game,life,award,adjustedAC);
-    if(preview->source!=data) return false;
+    if(preview && preview->source!=data) return false;
+    const Path image=selected && selected->backup?Path(path).concat(L".bak"):Path(path);
+    const auto local=readLocal(localImage(Path(path),image),data);
+    if(!preview)
+    {
+        if(!restore(data,game,life,award,adjustedAC,local)) return false;
+        restoreDays(Path(path),data,life);
+        return true;
+    }
     game=preview->game;
     life=preview->life;
+    // prepare() has only the portable bytes. Its geometry is for the city,
+    // so rebuild the cached profiles with this slot's weather before use.
+    if(local.active(game.cfg.city))
+    {
+        game.cfg.localWeather=game.original.localWeather=local;
+        auto scratch=game.meter;
+        game.review.display(game.cfg,scratch);
+        ArchiveAccess::restore(life,game.cfg);
+    }
+    restoreDays(Path(path),data,life);
     award=preview->award;
     if(adjustedAC) *adjustedAC=preview->adjustedAC;
     if(reused) *reused=true;

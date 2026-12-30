@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 #include "SolarClimate.h"
+#include "SolarLocalClimate.h"
 #include "SolarCalendar.h"
 #include "SolarDaySpread.h"
 #include "SolarStorageCycle.h"
@@ -21,8 +22,8 @@ namespace solar::energy
 constexpr double degree=0.017453292519943295;
 constexpr double annualDemandKWh=3200.;
 constexpr double limitW=800.;
-// Gameplay adjustment to generated energy only. Keep the nameplate, raw
-// samples and inverter limits intact until all conversion and clipping is done.
+// Apply the site yield adjustment to available power before the AC/DC split.
+// Raw samples stay unadjusted. Hardware ratings are not subject to this loss.
 constexpr double yieldFactor=.945;
 constexpr int maxPanels=40;
 constexpr int dailyWeight()
@@ -34,6 +35,7 @@ constexpr int dailyWeight()
 inline double homeW(int h) { return weather::load[h]*annualDemandKWh*1000./(365.*dailyWeight()); }
 
 #include "SolarShadeField.inl"
+#include "SolarRearIrradiance.inl"
 struct ArraySpec
 {
     int city=0, tilt=0, watts=0, count=0, azimuth[maxPanels]{};
@@ -88,6 +90,8 @@ struct ArraySpec
         bool existing=false; // the original AC store already counts in storageWh
         bool operator==(const ACBranch&) const = default;
     } acBranch{};
+    weather::LocalClimate localWeather{};
+    RearView rear[maxPanels]{};
     bool auxiliary() const { return balcony || acBranch.wh>0.; }
     double totalWh() const
     {
@@ -141,7 +145,7 @@ struct ArraySpec
     int inclination(int i) const { return panelTilt[i] ? panelTilt[i] : tilt; }
     bool operator==(const ArraySpec& b) const
     {
-        if(acBranch!=b.acBranch || bool(balcony)!=bool(b.balcony) ||
+        if(localWeather!=b.localWeather || acBranch!=b.acBranch || bool(balcony)!=bool(b.balcony) ||
            (balcony && !(*balcony==*b.balcony))) return false;
         if(inputs!=b.inputs || applyLimits!=b.applyLimits || city!=b.city || tilt!=b.tilt || watts!=b.watts || count!=b.count ||
            acLimitW!=b.acLimitW || storageWh!=b.storageWh || strings!=b.strings ||
@@ -151,7 +155,8 @@ struct ArraySpec
            backupLimitW!=b.backupLimitW || !(shadows==b.shadows)) return false;
         if(inputLimitW && !std::equal(mppt,mppt+12,b.mppt)) return false;
         for(int i=0;i<count;++i)
-            if(azimuth[i]!=b.azimuth[i] || inclination(i)!=b.inclination(i) || seriesSlot[i]!=b.seriesSlot[i]) return false;
+            if(azimuth[i]!=b.azimuth[i] || inclination(i)!=b.inclination(i) || seriesSlot[i]!=b.seriesSlot[i] ||
+               rear[i]!=b.rear[i]) return false;
         return true;
     }
 };
@@ -165,7 +170,7 @@ struct Sky
     double decl, lat, offset;
     // Zero retains the reference station and typical month for the old
     // charts. Negative dates use city-centre mid-month shading geometry.
-    Sky(int city,int month,int day=0)
+    Sky(int city,int month,int day=0,const weather::LocalClimate& local={})
     {
         const auto& site=weather::sites[city];
         const double g=360.*degree*(day>0?calendarIndex(month,day):weather::mid_month[month]-1)/365.;
@@ -173,10 +178,11 @@ struct Sky
              .000907*std::sin(2.*g)-.002697*std::cos(3.*g)+.00148*std::sin(3.*g);
         const double correction=229.18*(.000075+.001868*std::cos(g)-.032077*std::sin(g)-
             .014615*std::cos(2.*g)-.040849*std::sin(2.*g));
-        const double utc=weather::utc[city];
-        offset=utc+double(weather::summer[city] && month>=3 && month<=9)-
-               (day?weather::longitudes[city]:site.longitude)/15.-correction/60.;
-        lat=(day?weather::latitudes[city]:site.latitude)*degree;
+        const bool pinpoint=local.active(city);
+        const double utc=pinpoint?1.:weather::utc[city];
+        offset=utc+double((pinpoint || weather::summer[city]) && month>=3 && month<=9)-
+               (pinpoint?local.longitude:day?weather::longitudes[city]:site.longitude)/15.-correction/60.;
+        lat=(pinpoint?local.latitude:day?weather::latitudes[city]:site.latitude)*degree;
     }
     double halfDay() const
     {
@@ -197,7 +203,7 @@ struct Sky
     }
 };
 inline double available(double ghi,double dhi,double up,double incidence,double cTilt,double ambient,int wp,double cover=0.,double conversion=.86,
-                        stringcheck::Module panel={},double* cell=nullptr)
+                        stringcheck::Module panel={},double* cell=nullptr,RearView rear={},double rearRatio=0.)
 {
     if(ghi<=0.) return 0.;
     if(up<directUp) dhi=ghi;
@@ -224,11 +230,13 @@ inline double available(double ghi,double dhi,double up,double incidence,double 
     };
     // Area blend of lit and shaded glass, as in src/energy.js. Remove only
     // the direct beam, preserving circumsolar diffuse and ground reflection.
-    const double light=.97*((beam+dhi*anisotropy)*rb+dhi*(1.-anisotropy)*sky+.2*ghi*(1.-sky));
+    const auto back=rearRatio>0.?rear.receive(ghi,dhi,up,incidence,cTilt,anisotropy):RearView::Flux{};
+    const double direct=beam*rb+rearRatio*back.direct;
+    const double light=.97*(direct+dhi*(anisotropy*rb+(1.-anisotropy)*sky)+.2*ghi*(1.-sky)+rearRatio*back.diffuse);
     const double full=power(light);
-    if(cover<=0. || beam*rb<=0.) return full;
+    if(cover<=0. || direct<=0.) return full;
     cell=nullptr; // temperature of the illuminated module, not the diffuse-only remainder
-    const double diffuse=power(light-.97*beam*rb);
+    const double diffuse=power(light-.97*direct);
     return full-std::min(1.,cover)*std::max(0.,full-diffuse);
 }
 
@@ -290,7 +298,8 @@ inline Irradiance visualWeather(int city,int month,int day)
 }
 struct Radiation { double ghi,dhi; };
 
-// Compute geometry and shadow rays once per month. Daily records supply
+// Share the monthly radiation weights. Dated runs cast rays at that day's
+// declination, representative charts at mid-month. Daily records supply
 // the horizontal direct and diffuse totals, never a second clipping factor.
 // The 18 local solar hours and temperature swing are modelled, not observed.
 struct MonthShape
@@ -302,9 +311,11 @@ struct MonthShape
     // Where the shadow lies on each module, for the cell groups.
     unsigned char cell[18][maxPanels][shadestring::samples]{};
     bool repeat[maxPanels]{};
-    MonthShape(const ArraySpec& b,int m,bool normal=true):city(b.city),month(m)
+    bool local=false,casts=false;
+    double directDay=1.,diffuseDay=1.,directClass=1.,diffuseClass=1.;
+    MonthShape(const ArraySpec& b,int m,bool normal=true,int civilDays=0):city(b.city),month(m)
     {
-        const Sky sky(city,m,normal?-1:0);
+        const Sky sky(city,m,normal?-1:0,b.localWeather);
         const auto& met=weather::sites[city].months[m];
         offset=sky.offset;
         q=double(met.days/4)/met.days;
@@ -312,12 +323,13 @@ struct MonthShape
         for(int j=0;j<b.count;++j)
         {
             const double angle=b.inclination(j)*degree;
-            repeat[j]=j && b.azimuth[j]==b.azimuth[j-1] && b.inclination(j)==b.inclination(j-1);
+            repeat[j]=j && b.azimuth[j]==b.azimuth[j-1] && b.inclination(j)==b.inclination(j-1) &&
+                b.rear[j]==b.rear[j-1];
             tiltCos[j]=std::cos(angle);
             west[j]=std::sin(b.azimuth[j]*degree)*std::sin(angle);
             south[j]=std::cos(b.azimuth[j]*degree)*std::sin(angle);
         }
-        const bool shadows=b.shadows.active();
+        casts=b.shadows.active();
         double directSum=0.,skySum=0.,heightSum=0.;
         for(int k=0;k<18;++k)
         {
@@ -338,8 +350,8 @@ struct MonthShape
             skySum+=diffuse[k];
             for(int j=0;j<b.count;++j)
             {
-                if(shadows && sun.up>=directUp) cover[k][j]=b.shadows.cover(j,sun);
-                if(b.cellStrings && cover[k][j]>0.) b.shadows.cells(j,sun,cell[k][j]);
+                if(casts && sun.up>=directUp)
+                    cover[k][j]=b.shadows.cover(j,sun,b.cellStrings?cell[k][j]:nullptr);
             }
         }
         for(int k=0;k<18;++k)
@@ -349,12 +361,47 @@ struct MonthShape
             diffuse[k]=skySum>0.?diffuse[k]/skySum:d;
             beam[k]=d;
         }
+        local=b.localWeather.active(city);
+        if(local)
+        {
+            // The grid observes monthly energy. Keep the region's timing and
+            // split local beam and diffuse energy *before* tilt and clipping.
+            // The life clock can visit February 29. Its calendar sample
+            // repeats February 28, so include that weight in both divisors.
+            // Undated annual comparisons still use the 365-day calendar.
+            const int days=m==1 && civilDays==29?29:weather::days[m];
+            double totalBeam=0.,totalDiffuse=0.;
+            for(int day=1;day<=days;++day)
+            {
+                const auto& sample=record(city,m,day);
+                totalBeam+=std::max(0,sample[0]-sample[1]);
+                totalDiffuse+=sample[1];
+            }
+            const double skyWh=1000.*b.localWeather.dhi[m];
+            const double beamWh=1000.*b.localWeather.ghi[m]-skyWh;
+            directDay=totalBeam>0.?beamWh/totalBeam:0.;
+            diffuseDay=totalDiffuse>0.?skyWh/totalDiffuse:0.;
+            // met.days counts all station observations (e.g. 612 January
+            // days in Berlin). It sets class weights, never the month length.
+            double trialBeam=0.;
+            for(int c=0;c<3;++c) for(int k=0;k<18;++k)
+                trialBeam+=(c==1?1.-2.*q:q)*std::max(0.,met.sun[c][0][k]-met.sun[c][1][k]);
+            directClass=trialBeam>0.?beamWh/(days*trialBeam):0.;
+            diffuseClass=skySum>0.?skyWh/(days*skySum):0.;
+        }
+    }
+    Radiation typical(int c,int k) const
+    {
+        const auto& sun=weather::sites[city].months[month].sun[c];
+        if(!local) return {sun[0][k],sun[1][k]};
+        const double dhi=diffuseClass*sun[1][k];
+        return {directClass*std::max(0.,double(sun[0][k])-sun[1][k])+dhi,dhi};
     }
     Radiation radiation(int day,int k) const
     {
         const auto& sample=record(city,month,day);
-        const double dhi=diffuse[k]*sample[1];
-        return {beam[k]*std::max(0,sample[0]-sample[1])+dhi,dhi};
+        const double dhi=diffuse[k]*sample[1]*diffuseDay;
+        return {beam[k]*std::max(0,sample[0]-sample[1])*directDay+dhi,dhi};
     }
 };
 
@@ -372,7 +419,7 @@ inline void daylightBins(Day& curve,const ArraySpec& spec,const Sky& sky)
         if(watts<=0.) return;
         const double ceiling=dc?spec.excess(spec.dcInputW):spec.acLimitW;
         const double lit=std::max(0.,std::min(h+1.,dusk)-std::max(double(h),dawn));
-        const double maximum=ceiling*lit*yieldFactor;
+        const double maximum=ceiling*lit;
         if(watts<=maximum) return;
         const double keep=maximum/watts;
         auto& modules=dc?row.capturePart:row.module;
@@ -404,7 +451,8 @@ using MinuteDay=std::array<MinutePower,24*60>;
 // Each MPPT input is solved by itself. watts holds the unshaded power of
 // each module, rest the share of it a hard shadow leaves. Inputs without a
 // shadow, an optimizer or unequal modules keep their power untouched.
-inline void shadedInputs(const ArraySpec& b,const MonthShape& shape,int k,double* watts,const double* rest,unsigned long long optimized)
+inline void shadedInputs(const ArraySpec& b,const unsigned char cellsByPanel[][shadestring::samples],
+                         double* watts,const double* rest,unsigned long long optimized)
 {
     if(b.count<1 || b.count>maxPanels || b.watts<=0) return;
     const bool series=b.strings>0 && b.strings<b.count;
@@ -439,7 +487,7 @@ inline void shadedInputs(const ArraySpec& b,const MonthShape& shape,int k,double
             auto& p=panel[n];
             p.light=std::max(0.,watts[i]/rated);
             p.diffuse=std::clamp(rest[i],0.,1.);
-            p.shade=shape.cover[k][i]>0. && p.diffuse<1.?shape.cell[k][i]:nullptr;
+            p.shade=p.diffuse<1.?cellsByPanel[i]:nullptr;
             p.longU=b.shadows.longU(i);
             p.optimizer=(optimized&(1ULL<<i))!=0;
             int at=0;
@@ -496,7 +544,7 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
     const auto& shape=*cached;
     const auto& met=weather::sites[b.city].months[m];
     const bool daily=date>0 && weatherDay==Irradiance::Typical;
-    const Sky sky(b.city,m,daily?date:0);
+    const Sky sky(b.city,m,daily?date:0,b.localWeather);
     const bool polarNight=sky.halfDay()<=0.;
     const double mean=daily?record(b.city,m,date)[2]*.1:met.mean;
     if(raw) raw->day=daily?date:0;
@@ -514,30 +562,38 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
         out.celsius[h]=mean+(met.maximum-met.mean)*std::cos((h+.5-sky.offset-14.)*15.*degree);
     out.acChargeW=b.acChargeW;
     const auto panel=pvdata::module(b.inputs.moduleIndex);
+    const double rearRatio=bifaciality(b.module,b.watts);
     out.dcChargeW=b.dcChargeW;
     for(int k=0;k<18;++k)
     {
         const double ambient=mean+shape.swing[k];
         const auto sun=sky.at(k+3.5+sky.offset);
+        double today[maxPanels]{};
+        unsigned char cells[maxPanels][shadestring::samples];
+        const bool dated=daily && shape.casts;
+        if(dated && sun.up>=directUp)
+            for(int j=0;j<b.count;++j) today[j]=b.shadows.cover(j,sun,b.cellStrings?cells[j]:nullptr);
+        const auto* obscured=dated?today:shape.cover[k];
+        const auto* shading=dated?cells:shape.cell[k];
         const double start=k+3.+sky.offset;
         const int first=int(std::floor(start));
         const double overlap=start-first;
         for(int c=0;c<(daily?1:3);++c)
         {
-            const auto light=daily?shape.radiation(date,k):Radiation{met.sun[c][0][k],met.sun[c][1][k]};
+            const auto light=daily?shape.radiation(date,k):shape.typical(c,k);
             double watts[maxPanels]{},cell[maxPanels]{},rest[maxPanels],total=0.;
             for(int j=0;j<b.count;++j)
             {
                 rest[j]=1.;
-                if(shape.repeat[j] && shape.cover[k][j]==shape.cover[k][j-1]) { watts[j]=watts[j-1]; cell[j]=cell[j-1]; rest[j]=rest[j-1]; }
+                if(shape.repeat[j] && obscured[j]==obscured[j-1]) { watts[j]=watts[j-1]; cell[j]=cell[j-1]; rest[j]=rest[j-1]; }
                 else if(!polarNight)
                 {
                     const double hit=sun.up*shape.tiltCos[j]+sun.south*shape.south[j]+sun.west*shape.west[j];
-                    const double cover=b.cellStrings?0.:shape.cover[k][j];
-                    watts[j]=available(light.ghi,light.dhi,sun.up,hit,shape.tiltCos[j],ambient,b.watts,cover,b.conversion,panel,&cell[j]);
+                    const double cover=b.cellStrings?0.:obscured[j];
+                    watts[j]=available(light.ghi,light.dhi,sun.up,hit,shape.tiltCos[j],ambient,b.watts,cover,b.conversion,panel,&cell[j],b.rear[j],rearRatio);
                     // The cell groups need the unshaded power and what a hard shadow leaves of it.
-                    if(b.cellStrings && shape.cover[k][j]>0. && watts[j]>0.)
-                        rest[j]=available(light.ghi,light.dhi,sun.up,hit,shape.tiltCos[j],ambient,b.watts,1.,b.conversion,panel)/watts[j];
+                    if(b.cellStrings && obscured[j]>0. && watts[j]>0.)
+                        rest[j]=available(light.ghi,light.dhi,sun.up,hit,shape.tiltCos[j],ambient,b.watts,1.,b.conversion,panel,nullptr,b.rear[j],rearRatio)/watts[j];
                 }
             }
             if(b.applyLimits && b.tracked()) b.inputs.window(watts,cell);
@@ -546,11 +602,11 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
             {
                 double bare[maxPanels];
                 std::copy_n(watts,b.count,bare);
-                if(b.cellStrings) shadedInputs(b,shape,k,bare,rest,0);
+                if(b.cellStrings) shadedInputs(b,shading,bare,rest,0);
                 else b.applyStrings(bare,0);
                 for(int j=0;j<b.count;++j) unoptimized[j][k]=bare[j];
             }
-            if(b.cellStrings) shadedInputs(b,shape,k,watts,rest,b.optimized);
+            if(b.cellStrings) shadedInputs(b,shading,watts,rest,b.optimized);
             else b.applyStrings(watts);
             // A fitted optimizer runs on its module, converting or passing through.
             if(b.optimized && b.optimizerW>0.)
@@ -563,6 +619,7 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
             for(int j=0;j<b.count;++j)
             {
                 if(daily) samples[j][k]=watts[j];
+                else watts[j]*=yieldFactor;
                 total+=watts[j];
             }
             if(daily || total<=0.) continue;
@@ -588,13 +645,6 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
     if(minutes) minutes->fill({});
     if(daily) meterDay(out,b,sky,samples,unoptimized,minutes);
     if(raw) raw->unoptimized=std::move(unoptimized);
-    for(auto& row:out.h)
-    {
-        row.pv*=yieldFactor;
-        row.captureW*=yieldFactor;
-        if(row.captureW>0.) for(int j=0;j<b.count;++j) row.capturePart[j]*=yieldFactor;
-        for(int j=0;j<b.count;++j) row.module[j]*=yieldFactor;
-    }
     if(date>0) daylightBins(out,b,sky);
     if(minutes && !daily) trialMinutes(*minutes,out,b,sky,date>0);
     return out;
@@ -603,6 +653,14 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
 // Direct, then paired 10/80% reserve profiles for every capacity.
 constexpr int profiles=11;
 constexpr double capacities[]={0.,2688.,1920.,5024.,4020.};
+// While the charger runs, clipped DC has first claim on its input. Once
+// the pack is full none of that DC can pass through the AC inverter. Use
+// this fraction on the accepted Wh, including a partial final minute.
+inline double clippedShare(double extraW,const storagecycle::Point& cycle)
+{
+    if(extraW<=0. || cycle.chargeW<=0.) return 0.;
+    return std::min({extraW,cycle.captureW,cycle.chargeW})/cycle.chargeW;
+}
 template<int samples,class Row>
 inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,double batteryLimitW=0.,double dcChargeW=0.,double installedLeg=.95,double acChargeW=0.,
     const storagecycle::Profile& storage={},const double* celsius=nullptr)
@@ -617,7 +675,7 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
     const double usable=cap-floorWh, limit=std::min(acLimitW,q>=9 && batteryLimitW>0.?batteryLimitW:cap*.5);
     const double chargeLimit=q>=9 && acChargeW>0.?acChargeW:cap>0. && dcChargeW>0.?dcChargeW:limit;
     double request[24*samples]{},flowLeg[24*samples]{},sum=0.;
-    double capture[24*samples]{};
+    double captureShare[24*samples]{};
     auto apply=[&](int t,double stored)
     {
         const double pv=rows[t].pv;
@@ -628,7 +686,8 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
             {stored,rows[t].captureW,1./samples,1.e12,0.,q%2?.1:.8});
         flowLeg[t]=surplus>0.?cycle.inLeg:cycle.outLeg;
         request[t]=(surplus>0.?cycle.chargeW*cycle.inLeg:-cycle.dischargeW/cycle.outLeg)/samples;
-        capture[t]=std::min(rows[t].captureW,cycle.captureW);
+        captureShare[t]=clippedShare(rows[t].captureW,cycle);
+        return cycle.chargeShare;
     };
     for(int t=0;t<24*samples;++t)
     {
@@ -643,7 +702,7 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
     {
         auto& row=rows[t];
         const double before=x;
-        if(active.docked()) apply(t,x+floorWh);
+        const double chargeShare=active.docked()?apply(t,x+floorWh):1.;
         x=std::clamp(x+request[t],0.,usable);
         const double delta=(x-before)*samples;
         // A step without a flow still feeds the electronics, and so does the
@@ -651,12 +710,12 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
         double own=0.;
         if(owns)
         {
-            const double idle=request[t]==0.?1.:std::clamp(1.-(x-before)/request[t],0.,1.);
+            const double idle=request[t]==0.?1.:std::clamp(1.-chargeShare*(x-before)/request[t],0.,1.);
             own=idle*storagecycle::idleW(active,x<=0.);
         }
         row.battery=delta<0.?-delta*flowLeg[t]:-delta/flowLeg[t];
         row.stored=x+floorWh;
-        row.captured=std::min(capture[t],std::max(0.,-row.battery));
+        row.captured=captureShare[t]*std::max(0.,-row.battery);
         const double net=row.pv+row.captured+row.battery-homeW(t/samples)-own;
         row.grid=std::max(0.,-net);
         row.feed=std::max(0.,net);

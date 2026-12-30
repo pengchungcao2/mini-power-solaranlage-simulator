@@ -84,7 +84,9 @@ void originalPanels()
         near(profile.share[0],b.storage()/joined.storage());
         near(profile.share[1],7000./joined.storage());
         near(storagecycle::roundTrip(profile,100.),
-             profile.device[0]->pv*profile.share[0]+profile.device[1]->low*profile.share[1]);
+             .770*profile.share[0]+profile.device[1]->low*profile.share[1]);
+        near(storagecycle::nominalCycle(profile),
+             .843*profile.share[0]+profile.device[1]->ac*profile.share[1]);
         near(economics::equipmentCents(joined)-economics::equipmentCents(b),
              devicePrices[solarbankMaxUnit]+interconnects[0].cents);
     }

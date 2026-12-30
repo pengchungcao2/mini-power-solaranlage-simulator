@@ -1527,7 +1527,7 @@ void ASolarPawn::TickTour(APlayerController* PC)
                         const auto Calibration=solar::storagecycle::forBuild(TestBench.setup(Col));
                         if(Calibration.count)
                             Matched&=TestBench.practice() && Data.cycle.calibrated &&
-                                FMath::Abs(Data.cycle.roundTrip-solar::storagecycle::roundTrip(Calibration,500.))<1.e-8;
+                                FMath::Abs(Data.cycle.roundTrip-solar::storagecycle::nominalCycle(Calibration))<1.e-8;
                         else if(Model.roundTrip>0.)
                             Matched&=TestBench.practice() && FMath::Abs(Data.cycle.roundTrip-Model.roundTrip*.01)<1.e-8;
                     }
@@ -1996,6 +1996,11 @@ void ASolarPawn::TickTour(APlayerController* PC)
         Check(42,G.ac.slide>0. && !G.ac.seated(),TEXT("ac-inserting"));
         Check(64,G.ac.seated() && !G.ac.tested(),TEXT("ac-self-test"));
     }
+    else if(ShadeResult.visible)
+    {
+        if(T.PointerTest) Click(130,295,718);
+        else Tap(130,EKeys::Enter);
+    }
     else if(G.step==Step::Monitor && T.PointerTest) Click(82,295,546+(G.requiredReply()-1)*55);
     else if(G.step==Step::Monitor) Tap(82,G.requiredReply()==1?EKeys::One:G.requiredReply()==2?EKeys::Two:EKeys::Three);
     else if(InPark)
@@ -2243,7 +2248,8 @@ void ASolarPawn::TickTour(APlayerController* PC)
                 {
                     // This is the ordinary in-game readback from Tours/ArchiveQA.
                     const auto& History=G.upgrade.history;
-                    const int Expected=solar::acStores[solar::solarbankMaxAC].cents+solar::storagePacks[solar::bp7000Pack].cents;
+                    const int Expected=solar::acStores[solar::solarbankMaxAC].cents+
+                        solar::meterprice::retail(solar::meterchoice::Id::Solix2).cents+solar::storagePacks[solar::bp7000Pack].cents;
                     T.ArchiveVerified=(!T.LabControls || T.ArchiveVerified) && !SlotBackup[0] &&
                         G.upgrade.orders==2 && History.size()==2 && History[0].addAC() && History[1].extendAC() &&
                         !History[0].creditCents && !History[1].creditCents && G.upgrade.spentCents==Expected &&

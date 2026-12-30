@@ -266,19 +266,22 @@ void packs()
     {
         auto q=retrofit::bundle(g.cfg,head,7,n,&g);
         assert(q.valid() && q.zendureKit() && !q.pallet());
-        assert(q.dueCents==sets[1].total[n-1]);
+        // Exact 12218..12221 kit plus the separate 12102 meter, never
+        // a second freight charge. Keep the original kit-only reference.
+        assert(q.meterCents()==6890 && q.dueCents==sets[1].total[n-1]+6890+1378);
         for(const auto& want:sets)
         {
             select(want.market);
             q.priceDelivery();
             const auto c=q.charges();
             const int net=q.dueCents-c.total();
-            assert(net==delivery::zendureSet(n) && c.shipping==want.shipping[n-1] && q.dueCents==want.total[n-1]);
-            assert(q.valid() && c.vat==want.total[n-1]-net-want.shipping[n-1]);
+            const int withMeter=want.total[n-1]+6890+delivery::tax(6890,want.market);
+            assert(net==delivery::zendureSet(n)+6890 && c.shipping==want.shipping[n-1] && q.dueCents==withMeter);
+            assert(q.valid() && c.vat==withMeter-net-want.shipping[n-1]);
             std::printf("Set %s, sku %d, net %d freight %d VAT %d total %d\n",delivery::countryCode(),
                         12217+n,net,c.shipping,c.vat,q.dueCents);
             q.priceDelivery();
-            assert(q.dueCents==want.total[n-1]);
+            assert(q.dueCents==withMeter);
         }
         select(1);
     }

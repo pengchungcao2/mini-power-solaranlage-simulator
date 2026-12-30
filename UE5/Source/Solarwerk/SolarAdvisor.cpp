@@ -37,7 +37,7 @@ void State::begin(const solar::Build& house)
     // No reference to the pawn, viewport, mutable tariff or save in the worker.
     AsyncThread([work=pending,plan=house,price,base,feed]()
     {
-        work->result=solar::recommend::run(plan,*work->loads,price,base,solar::baseBudget,10,feed,
+        work->result=solar::recommend::run(plan,*work->loads,price,base,solar::baseBudget,work->horizon,feed,
                                             &work->progress,&work->cancelled,EvaluateRows);
         work->done.store(true,std::memory_order_release);
     },8*1024*1024,TPri_Normal);

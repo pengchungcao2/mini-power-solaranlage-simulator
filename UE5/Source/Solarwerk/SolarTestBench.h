@@ -27,7 +27,7 @@ struct TestBench
     {
         using Cycle=StorageCycle;
         const auto profile=storagecycle::forBuild(b);
-        if(profile.count) return {Cycle::LabReference,storagecycle::roundTrip(profile,500.),
+        if(profile.count) return {Cycle::LabReference,storagecycle::nominalCycle(profile),
                                   profile.path==storagecycle::Path::AC?"AC":"PV",true};
         if(b.hasACStore())
         {
@@ -114,13 +114,16 @@ struct TestBench
     bool upgradeView() const { return proposalCents>0; }
     int upgradeCents() const { return proposalCents; }
     int city() const { return base.city; }
-    bool setCity(int index)
+    const weather::LocalClimate& location() const { return base.localWeather; }
+    bool setCity(int index,weather::LocalClimate local={})
     {
-        if(!count || upgradeView() || index<0 || index>=weather::cityCount || index==base.city) return false;
+        if(!count || upgradeView() || index<0 || index>=weather::cityCount ||
+           (index==base.city && local==base.localWeather) || (local.cell>=0 && (!local.active(index) || !local.valid()))) return false;
         // Change only the comparison. Rebuild each column's climate from
         // the captured instant without resetting the equipment or load plan.
         base.city=index;
-        for(auto& t:trials) t.system.city=index;
+        base.localWeather=local;
+        for(auto& t:trials) { t.system.city=index; t.system.localWeather=local; }
         replay();
         return true;
     }
@@ -383,6 +386,7 @@ private:
         // Only the test interval appears on the meters. Preserve civil
         // time, simulation day index, private timers and charge in both stores.
         baseline.total={};
+        baseline.ownDrawWh=0.;
         baseline.acceptedWh=baseline.withdrawnWh=0.;
         baseline.today={};
         baseline.recent={};

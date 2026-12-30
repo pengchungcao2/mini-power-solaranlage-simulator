@@ -8,6 +8,7 @@
 #include <chrono>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 namespace solar
 {
@@ -81,11 +82,16 @@ struct Life
         static constexpr int capacity=29;
         Reading closed[capacity]{};
         int count=0, next=0;
+        // Keep the 29 on-disk slots unchanged. Before a slot is reused,
+        // retain its row in chronological order outside the fixed ring.
+        std::vector<Reading> earlier;
+        int size() const { return count+int(earlier.size()); }
         // The archive stores newest first, independent of the write cursor.
         const Reading& ago(int i) const { return closed[(next+capacity-i)%capacity]; }
         Reading& ago(int i) { return closed[(next+capacity-i)%capacity]; }
         void closeDay(const Totals& t)
         {
+            if(count==capacity) earlier.push_back(closed[next]);
             closed[next]=Reading::from(t);
             next=(next+1)%capacity;
             if(count<capacity) ++count;
@@ -93,7 +99,9 @@ struct Life
     } recent;
     Reading reading(int i) const
     {
-        return i==0?Reading::from(today):(i>0 && i<=recent.count?recent.ago(i):Reading{});
+        if(i==0) return Reading::from(today);
+        if(i<0 || i>recent.size()) return {};
+        return i<=recent.count?recent.ago(i):recent.earlier[recent.size()-i];
     }
     using Appliance=RoomDevice;
     Appliance apps[roomObjects]={{0},{1},{2},{3},{4},{5}};
@@ -165,7 +173,7 @@ struct Life
     {
         return y>=1 && y<=9998 && m>=1 && m<=12 && d>=1 && d<=monthLength(y,m) && h>=0. && h<24.;
     }
-    energy::Sun sun() const { return energy::Sky(spec.city,month-1,trialSky==energy::Irradiance::Typical?day:0).at(hour); }
+    energy::Sun sun() const { return energy::Sky(spec.city,month-1,trialSky==energy::Irradiance::Typical?day:0,spec.localWeather).at(hour); }
     // Reuse the commissioned geometry for every row of the live module list.
     double coveredBySun(int i,energy::Sun light) const { return spec.shadows.beamCover(i,light); }
     // Annual demand left after carving out the original six schedules. Use
@@ -746,6 +754,48 @@ public:
     // beyond momentLimitS returns the means of the step, with the purchase
     // and the delivery that happen side by side within it.
     struct Moment { double pv=0.,load=0.,gridIn=0.,gridOut=0.,charge=0.,discharge=0.; };
+    enum class FlowReason { Normal, Isolated, Car, Phases, Peaks, Direct, Charging, Reserve, Standby, Solar, Limit };
+    struct FlowNotice { FlowReason why=FlowReason::Normal; double percent=0.,acW=0.; };
+    // Explain the displayed sample. Price-based storage charging belongs to
+    // a separate tariff replay, never to the live household.
+    FlowNotice explain(const Moment& m) const
+    {
+        constexpr double visible=.05;
+        if(outage()) return {};
+        if(isolated) return {FlowReason::Isolated};
+        const bool importing=m.gridIn>visible;
+        if(importing && ev.gridW>visible) return {FlowReason::Car};
+        if(importing && m.gridOut>visible)
+            return {loadseconds::meter()==loadseconds::Meter::PerPhase?FlowReason::Phases:FlowReason::Peaks};
+        const bool multi=spec.auxiliary();
+        double wh=spec.storageWh,limit=reserveWh();
+        bool available=stored>limit+epsilon;
+        if(multi)
+        {
+            available=false;
+            wh=limit=0.;
+            for(const auto& b:joint.bank) if(b.wh>0.)
+            {
+                wh+=b.wh;
+                limit+=b.reserve;
+                available|=b.stored>b.reserve+energy::SharedMeter::tolerance;
+            }
+        }
+        if(wh<=0.) return {};
+        if(policy==Policy::Direct) return {FlowReason::Direct};
+        if(importing && m.charge>visible && m.pv>=m.load-visible)
+            return {FlowReason::Charging,0.,std::max(0.,m.pv-m.charge+m.discharge)};
+        if(m.discharge<=visible && m.charge<=visible)
+        {
+            if(importing && !available && m.load-ownDrawW>m.pv+visible)
+                return {FlowReason::Reserve,100.*limit/wh};
+            if(importing && ownDrawW>visible && m.gridIn<=ownDrawW+visible) return {FlowReason::Standby};
+            if(!importing && m.pv>visible && m.pv>=m.load-visible) return {FlowReason::Solar};
+        }
+        if(importing && !multi && ((spec.busLimitW()>0. && m.pv-m.charge+m.discharge>=spec.busLimitW()-visible) ||
+            (m.discharge>visible && m.discharge>=gridBatteryW()-visible))) return {FlowReason::Limit};
+        return {};
+    }
     static constexpr double momentLimitS=120.;
     Moment moment(double windowS) const
     {
@@ -1142,18 +1192,17 @@ private:
         profileMonth=month;
         prepareAuxiliary();
         const bool normal=trialSky==energy::Irradiance::Typical;
-        geometry=std::make_shared<energy::MonthShape>(spec,month-1,normal);
+        const int civilDays=monthLength(year,month);
+        geometry=std::make_shared<energy::MonthShape>(spec,month-1,normal,civilDays);
         diffuse.clear();
         unshaded.reset();
-        // A roof with several panels is a potential shadow caster even if
-        // none of the rays hits a panel this month. Its clear curve is then
-        // already identical, including the fractional rise and set minutes.
-        if(spec.shadows.active() && std::any_of(std::begin(geometry->cover),std::end(geometry->cover),
-            [&](const auto& layer){ return std::any_of(layer,layer+spec.count,[](double c){return c>0.;}); }))
+        // A shadow may touch the glass on the first or last day of a month
+        // without ever crossing the mid-month representative path.
+        if(spec.shadows.active())
         {
             auto open=spec;
             open.shadows={};
-            unshaded=std::make_shared<energy::MonthShape>(open,month-1,normal);
+            unshaded=std::make_shared<energy::MonthShape>(open,month-1,normal,civilDays);
         }
         prepareDay();
     }
@@ -1163,7 +1212,7 @@ private:
         // changes the stored Wh, schedule or state of an active trial.
         profileDay=day;
         prepareBalconyDay();
-        const energy::Sky sky(spec.city,month-1,trialSky==energy::Irradiance::Typical?day:0);
+        const energy::Sky sky(spec.city,month-1,trialSky==energy::Irradiance::Typical?day:0,spec.localWeather);
         const double half=sky.halfDay(),noon=12.+sky.offset;
         dawn=std::clamp(noon-half,0.,24.);
         dusk=std::clamp(noon+half,0.,24.);
@@ -1304,9 +1353,9 @@ private:
                     w=std::max(0.,target+(w-mean)*slope);
                 }
             };
-            fit(&energy::MinutePower::pv,row.pv,spec.acLimitW*energy::yieldFactor);
+            fit(&energy::MinutePower::pv,row.pv,spec.acLimitW);
             if(spec.dcChargeW>0.)
-                fit(&energy::MinutePower::captureW,row.captureW,spec.excess(spec.dcInputW)*energy::yieldFactor);
+                fit(&energy::MinutePower::captureW,row.captureW,spec.excess(spec.dcInputW));
         }
     }
     // fitShading returns the unshaded output to the part of an edge hour
@@ -1396,7 +1445,7 @@ private:
                 }
                 if(refund>0.)
                 {
-                    const double share=std::clamp((ceiling*energy::yieldFactor-pvHere)*beam/refund,0.,1.);
+                    const double share=std::clamp((ceiling-pvHere)*beam/refund,0.,1.);
                     for(int i=0;i<spec.count;++i) if(extra[i]<0.)
                     {
                         const double added=-extra[i]*share;
@@ -1428,7 +1477,7 @@ private:
                 modules[i]=std::max(0.,modules[i]-(pending[pass][i]+implicit)/beam);
                 pvHere+=modules[i];
             }
-            const double ceiling=(pass?spec.excess(spec.dcInputW):spec.acLimitW)*energy::yieldFactor;
+            const double ceiling=pass?spec.excess(spec.dcInputW):spec.acLimitW;
             if(pvHere>ceiling)
             {
                 for(int i=0;i<spec.count;++i) modules[i]*=ceiling/pvHere;

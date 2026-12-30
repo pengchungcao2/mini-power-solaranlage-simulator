@@ -18,42 +18,76 @@ struct ShadowField
         double x,y,z,dx,dy,height,eave,slope;
         double broadleafHalfHeight=.34; // Fraction of tree height. Legacy broadleaf profile.
         bool operator==(const Solid&) const=default;
+        double crownHeight() const { return height*(kind==0?broadleafHalfHeight:.45); }
+        double leafOpacity() const { return kind==0?.82:.90; }
+        // Each face bounds a dot product in local centimetres. A tree has
+        // a porous crown and a separate, opaque trunk.
+        template<class F> bool boundaries(F face) const
+        {
+            const double width=kind<=1?trunkRadiusCm:dy,depth=kind<=1?trunkRadiusCm:dx;
+            if(!face(1.,0.,0.,depth) || !face(-1.,0.,0.,depth) ||
+               !face(0.,1.,0.,width) || !face(0.,-1.,0.,width)) return false;
+            if(kind==2)
+            {
+                const double k=(height-eave)/dx;
+                if(!face(k,0.,1.,height) || !face(-k,0.,1.,height)) return false;
+            }
+            else if(!face(-slope,0.,1.,height*(kind<=1?.58:1.))) return false;
+            return face(slope,0.,-1.,0.);
+        }
         double opacity(double px,double py,double pz,double sx,double sy,double sz) const
         {
             double a=0.,b=1.e7;
             px-=x; py-=y; pz-=z;
-            // Clip the ray to each half-space. All measurements are cm.
-            auto plane=[&](double v,double step,double limit)
+            if(boundaries([&](double nx,double ny,double nz,double limit)
             {
-                if(std::abs(step)<1.e-10) return v<=limit;
-                const double t=(limit-v)/step;
+                const double step=nx*sx+ny*sy+nz*sz;
+                const double dist=limit-nx*px-ny*py-nz*pz;
+                if(std::abs(step)<1.e-10) return dist>=0.;
+                const double t=dist/step;
                 if(step>0.) b=std::min(b,t); else a=std::max(a,t);
                 return b>a;
-            };
-            double top=1.;
-            if(kind<=1)
-            {
-                if(pz>=height) return 0.;
-                // A porous ellipsoidal crown, narrower for the fir.
-                const double radius=height*(kind==0?broadleafHalfHeight:.45);
-                const double X=px/dx,Y=py/dy,Z=(pz-height+radius)/radius;
-                const double u=sx/dx,v=sy/dy,w=sz/radius;
-                const double t=std::max(0.,-(X*u+Y*v+Z*w)/(u*u+v*v+w*w));
-                const double r=(X+t*u)*(X+t*u)+(Y+t*v)*(Y+t*v)+(Z+t*w)*(Z+t*w);
-                if(r<1.) return kind==0?.82:.90;
-                if(pz>height*.58) return 0.;
-                top=.58;
-            }
-            const double width=kind<=1?trunkRadiusCm:dy,depth=kind<=1?trunkRadiusCm:dx;
-            if(!plane(px,sx,depth) || !plane(-px,-sx,depth) ||
-               !plane(py,sy,width) || !plane(-py,-sy,width)) return 0.;
-            if(kind==2)
-            {
-                const double k=(height-eave)/dx;
-                if(!plane(pz+k*px,sz+k*sx,height) || !plane(pz-k*px,sz-k*sx,height)) return 0.;
-            }
-            else if(!plane(pz-px*slope,sz-sx*slope,height*top)) return 0.;
-            return plane(-pz+px*slope,-sz+sx*slope,0.)?1.:0.;
+            })) return 1.;
+            if(kind>1 || pz>=height) return 0.;
+            const double radius=crownHeight();
+            const double X=px/dx,Y=py/dy,Z=(pz-height+radius)/radius;
+            const double u=sx/dx,v=sy/dy,w=sz/radius;
+            const double t=std::max(0.,-(X*u+Y*v+Z*w)/(u*u+v*v+w*w));
+            const double r=(X+t*u)*(X+t*u)+(Y+t*v)*(Y+t*v)+(Z+t*w)*(Z+t*w);
+            return r<1.?leafOpacity():0.;
+        }
+    };
+    // Scale each ellipsoid to the unit sphere once per panel and solar
+    // direction. Distance to the sunward half-ray is 1-Lipschitz, so the
+    // farthest corner bounds the full cell without testing its interior.
+    struct Crown
+    {
+        double x,y,z,ux,uy,uz,vx,vy,dx,dy,dz,inv,transmission;
+        double radius;
+        void setup(const Panel& p,const Solid& q,double sx,double sy,double sz)
+        {
+            const double h=q.crownHeight();
+            x=(p.x-q.x)/q.dx; y=(p.y-q.y)/q.dy; z=(p.z-q.z-q.height+h)/h;
+            ux=p.ux/q.dx; uy=p.uy/q.dy; uz=p.uz/h;
+            vx=p.vx/q.dx; vy=p.vy/q.dy;
+            dx=sx/q.dx; dy=sy/q.dy; dz=sz/h;
+            inv=1./(dx*dx+dy*dy+dz*dz);
+            transmission=1.-q.leafOpacity();
+            const double a=std::abs(ux)+std::abs(vx),b=std::abs(uy)+std::abs(vy);
+            radius=.5*std::sqrt(a*a+b*b+uz*uz);
+        }
+        double dist2(double u,double v) const
+        {
+            const double X=x+ux*u+vx*v,Y=y+uy*u+vy*v,Z=z+uz*u;
+            const double t=std::max(0.,-(X*dx+Y*dy+Z*dz)*inv);
+            return (X+t*dx)*(X+t*dx)+(Y+t*dy)*(Y+t*dy)+(Z+t*dz)*(Z+t*dz);
+        }
+        // 0 clear, 1 wholly covered, 2 refine the curved edge.
+        int hit(double u,double v,double side) const
+        {
+            const double r=radius*side,d=dist2(u,v);
+            if(d>=(1.+r)*(1.+r)) return 0;
+            return r<1. && d<=(1.-r)*(1.-r)?1:2;
         }
     };
 #include "SolarPanelShadow.inl"
@@ -64,25 +98,24 @@ struct ShadowField
     bool operator==(const ShadowField&) const=default;
     bool active() const { return items>0 || panels.size()>1; }
     double beamCover(int i,Sun sun) const { return sun.up<directUp?0.:cover(i,sun); }
-    // Beam opacity at each sampling point, 0..255 at (u+2)*5+(v+2). The cell
-    // groups of a module need to know where the shadow lies, not only its area.
+    // The full glass extends another half cell beyond the outer centres.
+    // Culling must never discard an obstruction along that narrow border.
+    static bool candidate(const Panel& p,const Solid& q,double sx,double sy,double sz)
+    {
+        const double dx=std::max(trunkRadiusCm,q.dx),dy=std::max(trunkRadiusCm,q.dy);
+        const double margin=2.5*std::abs(p.uz)+std::abs(q.slope)*dx+1.e-6;
+        const double lo=std::max(0.,(q.z-p.z-margin)/sz);
+        const double hi=(q.z-p.z+q.height+margin)/sz;
+        if(hi<lo) return false;
+        const double rx=dx+2.5*(std::abs(p.ux)+std::abs(p.vx))+1.e-6;
+        const double ry=dy+2.5*(std::abs(p.uy)+std::abs(p.vy))+1.e-6;
+        return q.x-p.x>=std::min(sx*lo,sx*hi)-rx && q.x-p.x<=std::max(sx*lo,sx*hi)+rx &&
+               q.y-p.y>=std::min(sy*lo,sy*hi)-ry && q.y-p.y<=std::max(sy*lo,sy*hi)+ry;
+    }
     void cells(int i,Sun sun,unsigned char* out) const
     {
-        std::fill_n(out,25,static_cast<unsigned char>(0));
-        if(!active() || i<0 || i>=int(panels.size()) || sun.up<directUp) return;
-        const auto& p=panels[i];
-        const double sx=-sun.south*c-sun.west*s,sy=sun.south*s-sun.west*c;
-        Footprints fields;
-        if(panels.size()>1) fields.project(panels,i,sx,sy,sun.up);
-        const bool rows=fields.area()>0.;
-        for(int u=-2;u<=2;++u) for(int v=-2;v<=2;++v)
-        {
-            const double x=p.x+p.ux*u+p.vx*v, y=p.y+p.uy*u+p.vy*v, z=p.z+p.uz*u;
-            double shade=0.;
-            for(int j=0;j<items && shade<1.;++j) shade=std::max(shade,objects[j].opacity(x,y,z,sx,sy,sun.up));
-            const double open=(rows?fields.openCell(u,v):1.)*(1.-shade);
-            out[(u+2)*5+v+2]=static_cast<unsigned char>(std::lround(255.*std::clamp(1.-open,0.,1.)));
-        }
+        if(sun.up<directUp) std::fill_n(out,25,static_cast<unsigned char>(0));
+        else cover(i,sun,out);
     }
     bool longU(int i) const
     {
@@ -90,46 +123,83 @@ struct ShadowField
         const auto& p=panels[i];
         return p.ux*p.ux+p.uy*p.uy+p.uz*p.uz>=p.vx*p.vx+p.vy*p.vy;
     }
-    double cover(int i,Sun sun) const
+    // Return the same area for the energy model and cell-string solver.
+    // Opaque shapes use the exact projected union. Only curved crown edges
+    // need finer sampling, with independent canopies transmitting in series.
+    double cover(int i,Sun sun,unsigned char* out=nullptr) const
     {
+        if(out) std::fill_n(out,25,static_cast<unsigned char>(0));
         if(!active() || i<0 || i>=int(panels.size()) || sun.up<=0.) return 0.;
         const auto& p=panels[i];
         const double sx=-sun.south*c-sun.west*s,sy=sun.south*s-sun.west*c;
         Footprints fields;
         if(panels.size()>1) fields.project(panels,i,sx,sy,sun.up);
-        double total=fields.area();
-        if(!items || total>=25.) return std::clamp(total/25.,0.,1.);
-        // Bound all 25 rays together at each object's elevation, including
-        // the slope of roof furniture and the actual ground level on hills.
-        // Surviving objects still use the full per-point intersection tests.
-        const double px=2.*(std::abs(p.ux)+std::abs(p.vx))+1.e-6;
-        const double py=2.*(std::abs(p.uy)+std::abs(p.vy))+1.e-6;
-        const double pz=2.*std::abs(p.uz)+1.e-6;
-        int candidates[maxScenery],n=0;
-        for(int j=0;j<items;++j)
+        Crown crowns[maxScenery];
+        int n=0;
+        double through=1.;
+        const int count=std::min({items,int(objects.size()),maxScenery});
+        for(int j=0;j<count;++j)
         {
             const auto& q=objects[j];
-            const double dx=std::max(trunkRadiusCm,q.dx),dy=std::max(trunkRadiusCm,q.dy);
-            const double margin=pz+std::abs(q.slope)*dx;
-            const double lo=std::max(0.,(q.z-p.z-margin)/sun.up);
-            const double hi=(q.z-p.z+q.height+margin)/sun.up;
-            if(hi<lo ||
-               q.x-p.x<std::min(sx*lo,sx*hi)-dx-px || q.x-p.x>std::max(sx*lo,sx*hi)+dx+px ||
-               q.y-p.y<std::min(sy*lo,sy*hi)-dy-py || q.y-p.y>std::max(sy*lo,sy*hi)+dy+py)
-                continue;
-            candidates[n++]=j;
+            if(!candidate(p,q,sx,sy,sun.up)) continue;
+            // Repeated entries for one physical tree are not separate
+            // layers of foliage. Only distinct crowns attenuate again.
+            if(q.kind<=1 && std::find(objects.begin(),objects.begin()+j,q)!=objects.begin()+j) continue;
+            fields.projectSolid(p,q,sx,sy,sun.up);
+            if(q.kind>1) continue;
+            auto& crown=crowns[n];
+            crown.setup(p,q,sx,sy,sun.up);
+            const int hit=crown.hit(0.,0.,5.);
+            if(hit==1) through*=crown.transmission;
+            else if(hit==2) ++n;
         }
-        if(!n) return std::clamp(total/25.,0.,1.);
+        const double area=fields.area();
+        if(area>=25.-1.e-10)
+        {
+            if(out) std::fill_n(out,25,static_cast<unsigned char>(255));
+            return 1.;
+        }
+        if(!n && (!out || !fields.count))
+        {
+            const double shade=std::clamp(area/25.,0.,1.);
+            if(out) std::fill_n(out,25,static_cast<unsigned char>(std::lround(255.*(1.-through))));
+            return through==1.?shade:1.-(1.-shade)*through;
+        }
+        double total=0.;
         for(int u=-2;u<=2;++u) for(int v=-2;v<=2;++v)
         {
-            const double x=p.x+p.ux*u+p.vx*v, y=p.y+p.uy*u+p.vy*v, z=p.z+p.uz*u;
-            double shade=0.;
-            for(int j=0;j<n && shade<1.;++j)
-                shade=std::max(shade,objects[candidates[j]].opacity(x,y,z,sx,sy,sun.up));
-            // Only the area still exposed to the beam can be shaded by a
-            // tree or structure. Never deduct a coincident silhouette twice.
-            if(shade>0.) total+=shade*fields.openCell(u,v);
+            const double exposed=fields.openCell(u,v);
+            double light=through;
+            int edge[maxScenery],edges=0;
+            for(int j=0;j<n && exposed>0.;++j)
+            {
+                const int hit=crowns[j].hit(u,v,1.);
+                if(hit==1) light*=crowns[j].transmission;
+                else if(hit==2) edge[edges++]=j;
+            }
+            double open=exposed*light;
+            if(edges)
+            {
+                constexpr int steps=5;
+                open=0.;
+                for(int a=-2;a<=2;++a) for(int b=-2;b<=2;++b)
+                {
+                    const double x=u+double(a)/steps,y=v+double(b)/steps;
+                    double part=light;
+                    for(int j=0;j<edges;++j)
+                    {
+                        const auto& crown=crowns[edge[j]];
+                        if(crown.dist2(x,y)<1.) part*=crown.transmission;
+                    }
+                    open+=part*(exposed>=1.?1.:fields.openCell(x,y,.5/steps));
+                }
+                open/=steps*steps;
+            }
+            const double shade=std::clamp(1.-open,0.,1.);
+            if(out) out[(u+2)*5+v+2]=static_cast<unsigned char>(std::lround(255.*shade));
+            total+=shade;
         }
+        if(!n) return through==1.?std::clamp(area/25.,0.,1.):1.-(1.-area/25.)*through;
         return std::clamp(total/25.,0.,1.);
     }
 };

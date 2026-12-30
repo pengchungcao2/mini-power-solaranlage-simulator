@@ -128,7 +128,10 @@
         if(Open) Hover(R.x,R.y,R.w,R.h,20);
         Round(R.x+20,R.mid()-13,28,26,6,Panel);
         DrawFace(R.x+34,R.mid()-8,FString::FromInt(K+1),16,Open?Mint:Soft,22,true,1);
-        DrawFace(R.x+62,R.mid()-11,Local(K==ways::MovePanel?TEXT("Modul versetzen"):TEXT("Balkonkraftwerk und AC-Speicher")),22,Open?Snow:Soft,R.w-120,false,3);
+        const FString Caption=K==ways::MovePanel?
+            Local(TEXT("Modul versetzen"))+TEXT("  ·  ")+Local(TEXT("Einstellungen")):
+            Local(TEXT("Balkonkraftwerk und AC-Speicher"));
+        DrawFace(R.x+62,R.mid()-11,Caption,22,Open?Snow:Soft,R.w-120,false,3);
         if(Open) Arrow(R.x+R.w-32,R.mid(),8,Mint);
     }
     Label(46,744,TEXT("Änderungen lassen sich kombinieren. Erst eine abschließen, dann die nächste wählen."),19,Snow,1341);

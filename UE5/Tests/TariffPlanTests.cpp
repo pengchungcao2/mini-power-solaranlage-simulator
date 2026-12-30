@@ -1,4 +1,5 @@
 #include "../Source/Solarwerk/SolarTariffPlan.h"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -18,7 +19,7 @@ namespace
 {
 struct Sheet
 {
-    std::vector<double> load,price[4],charge[4],output[4];
+    std::vector<double> load,price[4],charge[4],output[4],usable[4];
     std::vector<int> hour,day;
 };
 double number(const std::string& cell)
@@ -53,6 +54,7 @@ Sheet read()
             s.price[p].push_back(number(cells[first[p]])*.01);
             s.charge[p].push_back(number(cells[first[p]+1]));
             s.output[p].push_back(number(cells[first[p]+2]));
+            s.usable[p].push_back(number(cells[first[p]+4]));
         }
     }
     assert(s.load.size()==8760);
@@ -66,7 +68,9 @@ solar::energy::ArraySpec pro3()
     spec.storage.share[0]=1.;
     spec.storage.count=1;
     spec.storage.column=1;
-    spec.storage.path=solar::storagecycle::Path::DirectPV;
+    // Historical simulation with no panels. The sheet uses the dedicated
+    // AC-in/AC-out curve, not the current hybrid PV inverter discharge curve.
+    spec.storage.path=solar::storagecycle::Path::AC;
     spec.storage.thermal=true;
     spec.storageWh=2688.;
     spec.acLimitW=800.;
@@ -100,6 +104,24 @@ int main()
     const auto spec=pro3();
     const gd::System sys(spec,{true,1200.});
     assert(std::abs(sys.cap-2419.2)<1.e-6 && sys.outW==800.);
+    // Confirm the fixture from changes in usable kWh, not from its annual
+    // savings. Use the best observed leg in each band to exclude cold derating.
+    // The sheet rounds to 9 digits, so skip events smaller than 10 Wh.
+    double inlet=0.,high=0.,low=0.;
+    for(int p=0;p<4;++p)
+        for(int i=1;i<8760;++i)
+        {
+            const double delta=sheet.usable[p][i]-sheet.usable[p][i-1];
+            const double in=sheet.charge[p][i],out=sheet.output[p][i];
+            if(in>.01 && !out && delta>0.) inlet=std::max(inlet,delta/in);
+            if(out>.01 && !in && delta<0.)
+            {
+                if(sheet.load[i]>=500.) high=std::max(high,out/-delta);
+                if(sheet.load[i]<=400.) low=std::max(low,out/-delta);
+            }
+        }
+    assert(std::abs(inlet*high-spec.storage.device[0]->ac)<1.e-6);
+    assert(std::abs(inlet*low-spec.storage.device[0]->low)<1.e-6);
     double worst=0.;
     // Outdoor temperature of the game's climate year for its first city,
     // which is what the sheet was calculated with.

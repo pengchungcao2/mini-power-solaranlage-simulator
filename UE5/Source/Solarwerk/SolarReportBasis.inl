@@ -9,7 +9,7 @@ void Book::basis()
     const double wh=spec.storageWh;
     const auto* fact=ls::fact(ls::storageId(b));
     const auto profile=spec.storage;
-    const double trip=wh<=0.?-1.:profile.count?storagecycle::roundTrip(profile,500.):spec.batteryLeg*spec.batteryLeg;
+    const double trip=wh<=0.?-1.:profile.count?storagecycle::nominalCycle(profile):spec.batteryLeg*spec.batteryLeg;
     const int limit=int(std::lround(b.installedACW()));
     const auto sheet=ls::sheet(b,limit,limit,trip,l.batteryCelsius());
     const auto rest=ls::standby(fact);

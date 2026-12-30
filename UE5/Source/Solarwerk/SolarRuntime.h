@@ -263,6 +263,7 @@ public:
     const solar::PanelMotion* PanelMovement() const { return Dragging || Nudging?&PanelMove:nullptr; }
     bool CareerMode=false, SaveOk=true;
     bool NextJobPrompt=false;
+    solar::ShadeReadout ShadeResult;
     int NextJob() const { return CareerMode?Session.nextJob(Profile):-1; }
     bool AtTitle() const { return Front==Page::Home || (Front==Page::Wallet && WalletOrigin==Page::Home); }
     solar::Face PlanningFace=solar::Face::Auto;
@@ -344,6 +345,8 @@ public:
     // Bilanz, never saved: 0 the tariff table, 1 the two weather years.
     int LabBalancePage=0;
     double LabPrice=-1.;
+    int32 LabTrace=-1; // calculation sheet, never persisted
+    bool TraceInput(APlayerController* PC);
     double LabYaw=0.,LabPitch=0.,LabZoom=1.,LabWait=0.;
     // Scroll offset of the quoted comparison. Never saved; zero on entry and exit.
     float PairLift=0.f;
@@ -458,6 +461,7 @@ public:
     bool SavePreferences();
     bool LoadPreferences();
     FString Notice;
+    FString PlanLeadText;
     float NoticeTime = 0.f;
     // A short overview only on the two explicit crew shortcuts.
     double ArrayReveal=0.;
@@ -627,6 +631,7 @@ private:
     void StartTimePanel(const ASolarPawn& Pawn);
     void CityPanel(const ASolarPawn& Pawn);
     void TestBenchPanel(const ASolarPawn& Pawn);
+    void TracePanel(const ASolarPawn& Pawn);
     void ACLimitPanel(const ASolarPawn& Pawn);
     void ArchivePanel(const ASolarPawn& Pawn);
     void MaterialsPanel(const ASolarPawn& Pawn);

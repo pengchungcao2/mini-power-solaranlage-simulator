@@ -101,7 +101,9 @@ inline Destination input(State& ui,solar::Game& g,solar::Life* l,APlayerControll
         if(!ui.page)
         {
             const int dir=int(press(EKeys::Right))-int(press(EKeys::Left));
-            ui.period=(ui.period+dir+4)%4;
+            if(dir) { ui.period=(ui.period+dir+4)%4; ui.lastDay=-1; }
+            else if(press(EKeys::PageUp)) ui.turnHistory(*l,-1);
+            else if(press(EKeys::PageDown)) ui.turnHistory(*l,1);
         }
     }
     else

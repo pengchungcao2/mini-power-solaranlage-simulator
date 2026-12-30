@@ -12,20 +12,27 @@ namespace solar::economics
 // simple payback. No feed-in income, inflation, financing or resale proceeds.
 struct Report
 {
-    bool valid=false, paidOff=false;
+    bool valid=false, paidOff=false, missingCost=false;
     double initial=0., upgrades=0., invested=0., balance=0.;
     double saved=0., bill=0., net=0., remaining=0.;
     double annual=0., years=-1., left=-1., generated=0.; // projected generation in kWh
     double annualUsed=0., annualLoad=0.;
     std::array<double,12> monthlyPV{}; // January to December, fixed planning year only
 };
+// Endpoints of the same forecast that supplied the displayed bill.
+// Kept only in memory. An opening charge is not a storage gain.
+struct StorageTrace
+{
+    double startWh=0., endWh=0., ownWh=0.;
+};
 struct Delta
 {
-    bool valid=false;
+    bool valid=false, missingCost=false;
     double cost=0., annual=0., net=0., years=-1.;
     double billDelta=0., loadDelta=0., before=0., after=0.;
     double billBefore=0., billAfter=0.;
     Life::Reading prior{}, planned{};
+    StorageTrace priorStorage{}, plannedStorage{};
 };
 inline double payback(double cost,double savedPerYear)
 {
@@ -41,7 +48,9 @@ inline int equipmentCents(const Build& b)
 {
     // A wallet unlock is not a euro price for the simulated installation.
     if(b.labModel() || b.unit<0 || b.unit>=deviceCount) return -1;
-    int amount=devicePrice(b)+(b.unit==6?devicePrices[1]:0)+meterprice::initial(b).extra;
+    const auto sensor=meterprice::initial(b);
+    if(sensor.open) return -1;
+    int amount=devicePrice(b)+(b.unit==6?devicePrices[1]:0)+sensor.extra;
     if(b.hasACStore()) amount+=acStores[b.acStore].cents;
     if(b.paired()) amount+=interconnects[b.dock].cents;
     for(int s=0;s<b.stationCount();++s)
@@ -116,7 +125,7 @@ class Cache
 {
     // Keep comparisons on the same calendar and initial energy (Wh). One
     // snapshot per household, keyed by energy inputs, not by the render frame.
-    struct Year { double saved,bill,load,generated; Life::Reading energy; std::array<double,12> monthlyPV; };
+    struct Year { double saved,bill,load,generated; Life::Reading energy; std::array<double,12> monthlyPV; StorageTrace trace; };
     struct Entry
     {
         energy::ArraySpec spec;
@@ -188,6 +197,7 @@ class Cache
             if(slot==sim->installed) ++sim->installed;
             sim->apps[slot]=app;
         }
+        const double start=std::clamp(sim->stored,0.,spec.totalWh()), own=sim->ownDrawWh;
         std::array<double,12> monthly{};
         if(planned)
         {
@@ -211,7 +221,7 @@ class Cache
             sim->advance(b,policy,days*24.);
         }
         const Year result{sim->total.euro(),sim->total.gridCost(),sim->total.load,sim->total.pv,
-                          Life::Reading::from(sim->total),monthly};
+                          Life::Reading::from(sim->total),monthly,{start,sim->stored,sim->ownDrawWh-own}};
         if(rows.size()>=24) rows.erase(rows.begin()+1);
         rows.push_back({std::move(spec),slot,app,result});
         return result;
@@ -224,7 +234,7 @@ class Cache
         r.annualLoad=year.load;
         r.monthlyPV=year.monthlyPV;
     }
-    static Report report(const Order& q,int spent,const Life::Totals& t,const Year& year)
+    static Report report(const Order& q,int spent,const Life::Totals& t,const Year& year,bool missingCost)
     {
         Report r;
         if(!q.valid() || spent<0 || !std::isfinite(year.saved) || year.saved<0. ||
@@ -235,13 +245,15 @@ class Cache
         r.balance=(q.remaining()-spent)*.01;
         r.saved=t.euro();
         r.bill=t.gridCost();
+        setEnergy(r,year);
+        r.valid=true;
+        r.missingCost=missingCost;
+        if(missingCost) return r;
         r.net=r.saved-r.invested;
         r.remaining=std::max(0.,-r.net);
         r.paidOff=r.remaining==0.;
-        setEnergy(r,year);
         r.years=payback(r.invested,r.annual);
         r.left=r.paidOff?0.:payback(r.remaining,r.annual);
-        r.valid=true;
         return r;
     }
     Delta compare(const Game& g,Policy mode,const Life& l,const Build& next,
@@ -262,6 +274,8 @@ class Cache
         d.billAfter=b.bill;
         d.prior=a.energy;
         d.planned=b.energy;
+        d.priorStorage=a.trace;
+        d.plannedStorage=b.trace;
         d.loadDelta=b.load-a.load;
         d.net=d.annual-d.cost;
         d.years=payback(d.cost,d.annual);
@@ -283,7 +297,7 @@ public:
     {
         if(!q.valid() || q.unit!=b.unit || q.panel!=b.panel) return {};
         capture(b,mode,nullptr);
-        return report(q,0,{},project(b));
+        return report(q,0,{},project(b),meterprice::missingCost(q));
     }
     Report live(const Game& g,Policy mode,const Life& l)
     {
@@ -292,7 +306,7 @@ public:
         if(!l.active || !g.receipt.valid() || !(g.paid || g.upgrade.ready) ||
            g.balanceCents!=g.receipt.remaining()-g.upgrade.spentCents) return {};
         capture(g.cfg,mode,&l);
-        return report(g.receipt,g.upgrade.spentCents,l.total,project(g.cfg));
+        return report(g.receipt,g.upgrade.spentCents,l.total,project(g.cfg),meterprice::missingCost(g));
     }
     Delta auxiliary(const Game& g,Policy mode,const Life& l,const Build& next,int cents)
     {
@@ -307,7 +321,11 @@ public:
             return {};
         auto next=g.cfg;
         if(!g.previewUpgrade(q,next)) return {};
-        return compare(g,mode,l,next,q.dueCents);
+        auto d=compare(g,mode,l,next,q.dueCents);
+        // A later expansion of an existing installation is priced on its
+        // own. Only a new unpriced meter invalidates the incremental return.
+        if(meterprice::exchange(q).open) { d.missingCost=true; d.years=-1.; d.net=0.; }
+        return d;
     }
     Delta tigo(const Game& g,Policy mode,const Life& l,const TigoOffer& q)
     {

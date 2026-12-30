@@ -107,7 +107,7 @@ inline void trialMinutes(MinuteDay& bins,const Day& day,const ArraySpec& spec,co
             };
             const double mean=value(h)*60./(last-first);
             if(mean<=0.) return;
-            const double ceiling=(dc?spec.excess(spec.dcInputW):spec.acLimitW)*yieldFactor;
+            const double ceiling=dc?spec.excess(spec.dcInputW):spec.acLimitW;
             const double room=std::max(0.,std::min(mean,ceiling-mean));
             const double slope=std::clamp(.25*(value(h+1)-value(h-1)),-room,room);
             for(int i=int(first);i<last;++i)
@@ -160,7 +160,8 @@ inline void meterDay(Day& day,const ArraySpec& spec,const Sky& sky,const double 
             for(int j=0;j<spec.count;++j) sum+=power[j];
         }
         if(sum<=0.) continue;
-        const double ac=std::min(sum,spec.acLimitW),dc=spec.excess(sum);
+        const double available=sum*yieldFactor;
+        const double ac=std::min(available,spec.acLimitW),dc=spec.excess(available);
         auto add=[&](int hour,double hours)
         {
             auto& out=day.h[std::clamp(hour,0,23)];
@@ -176,7 +177,7 @@ inline void meterDay(Day& day,const ArraySpec& spec,const Sky& sky,const double 
             }
         };
         const double t=dawn+i*spacing;
-        if(minutes) minuteNode(*minutes,t*60.,spacing*60.,ac*yieldFactor,dc*yieldFactor);
+        if(minutes) minuteNode(*minutes,t*60.,spacing*60.,ac,dc);
         const int h=int(t);
         const double edge=std::min(t-h,h+1.-t);
         if(edge<spacing)

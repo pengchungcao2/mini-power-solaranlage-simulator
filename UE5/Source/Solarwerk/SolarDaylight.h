@@ -18,7 +18,7 @@ struct Daylight
 
     void build(const ArraySpec& b,int month,const Raw& raw)
     {
-        const Sky sky(b.city,month,raw.day);
+        const Sky sky(b.city,month,raw.day,b.localWeather);
         const double halfDay=sky.halfDay();
         const double rise=std::max(12.-halfDay,-sky.offset);
         const double set=std::min(12.+halfDay,24.-sky.offset);
@@ -89,14 +89,12 @@ struct Daylight
                 for(int j=0;j<b.count;++j) watts[j]=sourcePower[j][i];
                 b.capInputs(watts);
                 for(int j=0;j<b.count;++j) { panels[j][i]+=shares[c]*watts[j]; sum+=watts[j]; }
+                sum*=yieldFactor;
                 ac[i]+=shares[c]*std::min(b.acLimitW,sum);
                 dc[i]+=shares[c]*b.excess(sum);
             }
         }
-        // Interpolation starts from unscaled Raw samples, not the hourly
-        // production rows. Finish both curves after their respective caps.
-        for(auto& watts:ac) watts*=yieldFactor;
-        for(auto& watts:dc) watts*=yieldFactor;
+        // Panel readings are pre-split power from the same raw samples.
         for(auto& panel:panels) for(auto& watts:panel) watts*=yieldFactor;
     }
 

@@ -264,7 +264,8 @@ void rollingHistory()
         row.load=l.total.load-before.load;
         row.savings=l.total.euro()-before.euro();
         row.gridIn=l.total.gridIn-before.gridIn;
-        for(int j=1;j<=l.recent.count;++j)
+        assert(l.recent.size()==i+1);
+        for(int j=1;j<=l.recent.size();++j)
         {
             const auto v=l.reading(j);
             const auto& want=book[i-j+1];
@@ -272,10 +273,19 @@ void rollingHistory()
             assert(near(v.gridIn,want.gridIn) && near(v.pv+v.discharge,v.used+v.charge+v.gridOut));
         }
     }
+    p.click(period(2));
+    p.click(historyPage(-1));
+    assert(p.ui.historyOffset(l)==30);
+    p.hit(EKeys::PageUp);
+    assert(p.ui.historyOffset(l)==60);
+    p.hit(EKeys::PageDown);
+    assert(p.ui.historyOffset(l)==30);
+    p.click(period(2));
+    assert(!p.ui.historyOffset(l));
     const auto yesterday=l.reading(1);
     const auto before=l.total;
     l.advance(b,Policy::Self,15.25);
-    assert(near(l.reading(1).pv,yesterday.pv) && !l.reading(30).load &&
+    assert(near(l.reading(1).pv,yesterday.pv) && !l.reading(70).load &&
            near(l.reading(0).pv,l.total.pv-before.pv) && near(l.reading(0).savings,l.total.euro()-before.euro()));
     assert(l.restart(b,Policy::Self,2029,1,1,0.) && !l.recent.count && !l.reading(1).pv && !l.reading(0).load);
 }

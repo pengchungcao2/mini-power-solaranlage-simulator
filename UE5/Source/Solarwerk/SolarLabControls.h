@@ -6,6 +6,11 @@ namespace solartestui
 {
 using solarfront::Rect;
 constexpr Rect leave{24,6,40,40},advanced{1253,6,162,40};
+constexpr Rect traceOpen(bool pair,bool demo) { return {pair?1215.f:demo?509.f:704.f,6,188,40}; }
+constexpr Rect traceBack{30,23,172,46};
+constexpr Rect traceTab(int I) { return {31.f+277.f*I,94,269,45}; }
+constexpr int tracePages=5;
+constexpr Rect traceAux{1159,126,185,40},traceQuote{716,30,172,40};
 constexpr Rect less{705,6,40,40},more{862,6,40,40},city{912,6,130,40};
 constexpr Rect storageCase{1053,6,190,40};
 constexpr int durations[]={1,7,30,365};

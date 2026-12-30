@@ -17,6 +17,7 @@ constexpr Row rows[]={
 #include "SolarLexicon.inl"
 #endif
 #include "SolarPlanningLexicon.inl"
+#include "SolarAdvisorMathLexicon.inl"
     {}
 };
 

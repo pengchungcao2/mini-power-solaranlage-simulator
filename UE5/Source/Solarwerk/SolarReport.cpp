@@ -350,20 +350,20 @@ struct Book
         };
         money(0,"Erstkauf",cash(g.receipt.total));
         money(1,"Nachrüstung nach Gutschrift",cash(g.upgrade.spentCents));
-        money(2,"Investition",cost.valid?euro(cost.invested):"k. A.",true);
+        money(2,cost.missingCost?"Zwischensumme":"Investition",cost.valid?euro(cost.invested):"k. A.",true);
         money(3,"Netzstromkosten",euro(t.gridCost()));
         money(4,"Ersparnis",saving);
-        money(5,"Saldo nach Investition",cost.valid?euro(cost.net):"k. A.",true);
+        money(5,"Saldo nach Investition",cost.missingCost?"Kosten offen":cost.valid?euro(cost.net):"k. A.",true);
         money(6,"Prognose pro Jahr",cost.valid?euro(cost.annual):"k. A.");
-        money(7,"Amortisationszeit",cost.valid && cost.years>=0.?num(cost.years,1)+" Jahre":"k. A.");
-        money(8,"Restlaufzeit bis Amortisation",!cost.valid?"k. A.":cost.paidOff?"Erreicht":
+        money(7,"Amortisationszeit",cost.missingCost?"Kosten offen":cost.valid && cost.years>=0.?num(cost.years,1)+" Jahre":"k. A.");
+        money(8,"Restlaufzeit bis Amortisation",cost.missingCost?"Kosten offen":!cost.valid?"k. A.":cost.paidOff?"Erreicht":
             cost.left>=0.?num(cost.left,1)+" Jahre":"k. A.",true);
-        const bool reached=l.paybackDay>=0 && l.paybackMinute>=0 && l.paybackInvestmentCents>0;
+        const bool reached=!cost.missingCost && l.paybackDay>=0 && l.paybackMinute>=0 && l.paybackInvestmentCents>0;
         p.text(38,589,"Amortisation erstmals erfasst",9,124,slate);
-        p.amount(288,589,reached?recordedDate(l,l.paybackDay,l.paybackMinute):
+        p.amount(288,589,cost.missingCost?"Kosten offen":reached?recordedDate(l,l.paybackDay,l.paybackMinute):
             l.historyComplete && !cost.paidOff?"Noch nicht erreicht":"Nicht erfasst",122,ink,true,9.5);
         if(reached) money(9,"Investition zu diesem Datum",cash(l.paybackInvestmentCents));
-        else money(9,"Noch zu amortisieren",cost.valid?euro(cost.remaining):"k. A.");
+        else money(9,"Noch zu amortisieren",cost.missingCost?"Kosten offen":cost.valid?euro(cost.remaining):"k. A.");
         p.box(38,606,519,37,fog);
         p.text(50,629,"Speicherstand    "+energyValue(l.stored*.001)+" von "+energyValue(b.totalStorage()*.001),10,275,green,true);
         p.amount(546,629,"Vermiedene Emissionen    "+num(t.co2(),1)+" kg CO2",218,green,true,10);
@@ -372,7 +372,8 @@ struct Book
             num(Life::tariff*100.,2)+" ct/kWh.",9.5,519,slate);
         p.text(38,712,"Ein gesonderter Autotarif gilt, falls eingestellt. Die Einspeisung erzielt im Spiel keine Erlöse.",9.5,519,slate);
         p.text(38,728,"Die Prognose simuliert ein Jahr mit der aktuellen Anlage und den heutigen Nutzungsplänen ohne neue Störungen.",9.5,519,slate);
-        p.text(38,744,"Die einfache Amortisationszeit teilt die Investition durch die prognostizierte jährliche Ersparnis.",9.5,519,slate);
+        p.text(38,744,cost.missingCost?"Zählerpreis offen · Kosten unvollständig":
+            "Die einfache Amortisationszeit teilt die Investition durch die prognostizierte jährliche Ersparnis.",9.5,519,slate);
         p.text(38,760,"Zinsen, Alterung und Wartung sind nicht enthalten. Die Werte beruhen auf Spielpreisen und modelliertem Wetter.",9.5,519,slate);
         if(reached) p.text(38,776,"Die erste erfasste Amortisation bezieht sich auf den damaligen Kaufpreis. Weitere Käufe können den Saldo ändern.",9,519,slate);
         else if(l.startMinute<0) p.text(38,776,"Der ältere Spielstand enthält keine genaue Startuhrzeit.",9,519,slate);
@@ -543,17 +544,20 @@ struct Book
             y+=pitch;
         };
         const auto& original=g.receipt;
+        const bool openInitial=meterprice::missingCost(original);
+        const bool openPlanned=pending?meterprice::exchange(*pending).open:!g.paid && openInitial;
+        const bool openCost=openPlanned || meterprice::missingCost(g);
         if(materialsOnly && pending && pending->addPanel() && target)
             stamp=Text(locations[int(b.site)])+"    /    "+to_string(b.count)+" + "+to_string(pending->quantity)+
                 " = "+to_string(target->count)+" Module";
         newPage(true);
-        row({materialsOnly?(g.paid?"Bestand im Spiel    /    Erstkauf":"Geplante Anlage"):"Erstbestellung","","",cash(original.total),true});
+        row({materialsOnly?(g.paid?"Bestand im Spiel    /    Erstkauf":"Geplante Anlage"):"Erstbestellung","","",openInitial?"Kosten offen":cash(original.total),true});
         for(int i=0;i<original.size;++i)
         {
             const auto& part=original.rows[i];
             const double quantity=part.amount*(part.byLength()?.5:1.);
             const bool separate=part.kind==Supply::SmartMeter && (original.unit==solarbankMaxUnit || part.cents>0);
-            const bool open=part.kind==Supply::SmartMeter && meterprice::lookup(original.unit,original.meterModel()).open;
+            const bool open=part.kind==Supply::SmartMeter && openInitial;
             row({initialPart(part,original,b.site)+(separate?" (separat)":""),part.byLength()?num(quantity,1)+" m":to_string(part.amount),
                 part.cents?euro(.01*part.cents/quantity):"",part.cents?cash(part.cents):open?"Preis offen":separate?"0 € im Spiel":"inkl."});
         }
@@ -616,10 +620,15 @@ struct Book
             }
             else if(order.addAC())
             {
-                add(acStores[order.acStore].name,1,order.priceCents-order.freightCents-order.extraCents-order.cableCents);
+                const auto sensor=meterprice::exchange(order);
+                const int hardware=order.priceCents-order.freightCents-order.extraCents-order.cableCents;
+                const bool current=hardware==acStores[order.acStore].cents+sensor.extra;
+                const int separate=current?sensor.separate():0;
+                add(acStores[order.acStore].name,1,hardware-separate);
                 if(order.newPacks()) add(Text("AC / ")+order.packName(),order.newPacks(),order.packCents());
-                add(order.meterId==meterchoice::Id::Legacy && !planned?"Smart Meter für den AC-Speicher":
-                    meterchoice::name(order.meterProfile(),order.proposedMeter()),1,0,order.acStore==solarbankMaxAC);
+                const auto* name=meterchoice::name(order.meterProfile(),order.proposedMeter());
+                if(sensor.open) lines.push_back({name,"1","","Preis offen"});
+                else add(name,1,separate,separate>0);
             }
             else
             {
@@ -628,10 +637,12 @@ struct Book
                 const auto sensor=meterprice::exchange(order);
                 // Older receipts kept only the combined price. Never deduct
                 // today's meter price from a historical package.
-                const bool current=order.includesMeter() && hardware==devicePrices[order.unit]+sensor.extra;
+                const int base=order.zendureKit()?delivery::zendureSet(order.extraPacks)-order.extraCents:
+                    order.includesMeter()?devicePrices[order.unit]:0;
+                const bool current=order.includesMeter() && hardware==base+sensor.extra;
                 const int separate=current?sensor.separate():0;
                 if(order.zendureKit())
-                    add(tower+units[order.unit]+" + "+to_string(order.extraPacks)+" × AB3000L",1,hardware+order.extraCents);
+                    add(tower+units[order.unit]+" + "+to_string(order.extraPacks)+" × AB3000L",1,hardware+order.extraCents-separate);
                 else
                 {
                     if(!order.expansion()) add(tower+units[order.unit],1,hardware-separate);
@@ -641,7 +652,7 @@ struct Book
                 if(order.includesMeter())
                 {
                     const auto* name=meterchoice::name(order.meterProfile(),planned || current?order.proposedMeter():order.meterId);
-                    if(current && sensor.open) lines.push_back({name,"1","","Preis offen"});
+                    if(sensor.open) lines.push_back({name,"1","","Preis offen"});
                     else add(name,1,separate,separate>0);
                 }
                 if(order.newRuns) add("DC-Leitungen und Stecker / "+to_string(order.newRuns)+" Wege",1,
@@ -658,7 +669,7 @@ struct Book
             y+=11;
             row({(planned?Text("Geplante Erweiterung"):"Nachrüstung "+pad(++index))+"    /    "+(order.auxiliary()?circuit:order.addPanel()?Text("Module"):order.expansion()?
                 Text("Zusatzakku"):order.pair()?Text("Weiteres Hauptgerät"):order.addAC()?
-                Text("AC-Speicher"):Text("Gerätetausch")),"","",cash(order.dueCents),true});
+                Text("AC-Speicher"):Text("Gerätetausch")),"","",meterprice::exchange(order).open?"Kosten offen":cash(order.dueCents),true});
             for(const auto& line:lines) row(line);
         };
         for(const auto& order:g.upgrade.history) upgradeRows(order,false);
@@ -687,7 +698,8 @@ struct Book
             const int due=pending?pending->dueCents:optimizer?optimizer->priceCents:original.total;
             materialText=g.paid?"SOLARWERK / Erweiterung\n":"SOLARWERK / Erstinstallation\n";
             materialText+=stamp+"\nAlle Preise sind simuliert. Keine Bestellung.\n";
-            materialText+=(g.paid?Text("Nur die geplante Erweiterung: "):Text("Summe der geplanten Anlage: "))+cash(due)+"\n";
+            if(openCost) materialText+="Zählerpreis offen · Kosten unvollständig\n";
+            materialText+=(openPlanned?Text("Zwischensumme "):g.paid?Text("Nur die geplante Erweiterung: "):Text("Summe der geplanten Anlage: "))+cash(due)+"\n";
             if(g.paid)
             {
                 const int before=original.total+g.upgrade.spentCents;
@@ -702,18 +714,20 @@ struct Book
                 materialText+="AC: Für diese Länge haben wir kein fertiges Kabel. Kein Aufpreis.\n";
             materialText+="Position | Menge | Einzelpreis | Betrag\n"+selected+stock;
             materialText=quoteBody(std::move(materialText),material::items(g,pending,target));
-            p.text(48,y+22,g.paid?"Nur die geplante Erweiterung":"Summe der geplanten Anlage",11,308,white,true);
+            p.text(48,y+22,openPlanned?"Zwischensumme":g.paid?"Nur die geplante Erweiterung":"Summe der geplanten Anlage",11,308,white,true);
             p.amount(547,y+22,cash(due),190,gold,true,13);
             if(g.paid)
                 p.text(38,y+54,"Bestand im Spiel    "+cash(original.total+g.upgrade.spentCents)+
                     "    /    Mit Erweiterung    "+cash(original.total+g.upgrade.spentCents+due),10,519,ink,true);
-            p.text(38,y+(g.paid?72:54),"Mengen und Kosten aus der Simulation. Kompatibilität, Montage und Preise bitte separat prüfen.",9,519,slate);
+            p.text(38,y+(g.paid?72:54),openCost?"Zählerpreis offen · Kosten unvollständig":
+                "Mengen und Kosten aus der Simulation. Kompatibilität, Montage und Preise bitte separat prüfen.",9,519,slate);
             return;
         }
-        p.text(48,y+22,"Investition nach Gutschriften",11,263,white,true);
+        p.text(48,y+22,openCost?"Zwischensumme":"Investition nach Gutschriften",11,263,white,true);
         p.amount(547,y+22,cash(original.total+g.upgrade.spentCents),210,gold,true,13);
         p.text(38,y+54,"Davon Nachrüstung    "+cash(g.upgrade.spentCents)+"     /     Restbudget    "+cash(g.balanceCents),10,519,ink,true);
-        p.text(38,y+72,"Die Abschnittssummen enthalten die Einzelpositionen. Arbeitszeit wird im Spiel nicht separat berechnet.",9,519,slate);
+        p.text(38,y+72,openCost?"Zählerpreis offen · Kosten unvollständig":
+            "Die Abschnittssummen enthalten die Einzelpositionen. Arbeitszeit wird im Spiel nicht separat berechnet.",9,519,slate);
     }
     void pastDevices(const std::vector<int>& kinds,int y)
     {
@@ -879,7 +893,7 @@ Text ledger(const Book& book)
         if(installation)
         {
             csv+=","+decimal(book.b.householdWp(),0)+","+decimal(book.b.totalStorage(),0)+",";
-            if(book.cost.valid) csv+=decimal(book.cost.invested);
+            if(book.cost.valid && !book.cost.missingCost) csv+=decimal(book.cost.invested);
             csv+=",";
             if(book.cost.valid && book.cost.years>=0.) csv+=decimal(book.cost.years,6);
         }
@@ -891,7 +905,7 @@ Text ledger(const Book& book)
         const int index=home.days-ago;
         return recordedDate(home,index,index==0?home.startMinute:0,true);
     };
-    for(int ago=std::min(home.days,home.recent.count);ago>0;--ago)
+    for(int ago=std::min(home.days,home.recent.size());ago>0;--ago)
         add("closed_day",start(ago),start(ago-1),home.reading(ago));
     add("today",start(0),timestamp(home),home.reading(0),decimal(home.today.gridCost(),6));
     add("simulation_total",start(home.days),timestamp(home),Life::Reading::from(home.total),decimal(home.total.gridCost(),6));

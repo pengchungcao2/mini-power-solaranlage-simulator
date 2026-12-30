@@ -162,15 +162,15 @@ void exportCheck()
     l.advance(g.cfg,g.settledPolicy,31.*24.);
     const auto annual=report::exportFiles(g,l,colors,solartext::index("uk"));
     const auto archive=read(annual.csv);
-    assert(archive.size()==45 && archive[1][1]=="2027-12-03T00:00" && archive[29][2]=="2028-01-01T00:00");
+    assert(archive.size()==47 && archive[1][1]=="2027-12-01T00:00" && archive[31][2]=="2028-01-01T00:00");
     assert(archive.back()[1]=="2028-01-01T00:00" && archive.back()[2]=="2029-01-01T00:00");
-    for(int d=1;d<=29;++d)
+    for(int d=1;d<=31;++d)
     {
         assert(archive[d][0]=="closed_day" && archive[d][12].empty() && archive[d][2]==archive[d+1][1]);
-        assert(std::abs(numeric(archive[d][3])-l.reading(30-d).pv)<1.e-6);
+        assert(std::abs(numeric(archive[d][3])-l.reading(32-d).pv)<1.e-6);
     }
-    assert(std::abs(numeric(archive[31][11])-l.total.euro())<1.e-6 && l.days==31 && l.hour==0.);
-    std::puts("Share: installation, PDF, CSV totals, monthly forecast, 29-day history, leap day and partial months OK");
+    assert(std::abs(numeric(archive[33][11])-l.total.euro())<1.e-6 && l.days==31 && l.hour==0.);
+    std::puts("Share: installation, PDF, CSV totals, monthly forecast, full history, leap day and partial months OK");
 }
 void mapReport()
 {
@@ -181,6 +181,11 @@ void mapReport()
     const auto installed=data.find("INSTALLIERT    /    ");
     assert(installed!=std::string::npos);
     const auto title=data.find("Huawei SUN2000-10K-MAP0 + LUNA2000-21-S1",installed);
+    // 95% times 98.1% European efficiency leaves a 6.805% conversion loss.
+    const double pct=100.*(1.-g.cfg.spec().conversion);
+    assert(std::abs(pct-6.805)<1.e-9);
+    assert(data.find("Systemverlust    "+report::paper::num(pct,2)+" %")!=std::string::npos);
+    assert(data.find("Systemverlust    14 %")==std::string::npos);
     assert(title!=std::string::npos && title<data.find("endstream",installed));
     std::puts("MAP0: retrofit appendix identifies the installed 10K-MAP0 and LUNA2000-21-S1.");
 }
@@ -448,8 +453,8 @@ void acRetrofit()
             start(g,l,1,2,0,Site::Tile,false,Face::Ground);
             assert(g.switchUpgradeMeter(index) && g.setUpgradePacks(index,bp7000Pack,2));
             const auto draft=report::materials(g,l,index);
-            assert(g.upgradeOffer(index).bought15() && g.upgradeOffer(index).dueCents==405958);
-            for(const auto* line:{"Solarbank Max AC","AC / Anker SOLIX BP7000","1.489,00","1.266,34","2.532,68","AC-Leitung am Speicher / 15 m","37,90","4.059,58"})
+            assert(g.upgradeOffer(index).bought15() && g.upgradeOffer(index).dueCents==405958+10290);
+            for(const auto* line:{"Solarbank Max AC","AC / Anker SOLIX BP7000","1.489,00","1.266,34","2.532,68","AC-Leitung am Speicher / 15 m","37,90","102,90","4.162,48"})
                 assert(draft.find(line)!=std::string::npos);
             assert(g.setUpgradePacks(index,bp7000Pack,0));
         }
@@ -478,12 +483,44 @@ void acRetrofit()
             assert(expanded.find("1.489,00")!=std::string::npos && expanded.find("1.266,34")!=std::string::npos);
             const auto accessory=expanded.find("AC-Leitung am Speicher / 15 m");
             assert(accessory!=std::string::npos && expanded.find("37,90")!=std::string::npos);
-            assert(expanded.find("Gutschrift f")==std::string::npos && g.upgrade.spentCents==275534+3790);
+            assert(expanded.find("Gutschrift f")==std::string::npos && g.upgrade.spentCents==275534+3790+10290);
             assert(paidDeliveries(expanded)==1); // Modules only, even after Max AC and BP7000 arrive.
             save(expanded,"MaxAC-BP7000.pdf");
         }
     }
     std::puts("AC retrofit reports: original inverter, 4 separate AC sets and prices OK");
+}
+// The DWD input already contains the complete monthly sum. Even a
+// 366-day outlook must report exactly that sum in its February column.
+void localLeapOutlook()
+{
+    Game g;
+    Life l;
+    start(g,l,0,2);
+    auto& local=g.cfg.localWeather;
+    local.cell=17;
+    local.source=g.cfg.city;
+    local.latitude=52.52;
+    local.longitude=13.405;
+    local.year=2024;
+    for(int m=0;m<12;++m)
+    {
+        local.ghi[m]=m==1?47.83:75.;
+        local.dhi[m]=.5*local.ghi[m];
+    }
+    assert(local.valid());
+    l.begin(g.cfg,g.settledPolicy,2028,1,1,0.);
+    l.autoEvents=false;
+    const auto pdf=report::pdf(g,l);
+    assert(pdf.find("Systemverlust    14 %")!=std::string::npos);
+    const auto feb=pdf.find("(02/2028) Tj");
+    assert(feb!=std::string::npos);
+    const auto march=pdf.find("(03/2028) Tj",feb);
+    assert(march!=std::string::npos);
+    const auto sun=pdf.find("("+report::paper::num(local.ghi[1])+") Tj",feb);
+    assert(sun<march);
+    assert(pdf.find("("+report::paper::num(11.*75.+local.ghi[1])+") Tj",march)!=std::string::npos);
+    std::puts("DWD outlook: February and annual horizontal radiation conserved across leap day.");
 }
 void trialWeather()
 {
@@ -555,6 +592,7 @@ void trialWeather()
 int main()
 {
     exportCheck();
+    localLeapOutlook();
     deliveryBreakdown();
     independentCircuits(); mapReport(); house(); maximum(); credits(); mixedSites(); acRetrofit(); trialWeather();
     {

@@ -62,6 +62,14 @@ if(A.view==Flow::Busy || A.view==Flow::Results || A.view==Flow::Months)
 {
     if(A.market!=solar::delivery::countryIndex() || A.revision!=solar::contract::revision() || A.powerRevision!=solar::powercontrol::revision() ||
        A.thermal!=solar::storagecycle::temperatureEnabled()) {A.begin(B);return;}
+    if(A.mathPage)
+    {
+        if(GoBack) A.mathPage=0;
+        else if(HitAdvice(adv::mathCosts)) A.mathPage=1;
+        else if(HitAdvice(adv::mathEnergy)) A.mathPage=2;
+        else if(Press(EKeys::Tab) || Press(EKeys::Left) || Press(EKeys::Right)) A.mathPage=3-A.mathPage;
+        return;
+    }
     if(GoBack)
     {
         if(A.view==Flow::Months) A.change(Flow::Results);
@@ -72,6 +80,11 @@ if(A.view==Flow::Busy || A.view==Flow::Results || A.view==Flow::Months)
     if(A.view==Flow::Busy) { A.poll(); return; }
     const auto& ReportData=A.pending->result;
     const int Total=int(ReportData.ranked.size());
+    if(A.selection>=0 && (!A.overview || A.view==Flow::Months) && HitAdvice(adv::mathOpen))
+    {
+        A.mathPage=A.view==Flow::Months?2:1;
+        return;
+    }
     if(A.view==Flow::Months) return;
     if(A.overview)
     {

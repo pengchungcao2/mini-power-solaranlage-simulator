@@ -2,7 +2,7 @@
 
 #include "SolarDesign.h"
 #include "SolarACLead.h"
-#include "SolarMeterChoice.h"
+#include "SolarMeterRetail.h"
 #include "SolarMarket.h"
 #include <vector>
 
@@ -248,10 +248,15 @@ struct UpgradeOffer
     bool historicAC() const { return (relocated || maxExpansion()) && acHalfMetres>0 && !bought15(); }
     int packCents() const { return expansion()?priceCents-freightCents-cableCents:extraCents; }
     int connections() const { return addPanel()?quantity:newDock()?2:pair() || expansion() || addAC()?1:panels; }
+    int meterCents() const
+    {
+        return commissionsMeter()?meterprice::standalone(meterProfile(),proposedMeter()):0;
+    }
     bool zendureKit() const
     {
         return unit==23 && extraPack==7 && extraPacks>=1 && extraPacks<=4 &&
-            priceCents-freightCents-cableCents==delivery::zendureSet(extraPacks);
+            (priceCents-freightCents-cableCents==delivery::zendureSet(extraPacks) ||
+             priceCents-freightCents-cableCents-meterCents()==delivery::zendureSet(extraPacks));
     }
     delivery::Shipment shipment() const
     {
@@ -275,8 +280,7 @@ struct UpgradeOffer
             const int head=delivery::deviceGrams(unit);
             largest=std::max(largest,newPacks() && head?head:grams);
         }
-        const bool meter=includesMeter() && unit>=2 && unit<=7 && unit!=3 &&
-            meterId==meterchoice::Id::ShellyPro;
+        const bool meter=meterCents()>0 && proposedMeter()==meterchoice::Id::ShellyPro;
         return {delivery::Contents::Equipment,1,largest,meter,zendureKit() && extraPacks!=3};
     }
     bool pallet() const { return shipment().pallet(); }
@@ -293,7 +297,7 @@ struct UpgradeOffer
         line(cableCents);
         line(dockCents);
         if(!zendureKit()) line(extraCents);
-        if(shipment().separateMeter) line(10290);
+        line(meterCents());
         c.vat+=delivery::tax(net,country);
         return c;
     }
