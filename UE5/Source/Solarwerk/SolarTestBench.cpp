@@ -19,6 +19,9 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/DateTime.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
 #include <cstddef>
 #include <cstring>
 
@@ -242,6 +245,51 @@ void ASolarPawn::LabBackdrop(APlayerController* PC)
         UE_LOG(LogTemp,Display,TEXT("SolarPerf lab covered=%d"),int32(LabCovered.IsValid()));
 }
 
+// Keep only equipment keys in a local preference; no customer load data
+// and no changes to the archive, profile, coins or unlock bits.
+static FString ComparisonPath(const solar::TestBench& Bench,const FString& Root)
+{
+    const auto& B=Bench.originalSetup();
+    return Root/FString::Printf(TEXT("Config/Comparison/%d-%d-%d-%d.txt"),
+        B.unit,B.count,B.watts(),int(B.tigoMask!=0));
+}
+
+void ASolarPawn::LoadLabList()
+{
+    LabPicker.close();
+    std::vector<std::string> Keys;
+    const bool Replay=CaptureGroup==12 && CaptureIndex==31;
+    if((CaptureIndex<0 && !Tour) || Replay)
+    {
+        const auto Path=ComparisonPath(TestBench,Replay?CaptureFolder:FPaths::ProjectSavedDir());
+        TArray<FString> Rows;
+        if(FFileHelper::LoadFileToStringArray(Rows,*Path) &&
+            Rows.Num()<=solar::ComparisonList::limit)
+            for(const auto& Entry:Rows) Keys.emplace_back(TCHAR_TO_UTF8(*Entry));
+    }
+    LabList.reset(TestBench,Keys);
+}
+
+bool ASolarPawn::SaveLabList()
+{
+    const bool Replay=CaptureGroup==12 && CaptureIndex==31;
+    if((CaptureIndex>=0 || Tour) && !Replay) return true;
+    const auto Target=ComparisonPath(TestBench,Replay?CaptureFolder:FPaths::ProjectSavedDir());
+    FString Data;
+    for(int I=0;I<LabList.size;++I)
+    {
+        const auto Token=solar::ComparisonList::key(TestBench,LabList.items[I]);
+        Data+=UTF8_TO_TCHAR(Token.c_str());
+        Data+=TEXT("\n");
+    }
+    auto& Files=IFileManager::Get();
+    const auto Tmp=Target+TEXT(".tmp");
+    const auto Dir=FPaths::GetPath(Target);
+    return (Files.DirectoryExists(*Dir) || Files.MakeDirectory(*Dir,true)) &&
+        FFileHelper::SaveStringToFile(Data,*Tmp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) &&
+        Files.Move(*Target,*Tmp,true);
+}
+
 void ASolarPawn::OpenTestBench()
 {
     if(AppView==8) return;
@@ -251,6 +299,7 @@ void ASolarPawn::OpenTestBench()
     {
         TestBench.setLabPasses(Profile);
         TestBench.openSession(Session,Life,AppView);
+        LoadLabList();
     }
     LabPrice=TestBench.demo?solar::economics::estimate(TestBench.originalSetup()):
         (Session.budgetCents-Session.balanceCents)*.01;
@@ -268,6 +317,8 @@ void ASolarPawn::CloseLab()
 {
     PairLift=0.f;
     LabLoads.close();
+    LabPicker.close();
+    LabMeter.Close();
     ACLane=-1;
     TestBench.cancelAC();
     for(int I=0;I<3;++I)
@@ -287,7 +338,7 @@ void ASolarPawn::CloseLab()
 void ASolarPawn::UpdateLab(double Dt)
 {
     using solartestui::Point;
-    if(LabLoads.open() || CityChoice>=0) return;
+    if(LabLoads.open() || LabPicker.open() || LabMeter.Visible || CityChoice>=0) return;
     // Show the exact destination on the click frame, even at maximum speed.
     if(!StartTime.open && !LabJumped && ACLane<0) TestBench.tick(Dt);
     LabJumped=false;
@@ -574,6 +625,73 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
     const bool Pointed=solarrun::Pointer(PC,X,Y);
     const bool Click=Pointed && Press(EKeys::LeftMouseButton);
     auto On=[&](solarfront::Rect R){return Click && R.hit(X,Y);};
+    if(LabMeter.Visible)
+    {
+        if(Press(EKeys::Escape) || On(dtuBack)) { LabMeter.Close(); return; }
+        if(LabMeter.Result && LabMeter.Result->State==FSolarDTU::EState::Waiting) return;
+        if(On(dtuFile)) { LabMeter.Browse(); return; }
+        if(On(dtuGet) || Press(EKeys::Enter)) { LabMeter.Read(); return; }
+        const FKey Numbers[]={EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,
+            EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::NumPadZero,EKeys::NumPadOne,
+            EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,EKeys::NumPadFive,EKeys::NumPadSix,
+            EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine};
+        auto& IP=LabMeter.Host;
+        const int Old=IP.Len();
+        if(Press(EKeys::BackSpace) && Old) IP.LeftChopInline(1);
+        else if(Press(EKeys::Delete)) IP.Reset();
+        else if(Old<15)
+        {
+            if(Press(EKeys::Period) || Press(EKeys::Decimal) || Press(EKeys::Comma)) IP.AppendChar('.');
+            else for(int I=0;I<20;++I) if(Press(Numbers[I])) {IP.AppendChar(TCHAR('0'+I%10));break;}
+        }
+        if(Old!=IP.Len()) LabMeter.Clear();
+        return;
+    }
+    if(LabPicker.open())
+    {
+        auto& Edit=LabPicker;
+        if(On(swapCancel) || Press(EKeys::Escape) || Press(EKeys::BackSpace))
+        { Edit.close(); LabJumped=true; return; }
+        if(On(swapApply) || Press(EKeys::Enter))
+        {
+            const int Col=Edit.column;
+            const int Before=TestBench.choice(Col);
+            if(Edit.apply(TestBench,LabList))
+            {
+                if(Before!=TestBench.choice(Col))
+                {
+                    LabStation[Col]=0;
+                    if(!LabDevice && !LabStats && !LabPlan) LabView(true);
+                    LabDirty|=1<<Col; LabLight=-999;
+                }
+                if(!SaveLabList()) Message(TEXT("Einstellungen nur für diese Sitzung aktiv."));
+                LabJumped=true;
+            }
+            return;
+        }
+        if(On(swapReset))
+        {
+            Edit.list.reset(TestBench); Edit.page=Edit.slot=Edit.filter=0;
+            return;
+        }
+        for(int I=0;I<Edit.list.size;++I) if(On(chosenModel(I))) {Edit.slot=I;return;}
+        for(int I=0;I<3;++I) if(On(swapGroup(I))) {Edit.filter=I;Edit.page=0;return;}
+        const auto Other=Edit.available(TestBench);
+        const int Pages=solar::ComparisonEditor::pages(int(Other.size()));
+        if(On(swapBack) || Press(EKeys::MouseScrollUp) || Press(EKeys::PageUp)) Edit.page=(Edit.page+Pages-1)%Pages;
+        if(On(swapNext) || Press(EKeys::MouseScrollDown) || Press(EKeys::PageDown)) Edit.page=(Edit.page+1)%Pages;
+        for(int I=0;I<solar::ComparisonEditor::pageSize;++I)
+        {
+            const int At=I+Edit.page*solar::ComparisonEditor::pageSize;
+            if(At<int(Other.size()) && On(swapModel(I)))
+            {
+                Edit.list.replace(TestBench,Edit.slot,Other[At]);
+                Edit.page=FMath::Min(Edit.page,solar::ComparisonEditor::pages(int(Edit.available(TestBench).size()))-1);
+                return;
+            }
+        }
+        return;
+    }
     if(LabLoads.open())
     {
         if(Press(EKeys::Escape) || Press(EKeys::BackSpace) || On(loadCancel))
@@ -620,6 +738,18 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
     { CloseLab(); return; }
     if(On(start) || Press(EKeys::D)) { OpenStartTime(); return; }
     const bool Pair=TestBench.upgradeView();
+    if(!Pair)
+    {
+        if(!LabAdvanced && On(origin))
+        { LabDrag=-1; LabMeter.Visible=true; return; }
+        for(int I=0;I<3;++I)
+            if(On(chooseModel(I)) || (I==0 && ((!LabAdvanced && On(models)) || Press(EKeys::M))))
+            {
+                LabDrag=-1;
+                LabPicker.show(TestBench,LabList,I);
+                return;
+            }
+    }
     if(!Pair && On(city))
     {
         LabDrag=-1;
@@ -691,6 +821,7 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
                 const double H0=TestBench.hour();
                 TestBench.open(Session.cfg,Session.settledPolicy,Life,true,TestBench.previousView,Count,Region,
                                TestBench.days,TestBench.practice(),true);
+                LoadLabList();
                 TestBench.restart(Y0,M0,D0,H0);
                 LabPrice=solar::economics::estimate(TestBench.originalSetup());
                 LabSetup=true;
@@ -814,7 +945,7 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
             const auto Key=Col==0?(Dir<0?EKeys::A:EKeys::S):
                 Col==1?(Dir<0?EKeys::Q:EKeys::E):(Dir<0?EKeys::Left:EKeys::Right);
             if(!Press(Key) && !(Pointed && control(Col,Dir,0).hit(X,Y) && RepeatStep(PC,Dir*(6200+Col)))) continue;
-            if(TestBench.cycle(Col,Dir))
+            if(LabList.step(TestBench,Col,Dir))
             {
                 LabStation[Col]=0;
                 if(!LabDevice && !LabStats && !LabPlan) LabView(true);
@@ -881,6 +1012,16 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         Round(-LeftMargin/Unit,-TopMargin/Unit,1440+2*LeftMargin/Unit,810+2*TopMargin/Unit,0,BaseTone);
     }
     else Round(0,0,1440,810,0,Background);
+    if(PlayerView.LabMeter.Visible)
+    {
+#include "SolarMeterPanel.inl"
+        return;
+    }
+    if(PlayerView.LabPicker.open())
+    {
+#include "SolarComparisonPanel.inl"
+        return;
+    }
     if(PlayerView.LabLoads.open())
     {
 #include "SolarLabSchedulePanel.inl"
@@ -919,7 +1060,11 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             Button(storageCase,Test.practice()?TEXT("Speicher: Praxis"):TEXT("Speicher: Standard"),Test.practice());
             Button(origin,TEXT("Alle wie Original"));
         }
-        else if(Test.practice()) Label(origin.center(),166,TEXT("Praxiswerte"),18,Mint,origin.w,true);
+        else
+        {
+            Button(models,Local(TEXT("Meine Auswahl"))+FString::Printf(TEXT("  ·  %d"),PlayerView.LabList.size),true);
+            Button(origin,TEXT("OpenDTU"));
+        }
         Frame(advanced,Expanded?Selected:KeyColor);
         Hover(advanced.x,advanced.y,advanced.w,advanced.h);
         for(int I=0;I<2;++I)
@@ -993,7 +1138,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
     if(!Pair)
     {
         Button(household,TEXT("Geräte und E-Auto"),Test.loadsChanged());
-        DrawFace(720,112,Local(TEXT("Shop"))+TEXT("   ·   29.12.2026"),15,Soft,310,true,0);
+        DrawFace(720,112,Local(TEXT("Shop"))+TEXT("   ·   30.12.2026"),15,Soft,310,true,0);
         if(Expanded) Label(201,112,TEXT("Ab ")+Stamp(Test.year(),Test.month(),Test.day(),Test.hour()),17,Soft,310);
     }
     const double Top=Test.peak();
@@ -1261,8 +1406,8 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         for(int Dir:{-1,1})
         {
             const auto Hit=control(Col,Dir,0);
-            if(Test.choices()>1) Hover(Hit.x,Hit.y,Hit.w,Hit.h);
-            const auto Tint=Test.choices()>1?Snow:Grid;
+            if(PlayerView.LabList.size>1) Hover(Hit.x,Hit.y,Hit.w,Hit.h);
+            const auto Tint=PlayerView.LabList.size>1?Snow:Grid;
             Line(Hit.center()-Dir*3,Hit.mid()-5,Hit.center()+Dir*2,Hit.mid(),1.7f,Tint);
             Line(Hit.center()-Dir*3,Hit.mid()+5,Hit.center()+Dir*2,Hit.mid(),1.7f,Tint);
         }
@@ -1272,7 +1417,9 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             B.map0()?FString::Printf(TEXT("MAP0 %dK  ·  %s %%  ·  %s"),B.map0KW(),
                 *Num(solar::mapSeries::model[B.map0Index()].efficiency,1),*Euros(B.map0Price())):
             FString(Units[C.unit==21 && SelectPack?20:C.unit]);
-        Typeface(PickerMid,474,ModelName,19,Snow,245,true,1);
+        const auto Selector=chooseModel(Col);
+        Hover(Selector.x,Selector.y,Selector.w,Selector.h,7);
+        Typeface(PickerMid,474,ModelName,19,Mint,231,true,1);
         if(SelectPack)
         {
             const int Pack=Test.batteryPack(Col,Station),Count=Test.batteryPacks(Col,Station);

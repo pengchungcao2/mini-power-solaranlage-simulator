@@ -1,11 +1,13 @@
 #include "../Source/Solarwerk/SolarReport.h"
 #include "../Source/Solarwerk/SolarModel.h"
 #include "../Source/Solarwerk/SolarAuxiliary.h"
+#include "../Source/Solarwerk/SolarEconomics.h"
 #include "PVLegacyCases.h"
 #include "../Source/Solarwerk/SolarPdf.inl"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
+#include <filesystem>
 
 using namespace solar;
 namespace
@@ -76,6 +78,99 @@ void save(const std::string& data,const char* path)
     std::ofstream out(path,std::ios::binary);
     out.write(data.data(),std::streamsize(data.size()));
     assert(out);
+}
+// An export must be safe to share with someone who never asked for a
+// floor plan, city or appliance schedule. The PNG is drawn on Windows;
+// its input ledger and the comma-delimited data are portable.
+void exportCheck()
+{
+    const report::CardStyle colors{0xffffffffu,0xffeef3f7u,0xff16242eu,0xff5d6f7bu,0xff00a8eau,
+                                  0xff0077b8u,0xffe6edf3u,0xff16242eu,0xff00a8eau,
+        (std::filesystem::path(__FILE__).parent_path()/"../Content/Brand/MiniPower.png").wstring()};
+    Game g;
+    Life l;
+    const auto empty=report::exportFiles(g,l,colors);
+    assert(empty.pdf.empty() && empty.png.empty() && empty.csv.empty());
+    start(g,l,2,4,0,Site::Tile,false,Face::Ground);
+    const auto kit=auxiliary::plan(g,{2,1,0,0},&l);
+    assert(kit.ready() && auxiliary::install(g,l,kit.order));
+    l.advance(g.cfg,g.settledPolicy,3.25);
+    const auto forecast=economics::Cache{}.live(g,g.settledPolicy,l);
+    const auto files=report::exportFiles(g,l,colors);
+    assert(files.pdf==report::pdf(g,l));
+    assert(files.pdf.find(" von "+report::paper::num(g.cfg.totalStorage()*.001)+" kWh")!=std::string::npos);
+    assert(files.csv.find(weather::names[g.cfg.city])==std::string::npos &&
+           files.png.find(weather::names[g.cfg.city])==std::string::npos);
+#ifdef _WIN32
+    assert(files.png.starts_with("\x89PNG\r\n\x1a\n") && files.png.size()>10000);
+    assert(files.png.substr(16,8)==std::string("\0\0\x04\x38\0\0\x05\x46",8)); // 1080 x 1350
+    std::ofstream("Share.png",std::ios::binary)<<files.png;
+#endif
+    std::ofstream("Ledger.csv",std::ios::binary)<<files.csv;
+    auto read=[](std::string_view csv)
+    {
+        std::vector<std::vector<std::string_view>> result;
+        while(!csv.empty())
+        {
+            const auto nl=csv.find("\r\n");
+            assert(nl!=std::string_view::npos);
+            auto row=csv.substr(0,nl);
+            csv.remove_prefix(nl+2);
+            auto& cols=result.emplace_back();
+            for(;;)
+            {
+                const auto comma=row.find(',');
+                cols.push_back(row.substr(0,comma));
+                if(comma==std::string_view::npos) break;
+                row.remove_prefix(comma+1);
+            }
+            assert(cols.size()==17);
+        }
+        return result;
+    };
+    auto numeric=[](std::string_view value)
+    {
+        double n=0.;
+        const char* end=value.data()+value.size();
+        const auto parse=std::from_chars(value.data(),end,n);
+        assert(parse.ec==std::errc{} && parse.ptr==end && std::isfinite(n));
+        return n;
+    };
+    const auto rows=read(files.csv);
+    assert(rows.size()==17 && rows[0][0]=="period" && rows[1][0]=="today" && rows[2][0]=="simulation_total");
+    assert(rows[1][1]=="2028-02-29T08:00" && rows[1][2]=="2028-02-29T11:15");
+    assert(std::abs(numeric(rows[2][11])-l.total.euro())<1.e-6);
+    const auto& year=rows.back();
+    assert(year[0]=="forecast_year" && year[1]==rows[1][2] && year[2]=="2029-02-28T11:15");
+    assert(numeric(year[13])==g.cfg.householdWp() && numeric(year[14])==g.cfg.totalStorage());
+    assert(forecast.valid && std::abs(numeric(year[15])-forecast.invested)<1.e-6 &&
+           std::abs(numeric(year[11])-forecast.annual)<1.e-6 && std::abs(numeric(year[16])-forecast.years)<1.e-6);
+    for(int col=3;col<=12;++col)
+    {
+        double sum=0.;
+        for(int m=3;m<=15;++m)
+        {
+            assert(rows[m][0]=="forecast_month" && rows[m][1]==rows[m-1][2]);
+            sum+=numeric(rows[m][col]);
+        }
+        assert(rows[15][2]==year[2] && std::abs(sum-numeric(year[col]))<.000008);
+    }
+
+    // Roll the recent-day ring over both a month and year boundary.
+    l.begin(g.cfg,g.settledPolicy,2027,12,1,0.);
+    l.autoEvents=false;
+    l.advance(g.cfg,g.settledPolicy,31.*24.);
+    const auto annual=report::exportFiles(g,l,colors,solartext::index("uk"));
+    const auto archive=read(annual.csv);
+    assert(archive.size()==45 && archive[1][1]=="2027-12-03T00:00" && archive[29][2]=="2028-01-01T00:00");
+    assert(archive.back()[1]=="2028-01-01T00:00" && archive.back()[2]=="2029-01-01T00:00");
+    for(int d=1;d<=29;++d)
+    {
+        assert(archive[d][0]=="closed_day" && archive[d][12].empty() && archive[d][2]==archive[d+1][1]);
+        assert(std::abs(numeric(archive[d][3])-l.reading(30-d).pv)<1.e-6);
+    }
+    assert(std::abs(numeric(archive[31][11])-l.total.euro())<1.e-6 && l.days==31 && l.hour==0.);
+    std::puts("Share: installation, PDF, CSV totals, monthly forecast, 29-day history, leap day and partial months OK");
 }
 void mapReport()
 {
@@ -405,6 +500,7 @@ void trialWeather()
 }
 int main()
 {
+    exportCheck();
     independentCircuits(); mapReport(); house(); maximum(); credits(); mixedSites(); acRetrofit(); trialWeather();
     {
         Game studio;

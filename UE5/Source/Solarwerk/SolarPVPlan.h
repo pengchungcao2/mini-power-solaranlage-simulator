@@ -19,10 +19,16 @@ using Index=std::uint8_t;
 constexpr int panelCapacity=40, groupCapacity=12;
 constexpr int rowCount=int(sizeof(pvdata::devices)/sizeof(pvdata::devices[0]));
 static_assert(rowCount<255);
-constexpr Index device(std::string_view key)
+// EcoFlow publishes a separate 430 W limit when a single PV input is
+// occupied. Its two-input setup must keep the normal tracker limits.
+constexpr int connectedMode(std::string_view key,int count)
+{
+    return count==1 && key=="streammicro"?1:0;
+}
+constexpr Index device(std::string_view key,int mode=0)
 {
     for(int i=0;i<rowCount;++i)
-        if(pvdata::devices[i].mode==0 && pvdata::devices[i].id==key) return Index(i);
+        if(pvdata::devices[i].mode==mode && pvdata::devices[i].id==key) return Index(i);
     return Index(rowCount);
 }
 constexpr std::string_view installed(int unit,int mapIndex)
@@ -288,7 +294,7 @@ template<class B> Plan plan(const B& b)
         const int head=trial?0:b.stationFor(i);
         if(head<0 || head>=3) return {};
         const auto key=trial?std::string_view(model->key):installed(b.stationUnit(head),mapIndex);
-        const auto row=device(key);
+        const auto row=device(key,connectedMode(key,b.count));
         if(row>=rowCount) return {};
         const int string=series?slot*strings/b.count:0;
         const int pin=series?pins[string]:trial?slot:b.inputFor(i);

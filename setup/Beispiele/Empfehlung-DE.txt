@@ -1,0 +1,111 @@
+Mini Power  |  Empfehlung für dein Zuhause
+
+Freies Spiel → Standort und Haus → Verbrauch eingeben
+Für die gewohnte Geräteauswahl „Selbst planen“ wählen.
+
+1. Jahresverbrauch und Mindestlast von 22 bis 6 Uhr eintragen.
+   Auf die Zahl klicken und tippen oder mit + und − ändern.
+   „Geräte im Jahresverbrauch enthalten“ verteilt den Jahresverbrauch.
+   Ein Klick wechselt zu „Geräte zusätzlich zum Jahresverbrauch“.
+   Dann addiert das Spiel die aufgeführten Geräte zur Grundmenge.
+   Die Mindestlast wird nur ergänzt, soweit sie nachts noch fehlt.
+
+2. Unter „Gerät hinzufügen“ den mittleren Verbrauch während des Betriebs
+   in Watt, die Anzahl und die Tage pro Woche einstellen. Beginn und Ende
+   mit vier Ziffern eingeben, z. B. 2230 und 0130 für einen Betrieb über
+   Mitternacht. Für zwei Zeitfenster dasselbe Gerät zweimal eintragen.
+   Bei einem Elektroauto die Leistung am Netzanschluss angeben.
+   Die Werte der Geräte sind Beispiele. Für thermostatgeregelte Geräte
+   die Einschaltdauer berücksichtigen.
+
+3. Alternativ ein vollständiges Verbrauchsjahr aus einer CSV-Datei wählen,
+   Summe prüfen und bestätigen. Die Datei ersetzt die Handangaben nur für
+   die aktuelle Berechnung. Die manuelle Eingabe bleibt erhalten.
+   Die Beispieldatei enthält ausschließlich erfundene Daten.
+
+4. Unter „Stromtarif“ Arbeitspreis und Einspeisevergütung in ct/kWh sowie
+   den Grundpreis in €/Jahr eintragen. 10 € im Monat entsprechen 120 € im
+   Jahr. Den Grundpreis nur einmal je Vertrag ansetzen. Bei unverändertem
+   Tarif kürzt er sich beim Vergleich der Ersparnis heraus.
+
+5. „Berechnen“ vergleicht passende Anlagen am gewählten Standort.
+   Die kürzeste Amortisationszeit steht zuerst. Ohne Speicher erscheint
+   pro Modultyp jeweils die beste passende Variante. Für die Hochrechnung
+   bleiben Nutzung, Ertrag und Tarif gleich. Alterung, Finanzierung,
+   zusätzliche Montage-, Versand- und laufende Kosten sind in dieser
+   Rechnung nicht berücksichtigt.
+   Die Speicher-Mehrkosten beziehen sich auf dieselben Module ohne Speicher.
+   Bei Solarbank 3 / 4 wechselt die Modellschaltfläche zur gleichen Anlage
+   mit dem jeweils anderen Gerät. „Monatswerte“ zeigt die Energiemengen.
+   Der Speicher gilt ab 99 % seiner nutzbaren Kapazität als voll.
+
+6. Die Liste ist nach Amortisationszeit sortiert. Filter für Speicher, Module und
+   Amortisationszeit sind optional. Das Budget schränkt die Liste nicht ein.
+   „Im Plan öffnen“ übernimmt die gewählte Anlage.
+   Die Vorschau verwendet dasselbe Lastprofil und denselben Stromtarif.
+   Speichern und Laden übernimmt keine Messreihe. Im laufenden Spiel
+   bestimmen die Geräte im Haus den Verbrauch. Es wird nichts bestellt.
+
+Für bereits montierte Geräte „Optimieren“ öffnen. Eine separate
+Balkonanlage wird gemeinsam mit dem Haus abgerechnet. Der Power Dock
+mit Solarbank 4 Pro und Max ist ein eigenes Simulationsszenario mit
+gemeinsamem 800-W-Limit im normalen Betrieb. Verfügbarkeit, Firmware, Lieferumfang, Anschluss
+und Standort vor einem realen Kauf prüfen lassen.
+
+Leistungsgrenzen im Dauerbetrieb
+Tab → 2 → 4 öffnet die Schaltfläche „Leistung“. Lade- und Entladeleistung
+getrennt von 200 W bis zur Gerätegrenze einstellen. Die Pfeiltasten ändern
+den Wert um 1 W, mit linker Umschalttaste um 100 W. Ganz rechts folgt
+die Grenze automatisch der Hardware. „Übernehmen“ bestätigt die Auswahl.
+„Standardwerte“ und „Übernehmen“ stellen die Vorgaben wieder her.
+Die Einstellungen gelten bis zur Rückkehr ins Hauptmenü.
+
+Mit Power Dock lässt sich „Mehr Leistung im Tarifvergleich“ einschalten.
+Nach „Übernehmen“ auf der Speicherseite mit Enter den Vergleich öffnen.
+Die drei Zeilen zeigen Solarstrom allein, Netzladen im Zeitfenster und
+intelligentes Laden. Der Power Dock nutzt die stündlichen Bruttopreise von
+aWATTar HOURLY 2025. Ohne Dock zeigt die App den Spotmarkt 2025.
+Das Spiel ruft keine Live-Preise ab und steuert keine realen Geräte.
+Die jährliche Differenz bezieht sich auf die erste Zeile bei denselben
+Leistungsgrenzen.
+
+Bei zwei Solarbank 3 Pro rechnen wir bis 2 × 1.200 W. Bei 4 Pro + Max sind
+2.500 + 3.500 W eine Modellannahme. Die Summen sind keine garantierten
+Ladeleistungen und keine Freigabe für einen bestimmten Netzanschluss.
+Je nach Ladezustand, Temperatur, Verbrauch und freien Reserven fließt
+weniger. Die höhere Leistung gilt nur für den Tarifvergleich. Der normale
+Betrieb und die PV-Einspeisegrenze bleiben unverändert.
+
+Lieferung und Montage
+Der Fahrer stellt die Ware ab und fährt weiter. Beim Ausbau unter
+„Optimieren“ wartest du nach der Lieferung auf keine weitere Person.
+Mit „Selbst auspacken“ öffnest du die Lieferung. Starte die weiteren
+Schritte über die angezeigte Schaltfläche oder mit E bzw. Enter.
+Beim Koppeln der Geräte kannst du auch direkt auf den freien Stecker
+mit der gelben Markierung klicken. Jede Verbindung benötigt eine eigene
+Aktion. Wenn alle Leitungen angeschlossen sind, starte den Funktionstest.
+Diese Schritte beschreiben nur die Bedienung im Spiel.
+
+Vergleich und Messwerte
+Klicke in A, B oder C auf den Modellnamen. Markiere links einen der zwölf
+Plätze, wähle rechts ein Gerät und klicke auf „Übernehmen“. Freigeschaltete
+Modelle stehen unter „Weitere Marken“ und „Ruhmeshalle“. Die Liste zeigt
+nur passende Geräte. Darum können Plätze fehlen. „Standard“ holt die
+Startliste zurück. Esc verwirft Änderungen an der Liste.
+
+Öffne „OpenDTU“ in der einfachen Ansicht. Die Datei OpenDTU-Beispiel.json
+enthält erfundene Werte für einen Wechselrichter. Die Anzeige sollte
+615,5 W AC und 3,204 kWh Tagesertrag ergeben. Bei einer echten Datei gilt
+der Messzeitpunkt der Aufnahme. Das Alter in Sekunden bezieht sich auf
+diesen Zeitpunkt und sagt nichts über das Alter der Datei aus.
+Für einen neuen Messpunkt auf deinem vertrauten Heimnetz die private
+IPv4-Adresse der OpenDTU eingeben und „Jetzt lesen“ wählen. Ein Klick löst
+einen einzigen lokalen HTTP-Abruf von /api/livedata/status aus. Falls die
+OpenDTU eine Anmeldung verlangt, nutze eine selbst exportierte JSON-Datei.
+Das Spiel speichert keine Zugangsdaten. Die Leistung ist nur bei gleicher
+Uhrzeit, Wetterlage und Anlagenkonfiguration sinnvoll vergleichbar.
+
+In der laufenden Anlage speichert R ein PDF, eine CSV-Datei und eine
+PNG-Karte in Solarwerk/Saved/Berichte. Die PNG-Karte eignet sich zum
+Teilen. Standort und Nutzungszeiten bleiben privat. Die Werte stammen aus
+der jeweiligen Simulation. Bitte prüfe PDF und CSV vor dem Weitergeben.

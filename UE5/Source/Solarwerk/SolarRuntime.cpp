@@ -3185,6 +3185,10 @@ void ASolarPawn::RoomCamera()
     const bool Zoom=Room.zoom && Room.selected>=0 && Room.selected<Life.items();
     const bool Full=Room.placing() || Room.browsing;
     const double Az=Full?0.:RoomYaw;
+    int32 ScreenWidth=0,ScreenHeight=0;
+    if(auto* ControllerForRoom=Cast<APlayerController>(GetController()))
+        ControllerForRoom->GetViewportSize(ScreenWidth,ScreenHeight);
+    const double Aspect=ScreenWidth>0 && ScreenHeight>0?double(ScreenWidth)/ScreenHeight:16./9.;
     double Bearing=180.-Az,Elev=Full?65.:57.+RoomTilt;
     auto Aim=Base+FVector(B.design.centre(),0.,72.);
     double D=B.design.custom?870.:1390.;
@@ -3258,7 +3262,10 @@ void ASolarPawn::RoomCamera()
     RoomBearing=FRotator::NormalizeAxis(RoomBearing+FRotator::NormalizeAxis(Bearing-RoomBearing)*Alpha);
     RoomElevation=FMath::Lerp(RoomElevation,Elev,Alpha);
     RoomDistance=FMath::Lerp(RoomDistance,D,Alpha);
-    Eye=RoomAim+FRotator(RoomElevation,RoomBearing,0.).Vector()*RoomDistance;
+    // Use the current arm and target even during a resize or zoom transition.
+    const double MinElevation=apartment::roomMinElevation(Aspect,RoomDistance,RoomAim.Z-Base.Z+24.6,
+        B.design.roomDepth,B.design.roomWidth);
+    Eye=RoomAim+FRotator(FMath::Max(MinElevation,RoomElevation),RoomBearing,0.).Vector()*RoomDistance;
     Look=(RoomAim-Eye).Rotation();
 }
 
@@ -3786,7 +3793,7 @@ void ASolarPawn::Animate()
     {
         const FVector Center=WorldPoint(G.working(G.index).local(G.index,G.shiftU,G.shiftV,5.));
         const FQuat FinalPose=FRotator(B.tilt(),B.angle(G.index),0.).Quaternion()*FRotator(0.,G.skew,0.).Quaternion();
-        const double U=FMath::Clamp(DropAge/.38,0.,1.);
+        const double U=solarmotion::releasePanel(DropAge).travel;
         const double Ease=U*U*(3.-2.*U);
         Moving->SetActorLocationAndRotation(FMath::Lerp(DropStart.GetLocation(),Center,Ease)+FVector(0,0,20.*U*(1.-U)),
             FQuat::Slerp(DropStart.GetRotation(),FinalPose,Ease));
@@ -3820,7 +3827,10 @@ void ASolarPawn::Animate()
     {
         const double Elapsed=G.step==Step::Carry?CarryAge:G.holdingStone || G.holdingLadder?PickupAge:
             G.step==Step::Ladder && G.ladderSet?DropAge:Phase;
-        WorkerHands->Hands(G,HandEye,HandLook,Elapsed,Moving->GetActorTransform(),Tool->GetActorTransform());
+        // Grip the same rim as in Carry. The target pose can be several metres away.
+        const bool Release=G.step==Step::Align && !B.balcony();
+        WorkerHands->Hands(G,HandEye,HandLook,Release?DropAge:Elapsed,
+            Release?DropStart:Moving->GetActorTransform(),Tool->GetActorTransform());
     }
 }
 

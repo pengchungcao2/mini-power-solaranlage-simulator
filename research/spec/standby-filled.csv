@@ -124,9 +124,12 @@ hms1600,inverter,Hoymiles,Hoymiles HMS-1600-4WB,micro,0,0.05,0.05,0.00,0.05,bran
 hms2000,inverter,Hoymiles,Hoymiles HMS-2000-4WB,micro,0,0.05,0.05,0.00,0.05,brand_mean,1,hms2000,HMS,同系列数据表值
 ez1m,inverter,APsystems,APsystems EZ1-M,micro,0,0.02,0.02,0.00,0.02,manufacturer,1,ez1m,EZ1,数据表：夜间 20 mW
 sunm80g4,inverter,Deye,Deye SUN-M80G4-EU-Q0,micro,0,0.05,0.05,0.00,0.05,manufacturer,1,sunm80g4,SBL,厂家值约 50 mW，经对比文章转述
-neo800mx,inverter,Growatt,Growatt NEO 800M-X,micro,0,0.05,0.05,0.00,0.05,class_mean,6,hms800|hms1600|hms2000|ez1m|sunm80g4|EcoFlow STREAM 800,HMS|EZ1|SBL,微型逆变器数据表夜间功耗的均值
-evt800b,inverter,Envertech,Envertech EVT800-B,micro,0,0.05,0.05,0.00,0.05,class_mean,6,hms800|hms1600|hms2000|ez1m|sunm80g4|EcoFlow STREAM 800,HMS|EZ1|SBL,微型逆变器数据表夜间功耗的均值
-bdm600x,inverter,NEP,NEP BDM-600X,micro,0,0.05,0.05,0.00,0.05,class_mean,6,hms800|hms1600|hms2000|ez1m|sunm80g4|EcoFlow STREAM 800,HMS|EZ1|SBL,微型逆变器数据表夜间功耗的均值
+neo800mx,inverter,Growatt,Growatt NEO 800M-X,micro,0,0.05,0.05,0.00,0.05,class_mean,6,hms800|hms1600|hms2000|ez1m|sunm80g4|streammicro,HMS|EZ1|SBL,微型逆变器数据表夜间功耗的均值
+evt800b,inverter,Envertech,Envertech EVT800-B,micro,0,0.05,0.05,0.00,0.05,class_mean,6,hms800|hms1600|hms2000|ez1m|sunm80g4|streammicro,HMS|EZ1|SBL,微型逆变器数据表夜间功耗的均值
+bdm600x,inverter,NEP,NEP BDM-600X,micro,0,0.05,0.05,0.00,0.05,class_mean,6,hms800|hms1600|hms2000|ez1m|sunm80g4|streammicro,HMS|EZ1|SBL,微型逆变器数据表夜间功耗的均值
+streammicro,inverter,EcoFlow,EcoFlow STREAM 800,micro,0,0.06,0.06,0.00,0.06,manufacturer,1,streammicro,EF-800,EF-PS-800 手册第 4 页给出夜间损耗 < 60 mW，表内取上界
+sunm60g4,inverter,Deye,Deye SUN-M60G4-EU-Q0,micro,0,0.05,0.05,0.00,0.05,brand_mean,1,sunm80g4,SBL,同系列 M80 的夜间功耗估算。未找到本功率档的独立夜测。
+sunm100g4,inverter,Deye,Deye SUN-M100G4-EU-Q0,micro,0,0.05,0.05,0.00,0.05,brand_mean,1,sunm80g4,SBL,同系列 M80 的夜间功耗估算。未找到本功率档的独立夜测。
 sun2000map0,inverter,Huawei,Huawei SUN2000-5..12K-MAP0,hybrid,0,5.50,5.50,0.00,5.50,manufacturer,1,sun2000map0,HWD|HWN,数据表：夜间 < 5.5 W；启用 PID 修复时 < 10 W
 sun2000mb0,inverter,Huawei,Huawei SUN2000-15K-MB0,hybrid,0,5.50,5.50,0.00,5.50,manufacturer,1,sun2000mb0,HWN,厂家夜间功耗说明：< 5.5 W
 hit10lg3,inverter,Hoymiles,Hoymiles HIT-10L-G3,hybrid,0,5.50,5.50,0.00,5.50,class_mean,2,sun2000map0|sun2000mb0,HWD|HWN|HIT,不带电池时的夜间功耗，取已知混合逆变器数据表值；数据表与手册未列待机

@@ -11,23 +11,53 @@
                     const double H=SelectedItem>=0?(W.alongX?35.:38.):W.alongX?68.:81.;
                     const int Sill=FloorStyle<3?Timber:Iron;
                     const int Trim=Active?OutlineObject:Timber;
-                    // The drawing joins centre lines. End the shorter cutaway
-                    // at the plaster of a through wall, not inside its plinth.
+                    // End a T at the plaster of the through wall. In an L
+                    // both walls may end on their centre lines. Only remove
+                    // the shared part from the lower wall, leaving its
+                    // exposed half intact. This is independent of draw order.
+                    struct CornerCut { double Left,Right,Low,High; };
+                    std::vector<CornerCut> Cuts;
                     double BeginAt=0.,EndAt=W.length;
                     for(const auto& CrossWall:Design.walls)
                     {
                         if(CrossWall.floor!=Floor || CrossWall.alongX==W.alongX) continue;
                         const double Axis=W.alongX?W.y:W.x;
-                        if(CrossWall.start()>Axis-Thick*.5 || CrossWall.end()<Axis+Thick*.5) continue;
                         const double U=(W.alongX?CrossWall.x:CrossWall.y)-W.start();
-                        if(std::abs(U)<=Thick*.5) BeginAt=FMath::Max(BeginAt,U+Thick*.5);
-                        if(std::abs(U-W.length)<=Thick*.5) EndAt=FMath::Min(EndAt,U-Thick*.5);
+                        const double Lo=CrossWall.start()-Axis,Hi=CrossWall.end()-Axis;
+                        constexpr double R=Thick*.5;
+                        if(U<=-R || U>=W.length+R || Lo>=R || Hi<=-R) continue;
+                        const bool ClipHere=Lo<=-R && Hi>=R && (U<=R || U>=W.length-R);
+                        const bool ClipOther=U>=R && U<=W.length-R && (Lo>=-R || Hi<=R);
+                        if(ClipOther && (!ClipHere || !W.alongX)) continue;
+                        if(ClipHere)
+                        {
+                            if(U<=R) BeginAt=FMath::Max(BeginAt,U+R);
+                            if(U>=W.length-R) EndAt=FMath::Min(EndAt,U-R);
+                        }
+                        else if(W.alongX) Cuts.push_back({U-R,U+R,Lo,Hi});
                     }
                     auto Slice=[&](double U,double V,double Z,double D,double A,double Height,int Tone)
                     {
-                        if(D<.01 || A<.01) return;
-                        if(W.alongX) Block(W.start()+U,W.y+V,Z,D,A,Height,Tone);
-                        else Block(W.x+V,W.start()+U,Z,A,D,Height,Tone);
+                        auto Emit=[&](auto&& Self,int Next,double X0,double X1,double Y0,double Y1)->void
+                        {
+                            if(X1-X0<.01 || Y1-Y0<.01) return;
+                            for(int J=Next;J<int(Cuts.size());++J)
+                            {
+                                const auto& Cut=Cuts[J];
+                                const double L=FMath::Max(Cut.Left,X0),R=FMath::Min(Cut.Right,X1);
+                                const double Lo=FMath::Max(Cut.Low,Y0),Hi=FMath::Min(Cut.High,Y1);
+                                if(L>=R || Lo>=Hi) continue;
+                                Self(Self,J+1,X0,L,Y0,Y1);
+                                Self(Self,J+1,R,X1,Y0,Y1);
+                                Self(Self,J+1,L,R,Y0,Lo);
+                                Self(Self,J+1,L,R,Hi,Y1);
+                                return;
+                            }
+                            const double P0=W.start()+(X0+X1)*.5,P1=(Y0+Y1)*.5;
+                            if(W.alongX) Block(P0,W.y+P1,Z,X1-X0,Y1-Y0,Height,Tone);
+                            else Block(W.x+P1,P0,Z,Y1-Y0,X1-X0,Height,Tone);
+                        };
+                        Emit(Emit,0,U-D*.5,U+D*.5,V-A*.5,V+A*.5);
                     };
                     auto Splice=[&](double Low,double High)
                     {

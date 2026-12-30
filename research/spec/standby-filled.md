@@ -1,10 +1,10 @@
 # 储能、逆变器与微逆的自耗电（待机功率）
 
-核对日期 2026-12-29，市场以德国为准。本表接在 [第 7 项](storage-parameters.md) 的 [storage-standby.csv](storage-standby.csv) 之后：那张表只给 48 台插电式储能留了读数或参考值，其余 72 行空着，也没有逆变器和微逆。这里把 134 个设备全部填上数，并且把这部分耗电接进了计算。
+德国市场资料于 2026-12-29 核对，2026-12-30 补入 3 款微逆。原始 [storage-standby.csv](storage-standby.csv) 仅含 48 台插电式储能的读数或参考值，另有 72 行空缺。下表覆盖储能、逆变器、微逆和优化器，共 138 行。
 
 - 数据： [standby-filled.csv](standby-filled.csv)，由 [generate-standby-filled.py](generate-standby-filled.py) 从旧表和本次查到的读数生成，同时写出游戏用的 `UE5/Source/Solarwerk/SolarStandbyData.inl`。改数只改脚本里的表，再跑一次脚本。
 - 每行两个功率：`awake_w` 是开机但既不充也不放时整机的自耗（`awake_grid_w` 取自电网，`awake_battery_w` 取自电芯）；`rest_w` 是电放到下限以后的自耗，能休眠的机器取休眠值，没有休眠读数的沿用 `awake_w`。
-- `basis` 四种：`measured` 测评或带仪表的实测，`user_report` 论坛用户读数，`manufacturer` 厂家数据表或手册，`brand_mean` 同品牌同类已知型号的均值，`class_mean` 同类全部已知型号的均值。`ids` 列出均值用了哪些型号，`n` 是个数。
+- `basis` 包括五种依据，`measured` 为测评或带仪表的实测，`user_report` 为论坛用户读数，`manufacturer` 为厂家数据表或手册，`brand_mean` 为同品牌同类已知型号的均值，`class_mean` 为同类全部已知型号的均值。`ids` 列出均值用了哪些型号，`n` 是个数。
 
 ## 覆盖情况
 
@@ -12,18 +12,18 @@
 |---|---:|
 | 测评实测 | 25 |
 | 论坛用户读数 | 11 |
-| 厂家数据表或手册 | 6 |
-| 同品牌均值 | 26 |
-| 同类均值 | 66 |
-| 合计 | 134 |
+| 厂家数据表或手册 | 7 |
+| 同品牌均值 | 28 |
+| 同类均值 | 67 |
+| 合计 | 138 |
 
-也就是 42 个设备有自己的读数或厂家值，92 个按均值。分组看：
+43 台有本机读数或厂家值，95 台按均值估算。
 
 - **插电式储能 48 台**：24 台实测，1 台厂家值（CONOW CBE2000 Pro，手册 11.5 W），其余按品牌均值——Anker 7.95 W（4 台），EcoFlow 6.05 W（4 台），Zendure 4.38 W（8 台），Hoymiles 5.95 W（2 台），Marstek 6.19 W（3 台）——再没有的按同类 24 台的均值 6.09 W。
 - **直流耦合旧机 8 台**：只有 Zendure PVHub 有一条用户读数（约 10 W），同品牌其余几台沿用；Anker E1600 和 Marstek B2500 没查到任何数，按各自品牌插电式机型的均值，全部记在电芯一侧。
 - **扩展电池包 24 个**：每包 1.37 W，是 RCT 每模块 0.6 W（HTW 2026）和 Marstek Jupiter C Plus 带一个扩展包时两台合计 4.27 W 这两条的均值。只算电池管理，不重复算主机。
 - **机架式和高压电池 39 行、工商业 4 行**：这些要和混合逆变器配成一套才工作，所以给的是整套系统放空时的待机。Huawei LUNA2000 用厂家的逆变器夜间功耗（< 5.5 W）加论坛读数：电池没进待机时约 50 W，到最低 SOC 后 10–20 W 取 15 W。其余品牌都没有公开数，取 HTW Berlin 2026 年储能检测文中点了名的五个读数的均值 17.8 W（SAX Power 4 W，Fox ESS 4 W，KOSTAL 5 W，SMA 12 W，一台匿名机 64 W）。HTW 的区间是 4–64 W，所以这一组的不确定性最大。工商业柜另有温控辅助用电，表里的数偏低。
-- **微逆 8 台**：Hoymiles HMS 数据表 < 50 mW，APsystems EZ1-M 20 mW，Deye SUN-M80G4 约 50 mW；Growatt、Envertech、NEP 三台没查到，取均值 0.05 W。一年不到 0.5 kWh，可以忽略。
+- **微逆 11 台**。Hoymiles HMS 数据表给出小于 50 mW，APsystems EZ1-M 为 20 mW，Deye SUN-M80G4 约 50 mW，M60 和 M100 沿用同系列估值。EcoFlow STREAM 800 的 [EF-800 安全资料第 4 页](https://vendomnia.com/media/pdf/b5/af/18/EcoFlow-STREAM-Microinverter-Safety-Instructions_en-de-fr_V1-2.pdf#page=4)给出小于 60 mW，表内按上界记。Growatt、Envertech、NEP 三台取均值 0.05 W。
 - **混合逆变器 6 台**（不带电池时）：Huawei MAP0 和 MB0 厂家值 < 5.5 W；Hoymiles HIT 的数据表和手册都没列，沿用 5.5 W。
 
 ## 这次查到的新读数

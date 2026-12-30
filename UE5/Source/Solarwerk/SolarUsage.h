@@ -2,6 +2,7 @@
 
 #include "SolarClimate.h"
 #include "SolarDesign.h"
+#include "SolarUsageIntervals.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -132,6 +133,7 @@ inline bool adjust(Entry& e,Control control,int delta)
 struct Result
 {
     std::vector<double> wh;
+    Timeline intervals;
     double listedKWh=0.,nightKWh=0.,totalKWh=0.,requiredKWh=0.;
     bool valid=false,exceeds=false;
 };
@@ -189,12 +191,17 @@ inline Result calculate(const Schedule& s,bool fromDevices=false)
         }
     }
     std::array<double,168> appliances{},floor{};
+    std::array<std::vector<Interval>,168> patterns;
     double power=0.;
     for(int t=0;t<week;++t)
     {
         power+=changes[t];
         appliances[t/60]+=power;
         if(detail::night(t/60%24) && power<s.nightW) floor[t/60]+=s.nightW-power;
+        const double actual=detail::night(t/60%24)?std::max(power,s.nightW):power;
+        auto& pattern=patterns[t/60];
+        if(pattern.empty() || pattern.back().watts!=actual) pattern.push_back({0,1,actual});
+        else ++pattern.back().minutes;
     }
     constexpr int hours=365*24;
     double added=0.,weight=0.;
@@ -213,22 +220,26 @@ inline Result calculate(const Schedule& s,bool fromDevices=false)
     {
         r.totalKWh=r.listedKWh+r.nightKWh;
         r.valid=r.listedKWh>0. && std::isfinite(r.totalKWh*1000.);
-        if(!r.valid) r.wh.clear();
-        return r;
     }
-    // In total mode the bill already contains the listed loads. In base
-    // mode the entered household demand excludes just the listed loads.
-    r.requiredKWh=(s.total?r.listedKWh:0.)+r.nightKWh;
-    r.totalKWh=s.annualKWh+(s.total?0.:r.listedKWh);
-    r.exceeds=r.requiredKWh>s.annualKWh+1.e-8;
-    if(r.exceeds || !std::isfinite(r.totalKWh*1000.) || r.totalKWh<=0.)
+    else
     {
-        r.wh.clear();
-        return r;
+        // In total mode the bill already contains the listed loads. In base
+        // mode the entered household demand excludes just the listed loads.
+        r.requiredKWh=(s.total?r.listedKWh:0.)+r.nightKWh;
+        r.totalKWh=s.annualKWh+(s.total?0.:r.listedKWh);
+        r.exceeds=r.requiredKWh>s.annualKWh+1.e-8;
+        r.valid=!r.exceeds && std::isfinite(r.totalKWh*1000.) && r.totalKWh>0.;
     }
-    const double scale=std::max(0.,s.annualKWh-r.requiredKWh)*1000./weight;
-    for(int h=0;h<hours;++h) if(!detail::night(h%24)) r.wh[h]+=scale*weather::load[h%24];
-    r.valid=true;
+    if(!r.valid) {r.wh.clear();return r;}
+    const double scale=fromDevices?0.:std::max(0.,s.annualKWh-r.requiredKWh)*1000./weight;
+    r.intervals.reserve(hours);
+    for(int h=0;h<hours;++h)
+    {
+        const double base=detail::night(h%24)?0.:scale*weather::load[h%24];
+        r.wh[h]+=base;
+        for(const auto& item:patterns[(h+detail::januaryFirst*24)%168])
+            r.intervals.push_back({h,item.minutes,item.watts+base});
+    }
     return r;
 }
 }

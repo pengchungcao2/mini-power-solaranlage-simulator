@@ -44,7 +44,7 @@ bool SolarPaintPortrait(ASolarSet& Stage,int Source,int Id,int Variant)
         Item.count=0; // no connected PV string or service leads on the stage
         const double Plinth=Item.unit==7?8.:18.;
         const auto Top=Item.unitAt(0.,0.,Plinth+Item.labModel()->height);
-        Joint=Top.z-(Id==10?11.3:Id==15?7.8:29.6);
+        Joint=Top.z-(Id==solar::labIndex("maxxicharge5v2")?11.3:Id==solar::labIndex("hallhyper2000")?7.8:29.6);
         Back=Top.x+.5*Item.labModel()->depth;
         Painter.DeviceBody(Item,nullptr,true,nullptr);
     }
@@ -59,7 +59,8 @@ bool SolarPaintPortrait(ASolarSet& Stage,int Source,int Id,int Variant)
 
     // Some renderers emit an entire kit in a single call. Select whole
     // instances at the mechanical joint on this copy only. No vertex edits.
-    if(Source>=5 || (Source==2 && Id==1) || (Source==4 && (Id==10 || (Id>=15 && Id<=17))))
+    if(Source>=5 || (Source==2 && Id==1) || (Source==4 && (Id==solar::labIndex("maxxicharge5v2") ||
+       Id==solar::labIndex("hallhyper2000") || Id==solar::labIndex("pvhub1200") || Id==solar::labIndex("pvhub2000"))))
     {
         TInlineComponentArray<UInstancedStaticMeshComponent*> Pieces(&Stage);
         for(auto* Mesh:Pieces)
@@ -85,7 +86,7 @@ bool SolarPaintPortrait(ASolarSet& Stage,int Source,int Id,int Variant)
             else
             {
                 // The Hyper's short factory leads drop behind the battery.
-                const bool Head=C.Z>=Joint || (Id==15 && C.X>Back+1.);
+                const bool Head=C.Z>=Joint || (Id==solar::labIndex("hallhyper2000") && C.X>Back+1.);
                 Keep=Head==(Variant==0);
             }
             if(!Keep && !Mesh->RemoveInstance(I)) return false;

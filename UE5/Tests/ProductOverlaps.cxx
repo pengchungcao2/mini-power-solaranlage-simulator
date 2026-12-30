@@ -3,6 +3,7 @@
 #include "ProductOverlapCases.h"
 #include "SolarConnector.h"
 #include "SolarTrialAC.h"
+#include "SolarMotion.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -100,6 +101,7 @@ struct Shape {
     int number,type;
     FVector c,h;
     FQuat q;
+    int tone=0;
     FVector support(FVector d)const{
         const double x=dot(d,q.i)*h.X,y=dot(d,q.j)*h.Y,z=dot(d,q.k)*h.Z;
         auto sign=[](double n){return n<0.?-1.:n>0.?1.:0.;};
@@ -189,15 +191,16 @@ Hit penetration(const Shape& a,const Shape& b){
 struct Recorder {
     std::vector<Shape> solids;
     std::string role="unit0";
+    std::string actor;
     solar::routing::HookBatches HookBatches{};
     struct Scope {
         Recorder& r; std::string saved;
         Scope(Recorder& state,std::string name):r(state),saved(r.role){r.role=name;}
         ~Scope(){r.role=saved;}
     };
-    void Part(FVector p,FVector s,int,FQuat r={},int type=0){
+    void Part(FVector p,FVector s,int tone,FQuat r={},int type=0){
         if(!std::isfinite(p.X+p.Y+p.Z+s.X+s.Y+s.Z)) throw std::runtime_error("non-finite primitive");
-        solids.push_back({role,int(solids.size()),type,p,{std::abs(s.X)*.5,std::abs(s.Y)*.5,std::abs(s.Z)*.5},r});
+        solids.push_back({actor.empty()?role:actor,int(solids.size()),type,p,{std::abs(s.X)*.5,std::abs(s.Y)*.5,std::abs(s.Z)*.5},r,tone});
     }
     void Box(double x,double y,double z,double d,double w,double h,int tone){Part({x,y,z},{d,w,h},tone);}
     void Beam(FVector a,FVector b,double d,int tone,bool round=false){
@@ -207,6 +210,18 @@ struct Recorder {
     void Ellipsoid(FVector p,FVector s,int tone){Part(p,s,tone,{},2);}
     template<typename... T> void ReplacementGlove(T...){throw std::runtime_error("moving hands outside fixture");}
 #include "ProductGeometry.inl"
+    void service(const solar::Game& G,double T){
+        using namespace solarpaint;
+        using Phase=solar::UpgradePhase;
+        const auto& B=G.cfg;
+        const auto& U=G.upgrade;
+        const auto& O=U.offer;
+        const auto Stage=U.phase;
+        const auto Up=FVector::UpVector,Side=FVector::RightVector,F=FVector::ForwardVector;
+        const FVector Ground{};
+        actor="carton";
+#include "ProductService.inl"
+    }
     void surroundings(const solar::Build& b){
         const auto h=b.house();
         const auto at=b.unitAnchor();
@@ -261,9 +276,10 @@ struct Recorder {
             if(solar::twoStoreys(b)){role="furniture-stairs-envelope";rect(stairs(b.design),250.);}
         }
     }
-    void draw(const solar::Game& g){
+    size_t draw(const solar::Game& g){
         const auto& b=g.cfg;
         Equipment(g,true);
+        const auto count=solids.size();
         if(!g.acProfessional()) {role="cable-ac";ACEquipmentLead(b);}
         CrossLeads(b);
         for(int i=0;i<b.count;++i){
@@ -271,6 +287,7 @@ struct Recorder {
             Harness(b,i,false,false);
         }
         surroundings(b);
+        return count;
     }
 };
 struct Catalogue {int type,id,variant;const char* key;const char* title;};
@@ -341,10 +358,59 @@ std::vector<Pair> results;
 std::ofstream coverage("overlap-coverage.csv");
 std::ofstream footClearance("luna-clearance.csv");
 std::ofstream trialClearance("trial-ac-clearance.csv");
+std::ofstream faces("overlap-faces.csv");
+int visibleFaces=0, maxLeadConflicts=0;
 std::ostream& operator<<(std::ostream& out,const FVector& p){return out<<p.X<<','<<p.Y<<','<<p.Z;}
 std::ostream& operator<<(std::ostream& out,const Case& c){
     return out<<c.name()<<','<<c.unit<<','<<c.map<<','<<c.lab<<','<<c.ac<<','<<c.packName()<<','<<c.packs
               <<','<<(c.house?"Steildach":"Flachdach")<<','<<(c.mount==0?"Dach":c.mount==1?"Fassade":"EG");
+}
+// Distinct paint on coincident, outward-facing box faces can flicker even
+// though the two parts belong to the same rigid assembly. Work in its own
+// basis so a sloped roof doesn't hide a conflict. Ignore hidden midpoints,
+// seams narrower than 0.8 mm and patches smaller than 15 square mm.
+int faceConflicts(const std::vector<Shape>& bodies,size_t count,FQuat basis,const Case* fixture=nullptr){
+    const FVector axis[]={basis.i,basis.j,basis.k};
+    struct Face { double level; int part; double lo[2],hi[2]; };
+    std::vector<Face> planes[3][2];
+    for(size_t i=0;i<count;++i){
+        const auto& a=bodies[i];
+        if(a.type)continue;
+        double lo[3],hi[3],volume=1.;
+        for(int d=0;d<3;++d){
+            const double center=dot(a.c,axis[d]),half=dot(a.support(axis[d])-a.c,axis[d]);
+            lo[d]=center-half; hi[d]=center+half;
+            volume*=half;
+        }
+        if(std::abs(volume-a.h.X*a.h.Y*a.h.Z)>1.e-6)continue; // oriented detail
+        for(int d=0;d<3;++d)for(int side=0;side<2;++side){
+            const int u=(d+1)%3,v=(d+2)%3;
+            planes[d][side].push_back({side?hi[d]:lo[d],a.number,{lo[u],lo[v]},{hi[u],hi[v]}});
+        }
+    }
+    int hits=0;
+    for(int d=0;d<3;++d)for(int side=0;side<2;++side){
+        auto& p=planes[d][side];
+        std::sort(p.begin(),p.end(),[](auto& a,auto& b){return a.level<b.level;});
+        for(size_t i=0;i<p.size();++i)for(size_t j=i+1;j<p.size() && p[j].level-p[i].level<1.e-6;++j){
+            const auto& a=bodies[p[i].part]; const auto& b=bodies[p[j].part];
+            if(a.tone==b.tone)continue;
+            auto mid=axis[d]*(p[i].level+(side?.001:-.001));
+            double area=1.;
+            for(int k=0;k<2;++k){
+                const double lo=std::max(p[i].lo[k],p[j].lo[k]),hi=std::min(p[i].hi[k],p[j].hi[k]);
+                if(hi-lo<.08){area=0.;break;}
+                area*=hi-lo;
+                mid=mid+axis[(d+k+1)%3]*((hi+lo)*.5);
+            }
+            if(area<.15 || std::any_of(bodies.begin(),bodies.begin()+count,
+                [&](const Shape& s){return holds(s,mid);}))continue;
+            if(fixture) faces<<*fixture<<','<<a.group<<','<<b.group<<','<<a.number<<','<<b.number<<','
+                <<(side?1:-1)*(d+1)<<','<<area<<','<<mid<<'\n';
+            ++hits;
+        }
+    }
+    return hits;
 }
 bool scan(solar::Game& g,Case c){
     coverage<<c<<',';
@@ -355,7 +421,8 @@ bool scan(solar::Game& g,Case c){
     const auto& b=g.cfg;
     const auto anchor=b.unitAnchor();
     Recorder r;
-    r.draw(g);
+    const auto equipment=r.draw(g);
+    visibleFaces+=faceConflicts(r.solids,equipment,solarpaint::Tilt(b.unitInclination()),&c);
     std::vector<FVector> ext;
     std::vector<int> subjects,others;
     std::map<std::string,std::pair<FVector,FVector>> bounds;
@@ -403,6 +470,10 @@ bool scan(solar::Game& g,Case c){
         if(std::abs(separation.X)>=extent.X-.5 || std::abs(separation.Y)>=extent.Y-.5 || std::abs(separation.Z)>=extent.Z-.5) continue;
         const auto hit=penetration(a,other);
         if(hit.depth<=.5)continue;
+        // Check every PV crossing, even if a deeper, correctly seated
+        // connector in the same pair of groups would mask it below.
+        if(b.solarbankMax() && a.group=="unit0" && other.group.starts_with("cable-pv") &&
+            !seated(a,other)) ++maxLeadConflicts;
         auto& p=pairs[{a.group,other.group}];
         p.fixture=c;p.subject=a.group;p.obstacle=other.group;
         if(p.total++)p.matches+=" ";
@@ -503,6 +574,11 @@ void controls(){
     }
     b.type=0;b.c={2.2,2.2,0.};b.q=FQuat(FVector::UpVector,.25*UE_PI);
     if(penetration(a,b).depth>0.)throw std::runtime_error("disjoint oriented solids");
+    const auto pitch=solarpaint::Tilt(34.);
+    a.q=b.q=pitch;b.number=1;b.tone=1;b.c=pitch.i;
+    if(faceConflicts({a,b},2,pitch)!=4)throw std::runtime_error("coincident paint control");
+    b.c=pitch.RotateVector({1.,.1,.1});
+    if(faceConflicts({a,b},2,pitch))throw std::runtime_error("offset paint control");
 }
 void maxDockClearance(solar::Game& g)
 {
@@ -543,11 +619,14 @@ void maxDockClearance(solar::Game& g)
     }
     std::cout<<"4 Pro + Power Dock + MAX: 8 mounted assemblies clear"<<std::endl;
 }
+#include "ProductServiceChecks.inl"
 int main(){
     controls();
     auto g=std::make_unique<solar::Game>();
     maxDockClearance(*g);
+    const bool servicePassed=serviceChecks(*g);
     constexpr auto head="product,unit,map0,lab,ac,pack,packs,house,mount,";
+    faces<<head<<"first,second,part_a,part_b,signed_axis,area_cm2,x_cm,y_cm,z_cm\n";
     footClearance<<head<<"arm_part,obstacle,aabb_gap_lower_mm,status\n"<<std::fixed<<std::setprecision(5);
     trialClearance<<head<<"subject,obstacle,aabb_gap_lower_mm,separation_lower_mm,status,cab_lo_x_cm,cab_lo_y_cm,cab_lo_z_cm,"
                          "cab_hi_x_cm,cab_hi_y_cm,cab_hi_z_cm,host_lo_x_cm,host_lo_y_cm,host_lo_z_cm,"
@@ -620,5 +699,6 @@ int main(){
         if(p.preview)out<<"ueberschneidung-"<<std::setw(2)<<std::setfill('0')<<p.preview<<".png";
         out<<','<<p.matches<<'\n';
     }
-    return used.size()==10 && missing==0?0:1;
+    std::cout<<"exposed contrasting faces "<<visibleFaces<<" MAX PV conflicts "<<maxLeadConflicts<<std::endl;
+    return used.size()==10 && missing==0 && !visibleFaces && !maxLeadConflicts && servicePassed?0:1;
 }

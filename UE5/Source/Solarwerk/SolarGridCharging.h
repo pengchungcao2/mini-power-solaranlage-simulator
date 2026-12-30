@@ -97,11 +97,14 @@ inline double demand(const Life& house,int h)
 struct Slot
 {
     int hour=0;
+    // Load, solar and excess are mean W. Existing tariff slots last one
+    // hour. The advisor replays meter readings and appliance durations.
     double price=0.,load=0.,solar=0.,extra=0.,outdoor=0.;
     // Power levels of the household in this hour and the factor that brings
     // their mean to `load`. Absent, the hour runs steadily at its mean.
     const loadseconds::Spread* levels=nullptr;
     double gain=1.;
+    double hours=1.;
 };
 // The power levels of the 24 local hours of a household, as Life::advance
 // sees them, each scaled to the hourly mean of the replay.
@@ -162,7 +165,7 @@ struct System
     }
 };
 
-// All internal quantities are Wh per one real hour. Keep two energy origins
+// All stored amounts and transfers are Wh. Keep two energy origins
 // inside one physical capacity. An AC purchase must never inherit the direct
 // PV charging leg just because the unit also has a solar input.
 struct Store
@@ -179,7 +182,7 @@ struct Flow
     // what leaves at the low levels while the high ones are bought.
     double netSold=0.;
 };
-// Mean W the storage may add to the modules in this hour.
+// Mean W the storage may add to the modules in this slot.
 inline double demand(const System& sys,const Slot& t)
 {
     if(!t.levels) return t.extra>0.?0.:std::max(0.,std::min(t.load-t.solar,sys.busW-t.solar));
@@ -190,27 +193,30 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
 {
     Flow f;
     const auto& s=sys.spec;
+    const double hours=t.hours;
     // On power levels the modules serve the load only up to their output at
     // each level, and the storage only up to its own limit above that.
     const double direct=t.levels?cover(t,t.solar):0.;
     const double need=demand(sys,t);
     const double balance=s.storageWh-sys.cap+soc.level();
     const auto pv=storagecycle::dispatch(s.storage,t.outdoor,s.batteryLeg,sys.pvW,sys.ratedOutW,
-        (t.levels?std::max(0.,t.solar-direct):std::max(0.,t.solar-t.load))+t.extra,need,{balance,t.extra,1.});
+        (t.levels?std::max(0.,t.solar-direct):std::max(0.,t.solar-t.load))+t.extra,need,{balance,t.extra,hours});
     const auto room=[&](){return std::max(0.,sys.cap-soc.level());};
-    f.pvCharge=std::min(pv.chargeW,room()/pv.inLeg);
-    const double recovered=std::min({f.pvCharge,t.extra,pv.captureW});
-    f.solar=t.solar+recovered;
+    f.pvCharge=std::min(pv.chargeW*hours,room()/pv.inLeg);
+    const double recovered=std::min({f.pvCharge,t.extra*hours,pv.captureW*hours});
+    f.solar=t.solar*hours+recovered;
     f.added=f.pvCharge*pv.inLeg;
     soc.sun+=f.added;
 
     // Solar has first call on the charger. Conservatively share its input
     // budget and never credit an import while exporting the same energy.
-    const double available=std::max(0.,sys.gridW-f.pvCharge);
-    const auto ac=sys.gridPoint(t.outdoor,available,need,{balance+f.added,0.,1.,buyLimitWh,f.pvCharge});
-    if(buyLimitWh>0. && f.solar-f.pvCharge<=t.load+1.e-8 && room()>1.e-8)
+    const double available=std::max(0.,sys.gridW-f.pvCharge/hours);
+    // No grid stock or grid purchase is possible in a solar-only replay.
+    const auto ac=buyLimitWh>0. || soc.grid>0.?
+        sys.gridPoint(t.outdoor,available,need,{balance+f.added,0.,hours,buyLimitWh/hours,f.pvCharge/hours}):pv;
+    if(buyLimitWh>0. && f.solar-f.pvCharge<=t.load*hours+1.e-8 && room()>1.e-8)
     {
-        const double gain=std::min({room(),buyLimitWh,ac.chargeW*ac.inLeg});
+        const double gain=std::min({room(),buyLimitWh,ac.chargeW*hours*ac.inLeg});
         f.gridCharge=gain/ac.inLeg;
         f.added+=gain;
         soc.grid+=gain;
@@ -220,7 +226,7 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
     if(f.gridCharge==0. && (t.levels || f.pvCharge==0.) && need>0.)
     {
         const auto draw=[&](double& stock,const storagecycle::Point& p){
-            const double take=std::min(stock,std::max(0.,p.dischargeW-f.output)/p.outLeg);
+            const double take=std::min(stock,std::max(0.,p.dischargeW*hours-f.output)/p.outLeg);
             stock-=take;
             f.taken+=take;
             f.output+=take*p.outLeg;
@@ -235,10 +241,19 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
             soc.grid-=before-portion;
         }
     }
-    // An hour without any flow through the storage still feeds its electronics.
+    // Idle storage still feeds its electronics for the duration of this slot.
     if(f.gridCharge==0. && f.pvCharge==0. && f.output==0.)
-        f.own=storagecycle::idleW(s.storage,soc.level()<=1.e-8);
-    const double net=t.load+f.own+f.gridCharge+f.pvCharge-f.solar-f.output;
+        f.own=storagecycle::idleW(s.storage,soc.level()<=1.e-8)*hours;
+    else if(!t.levels && sys.gridW==0. && soc.grid==0. && s.storage.awakeW>0.)
+    {
+        // As in Life::integrate, the remainder of a steady solar-only
+        // interval after the pack fills or empties still has an idle draw.
+        if(f.output>0. && pv.dischargeW>0.)
+            f.own=s.storage.restW*std::max(0.,hours-f.output/pv.dischargeW);
+        else if(f.pvCharge>0. && pv.chargeW>0.)
+            f.own=s.storage.awakeW*std::max(0.,hours-f.pvCharge/pv.chargeW);
+    }
+    const double net=t.load*hours+f.own+f.gridCharge+f.pvCharge-f.solar-f.output;
     f.netSold=std::max(0.,-net);
     if(!t.levels)
     {
@@ -249,8 +264,8 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
     // A purchase at the high levels and a delivery at the low ones happen in
     // the same hour. Their difference stays the net above.
     const double charged=f.pvCharge-recovered;
-    const double sold=std::max(0.,t.solar-direct-charged);
-    const double bought=std::max(0.,t.load-direct-f.output)+f.gridCharge;
+    const double sold=std::max(0.,(t.solar-direct)*hours-charged);
+    const double bought=std::max(0.,(t.load-direct)*hours-f.output)+f.gridCharge;
     const double fed=std::min(f.own,sold);
     f.sold=sold-fed;
     f.bought=bought+f.own-fed;
@@ -408,7 +423,7 @@ inline void book(Result& row,const System& sys,const Slot& t,const Flow& f,doubl
     const double imports=(f.bought+car-evSolar)*.001;
     row.importKWh+=imports;
     row.costEuro+=imports*t.price;
-    row.loadKWh+=(t.load+car)*.001;
+    row.loadKWh+=(t.load*t.hours+car)*.001;
     row.pvKWh+=f.solar*.001;
     row.gridChargeKWh+=f.gridCharge*.001;
     row.pvChargeKWh+=f.pvCharge*.001;

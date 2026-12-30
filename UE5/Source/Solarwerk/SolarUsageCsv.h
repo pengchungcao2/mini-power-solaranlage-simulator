@@ -2,6 +2,8 @@
 
 // Local, interval-start household energy exports. No system time zone, file
 // access, persistent settings or locale-dependent conversions are involved.
+#include "SolarUsageIntervals.h"
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <string>
@@ -21,6 +23,7 @@ struct Result
     double measuredKWh=0.,leapDayKWh=0.;
     std::vector<double> quarterWh; // measured timeline, including leap day
     std::vector<double> chronologicalWh; // consecutive hours, without leap day
+    usage::Timeline intervals;   // original resolution for recommendation and plan
     bool fixedClock=false;        // historic 24-hour Web template
 };
 
@@ -167,7 +170,7 @@ inline Result parse(std::string_view bytes)
 {
     using namespace detail;
     constexpr auto format="CSV-Format oder Spaltenzahl prüfen";
-    constexpr auto channel="Gesamten Haushaltsverbrauch je Intervall in Wh oder kWh wählen";
+    constexpr auto channel="Haushaltsverbrauch in Wh, kWh oder als Intervallmittel in W oder kW wählen";
     constexpr auto badTime="Intervallbeginn mit UTC-Versatz prüfen";
     constexpr auto badValue="Verbrauch je Intervall fehlt oder ist ungültig";
     constexpr auto fullYear="Vollständiges Kalenderjahr ab Januar erforderlich";
@@ -199,7 +202,7 @@ inline Result parse(std::string_view bytes)
     const bool legacy=count==2 && key(fields[0])=="zeit" &&
         (key(fields[1])=="verbrauchkwh" || key(fields[1])=="verbrauchwh");
     int timeColumn=-1,loadColumn=-1;
-    bool utcColumn=false;
+    bool utcColumn=false,meanPower=false;
     double factor=1.;
     for(int col=0;col<count;++col)
     {
@@ -212,19 +215,32 @@ inline Result parse(std::string_view bytes)
             timeColumn=col;
             utcColumn=utc;
         }
-        else if(name.ends_with("wh"))
+        else if(name.ends_with("wh") || name.ends_with("w"))
         {
-            const bool kilo=name.ends_with("kwh");
-            if(!legacy && !household(View(name).substr(0,name.size()-(kilo?3:2)))) continue;
+            // Only explicit interval means can be integrated. An unqualified
+            // power channel may be an instantaneous sample or a peak.
+            const bool watts=name.ends_with("w");
+            const bool kilo=name.ends_with(watts?"kw":"kwh");
+            auto stem=View(name).substr(0,name.size()-(watts?1:2)-int(kilo));
+            if(watts)
+            {
+                if(stem.ends_with("mittelwert")) stem.remove_suffix(10);
+                else if(stem.ends_with("average")) stem.remove_suffix(7);
+                else if(stem.ends_with("mean")) stem.remove_suffix(4);
+                else if(stem.ends_with("avg")) stem.remove_suffix(3);
+                else continue;
+            }
+            if(!legacy && !household(stem)) continue;
             if(loadColumn!=-1) return fail(channel);
             loadColumn=col;
+            meanPower=watts;
             factor=kilo?1000.:1.;
         }
     }
     if(loadColumn<0) return fail(channel);
     if(timeColumn<0) return fail(badTime);
 
-    struct Point { int minuteOfYear; double wh; };
+    struct Point { int minuteOfYear,sourceLine; double value; };
     std::vector<Point> data;
     Result result;
     int previous=0;
@@ -250,8 +266,8 @@ inline Result parse(std::string_view bytes)
             if(delta<=0) return fail("Messzeit doppelt oder Reihenfolge falsch");
             if(data.size()==1)
             {
-                if(delta!=5 && delta!=15 && delta!=30 && delta!=60)
-                    return fail("Nur 5, 15, 30 oder 60 Minuten pro Intervall");
+                if(delta!=1 && delta!=5 && delta!=10 && delta!=15 && delta!=20 && delta!=30 && delta!=60)
+                    return fail("Nur 1, 5, 10, 15, 20, 30 oder 60 Minuten pro Intervall");
                 result.intervalMinutes=delta;
             }
             if(delta!=result.intervalMinutes) return fail(gap);
@@ -259,36 +275,47 @@ inline Result parse(std::string_view bytes)
         double amount=0.;
         if(!quantity(fields[loadColumn],amount)) return fail(badValue);
         amount*=factor;
-        if(!data.empty() && data.back().wh>amount) rising=false;
-        data.push_back({point.civil,amount});
+        if(!data.empty() && data.back().value>amount) rising=false;
+        data.push_back({point.civil,line,amount});
         previous=point.absolute;
     }
     const bool leap=std::chrono::year{result.year}.is_leap();
     const int span=(leap?366:365)*1440;
     result.sampleCount=int(data.size());
     if(result.sampleCount*result.intervalMinutes!=span) return fail(fullYear);
-    if(rising && data.back().wh>data.front().wh) return fail("Nur Intervallwerte, keine Zählerstände");
+    if(!meanPower && rising && data.back().value>data.front().value) return fail("Nur Intervallwerte, keine Zählerstände");
 
     result.hourlyWh.assign(8760,0.);
     result.chronologicalWh.assign(8760,0.);
     result.quarterWh.assign(span/15,0.);
+    result.intervals.reserve(data.size());
     int elapsed=0;
+    const int minutes=result.intervalMinutes;
     for(const auto& p:data)
     {
+        const double wh=meanPower?p.value*(minutes/60.):p.value;
         // Same 250 kWh per quarter-hour sanity limit as lab-profiles.js.
-        if(p.wh>250000.*result.intervalMinutes/15.) { line=elapsed/result.intervalMinutes+2; return fail(badValue); }
-        const int parts=result.intervalMinutes<15?1:result.intervalMinutes/15;
-        for(int k=0;k<parts;++k) result.quarterWh[elapsed/15+k]+=p.wh/parts;
+        if(wh>250000.*minutes/15.) { line=p.sourceLine; return fail(badValue); }
+        // A 10- or 20-minute interval can straddle a quarter-hour boundary.
+        // Prorate just the summary. Dispatch uses the unsplit source interval.
+        for(int pos=elapsed;pos<elapsed+minutes;)
+        {
+            const int end=std::min(elapsed+minutes,(pos/15+1)*15);
+            result.quarterWh[pos/15]+=wh*(end-pos)/minutes;
+            pos=end;
+        }
         const bool feb29=leap && p.minuteOfYear/1440==59;
         const int omit=leap && p.minuteOfYear/1440>59?24:0;
-        if(feb29) result.leapDayKWh+=p.wh/1000.;
+        if(feb29) result.leapDayKWh+=wh/1000.;
         else
         {
             // A 23-hour day has no 02:00 slot; on a 25-hour day both 02:00
             // intervals contribute to the same slot. Preserve both separately
             // for chronological price replay as well as the raw quarter series.
-            result.hourlyWh[p.minuteOfYear/60-omit]+=p.wh;
-            result.chronologicalWh[elapsed/60-omit]+=p.wh;
+            const int hour=p.minuteOfYear/60-omit;
+            result.hourlyWh[hour]+=wh;
+            result.chronologicalWh[elapsed/60-omit]+=wh;
+            result.intervals.push_back({hour,minutes,meanPower?p.value:wh*60./minutes});
         }
         elapsed+=result.intervalMinutes;
     }

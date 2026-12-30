@@ -9,6 +9,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <crtdbg.h>
+#include <thread>
 #endif
 #include <chrono>
 #include <cstdint>
@@ -1016,6 +1017,24 @@ void protect(const fs::path& dir)
     assert(b.open(primary) && !b.g.freePlay && b.g.cfg.optimized(5) && b.g.upgrade.tigoCents>0);
     assert(!b.g.installTigo(b.l,5) && b.g.cfg.widthStep==3 && b.g.cfg.depthStep==2);
     const auto now=read(primary);
+#ifdef _WIN32
+    // A reader may allow verification while denying rename. A persistent
+    // lock must leave both files untouched, a brief one may be retried.
+    const auto transient=dir/"ShortReader.swa";
+    const auto previous=dir/"ShortReader.swa.bak";
+    assert(a.store(transient));
+    assert(a.store(transient) && read(transient)==now);
+    auto held=CreateFileW(transient.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,
+                          nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    assert(held!=INVALID_HANDLE_VALUE);
+    a.award=77;
+    assert(!a.store(transient) && read(transient)==now && !fs::exists(previous));
+    std::thread release([held](){ ::Sleep(9); assert(CloseHandle(held)); });
+    const auto saved=a.store(transient);
+    release.join();
+    assert(saved && read(transient)!=now && read(previous)==now);
+    a.award=b.award;
+#endif
     const auto money=b.g.balanceCents;
     const auto total=b.l.total.pv;
     b.award=55;

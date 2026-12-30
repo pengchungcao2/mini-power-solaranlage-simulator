@@ -6,15 +6,18 @@
     const bool One=IsTrial("solakonone")||Orbit,Maxxi=IsTrial("maxxicharge5v2");
     const bool EET=IsTrial("solmate3"),Hoy=IsTrial("msa2");
     const bool First=IsTrial("sb1"),AC2=IsTrial("sb2ac"),Pro2=IsTrial("sb2pro");
+    const bool Plus2=IsTrial("sb2plus"),Flow800=IsTrial("sf800pro"),Flow1600=IsTrial("sf1600acplus");
+    const bool VenusA=IsTrial("venusa"),VenusD=IsTrial("venusd"),VenusE=IsTrial("venuse3"),Hi1920=IsTrial("hb1920ac");
     const bool Hyper=IsTrial("hallhyper2000"),Hub12=IsTrial("pvhub1200"),Hub20=IsTrial("pvhub2000");
-    if(One || Maxxi || Hoy || EET || First || AC2 || Pro2 || Hyper || Hub12 || Hub20)
+    if(One || Maxxi || Hoy || EET || First || AC2 || Pro2 || Hyper || Hub12 || Hub20 ||
+       Plus2 || Flow800 || Flow1600 || VenusA || VenusD || VenusE || Hi1920)
     {
         const double Edge=TW*.5,Front=-TD*.5,Back=TD*.5,TopZ=Plinth+TH;
         // The extra depth of the CCU lid needs clearance behind the rear
         // stand posts. Keep all four feet above the original plinth.
-        const double Bias=Maxxi?-4.:0.;
+        const double Bias=Maxxi || VenusD?-4.:0.;
         for(double K:{-1.,1.}) for(double L:{-1.,1.})
-            Block(Bias+K*(Back-(Maxxi?7.:4.)),L*(Edge-4.),Plinth+.5,3.8,3.5,1.,Rubber);
+            Block(Bias+K*(Back-(Maxxi || VenusD?7.:4.)),L*(Edge-4.),Plinth+.5,3.8,3.5,1.,Rubber);
         auto SideAC=[&](double X,double Y,double Z,bool Covered){
             const double D=Y>0.?1.:-1.;
             Beam(At(X,Y,Z),At(X,Y+D*1.1,Z),Covered?5.3:3.64,Carbon,true);
@@ -36,11 +39,106 @@
             if(Lane>=0 && Lane<B.count)
                 Cord(Exit,At(X,Y+D*9.,Z+3.),At(18.,Y+D*7.,62.),At(2.,Socket(Lane),63.4),.79);
         };
-        if(One)
+        if(VenusA || VenusD)
+        {
+            // The VENUS A has rear PV inputs. The D uses the deeper ribbed
+            // MST-HI-2200 controller above one MST-E2.5ST-D, with side ports.
+            const double Joint=TopZ-(VenusD?13.5:5.7),BodyH=Joint-Plinth-1.;
+            const double FaceX=Bias+Front,RearX=Bias+Back;
+            Case(Bias,0.,Plinth+1.+BodyH*.5,VenusD?32.:TD,TW,BodyH,1.14,VenusD?SlateGrey:Graphite);
+            Block(Bias,0.,Joint+.15,TD-.9,TW-1.6,.3,Seal);
+            const double HeadH=TopZ-Joint-(VenusD?1.32:.3);
+            Case(Bias,0.,Joint+.3+HeadH*.5,TD,TW,HeadH,.72,Carbon);
+            for(double K:{-1.,1.}){
+                Block(Bias,K*Edge,Joint-BodyH*.4,12.,.24,2.4,Iron);
+                Block(Bias,K*(Edge+.15),Joint-BodyH*.4,10.,.15,1.65,Seal);
+            }
+            if(VenusD){
+                for(int J=0;J<29;J++) Block(FaceX+4.4+J*1.14,0.,TopZ-.53,.44,TW-1.4,1.06,Graphite);
+                Mark("MARSTEK",FaceX-.11,-14.5,Joint+6.6,1.32,0.,Pearl);
+                Disk(FaceX-.09,18.,Joint+6.6,.28,2.61,Steel);
+                Disk(FaceX-.39,18.,Joint+6.6,.1,1.86,Light);
+                SideAC(RearX-8.3,Edge,Joint+6.46,false);
+                SideAC(RearX-3.1,Edge,Joint+6.46,true);
+                for(int J=0;J<4;J++) SidePair(J,RearX-11.8+J*3.1,-Edge,Joint+6.56,0.,1.41);
+            }else{
+                Mark("MARSTEK",FaceX-.1,0.,Plinth+4.,1.1,0.,Silver);
+                for(int J=-2;J<=2;J++) Block(FaceX-.05,J*4.8,TopZ-2.7,.14,4.6,.23,Light);
+                for(int J=0;J<4;J++)for(double K:{-1.,1.}){
+                    const double Y=.7+J*4.4,Z=TopZ-2.76+K*1.17;
+                    Beam(At(RearX-.1,Y,Z),At(RearX+.66,Y,Z),1.85,Seal,true);
+                    Beam(At(RearX+.66,Y,Z),At(RearX+1.23,Y,Z),1.52,K>0.?Steel:Carbon,true);
+                    if(J<B.count) Cord(At(RearX+1.23,Y,Z),At(22.,Y,Z),At(23.,Socket(J),60.),At(2.,Socket(J)+K*.45,63.4),.52);
+                }
+                for(double Y:{-15.,-9.}) Beam(At(RearX-.1,Y,TopZ-2.77),At(RearX+1.,Y,TopZ-2.77),4.3,Seal,true);
+            }
+        }
+        else if(Flow800 || Flow1600)
+        {
+            // The first 800 Pro has a narrow, upright body. The 1600 AC+
+            // stands on an AB2000X and accepts no direct PV connections.
+            const double Joint=TopZ-(Flow800?8.9:8.6),Lower=Plinth+1.;
+            const double Split=Flow1600?Plinth+29.2:Lower;
+            if(Flow1600){
+                Case(0.,0.,(Lower+Split)*.5,22.4,38.8,Split-Lower,1.21,SlateGrey);
+                for(double K:{-1.,1.}) Block(0.,K*19.42,Split-4.8,10.6,.3,2.37,Graphite);
+                Mark("ZENDURE", -11.31,0.,Lower+4.1,.98,0.,Pearl);
+            }
+            Case(0.,0.,(Split+Joint)*.5,TD-.78,TW-.78,Joint-Split,1.16,Alloy);
+            Case(0.,0.,Joint+4.,TD,TW,7.86,.75,Silver);
+            Block(0.,0.,Joint+.1,TD-.97,TW-.94,.27,Steel);
+            for(int J=-14;J<=14;J++) Block(0.,J*(TW-2.4)/28.,TopZ-.52,TD-1.84,.39,1.04,Graphite);
+            Mark("ZENDURE",Front-.1,-.31*TW,Joint+4.3,.81,0.,Graphite);
+            Cap(Front-.03,0.,Joint+4.3,.27,8.7,2.6,.98,Screen);
+            for(int J=-2;J<=2;J++) Block(Front-.19,J*1.21,Joint+4.3,.12,.87,.41,Light);
+            Disk(Front-.07,.31*TW,Joint+4.3,.17,1.62,Carbon);
+            Disk(Front-.28,.31*TW,Joint+4.3,.06,1.09,Light);
+            if(Flow800){
+                for(int J=0;J<4;J++) SidePair(J,(J-1.5)*4.7,Edge,Joint+4.3,0.,1.21);
+                SideAC(4.4,-Edge,Joint+4.33,false);
+            }else{
+                const auto Port=solar::labGridPort(*TrialModel);
+                SideAC(Port.x,Port.side*Edge,Plinth+Port.height,false);
+                Block(0.,Edge,Joint+4.1,8.64,.27,3.8,Graphite);
+                Block(1.82,Edge+.18,Joint+4.1,2.71,.19,1.79,Seal);
+            }
+            SideAC(-3.23,-Edge,Joint+4.33,true);
+        }
+        else if(VenusE || Hi1920)
+        {
+            const double BodyH=TH-1.,Mid=TopZ-BodyH*.5;
+            const auto Port=solar::labGridPort(*TrialModel);
+            SideAC(Port.x,Port.side*Edge,Plinth+Port.height,false);
+            if(VenusE){
+                // Front glass and recessed indicator rail. The two ports at
+                // the right are the grid connector and the covered EPS outlet.
+                Case(.32,0.,Mid,TD-.64,TW,BodyH,1.76,Graphite);
+                Cap(Front+.51,0.,Mid,1.02,TW-.48,BodyH-.37,1.55,Screen);
+                Block(Front-.06,0.,TopZ-15.,.11,TW-.8,.22,Steel);
+                Block(Front-.08,0.,TopZ-8.7,.19,20.07,.42,Carbon);
+                for(int J=-4;J<=4;J++) Block(Front-.21,J*2.15,TopZ-8.7,.09,1.72,.24,Light);
+                Mark("MARSTEK",Front-.15,0.,Plinth+6.,1.2,0.,Pearl);
+                SideAC(3.12,Edge,TopZ-7.9,true);
+                for(double X:{-2.6,2.6}) Beam(At(X,-Edge,TopZ-7.9),At(X,-Edge-.67,TopZ-7.9),2.1,Iron,true);
+            }else{
+                // HB-1920-AC-SV. Chamfered side caps, centre display and
+                // separate mains and off-grid cable glands.
+                Case(0.,0.,Mid,TD,TW-4.,BodyH,1.21,Silver);
+                for(double K:{-1.,1.}) Case(0.,K*(Edge-1.24),Mid,TD-.02,2.48,BodyH-.02,.73,Graphite);
+                Block(Front+.18,0.,TopZ-2.,.57,TW-4.81,.82,Seal);
+                Block(Front-.13,0.,TopZ-2.,.12,24.,.29,Light);
+                Cap(Front-.05,0.,TopZ-6.2,.26,15.1,3.95,.49,Screen);
+                for(int J=-3;J<=3;J++) Block(Front-.2,J*1.69,TopZ-6.2,.09,.79,.69,Light);
+                Mark("HOYMILES",Front-.14,0.,Plinth+4.4,1.18,0.,Graphite);
+                SideAC(Port.x,Edge,TopZ-11.2,true);
+                Beam(At(1.,Edge,Plinth+5.),At(1.,Edge+.52,Plinth+5.),1.81,Seal,true);
+            }
+        }
+        else if(One)
         {
             // WF2000M: plain face, one status mark, finned top and sides.
             Case(-2.8,0.,Plinth+.5+TH*.5,TD-5.6,TW-1.6,TH-1.,.68,0x35383e);
-            Block(Front+.47,0.,Plinth+.5+TH*.5,1.,TW,TH-1.,Orbit?0x85878a:0x44484d);
+            Block(Front+.47,0.,Plinth+.5+TH*.5,1.,TW,TH-1.2,Orbit?0x85878a:0x44484d);
             if(Orbit){
                 // Orbit-M has a dark lower strip and an embossed emblem.
                 Block(Front-.05,0.,Plinth+2.8,.12,TW,3.6,0x28282a);
@@ -141,7 +239,8 @@
         else if(EET || Hoy)
         {
             const double CenterZ=Plinth+TH*.5+.5;
-            Case(0.,0.,CenterZ,TD,TW,TH-1.,Hoy?1.32:2.3,Hoy?0xc6c9cd:Graphite);
+            // Let the MS-A2 end caps own the top and bottom faces.
+            Case(0.,0.,CenterZ,TD,TW,TH-(Hoy?1.3:1.),Hoy?1.32:2.3,Hoy?0xc6c9cd:Graphite);
             if(Hoy){
                 // MS-A2 manual, product overview: black end caps, two marked
                 // keys, three status lamps, then a four-bar battery symbol.
@@ -201,13 +300,13 @@
             }
             for(int J=-16;J<=16;J++)Block(Back+.52,J,Plinth+(Hoy?29.6:35.05),1.12,.35,Hoy?26.4:35.1,Steel);
         }
-        else if(First || AC2 || Pro2)
+        else if(First || AC2 || Pro2 || Plus2)
         {
             const double Width=TW*(First?.643:.717),Rise=TH-1.;
             const double Crease=Rise*(First?.665:.55),GlassH=First?.6:2.;
             const double Lower=Plinth+1.,Upper=Rise-Crease-GlassH;
             const double Belt=Lower+Crease+.5*GlassH;
-            Case(.52,0.,TopZ-Rise*.5,TD-2.08,First?TW-9.6:TW,Rise,.53,0x51545b);
+            Case(.52,0.,TopZ-Rise*.5,TD-2.08,First?TW-9.6:TW,First?Rise-.18:Rise,.53,0x51545b);
             PressedSheet(Front+.75,0.,Lower+Crease*.5,Width,Crease,-1.5/Crease,0x50535a);
             PressedSheet(Front+.75,0.,TopZ-Upper*.5,Width,Upper,1.5/Upper,First?0x777980:0x99989a);
             Block(Front,0.,Belt,.22,Width,GlassH,Screen);
@@ -264,11 +363,11 @@
                 Mark("S O L I X",Front+1.3-7.05/Upper,0.,TopZ-4.7,1.,1.5/Upper,Pearl);
                 Mark("SOLARBANK 2",Front+1.34-1.5*2.3/Crease,0.,Lower+2.3,.66,-1.5/Crease,Pearl);
                 Block(Front+1.31-1.5*1.3/Crease,0.,Lower+1.3,.15,2.6,.9,Carbon);
-                Mark(AC2?"AC":"PRO",Front+1.17-1.5*1.3/Crease,0.,Lower+1.3,.55,-1.5/Crease,Pearl);
+                Mark(AC2?"AC":Plus2?"PLUS":"PRO",Front+1.17-1.5*1.3/Crease,0.,Lower+1.3,.55,-1.5/Crease,Pearl);
                 for(int J=-17;J<=17;J++)Block(Back+.36,J*1.2,TopZ-Rise*.5,.92,.32,Rise-.9,Steel);
                 for(int J=0;J<TrialModel->inputs;J++)
                 {
-                    const double Drop=AC2 ? 7.2*(J+1) : 3.4+5.*J;
+                    const double Drop=AC2 || Plus2 ? 7.2*(J+1) : 3.4+5.*J;
                     Part(At(8.7,-Edge-.23,TopZ-Drop-.55),{6.34,.12,2.16},Steel,
                         Rot*FQuat(FVector::RightVector,std::atan2(1.8,2.6)));
                     SidePair(J,8.3,-Edge-.27,TopZ-Drop,-1.3,.9);

@@ -285,8 +285,8 @@ constexpr Rect inspectTower(int I,int N) { return {720.f-(N+1)*75.f+150.f*I,713,
 // Live overview actions: one even 4 x 2 grid, main action first (mock s5).
 constexpr Rect upgradeLive{520,35,212,46};
 constexpr Rect investmentLive{744,91,212,46};
-constexpr Rect reportLive(bool saved) { return {520,91,saved?116.f:212.f,46}; }
-constexpr Rect reportOpen{642,91,90,46};
+constexpr Rect reportLive(bool saved) { return {520,91,saved?66.f:212.f,46}; }
+constexpr Rect reportOpen{592,91,54,46},reportFolder{652,91,80,46};
 constexpr Rect jobLive{520,147,212,46};
 constexpr Rect jobPrompt{390,344,660,193};
 constexpr Rect jobStay{416,452,294,59},jobContinue{730,452,294,59};
@@ -405,15 +405,18 @@ inline bool splitReading(const FString& Text,FString& Digits,FString& Tail)
 // blue for actions. Names keep their roles: Ink is the card, Snow the main
 // text, Soft secondary text, Gold the brand fill, Mint the readable accent.
 // A [SolarStyle.*] section can still override each of them.
+// The storefront wordmark retains its identity in both picture styles.
+inline const auto BrandInk=rgb(0x16242e);
+inline const auto BrandPower=rgb(0x00a8ea);
 inline auto Ink=rgb(0xffffff,.90f);
 inline auto Panel=rgb(0xeef3f7,.98f);
 inline auto Sub=rgb(0xe6edf3,.98f);
 inline auto Edge=rgb(0x16242e,.14f);
 inline auto Teal=rgb(0xd6efff,.985f);
-inline auto Snow=rgb(0x16242e);
+inline auto Snow=BrandInk;
 inline auto Soft=rgb(0x5d6f7b);
 inline auto CoinGold=rgb(0xb97a00);
-inline auto Gold=rgb(0x00a8ea);
+inline auto Gold=BrandPower;
 inline auto Mint=rgb(0x0077b8);
 // Text and strokes on a Gold fill, and text placed directly on the scene.
 inline auto OnAccent=rgb(0x04121c);

@@ -17,6 +17,10 @@ Result profile(const Schedule& s,bool fromDevices=false)
     for(double wh:r.wh) assert(std::isfinite(wh) && wh>=0.);
     const double measured=std::accumulate(r.wh.begin(),r.wh.end(),0.)*.001;
     assert(near(measured,r.totalKWh));
+    assert(near(demandKWh(r.intervals),r.totalKWh));
+    std::vector<double> hourly(8760);
+    for(const auto& item:r.intervals) hourly[item.hour]+=item.watts*item.minutes/60.;
+    for(int h=0;h<8760;++h) assert(near(hourly[h],r.wh[h]));
     return r;
 }
 
@@ -62,6 +66,15 @@ void hours()
     e={0,600,1,7*60+59,8*60+1,7};
     const auto partial=profile({false,0.,0.,{e,e}});
     assert(partial.wh[7]==20. && partial.wh[8]==20. && partial.wh[9]==0.);
+    // Two brief loads at an hour boundary must stay at the full instantaneous power.
+    int minutes=0;
+    for(const auto& item:partial.intervals)
+        if(item.watts>0.)
+        {
+            assert((item.hour%24==7 || item.hour%24==8) && item.minutes==1 && item.watts==1200.);
+            minutes+=item.minutes;
+        }
+    assert(minutes==730);
     e={0,240,1,23*60,0,7};
     const auto midnight=profile({false,0.,0.,{e}});
     assert(midnight.wh[23]==240. && midnight.wh[24]==0.);

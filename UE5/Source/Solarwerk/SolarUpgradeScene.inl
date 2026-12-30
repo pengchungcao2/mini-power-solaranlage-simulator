@@ -327,7 +327,7 @@ void UpgradePeer(const solar::Game& G,FQuat Q,double FirstBase,bool Ready)
     UpgradeTrunk(At(0.,0.,0.),Q,Low-19.,High+19.,Wall,false);
     if(Dock!=2)
     {
-        Part(At(Rear,Bridge,Z*.5),{4.,6.,Z},Iron,Q);
+        Part(At(Rear,Bridge,(Z+1.42)*.5),{4.,6.,Z-1.42},Iron,Q);
         const double Back=Dock==0?11.1:4.65;
         Part(At((Rear+Back)*.5,Bridge,Z),{Rear-Back,7.,6.},Zinc,Q);
         Part(At(Rear,Bridge,1.42),{7.,22.,2.84},Dark,Q);
@@ -358,7 +358,7 @@ void UpgradePeer(const solar::Game& G,FQuat Q,double FirstBase,bool Ready)
             Beam(At(Rear,Span+J,2.),At(-15.,Span+J,11.3),2.6,Iron);
             Part(At(0.,Span+J,11.4),{42.,3.6,2.},Dark,Q);
         }
-        Part(At(20.64,Span,(HighPoint+6.)*.5),{1.4,31.,HighPoint-6.},Iron,Q);
+        Part(At(20.64,Span,(HighPoint+6.)*.5),{1.4,31.,HighPoint-6.2},Iron,Q);
         UpgradePlinth(At(0.,Span,13.),Q,S);
         UpgradeStackPieces(B,S,At(0.,Span,13.),Q,Ready);
         const auto Head=At(0.,Span,13.+Lift);
@@ -393,12 +393,14 @@ static double UpgradeAddedHeight(const solar::UpgradeOffer& Offer)
 static double UpgradeBoxHeight(const solar::UpgradeOffer& Offer,double Open=0.)
 {
     const double Stack=UpgradeAddedHeight(Offer);
-    const double Full=7.+Stack+(Offer.addAC()?ACStoreHeight(Offer.acStore):Offer.expansion()?0.:UpgradeHeight(Offer.unit))
-        +(Offer.newDock() && Offer.unit==solar::solarbankMaxUnit?2.6:0.);
+    // The AE100 top cap and the two glands also need to clear the lid
+    // when it is shipped alongside the shorter Solarbank 3.
+    const double Full=std::max(Offer.newDock() && Offer.dock==0?45.2:0.,
+        7.+Stack+(Offer.addAC()?ACStoreHeight(Offer.acStore):Offer.expansion()?0.:UpgradeHeight(Offer.unit)));
     if(Offer.newPacks()<=int(Offer.expansion())) return Full;
     // Take the upper sleeves off first, leaving only the bottom flaps to
     // unfold. A two-metre carton wall cannot swing through the service bay.
-    return FMath::Lerp(Full,7.+UpgradePitch(Offer.newPack()),UpgradeEase(Open,.23,.48));
+    return FMath::Lerp(Full,7.+UpgradePitch(Offer.newPack()),UpgradeEase(Open,.35,.48));
 }
 
 void UpgradeIncoming(const solar::UpgradeOffer& Offer,FVector Bottom,bool On,bool Exposed=true)
@@ -428,9 +430,40 @@ static double UpgradeBoxWidth(const solar::UpgradeOffer& Offer)
 }
 static double UpgradeBoxDepth(const solar::UpgradeOffer& Offer)
 {
-    if(Offer.newDock() && Offer.unit==solar::solarbankMaxUnit)return 65.;
+    if(Offer.newDock() && Offer.dock==0)return 65.;
     if(UpgradeWideCarton(Offer))return 42.;
     return Offer.newDock()?55.:solar::Sun500::supports(Offer.unit)?42.:39.;
+}
+static double UpgradeLoadX(const solar::UpgradeOffer& Offer)
+{
+    return !Offer.newDock()?0.:Offer.dock==0?-11.5:-8.;
+}
+static FVector UpgradeDockInBox(int Dock)
+{
+    return Dock==0?FVector(17.,0.,23.5):Dock==1?FVector(18.,0.,18.7):FVector(18.,0.,4.65);
+}
+// Temporary spreader, like the lifting tackle on the AC storage stand.
+// The jaws close on the upper side walls above the connector covers.
+void UpgradeDockLift(FVector Center,int Dock,double Place)
+{
+    using namespace solarpaint;
+    if(Dock==2)return; // The parallel lead has no cabinet.
+    const double Lower=UpgradeEase(Place,.25,.44);
+    const double Open=1.-UpgradeEase(Place,.44,.51)+UpgradeEase(Place,.96,1.);
+    const double Shift=22.*(1.-Lower),Half=Dock==0?21.45:20.945;
+    const double Grip=(Dock==0?13.7:8.3)+Shift,Bar=(Dock==0?24.:19.)+Shift;
+    const double Edge=Half+1.6*Open,Arm=Edge+1.8;
+    auto At=[&](double Y,double Z){return Center+FVector(Dock==0?2.375:-.85,Y,Z);};
+    constexpr int Paint=0xe6a026;
+    for(double S:{-1.,1.}){
+        Part(At(S*(Edge+.45),Grip),{6.5,.9,3.2},Rubber);
+        Part(At(S*(Edge+1.5),Grip),{5.8,1.2,2.7},Paint);
+        Part(At(S*Arm,(Bar+Grip)*.5),{2.8,1.2,Bar-Grip},Iron);
+        Beam(At(S*Arm,Bar),At(S*1.2,Bar+10.),.72,Graphite,true);
+    }
+    Part(At(0.,Bar),{3.,2.*Half+8.5,2.4},Paint);
+    Part(At(0.,Bar+10.),{2.8,3.8,3.2},Iron);
+    Beam(At(0.,Bar+11.6),At(0.,Bar+260.),.78,Graphite,true);
 }
 static double StrapHeight(double H) { return std::max(16.5,H*.59); }
 static double StrapOffset(double Extended) { return 1.48+5.25*Extended; }
@@ -442,15 +475,36 @@ void UpgradeCarton(FVector Base,FQuat Q,const solar::UpgradeOffer& Offer,double 
     constexpr int Kraft=0xbc8b55, Edge=0x9d6d3e;
     auto At=[&](double X,double Y,double Z){return Base+Q.RotateVector(FVector(X,Y,Z));};
     auto Panel=[&](double X,double Y,double Z,FVector Size,int Ink){Part(At(X,Y,Z),Size,Ink,Q);};
-    Panel(0.,0.,.65,{D,W,1.3},Edge);
-    Panel(0.,0.,1.9,{D-1.,W-1.,1.4},0xe3ddd2);
+    // Two access channels in the bottom insert let the fork toes slide
+    // under the store while the forward and rear pads carry its weight.
+    Panel(0.,0.,.575,{D,W,1.15},Edge);
+    const double Offset=UpgradeLoadX(Offer),Limit=(D-1.)*.5;
+    const double Support=std::max(4.,2.*UpgradeHalfWidth(Offer.unit)-16.);
+    auto Pad=[&](double A,double B,double Span){
+        Panel((A+B)*.5,0.,1.875,{B-A,Span,1.45},0xe3ddd2);
+    };
+    Pad(-Limit,Offset-14.3,W-1.);
+    Pad(Offset-14.3,Offset+6.3,Support);
+    Pad(Offset+6.3,Limit,W-1.);
+    if(Offer.newDock() && Offer.dock!=2){
+        const auto DockSeat=UpgradeDockInBox(Offer.dock);
+        const double Thickness=DockSeat.Z-2.6-(Offer.dock==0?17.25:12.685);
+        Panel(DockSeat.X,-8.,2.6+Thickness*.5,{9.,19.,Thickness},0xe3ddd2);
+    }
     // Break the corner tape and lay the sleeve out on its four bottom
     // creases. The lift can now slide the load out at pallet height.
     const double EndLimit=solarmotion::CartonFold::endAngle(StrapHeight(H),Offer.pallet());
     const double Sleeve=UpgradeBoxHeight(Offer,1.);
     for(double S:{-1.,1.})
     {
-        const solarmotion::CartonFold Fold(Open,S);
+        solarmotion::CartonFold Fold(Open,S);
+        if(Offer.newPacks()>int(Offer.expansion())){
+            // Fold both lid flaps outside the stack before collapsing
+            // the upper sleeves. The four walls still open in sequence.
+            const solarmotion::CartonFold Lid(Open*1.6,S);
+            Fold.Wing=Lid.Wing;
+            Fold.Tab=Lid.Tab;
+        }
         const auto FaceQ=Q*FQuat(FVector::RightVector,S*Fold.Face*UE_PI*.5);
         const auto EndQ=Q*FQuat(FVector::ForwardVector,-S*Fold.End*EndLimit);
         const auto Pivot=At(S*(D-.82)*.5,0.,1.45),End=At(0.,S*(W-.82)*.5,1.45);
@@ -1048,6 +1102,9 @@ struct FUpgradeLiftPose
     FVector Load(FVector From,FVector To) const
     {
         auto Result=FMath::Lerp(From,To,Traverse);
+        // Keep the head in its own lane until its side terminals have
+        // passed the dock still standing in the adjoining insert.
+        Result.X=FMath::Lerp(From.X,To.X,UpgradeEase(Traverse,.58,1.));
         Result.Z=FMath::Lerp(From.Z,To.Z+5.,Take)-5.*Lower;
         return Result;
     }
@@ -1058,18 +1115,26 @@ void UpgradeLift(FVector Ground,FVector Load,double HalfWidth,bool Mobile,
 {
     using namespace solarpaint;
     constexpr int Enamel=0xd88d22, Roll=0x343d43, Steel=0x78858e;
-    const auto X=FVector::ForwardVector,Y=FVector::RightVector,Z=FVector::UpVector;
+    // The movable carriage approaches from the front. Its rails can
+    // pass the fixed rear mast while that mast holds the original head.
+    const double Sign=Mobile?-1.:1.;
+    const auto X=FVector::ForwardVector*Sign,Y=FVector::RightVector,Z=FVector::UpVector;
     const double H=Load.Z-Ground.Z;
-    const double Offset=Mobile?91.:30.;
-    const double Column=Ground.X+Offset;
+    // The inside wheels run beyond the unfolded end of the parcel.
+    const double Offset=Mobile?106.:30.;
+    const double Column=Ground.X+Sign*Offset;
     const auto Foot=FVector(Column,Load.Y,Ground.Z);
     const auto Root=Foot+Z*(H+7.);
-    const double Link=Column-Load.X;
-    const double Reach=Release*(Mobile?Link+12.:39.);
-    const double Jaw=HalfWidth+3.4+4.*UpgradeEase(Release,0.,.24);
-    const double Slide=Reach*UpgradeEase(Release,.12,.43);
-    const double Tip=Load.X-15.+Slide;
-    const double Length=Column-Tip;
+    const double TipOffset=Mobile?1.:15.;
+    const double Link=Sign*(Column-Load.X)+TipOffset;
+    const double Reach=Release*std::max(0.,Link-17.);
+    // Keep the telescopic rails outside the side terminals. Only the
+    // short padded shoes close on the cabinet, forward of the sockets.
+    // Open fully before retracting so the tips never sweep the fascia.
+    const double Jaw=HalfWidth+6.4+5.*UpgradeEase(Release,0.,.20);
+    const double Slide=Reach*UpgradeEase(Release,.21,.49);
+    const double Tip=Load.X+Sign*(Slide-TipOffset);
+    const double Length=Link-Slide;
     if(Mobile)
     {
         Part(Foot+Z*10.,{25.,53.,5.},Roll);
@@ -1086,8 +1151,8 @@ void UpgradeLift(FVector Ground,FVector Load,double HalfWidth,bool Mobile,
         }
         // Side tiller and thumb switch. The operator travels next to the
         // mast and never holds the mass of the battery in their hands.
-        const auto Grip=Foot+FVector(15.,-29.,89.);
-        Beam(Foot+FVector(3.,-16.,25.),Grip,3.8,Iron,true);
+        const auto Grip=Foot+FVector(15.*Sign,29.,89.);
+        Beam(Foot+FVector(3.*Sign,16.,25.),Grip,3.8,Iron,true);
         Beam(Grip-Y*16.,Grip+Y*16.,3.8,Rubber,true);
         Part(Grip+Z*2.,{9.,6.,4.},Enamel);
         Part(Grip+Z*4.,{4.,3.,1.4},Mint);
@@ -1113,15 +1178,15 @@ void UpgradeLift(FVector Ground,FVector Load,double HalfWidth,bool Mobile,
         const auto Nose=FVector(Tip,A.Y,A.Z);
         Part((Nose+A)*.5,{Length,3.5,4.4},Enamel);
         if(Length>24.)Part(A-X*(Length*.28),{Length*.57,4.8,5.7},Iron);
-        Part(Nose+X*8.,{16.,4.7,9.},Enamel);
-        Part(Nose+X*8.-Y*(S*2.7),{15.,1.5,7.},Rubber);
-        Part(Nose+X*.5-Y*(S*4.5),{2.1,10.6,7.5},Enamel);
+        Part(Nose+X*8.-Y*(S*1.5),{16.,7.7,9.},Enamel);
+        Part(Nose+X*8.-Y*(S*5.7),{15.,1.5,7.},Rubber);
+        Part(Nose+X*.5-Y*(S*1.2),{2.1,7.8,7.5},Enamel);
         Beam(Nose-X*.9,Nose+X*.6,2.1,Iron,true);
         if(Mobile && Forks>.001)
         {
             // Each toe folds out from below the cabinet before it seats.
-            const auto Axis=Nose+X*11.-Z*7.7;
-            Part(Axis+Z*3.1,{4.2,3.3,7.3},Enamel);
+            const auto Axis=Nose+X*5.-Y*(S*3.)-Z*7.7;
+            Part(Axis+Z*3.9,{4.2,3.3,6.7},Enamel);
             Part(Axis-Y*(S*Forks*5.2),{19.,10.4*Forks,1.35},Enamel);
         }
     }
@@ -1184,7 +1249,6 @@ void UpgradeScene(const solar::Game& G,double Progress)
     const bool On=Isolate<.45 || Test>.7;
     const double Links=Stage>Phase::Reconnect?O.connections():Stage<Phase::Reconnect?0.:
         U.links+UpgradeEase(T,.09,.82);
-    const bool MaxPair=O.newDock() && O.unit==solar::solarbankMaxUnit;
     const double Span=UpgradeSpacing(B,O);
     const auto Base=Ground+FVector(0.,UpgradeBayY,16.);
     // The serviced station faces the loading lane, so a sliding battery
@@ -1193,13 +1257,17 @@ void UpgradeScene(const solar::Game& G,double Progress)
     const auto Main=Base+Up*(Existing+(Extra?Lift.HeadRise(Pitch):0.));
     const auto Return=Base+Side*74.;
     const auto OldPos=FMath::Lerp(Base,Return,Remove)+Up*(34.*std::sin(UE_PI*Remove));
-    const auto Start=BoxAt+FVector(MaxPair?-11.5:O.newDock()?-8.:0.,0.,2.6);
+    const auto Start=BoxAt+FVector(UpgradeLoadX(O),0.,2.6);
     const auto Target=Base+Up*Existing+F*(Extra?UpgradePackX(O.unit,O.pack):0.);
     const auto NewPos=Lift.Load(Start,Target);
     const auto Bridge=ServiceBridge(Base,Dock,Span);
-    const double Fit=UpgradeEase(Place,.74,.995);
-    const auto DockPos=FMath::Lerp(BoxAt+FVector(18.,0.,MaxPair?23.5:18.),Bridge,Fit)+
-        FVector(-53.,0.,38.)*std::sin(UE_PI*Fit);
+    // Wait until the loading lane clears, lift past the top of the new
+    // stack and only lower the hub once it is above its own bracket.
+    const auto BoxDock=BoxAt+UpgradeDockInBox(Dock);
+    const double TransferZ=std::max(Base.Z+Pitch+UpgradeHeight(O.unit)+30.,Bridge.Z+28.);
+    auto DockPos=FMath::Lerp(BoxDock,Bridge,UpgradeEase(Place,.67,.89));
+    DockPos.Z=FMath::Lerp(FMath::Lerp(BoxDock.Z,TransferZ,UpgradeEase(Place,.52,.67)),
+                          Bridge.Z,UpgradeEase(Place,.89,.96));
 
     if(O.pallet())UpgradeSkid(Ground,FQuat(Up,.5*UE_PI));
     UpgradeCarton(BoxAt,FQuat::Identity,O,Open);
@@ -1207,9 +1275,13 @@ void UpgradeScene(const solar::Game& G,double Progress)
         const FUpgradeSample Piece{Unit,At,FQuat::Identity,Power};
         Equipment(G,true,&Piece);
     };
-    UpgradeIncoming(O,NewPos,Test>.70,!B.solarbankMax() || Lift.Lock<.70);
+    // Draw the exposed connector only while the matching recess in the
+    // head is clear of it. The B500's raised socket is 4.15 cm high.
+    const double Contact=O.pack==solar::Sun500::pack?.57:.70;
+    UpgradeIncoming(O,NewPos,Test>.70,Lift.Lock<Contact);
     if(!Extra)Sample(O.unit,NewPos+Up*Pitch,Test>.70);
     if(O.newDock())UpgradeDock(DockPos,FQuat::Identity,Dock,Links,Test>.7);
+    if(O.newDock() && Stage==Phase::Place)UpgradeDockLift(DockPos,Dock,Place);
 
     auto Platform=[&](FVector A){
         Part(A-Up*1.1,{44.,UpgradeWideCarton(O) || B.maxDocked()?72.:60.,2.2},Zinc);
@@ -1248,7 +1320,8 @@ void UpgradeScene(const solar::Game& G,double Progress)
         {
             Part(Bridge+FVector(16.,0.,-27.),{5.,8.,55.},Iron);
             Part(Bridge+FVector(16.,0.,-54.),{21.,25.,2.},Dark);
-            Part(Bridge+FVector(10.,0.,0.),{10.,16.,12.},Zinc);
+            const double Rear=Dock==0?11.1:4.65;
+            Part(Bridge+FVector((16.+Rear)*.5,0.,0.),{16.-Rear,16.,12.},Zinc);
         }
     }
 
@@ -1284,7 +1357,7 @@ void UpgradeScene(const solar::Game& G,double Progress)
                     UpgradeEase(T,.0,.12)*(1.-UpgradeEase(T,.86,.98)),94.);
     }
 
-    const auto Switch=Base+FVector(Swap?-29.:-9.,Total>1?Span+36.:UpgradeWideCarton(O)?42.:36.,18.);
+    const auto Switch=Base+FVector(Swap?-29.:-9.,Total>1?Span+36.:UpgradeWideCarton(O)?58.:51.,18.);
     Part(Switch+FVector(4.,0.,-16.),{4.,6.,35.},Zinc);
     Part(Switch,{9.,12.,16.},0xd8dbda);
     Part(Switch-F*4.8,{1.7,7.,12.},Graphite);

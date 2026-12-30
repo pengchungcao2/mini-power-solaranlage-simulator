@@ -1,7 +1,7 @@
 id,dataset,brand,model,group,nominal_wh,period_basis,warranty_years,warranty_reference,retention_pct,unit_wh,throughput_mwh_per_unit,earlier_mwh,earlier_retention_pct,extension_years_total,extension_retention_pct,limit,limit_cycles,limit_dod_pct,throughput_over_nominal,spec_cycles,spec_eol_pct,spec_throughput_mwh,observed_years,observed_cycles,observed_soh_pct,soh_basis,sources,conditions
 sb1,catalog,Anker SOLIX,Anker SOLIX Solarbank E1600 (A17C03A2),dc,1600,terms,10,,,,,,,,,,,,,,,,,,,pending,AN,德国新机，自交付日起 120 个月。
-sb2pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Pro (A17C1),plug_in,1600,terms,10,,,,,,,,,,,,,,,,,,,pending,AN|F2,德国新机，自交付日起 120 个月。论坛个案为双扩展包，15 个月后 100→10% 交流 3980 Wh，无初始同测点，未换算 SOH。
-sb2plus,catalog,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Plus (A17C3),plug_in,1600,terms,10,,,,,,,,,,,,,,,,,,,pending,AN,德国新机，自交付日起 120 个月。
+sb2pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Pro (A17C1),plug_in,1600,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,AN|F2|SB2-DS,德国新机，自交付日起 120 个月。论坛个案为双扩展包，15 个月后 100→10% 交流 3980 Wh，无初始同测点，未换算 SOH。 厂家规格表给出 6000 次至 70%，单独用于该机型。
+sb2plus,catalog,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Plus (A17C3),plug_in,1600,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,AN|SB2-DS,德国新机，自交付日起 120 个月。 厂家规格表给出 6000 次至 70%，单独用于该机型。
 sb2ac,catalog,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 AC (A17C2),plug_in,1600,terms,10,,,,,,,,,,,,,,,,,,,pending,AN,德国新机，自交付日起 120 个月。
 sb3pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 3 E2700 Pro (A17C5),plug_in,2688,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,AN|AN3,德国新机，自交付日起 120 个月。6000 次后 70% 为产品描述。
 sb4pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 4 E5000 Pro (AE103),plug_in,5024,terms,10,,,,,,,,,,,,,10000,,,,,,pending,AN|AN4,德国新机，自交付日起 120 个月。宣传循环数，未承诺同点 SOH。

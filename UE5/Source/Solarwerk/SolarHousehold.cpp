@@ -33,25 +33,44 @@ struct FSolarReportWrite
     // Game language at the click, a column of solartext::codes.
     const int Language;
     const FString Root,Path;
+    const solar::report::CardStyle Style;
+    static solar::report::CardStyle CaptureStyle()
+    {
+        using namespace solarui;
+        auto Opaque=[](FLinearColor Shade)
+        {
+            Shade.A=1.f;
+            return Shade.ToFColorSRGB().ToPackedARGB();
+        };
+        const auto Logo=FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir()/TEXT("Brand/MiniPower.png"));
+        return {Opaque(Ink),Opaque(Panel),Opaque(Snow),Opaque(Soft),Opaque(Gold),Opaque(Mint),Opaque(Sub),
+                Opaque(BrandInk),Opaque(BrandPower),*Logo};
+    }
     FSolarReportWrite(const solar::Game& Game,const solar::Life& Life,int InLanguage)
         : Contract(Game),Home(Life),Language(InLanguage),Root(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Berichte"))),
-          Path(Root/FDateTime::Now().ToString(TEXT("Anlagenbericht-%Y%m%d-%H%M%S-%s.pdf"))) {}
-    enum class EResult { Empty,Failed,Saved };
+          Path(Root/FDateTime::Now().ToString(TEXT("Anlagenbericht-%Y%m%d-%H%M%S-%s.pdf"))),Style(CaptureStyle()) {}
+    enum class EResult { Empty,Failed,Partial,Saved };
     EResult Write(bool Trace=false) const
     {
         const double Begin=Trace?FPlatformTime::Seconds():0.;
-        const auto Data=solar::report::pdf(Contract,Home,Language);
+        const auto Data=solar::report::exportFiles(Contract,Home,Style,Language);
         const double Produced=Trace?FPlatformTime::Seconds():0.;
-        if(Data.empty()) return EResult::Empty;
+        if(Data.pdf.empty()) return EResult::Empty;
         auto& Files=IFileManager::Get();
-        TArray64<uint8> Bytes;
-        Bytes.Append(reinterpret_cast<const uint8*>(Data.data()),int64(Data.size()));
-        if(!Files.MakeDirectory(*Root,true) || !FFileHelper::SaveArrayToFile(Bytes,*Path,&Files,FILEWRITE_NoReplaceExisting) ||
-            Files.FileSize(*Path)!=Bytes.Num())
-            return EResult::Failed;
+        auto Save=[&](const FString& Target,const std::string& Contents)
+        {
+            if(Contents.empty()) return false;
+            TArray64<uint8> Bytes;
+            Bytes.Append(reinterpret_cast<const uint8*>(Contents.data()),int64(Contents.size()));
+            return FFileHelper::SaveArrayToFile(Bytes,*Target,&Files,FILEWRITE_NoReplaceExisting) &&
+                   Files.FileSize(*Target)==Bytes.Num();
+        };
+        if(!Files.MakeDirectory(*Root,true) || !Save(Path,Data.pdf)) return EResult::Failed;
+        const bool Ledger=Save(FPaths::ChangeExtension(Path,TEXT("csv")),Data.csv);
+        const bool Picture=Save(FPaths::ChangeExtension(Path,TEXT("png")),Data.png);
         if(Trace)
             UE_LOG(LogTemp,Display,TEXT("SolarPerf export pdfMs=%.3f saveMs=%.3f"),(Produced-Begin)*1000.,(FPlatformTime::Seconds()-Produced)*1000.);
-        return EResult::Saved;
+        return Ledger && Picture?EResult::Saved:EResult::Partial;
     }
 };
 
@@ -75,7 +94,9 @@ void ASolarPawn::ExportReport(bool FinalArtifact)
         {
             Pawn->LatestReport=Job->Path;
             UE_LOG(LogTemp,Display,TEXT("SolarReport saved %s"),*Job->Path);
-            Pawn->Message(TEXT("PDF unter Saved/Berichte gespeichert. Mit „Öffnen“ ansehen."));
+            Pawn->Message(Result==FSolarReportWrite::EResult::Saved?
+                TEXT("PDF und CSV im Ordner. PNG ohne Standort zum Teilen."):
+                TEXT("PDF gespeichert. PNG oder CSV fehlt. Bitte den Ordner prüfen."));
         }
         Pawn->NoticeTime=4.f;
         if(FParse::Param(FCommandLine::Get(),TEXT("SolarPerf")))
@@ -524,6 +545,11 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         return;
     }
     if(AppView==0 && (On(reportLive(!LatestReport.IsEmpty())) || Press(EKeys::R))) { ExportReport(); return; }
+    if(AppView==0 && !LatestReport.IsEmpty() && On(reportFolder))
+    {
+        FPlatformProcess::ExploreFolder(*FPaths::GetPath(LatestReport));
+        return;
+    }
     if(AppView==0 && !LatestReport.IsEmpty() && On(reportOpen))
     {
         if(IFileManager::Get().FileExists(*LatestReport))
@@ -1070,8 +1096,12 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         Chip(investmentLive.x,investmentLive.y,investmentLive.w,investmentLive.h,TEXT("Wirtschaftlichkeit  ·  I"),false,true);
         const bool HasFile=!Pawn.LatestReport.IsEmpty();
         const auto ExportButton=reportLive(HasFile);
-        Chip(ExportButton.x,ExportButton.y,ExportButton.w,ExportButton.h,Pawn.ReportWrite?TEXT("PDF ..."):HasFile?TEXT("Neues PDF"):TEXT("PDF-Bericht  ·  R"),false,false);
-        if(HasFile) Chip(reportOpen.x,reportOpen.y,reportOpen.w,reportOpen.h,TEXT("Öffnen"),false,true);
+        Chip(ExportButton.x,ExportButton.y,ExportButton.w,ExportButton.h,Pawn.ReportWrite?TEXT("..."):HasFile?TEXT("Neu"):TEXT("PDF + PNG + CSV  ·  R"),false,false);
+        if(HasFile)
+        {
+            Chip(reportOpen.x,reportOpen.y,reportOpen.w,reportOpen.h,TEXT("PDF"),false,false);
+            Chip(reportFolder.x,reportFolder.y,reportFolder.w,reportFolder.h,TEXT("Ordner"),false,true);
+        }
         if(Pawn.NextJob()>=0) Chip(jobLive.x,jobLive.y,jobLive.w,jobLive.h,TEXT("Nächster Auftrag"),false,true);
         Chip(lensLive.x,lensLive.y,lensLive.w,lensLive.h,Pawn.WholeHouse?TEXT("Modulansicht  ·  C"):TEXT("Hausansicht  ·  C"),false,false);
         {

@@ -85,7 +85,7 @@ struct Preview
         };
         #include "../Source/Solarwerk/SolarLabCabinets.inl"
         if(IsTrial("sb1"))assert(rotated==2 && segments==4*(6+8));
-        if(IsTrial("sb2ac") || IsTrial("sb2pro"))assert(rotated==B.count);
+        if(IsTrial("sb2ac") || IsTrial("sb2pro") || IsTrial("sb2plus"))assert(rotated==B.count);
         if(IsTrial("hallhyper2000"))assert(segments==9*6+2*B.count*(6+8));
         if(IsTrial("pvhub1200") || IsTrial("pvhub2000"))assert(segments==6*6+(2*B.count+1)*8);
     }
@@ -96,7 +96,12 @@ int main(){
     for(const auto& model:solar::labModels){
         Preview preview;
         preview.draw(&model);
-        if(!preview.shapes)continue;
+        if(!preview.shapes){
+            // The dedicated microinverter and pre-existing custom cabinets
+            // use their own drawing paths in SolarDevices.inl.
+            assert(!model.wh || &model<&solar::labModels[solar::hallFirst]);
+            continue;
+        }
         assert(preview.bottom==8. && preview.top>=8.+model.height-.01);
         assert(preview.shapes>20 && preview.leads>=model.inputs);
         if(model.coupling==1)assert(preview.leads==0);

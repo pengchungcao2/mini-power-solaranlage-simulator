@@ -45,7 +45,7 @@ Text energyValue(double kwh) { return num(kwh)+" kWh"; }
 Text reading(double kwh) { return kwh>0. && kwh<.0005?"< 0,001":num(kwh,3); }
 Text date(int y,int m,int d) { return pad(d)+"."+pad(m)+"."+pad(y,4); }
 Text timeOf(int minutes) { return pad(minutes/60)+":"+pad(minutes%60); }
-Text recordedDate(const Life& l,int dayIndex,int minute)
+Text recordedDate(const Life& l,int dayIndex,int minute,bool iso=false)
 {
     // Both indices count midnight boundaries. Whole Gregorian cycles can
     // be skipped without approximating elapsed years as 365 days each.
@@ -56,8 +56,18 @@ Text recordedDate(const Life& l,int dayIndex,int minute)
         if(--m<1) { m=12; --y; }
         d+=Life::monthLength(y,m);
     }
+    if(iso)
+    {
+        if(y<=0) return {};
+        const auto day=pad(y,4)+"-"+pad(m)+"-"+pad(d);
+        return minute<0?day:day+"T"+timeOf(minute);
+    }
     const auto value=y>0?date(y,m,d):"Tag "+to_string(dayIndex+1);
     return minute>=0?value+", "+timeOf(minute)+" Uhr":value;
+}
+Text timestamp(const Life& clock)
+{
+    return recordedDate(clock,clock.days,Life::minuteOfDay(clock.hour),true);
 }
 Text point(V p) { return num(p.x*.01)+" / "+num(p.y*.01)+" / "+num(p.z*.01); }
 Text unitName(int model,int kw)
@@ -232,6 +242,20 @@ void plan(Page& output,const Build& b,const Order& receipt,int top)
     output.code+=p.code;
 }
 
+// One time series for the PDF table, CSV and share card. A rolling
+// anniversary year may have two different slices of the same month.
+struct Forecast
+{
+    struct Period
+    {
+        Text title,from,until;
+        double sun,bill;
+        Life::Reading energy;
+    };
+    std::vector<Period> months;
+    Period annual;
+};
+
 struct Book
 {
     const Game& g;
@@ -241,6 +265,7 @@ struct Book
     // Keep that one annual baseline local to this report worker.
     economics::Cache cache;
     economics::Report cost;
+    Forecast forecast;
     std::vector<Page> pages;
     Text stamp,materialText;
     bool materialsOnly=false;
@@ -340,7 +365,7 @@ struct Book
         if(reached) money(9,"Investition zu diesem Datum",cash(l.paybackInvestmentCents));
         else money(9,"Noch zu amortisieren",cost.valid?euro(cost.remaining):"k. A.");
         p.box(38,606,519,37,fog);
-        p.text(50,629,"Speicherstand    "+energyValue(l.stored*.001)+" von "+energyValue(b.storage()*.001),10,275,green,true);
+        p.text(50,629,"Speicherstand    "+energyValue(l.stored*.001)+" von "+energyValue(b.totalStorage()*.001),10,275,green,true);
         p.amount(546,629,"Vermiedene Emissionen    "+num(t.co2(),1)+" kg CO2",218,green,true,10);
         p.text(38,674,"Wie die Schätzung entsteht",13,470,ink,true);
         p.text(38,696,"Der Saldo ist die bisherige Stromkostenersparnis abzüglich der Investition. Netzstrom kostet "+
@@ -820,9 +845,52 @@ struct Book
 #include "SolarReportOptions.inl"
 #include "SolarReportBasis.inl"
 #include "SolarReportHouse.inl"
+
+Text shareCard(const Book& book,const CardStyle& style,int locale);
+
+// Keep field names and decimal points stable for importers. Each data cell
+// is a fixed ID, an ISO simulation timestamp or a number. No user-supplied
+// string or spreadsheet formula can enter the file. Unrecorded values stay
+// blank, in particular the EV tariff correction for individual closed days.
+Text ledger(const Book& book)
+{
+    const auto& home=book.l;
+    Text csv="period,from_local,to_local,pv_kwh,demand_kwh,self_supply_kwh,grid_import_kwh,grid_export_kwh,"
+             "charge_kwh,discharge_kwh,unserved_kwh,savings_eur,grid_cost_eur,pv_wp,capacity_wh,investment_eur,payback_years\r\n";
+    auto add=[&](const char* kind,const Text& from,const Text& until,const Life::Reading& e,
+                 const Text& bill={},bool installation=false)
+    {
+        csv+=Text(kind)+","+from+","+until;
+        for(double n:{e.pv,e.load,e.used,e.gridIn,e.gridOut,e.charge,e.discharge,e.unmet,e.savings})
+            csv+=","+(std::isfinite(n)?decimal(n,6):Text{});
+        csv+=","+bill;
+        if(installation)
+        {
+            csv+=","+decimal(book.b.householdWp(),0)+","+decimal(book.b.totalStorage(),0)+",";
+            if(book.cost.valid) csv+=decimal(book.cost.invested);
+            csv+=",";
+            if(book.cost.valid && book.cost.years>=0.) csv+=decimal(book.cost.years,6);
+        }
+        else csv+=",,,,";
+        csv+="\r\n";
+    };
+    auto start=[&](int ago)
+    {
+        const int index=home.days-ago;
+        return recordedDate(home,index,index==0?home.startMinute:0,true);
+    };
+    for(int ago=std::min(home.days,home.recent.count);ago>0;--ago)
+        add("closed_day",start(ago),start(ago-1),home.reading(ago));
+    add("today",start(0),timestamp(home),home.reading(0),decimal(home.today.gridCost(),6));
+    add("simulation_total",start(home.days),timestamp(home),Life::Reading::from(home.total),decimal(home.total.gridCost(),6));
+    for(const auto& part:book.forecast.months)
+        add("forecast_month",part.from,part.until,part.energy,decimal(part.bill,6));
+    const auto& year=book.forecast.annual;
+    add("forecast_year",year.from,year.until,year.energy,decimal(year.bill,6),true);
+    return csv;
 }
 
-std::string pdf(const Game& game,const Life& home,int locale)
+Files compose(const Game& game,const Life& home,int locale,const CardStyle* style)
 {
     const paper::Tongue voice(locale);
     if(game.cfg.city<0 || game.cfg.city>=weather::cityCount ||
@@ -840,7 +908,25 @@ std::string pdf(const Game& game,const Life& home,int locale)
     book.outlook();
     book.basis();
     book.alternatives();
-    return paper::assemble(book.pages);
+    Files files;
+    files.pdf=paper::assemble(book.pages);
+    if(style)
+    {
+        files.csv=ledger(book);
+        files.png=shareCard(book,*style,solartext::valid(locale)?locale:0);
+    }
+    return files;
+}
+}
+
+std::string pdf(const Game& game,const Life& home,int locale)
+{
+    return compose(game,home,locale,nullptr).pdf;
+}
+
+Files exportFiles(const Game& game,const Life& home,const CardStyle& style,int locale)
+{
+    return compose(game,home,locale,&style);
 }
 
 std::string materials(const Game& game,const Life& home,int offer,int optimizerPanel,int locale)
@@ -880,3 +966,5 @@ std::string materials(const Game& game,const Life& home,int offer,int optimizerP
     return paper::assemble(book.pages,book.materialText);
 }
 }
+
+#include "SolarReportCard.inl"

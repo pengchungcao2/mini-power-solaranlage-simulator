@@ -20,6 +20,13 @@ struct Furniture
 namespace apartment
 {
 inline constexpr double front=45., rear=1085., half=570., centre=(front+rear)*.5;
+// Keep the edge of the studio beyond the corner rays of the off-centre
+// editor and the orbit camera. Distances scale with the floor diagonal.
+// The extra 20 m per side covers the vertical offset and small-room zoom.
+inline double studioSpan(double depth,double width)
+{
+    return 24.*std::hypot(depth,width)+4000.;
+}
 inline constexpr double spine=672.5, jamb=412., wallTop=122.;
 inline constexpr Furniture dividers[]={
     {665.,680.,-jamb,jamb}, {144.,309.,-7.,7.}, {545.,665.,-7.,7.},
@@ -122,6 +129,18 @@ inline bool RoomDevice::pickBody(const Build& b,V origin,V direction,double& nea
 
 namespace apartment
 {
+inline double roomMinElevation(double aspect,double arm,double height,double depth,double width)
+{
+    // At a shallow angle the top corner ray can pass above the studio.
+    // Its horizontal reach is bounded by the two projected components
+    // below divided by sin(elevation - vertical half FOV). Reserve the
+    // half-diagonal for targets near a room corner, plus 5 cm at the edge.
+    const double right=std::tan(32.5*rad),up=right/std::max(.5,aspect);
+    const double scale=std::hypot(1.,up);
+    const double reach=std::hypot(arm*up/scale+height,(arm+height)*right/scale);
+    const double available=(studioSpan(depth,width)-std::hypot(depth,width))*.5-5.;
+    return (std::atan(up)+std::asin(std::clamp(reach/available,0.,1.)))/rad;
+}
 // The same floor footprint is used by the drag preview, the saved layout,
 // furniture placed after commissioning and the indoor electrical equipment.
 inline Furniture box(double x,double y,double dx,double dy)

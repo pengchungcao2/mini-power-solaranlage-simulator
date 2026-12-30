@@ -5,6 +5,13 @@
     if(id=="sbmax") return {true,3500.};
     if(id=="sbmaxac") return {true,3000.};
     if(id=="sf800pro2") return {true,1000.};
+    // Trial units, including one AB2000X on the 1600 AC+. AC input
+    // ratings and variant boundaries in research/spec/lab-comparison-1011.md.
+    if(id=="sf800pro" || id=="hb1920ac") return {true,1000.};
+    if(id=="sf1600acplus") return {true,1600.};
+    if(id=="venusa") return {true,1200.};
+    if(id=="venusd") return {true,2200.};
+    if(id=="venuse3") return {true,2500.};
     if(id=="sf2400ac" || id=="sf2400acplus" || id=="sf2400pro") return {true,2400.};
     if(id=="sxt500" || id=="sxt500pro") return {true,2400.};
     if(id=="hb4020x" || id=="hb4020ac") return {true,b.storage()>4020.?2500.:2000.};

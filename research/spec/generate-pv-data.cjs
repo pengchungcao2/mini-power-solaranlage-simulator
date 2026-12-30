@@ -32,7 +32,7 @@ const devices = rows('pv-inputs.csv');
 const panels = rows('pv-panels.csv');
 const windows = rows(inventory).filter(r => r['Windows单元或试验台']).map(r => r.ID);
 const base = devices.filter(r => r.mode === '0');
-assert.equal(windows.length, 41);
+assert.equal(windows.length, 48);
 assert.deepEqual(base.map(r => r.id).sort(), windows.sort(), 'Windows coverage');
 assert.deepEqual(panels.map(r => r.id), ['joly','aiko','ulica','flex']);
 assert.equal(new Set(devices.map(r => r.id + '/' + r.mode)).size, devices.length);

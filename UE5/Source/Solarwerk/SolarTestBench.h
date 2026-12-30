@@ -91,7 +91,13 @@ struct TestBench
     int sliceWidth() const { return days==1 && periods>1?stride/24:stride; }
     bool hourly() const { return days==1 && periods==1; }
     int intervals() const { return periods; }
+    // The complete eligible catalogue remains available for setup, tests and
+    // product portraits. The interactive A/B/C picker has its own shortlist.
     int choices() const { return count; }
+    int choice(int col) const { return valid(col) && !upgradeView()?trials[col].choice:-1; }
+    int option(int i) const { return i>=0 && i<count?options[i]:-1; }
+    int mapOption(int i) const { return i>=0 && i<count?powerIndex[i]-1:-1; }
+    bool unlocked(int group) const { return group==0 || (group==1?allowBrands:group==2 && allowHall); }
     static bool fitsLabModel(const Build& system,const LabModel& model)
     {
         // An AC battery has no PV ports. Keep the existing microinverter.
@@ -471,7 +477,7 @@ private:
             for(int i=0;i<labModelCount;++i)
             {
                 const auto& model=labModels[i];
-                if(!(i<hallFirst?allowBrands:allowHall)) continue;
+                if(i<labShopFirst && !(i<hallFirst?allowBrands:allowHall)) continue;
                 if(fitsLabModel(base,model)) options[count++]=deviceCount+i;
             }
         speed=3600;
@@ -668,8 +674,14 @@ public:
     bool cycle(int col,int delta)
     {
         if(!valid(col) || upgradeView() || count<2 || !delta) return false;
+        return choose(col,(trials[col].choice+count+(delta>0?1:-1))%count);
+    }
+    bool choose(int col,int index)
+    {
+        if(!valid(col) || upgradeView() || index<0 || index>=count) return false;
         auto& t=trials[col];
-        t.choice=(t.choice+count+(delta>0?1:-1))%count;
+        if(requestedColumn==col) cancelAC();
+        t.choice=index;
         if(!t.choice) return restore(col);
         auto& b=t.system;
         const int modules=b.map0()?b.map0Modules():base.map0Modules();

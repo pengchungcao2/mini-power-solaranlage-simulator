@@ -42,6 +42,11 @@ void tables()
     assert(near(ls::fade(anker).year,3.069,1.e-6) && near(ls::fade(anker).cycles,.5,1.e-6) && anker->floorPct==5.f);
     assert(near(ls::health(ls::fade(anker),5.,1000.).share,1.-.03069*5.,1.e-6)); // five years outweigh 1000 cycles
     assert(near(ls::health(ls::fade(anker),1.,3000.).share,.85,1.e-6));          // 3000 cycles outweigh one year
+    for(const char* key:{"sb2pro","sb2plus"}){
+        const auto* f=ls::fact(key);
+        assert(f && !ls::warranted(f) && f->specCycles==6000 && f->specFloorPct==70);
+        assert(near(ls::health(ls::fade(f),0.,6000.).share,.7));
+    }
     // SunEnergyXT: 70 % after ten years in the written terms.
     const auto* sxt=ls::fact("sxt500");
     assert(ls::warranted(sxt) && near(ls::fade(sxt).year,3.,1.e-6));

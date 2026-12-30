@@ -1,0 +1,39 @@
+Mini Power – Haushaltsverbrauch aus einer CSV-Datei
+
+Die Datei Mini-Power-Lastprofil-2025.csv enthält erfundene Testdaten. Die 105.120
+Intervalle mit je 0,05 kWh ergeben 5.256 kWh im Jahr. Ersetzen Sie die Werte
+durch den gesamten Stromverbrauch Ihres Haushalts je Intervall. Prüfen Sie vor
+der Übernahme das Jahr und die kWh-Summe.
+
+Zeit;Haushaltsverbrauch_kWh
+2025-01-01T00:00:00+01:00;0,05
+2025-01-01T00:05:00+01:00;0,05
+
+• Speichern Sie die Datei als UTF-8. Verwenden Sie für Wh statt kWh die
+  Überschrift Haushaltsverbrauch_Wh. Komma oder Punkt als Dezimalzeichen
+  verwenden und Tausendertrennzeichen weglassen.
+• Jede Zeile beginnt mit dem Intervallstart. Die Messreihe muss ein ganzes
+  Kalenderjahr in Deutschland lückenlos und zeitlich sortiert abdecken.
+  Unterstützt werden gleichmäßige Abstände von 1, 5, 10, 15, 20, 30 oder 60 Minuten.
+• Im Winter gilt +01:00, im Sommer +02:00. Die doppelte Stunde im Oktober
+  braucht beide Zeitversätze. Bei UTC-Zeitstempeln mit Z beginnt das deutsche
+  Jahr bereits am 31. Dezember des Vorjahres um 23 Uhr UTC.
+• Netzbezug allein, Zählerstände, PV-Erzeugung und Momentanleistung in W sind
+  als Haushaltsverbrauch ungeeignet. Andere Spalten bleiben unberücksichtigt.
+  Ein fehlender Wert unterbricht den Import.
+
+Die Simulation hat 365 Tage mit je 24 Stunden. Im Frühjahr entfällt eine
+Stunde, im Herbst bleiben die Messintervalle beider Ortsstunden erhalten.
+Der 29. Februar zählt zur Messreihe und entfällt im Simulationsjahr.
+Das ältere zweispaltige Web-Format Zeit;Verbrauch_kWh ohne Zeitversatz wird
+als festes Raster mit 24 Stunden je Tag gelesen.
+
+Auch mittlere Leistung je Intervall ist möglich. Verwende dann diesen
+Spaltennamen und ersetze die Beispiele durch ein vollständiges Jahr.
+
+timestamp_utc,household_load_mean_W
+2024-12-31T23:00:00Z,350
+2024-12-31T23:15:00Z,350
+
+350 W im Mittel über 15 Minuten entsprechen 87,5 Wh. Ein Messpunkt
+am Intervallanfang oder der Spitzenwert reicht hierfür nicht aus.

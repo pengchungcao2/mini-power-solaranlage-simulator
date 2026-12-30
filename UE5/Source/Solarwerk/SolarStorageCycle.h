@@ -110,7 +110,11 @@ template<class B> inline Profile ownDraw(const B& b)
         if(b.acStore>=0 && b.acStore<int(sizeof(acIds)/sizeof(acIds[0]))) add(standby::find(acIds[b.acStore]));
         if(b.packs>0) add(standby::forPack(b.pack),b.packs);
     }
-    else if(const auto* model=b.labModel()) add(standby::find(model->key));
+    else if(const auto* model=b.labModel())
+    {
+        add(standby::find(model->key));
+        add(standby::trialExpansion(model->key));
+    }
     else for(int s=0;s<b.stationCount();++s)
     {
         if(b.stationWh(s)<=0) continue;

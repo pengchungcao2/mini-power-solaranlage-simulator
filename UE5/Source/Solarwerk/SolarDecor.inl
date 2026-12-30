@@ -62,7 +62,7 @@
                     const bool Drawers=Device.kind==solar::drawerKind;
                     Block(2.,0.,5.,49.,Width-5.,10.,Graphite);
                     Block(3.,0.,11.,54.,Width-1.,2.,Iron);
-                    Block(29.,0.,50.,2.,Width-1.,76.,Timber);
+                    Block(29.,0.,50.,2.,Width-5.,76.,Timber);
                     for(double S:{-1.,1.})
                         Block(3.,S*(Width*.5-1.5),50.,54.,2.,76.,DoorTone);
                     // The same toe kick and setback keep a row of units aligned.
@@ -117,13 +117,13 @@
                 case solar::islandKind:
                 {
                     Block(-4.,0.,5.,68.,158.,10.,Graphite);
-                    Block(-3.,0.,50.5,72.,169.,81.,Timber);
+                    Block(-3.,0.,50.5,72.,166.,81.,Timber);
                     for(double S:{-1.,1.})
                     {
                         Block(-3.,S*84.5,50.5,76.,3.,81.,Oak);
                         for(int K=0;K<3;++K)
                         {
-                            Block(-40.1,S*54.,23.5+27.*K,2.5,58.,26.,Cloth);
+                            Block(-40.25,S*54.,23.5+27.*K,2.5,58.,26.,Cloth);
                             Pull(-41.,S*54.,31.+27.*K,31.,Brass);
                         }
                     }
@@ -132,7 +132,7 @@
                     for(int K=-16;K<=16;++K) Block(34.,K*5.,50.,2.6,3.4,78.,Oak);
                     Block(0.,0.,92.,Depth,Width,2.,Sand);
                     Block(0.,-26.,94.,Depth,124.,2.,Porcelain);
-                    Block(0.,62.,94.,Depth,52.,2.,Oak);
+                    Block(0.,62.,93.8,Depth,52.,1.6,Oak);
                     for(double S:{-1.,1.}) Block(S*41.,62.,94.7,1.,48.,.6,Timber);
                     break;
                 }
@@ -144,7 +144,7 @@
                         Rod(S*23.,T*21.,.8,S*18.,T*18.,44.,4.,Timber);
                     }
                     Block(0.,0.,43.,46.,47.,4.,Oak);
-                    Block(-2.,0.,47.,50.,50.,5.,Cloth);
+                    Block(-2.,0.,47.5,50.,50.,5.,Cloth);
                     Pad(-3.,0.,49.,45.,47.,6.,Cloth);
                     for(double T:{-1.,1.}) Rod(19.,T*20.,44.,24.,T*20.,89.,4.,Timber);
                     for(int K=-2;K<=2;++K)
@@ -229,9 +229,9 @@
                     Block(19.,0.,37.,3.,148.,43.,Timber);
                     for(double S:{-1.,1.})
                     {
-                        for(double Y:{30.,73.}) Block(0.,S*Y,37.,41.,3.,43.,Oak);
+                        for(double Y:{30.,73.}) Block(-1.5,S*Y,37.,38.,3.,43.,Oak);
                         Block(-18.,51.5*S,37.,2.,40.,42.,Dark);
-                        for(int K=-4;K<=4;++K) Block(-20.,51.5*S+K*4.4,37.,2.7,2.7,42.,Oak);
+                        for(int K=-4;K<=4;++K) Block(-20.,51.5*S+K*4.4,37.,2.,2.7,42.,Oak);
                     }
                     Block(0.,0.,35.,40.,58.,2.,Oak);
                     Block(0.,0.,60.,Depth,Width,4.,Oak);
@@ -253,7 +253,7 @@
                         const double Y=S*47.;
                         Block(-19.4,Y,50.5,2.8,45.,67.,Oak);
                         Block(-21.,Y,50.5,.9,36.,56.,Oat);
-                        for(int J=-4;J<=4;++J) Block(-21.7,Y+J*3.9,50.5,.75,.9,56.,Timber);
+                        for(int J=-4;J<=4;++J) Block(-21.7,Y+J*3.9,50.5,.75,.9,55.6,Timber);
                         for(int J=-6;J<=6;++J) Block(-22.,Y,50.5+J*4.,.55,36.,.8,Oak);
                         Front(-22.,Y-S*20.,65.,3.8,1.7,Brass);
                     }
@@ -269,7 +269,7 @@
                     // Tall slatted hall stand, shoe bench, scarf and tote.
                     Block(16.,0.,91.,5.,84.,182.,Timber);
                     for(int K=-5;K<=5;++K) Block(13.,K*7.5,104.,3.,5.8,150.,Oak);
-                    for(double S:{-1.,1.}) Block(0.,S*41.,22.,38.,3.,44.,Oak);
+                    for(double S:{-1.,1.}) Block(-2.75,S*41.,22.,32.5,3.,44.,Oak);
                     Block(0.,0.,6.,36.,80.,3.,Oak);
                     Block(0.,0.,44.,Depth,Width,4.,Oak);
                     Block(-2.,0.,48.,29.,78.,5.,Sage);
@@ -296,7 +296,7 @@
                 case solar::singleBedKind:
                 {
                     Feet(88.,39.,16.,7.,Timber);
-                    Block(0.,0.,21.,Depth,Width,21.,Oak);
+                    Block(-4.5,0.,21.,Depth-9.,Width,21.,Oak);
                     Block(98.,0.,54.,9.,Width,88.,Timber);
                     for(int J=-3;J<=3;++J) Block(92.,J*13.,66.,5.,12.3,60.,Cloth);
                     Block(-4.,0.,40.,194.,92.,18.,Porcelain);
@@ -306,7 +306,7 @@
                     Block(42.,0.,58.,21.,94.,5.,Linen);
                     for(double S:{-1.,1.}) Rod(-96.,S*46.,56.,39.,S*46.,56.,1.5,Linen);
                     Block(-65.,0.,59.,44.,96.,3.,Cloth);
-                    for(int J=0;J<4;++J) Block(-82.+J*4.,0.,60.8,1.,96.,.7,Oat);
+                    for(int J=0;J<4;++J) Block(-82.+J*4.,0.,60.8,1.,95.6,.7,Oat);
                     for(double S:{-1.,1.}) Block(-65.,S*47.3,48.,44.,1.4,22.,Cloth);
                     break;
                 }
@@ -315,9 +315,9 @@
                     Feet(17.,19.,9.,4.,Timber);
                     Block(0.,0.,10.,44.,46.,3.,Oak);
                     for(double S:{-1.,1.}) Block(0.,S*22.,31.,44.,2.,41.,Oak);
-                    Block(21.,0.,31.,2.,42.,40.,Timber);
-                    Block(0.,0.,34.,42.,42.,2.,Oak);
-                    Block(2.,0.,22.,38.,41.,20.,Timber);
+                    Block(21.,0.,31.25,2.,42.,39.5,Timber);
+                    Block(-.5,0.,34.,41.,42.,2.,Oak);
+                    Block(1.5,0.,22.,37.,41.,20.,Timber);
                     Block(-18.,0.,22.,2.,41.,20.,DoorTone);
                     Pull(-18.5,0.,23.,18.,Brass);
                     Stack(-3.,0.,35.);
@@ -344,7 +344,7 @@
                     Feet(19.,38.,13.,5.,Iron);
                     Block(0.,0.,14.,48.,90.,4.,Oak);
                     Block(23.,0.,99.,4.,90.,178.,Oak);
-                    for(double S:{-1.,1.}) Block(0.,S*44.,50.,48.,2.,68.,Timber);
+                    for(double S:{-1.,1.}) Block(-1.5,S*44.,50.,45.,2.,68.,Timber);
                     for(int K=0;K<2;++K)
                     {
                         Block(-22.,0.,33.+K*34.,3.,86.,33.,Sage);
@@ -360,7 +360,7 @@
                     Block(19.,0.,144.,3.,84.,81.,Brass);
                     Block(17.,0.,144.,1.5,81.,78.,0xaac3cf);
                     for(double S:{-1.,1.}) Block(16.,S*37.,144.,1.,2.,75.,Porcelain);
-                    Block(11.,0.,106.,14.,81.,2.,Oak);
+                    Block(10.125,0.,106.,12.25,81.,2.,Oak);
                     for(double Y:{-33.,30.})
                     {
                         Disc(11.,Y,111.,7.,7.,8.,Porcelain);
@@ -387,15 +387,17 @@
                     // or rain head behind a solid sheet of painted glass.
                     for(double S:{-1.,1.})
                     {
-                        Block(-2.,S*43.,10.,85.,3.,4.,Iron);
-                        Block(-2.,S*43.,203.,85.,3.,3.,Alloy);
-                        for(double X:{-43.,38.}) Block(X,S*43.,106.,3.,3.,196.,Alloy);
-                        Block(-41.25,S*42.,106.,.8,1.,192.,0xaac3cf);
+                        // Insert the uprights between the rails. End the
+                        // returns at the tile face instead of inside a tile.
+                        Block(-2.75,S*43.,10.5,83.5,3.,5.,Iron);
+                        Block(-2.75,S*43.,203.,83.5,3.,3.,Alloy);
+                        for(double X:{-43.,37.5}) Block(X,S*43.,107.25,3.,3.,188.5,Alloy);
+                        Block(-41.1,S*42.,107.25,.8,1.,188.5,0xaac3cf);
                     }
-                    Block(-43.,0.,203.,3.,86.,3.,Alloy);
-                    Block(-43.,0.,11.,3.,86.,5.,Iron);
-                    Block(-43.,-4.,108.,2.,2.,189.,Alloy);
-                    Block(-43.,6.,108.,2.,2.,189.,Iron);
+                    Block(-43.,0.,203.,3.,83.,3.,Alloy);
+                    Block(-43.,0.,10.5,3.,83.,5.,Iron);
+                    Block(-43.,-4.,107.25,2.,2.,188.5,Alloy);
+                    Block(-43.,6.,107.25,2.,2.,188.5,Iron);
                     for(double Z:{101.,126.}) Block(-41.,6.,Z,5.,2.,2.,Iron);
                     Disc(-39.,6.,113.5,2.4,2.4,27.,Alloy);
                     for(double Y:{-10.,10.}) Front(35.,Y,101.,10.,3.,Iron);
@@ -420,7 +422,7 @@
                     // floor and a separate return lip along both ends.
                     Block(0.,0.,4.,60.,137.,8.,Iron);
                     constexpr double TubEnd=46.245;
-                    Block(0.,0.,12.,73.,TubEnd*2.,11.,Porcelain);
+                    Block(0.,0.,12.,73.,TubEnd*2.-.5,11.,Porcelain);
                     constexpr int PiecesPerEnd=14;
                     for(double S:{-1.,1.})
                     {
@@ -455,7 +457,7 @@
                     Block(24.,0.,82.,24.,Width,3.,Porcelain);
                     Disc(23.,0.,84.5,6.,9.,2.,Alloy);
                     Block(23.,0.,85.7,5.,.65,.6,Iron);
-                    for(double S:{-1.,1.}) Block(12.,S*10.,42.,6.,4.,4.,Alloy);
+                    for(double S:{-1.,1.}) Block(12.,S*10.,42.5,6.,4.,4.,Alloy);
                     Disc(-11.,0.,41.5,49.,42.,2.,Iron);
                     Disc(-11.,0.,43.,49.,42.,2.,White);
                     Disc(-11.,0.,44.2,46.,39.,1.5,Porcelain);

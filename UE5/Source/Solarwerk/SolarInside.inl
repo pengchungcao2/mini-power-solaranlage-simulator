@@ -388,10 +388,10 @@
                         const double Y=TY-69.75+4.5*J;
                         const double Ridge=17.+9.*std::sin(J*.31)+5.*std::cos(J*.7);
                         const double Near=10.+6.*std::sin(J*.45+2.6);
-                        Block(TX-1.6,Y,90.+Ridge*.5,.77,4.55,Ridge,Teal);
-                        Block(TX-2.2,Y,90.+Near*.5,.65,4.55,Near,Forest);
+                        Block(TX-1.6,Y,90.+Ridge*.5,.77,4.5,Ridge,Teal);
+                        Block(TX-2.3,Y,90.+Near*.5,.63,4.5,Near,Forest);
                     }
-                    Block(TX-2.,TY,79.7,1.,144.,21.,0x405766);
+                    Block(TX-2.,TY,79.6,1.,144.,20.8,0x405766);
                     for(int K=0;K<4;++K) Block(TX-2.8,TY+35.,73.+K*4.,.78,8.+K*4.,1.4,Warm);
                 }
                 Block(615.,TY,58.,8.,78.,8.,Graphite);
@@ -555,9 +555,11 @@
             }
             case 10: // Oak bookcase with alternating books and linen bins.
             {
-                Block(18.,0.,86.,4.,92.,172.,Timber);
-                for(double S:{-1.,1.}) Block(0.,45.*S,86.,40.,4.,172.,Oak);
-                for(int K=0;K<=5;++K) Block(0.,0.,5.+33.*K,40.,87.,4.,Oak);
+                // The shelves butt against the backing and side panels.
+                // Extending them through the back caused flicker in orbit.
+                Block(18.,0.,86.,4.,94.,172.,Timber);
+                for(double S:{-1.,1.}) Block(-2.,45.*S,86.,36.,4.,172.,Oak);
+                for(int K=0;K<=5;++K) Block(-2.,0.,5.+33.*K,36.,86.,4.,Oak);
                 for(int K=0;K<5;++K)
                 {
                     const double S=K%2?1.:-1.;
@@ -567,7 +569,7 @@
                         Block(-4.,S*(9.+J*5.),7.+33.*K+H*.5,26.,4.7,H,
                               J%3==0?Teal:J%3==1?Clay:Oat);
                     }
-                    Block(0.,-S*21.,17.+33.*K,33.,35.,20.,Linen);
+                    Block(-.5,-S*21.,17.+33.*K,32.,35.,20.,Linen);
                     Block(-17.,-S*21.,20.+33.*K,1.8,12.,5.,Iron);
                 }
                 break;
@@ -575,7 +577,11 @@
             case 11: // Side table and a cup on a coaster.
             {
                 for(double S:{-1.,1.}) for(double T:{-1.,1.})
-                    Beam(At(23.*S,31.*T,0.),At(17.*S,24.*T,43.),4.,Timber,true);
+                {
+                    // A level foot keeps the sloping leg above the floor.
+                    Disc(23.*S,31.*T,.6,4.4,4.4,1.2,Timber);
+                    Beam(At(23.*S,31.*T,.8),At(17.*S,24.*T,43.),4.,Timber,true);
+                }
                 Block(0.,0.,44.,62.,80.,4.,Oak);
                 Block(0.,9.,47.5,26.,30.,3.,Forest);
                 Block(0.,9.,49.5,24.,28.,1.,Linen);

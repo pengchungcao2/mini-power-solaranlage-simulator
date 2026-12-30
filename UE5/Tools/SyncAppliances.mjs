@@ -35,12 +35,34 @@ function envelope(p,axis){
  const r=p[9]*.5*Math.sqrt(Math.max(0,1-((hi-lo)/length)**2))
  return [Math.min(lo,hi)-r,Math.max(lo,hi)+r]
 }
+// UE draws rounded Web cabinets (4) as boxes, including their buried
+// faces. Shared planes on those boxes crawl in the orbit camera. Seat
+// the backing in 1 mm steps below later trim. Never grow a footprint
+// or move a contact face that only touches its neighbour from outside.
+function seatTrim(model){
+ const boxes=model.filter(p=>p[0]===0||p[0]===4)
+ for(let i=boxes.length-2;i>=0;i--){
+  const body=boxes[i]
+  const overlaps=trim=>[1,2,3].every(a=>Math.abs(body[a]-trim[a])<(body[a+3]+trim[a+3])*.5-.001)
+  const trims=boxes.slice(i+1).filter(t=>(t[7]!==body[7]||t[8]!==body[8])&&overlaps(t))
+  for(const a of [1,2,3])for(const side of [-1,1]){
+   const plane=p=>p[a]+side*p[a+3]*.5
+   while(trims.some(t=>Math.abs(plane(body)-plane(t))<=.001&&overlaps(t))){
+    assert.ok(body[a+3]>.03,'Cannot recess thin appliance face')
+    const inset=Math.min(.1,body[a+3]*.1)
+    body[a]-=side*inset*.5
+    body[a+3]-=inset
+   }
+  }
+ }
+}
 for(const id of all.slice(9)){
  assert.match(id,/^[a-zA-Z_][a-zA-Z0-9_]*$/)
  const [name,watts,width,depth]=furniture[id]
  const {from,to}=makeItem(id)
  assert.ok(watts>0&&watts<=maxWatts&&Number.isInteger(watts))
  const model=applianceModel(id,width,depth)
+ seatTrim(model)
  assert.ok(model.some(p=>p[8]),'Missing live indicator for '+id)
  let height=0
  for(const p of model){

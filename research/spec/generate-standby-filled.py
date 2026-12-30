@@ -152,13 +152,18 @@ for e in out:
              grid_share=0.0 if g == "dc" else plug_share, basis="class_mean", n=len(pool),
              ids="|".join(s["id"] for s in pool), conditions="同组全部已测型号的均值")
 
-micro_known = [m[3] for m in micro if m[3] is not None] + [0.06]  # EcoFlow STREAM 800 W, < 60 mW
+micro.append(("streammicro", "EcoFlow", "EcoFlow STREAM 800", 0.06, F, "EF-800", "EF-PS-800 手册第 4 页给出夜间损耗 < 60 mW，表内取上界"))
+micro_known = [m[3] for m in micro if m[3] is not None]
+# Extrapolations from one M80 should not count as two more observations.
+for rating in (60, 100):
+    micro.append((f"sunm{rating}g4", "Deye", f"Deye SUN-M{rating}G4-EU-Q0", 0.05, "brand_mean", "SBL",
+                  "同系列 M80 的夜间功耗估算。未找到本功率档的独立夜测。"))
 for i, brand, model, w, basis, src, note in micro:
     known = w is not None
     out.append(dict(id=i, dataset="inverter", brand=brand, model=model, group="micro", nominal_wh=0,
                     awake_w=w if known else mean(micro_known), grid_share=1.0, rest_w=None,
                     basis=basis if known else "class_mean", n=1 if known else len(micro_known),
-                    ids=i if known else "hms800|hms1600|hms2000|ez1m|sunm80g4|EcoFlow STREAM 800",
+                    ids=("sunm80g4" if i in ("sunm60g4", "sunm100g4") else i) if known else "hms800|hms1600|hms2000|ez1m|sunm80g4|streammicro",
                     sources=src if known else "HMS|EZ1|SBL", conditions=note if known else "微型逆变器数据表夜间功耗的均值"))
 for i, brand, model, w, basis, src, note in hybrid:
     known = w is not None
@@ -195,7 +200,7 @@ for e in out:
     a, g = e["awake_w"], e["grid_share"]
     rest = e["rest_w"] if e["rest_w"] is not None else a
     lines.append(f'    {{"{e["id"]}",{a:.2f},{g:.3f},{rest:.2f},{code[e["basis"]]}}},')
-(root / "UE5/Source/Solarwerk/SolarStandbyData.inl").write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
+(root / "UE5/Source/Solarwerk/SolarStandbyData.inl").write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
 
 from collections import Counter
 print(len(out), Counter(e["basis"] for e in out))

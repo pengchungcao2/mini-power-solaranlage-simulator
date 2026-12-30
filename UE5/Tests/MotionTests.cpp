@@ -30,6 +30,17 @@ void checkLoop(const double (&keys)[Rows][Cols])
 
 void checkContacts()
 {
+    auto priorRelease=releasePanel(-1.);
+    assert(priorRelease.open==0. && priorRelease.clear==0. && priorRelease.pull==0. && priorRelease.travel==0.);
+    for(int ms=0;ms<=500;++ms)
+    {
+        const auto v=releasePanel(ms*.001);
+        assert(v.open>=priorRelease.open && v.clear>=priorRelease.clear && v.pull>=priorRelease.pull && v.travel>=priorRelease.travel);
+        assert(v.travel==0. || (v.clear==1. && v.open==1.));
+        assert(v.pull-priorRelease.pull<.008 && v.travel-priorRelease.travel<.003);
+        priorRelease=v;
+    }
+    assert(priorRelease.pull==1. && priorRelease.travel==1.);
     for(double t:{-.1,0.,1.,1.1})
     {
         const double end=t>0.?1.:0.;
@@ -175,8 +186,8 @@ void parcelTake()
 void cartonClearance()
 {
     constexpr double halfPi=1.5707963267948966;
-    for(double h:{24.55,25.8,28.75,33.25,44.,58.9})
-    for(double d:{39.,42.,55.}) for(bool pallet:{false,true})
+    for(double h:{24.55,25.8,28.75,33.25,44.,45.2,58.9})
+    for(double d:{39.,42.,55.,65.}) for(bool pallet:{false,true})
     for(double side:{-1.,1.}) for(int i=0;i<=1000;++i)
     {
         const CartonFold fold(i/1000.,side);

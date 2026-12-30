@@ -30,6 +30,8 @@ const solar::economics::Report* PlanningYear(const ASolarPawn& Pawn,const solar:
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
 #include "GameFramework/PlayerController.h"
 
 namespace solarui
@@ -641,6 +643,25 @@ FString ASolarHUD::Local(const FString& Value)
     return Copy;
 }
 
+// Match the storefront's inline MINI + POWER wordmark and its separate
+// transparent logo. Both are local; no network access is needed at startup.
+void ASolarHUD::BrandMark(float X,float Y,float Scale)
+{
+    using namespace solarui;
+    if(!ShopMark) ShopMark=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Brand/MiniPower.png"));
+    const float Text=26.f*Scale;
+    const float Mini=FaceWidth(TEXT("MINI"),Text,1),Power=FaceWidth(TEXT("POWER"),Text,1);
+    const float MarkW=76.f*Scale,MarkH=MarkW*(520.f/1149.f);
+    const float Gap=23.f*Scale,Pad=13.f*Scale,Height=51.f*Scale;
+    Round(X,Y,Pad*2+Mini+Power+(ShopMark?Gap+MarkW:0.f),Height,11.f*Scale,Ink);
+    const float Top=Y+(Height-Text)*.5f;
+    DrawFace(X+Pad,Top,TEXT("MINI"),Text,solarui::BrandInk,Mini+1,false,1);
+    DrawFace(X+Pad+Mini,Top,TEXT("POWER"),Text,solarui::BrandPower,Power+1,false,1);
+    if(ShopMark)
+        DrawTexture(ShopMark.Get(),LeftMargin+Unit*(X+Pad+Mini+Power+Gap),TopMargin+Unit*(Y+(Height-MarkH)*.5f),
+                    MarkW*Unit,MarkH*Unit,0,0,1,1);
+}
+
 // Home screen after research/art/direction, measured in em (SolarFront.h).
 // At 1920 x 1080 it matches the mock: mixed-case title, one white card with
 // a blue first entry, a compact strip at the top right and pills at the foot.
@@ -652,15 +673,6 @@ void ASolarHUD::HomeSheet(const ASolarPawn& P)
     const float E=L.em;
     // Slate sizes are points at 96 dpi, so a caption height of 1 gives a .848 em face.
     auto Size=[&](float Css){ return Css*E/.848f; };
-    auto Quad=[&](FVector2D A,FVector2D B,FVector2D C,FVector2D D,const FLinearColor& Tint)
-    {
-        auto At=[&](FVector2D V){ return FVector2D(LeftMargin+Unit*V.X,TopMargin+Unit*V.Y); };
-        TArray<FCanvasUVTri> List;
-        List.Reserve(2);
-        AddTriangle(List,At(A),At(B),At(C),Tint,Tint,Tint);
-        AddTriangle(List,At(A),At(C),At(D),Tint,Tint,Tint);
-        Translucent(Canvas,MoveTemp(List));
-    };
     auto Sheet=[&](const solarfront::Rect& R,float Radius)
     {
         Round(R.x-.12f*E,R.y+.42f*E,R.w+.24f*E,R.h+.3f*E,Radius+.2f*E,rgb(0x1e3c5a,.07f));
@@ -678,14 +690,7 @@ void ASolarHUD::HomeSheet(const ASolarPawn& P)
     // Only the left third is veiled. The roof and the horizon stay clear.
     Shade(L.left,L.top,44.f*E,Tall,rgb(0x10283a,.30f),rgb(0x10283a,0.f));
 
-    // Wordmark: three slanted bars and the name.
-    const float MarkY=L.top+2.4f*E;
-    for(int I=0;I<3;++I)
-    {
-        const float X=L.left+3.f*E+I*.78f*E,Top=MarkY+.56f*E,Low=MarkY+.96f*E;
-        Quad({X,Low},{X+.62f*E,Low},{X+.8f*E,Top},{X+.18f*E,Top},Gold);
-    }
-    DrawFace(L.left+5.7f*E,MarkY+.76f*E-Size(1.25f)*.5f,TEXT("MINI  POWER"),Size(1.25f),Chalk,14.f*E,false,3);
+    BrandMark(L.left+3.f*E,L.top+1.9f*E,E/18.f);
 
     // Title in two lines with the year on an accent plate.
     const float Head=Size(5.4f),Line1=L.top+.13f*Tall+2.565f*E,Line2=Line1+5.13f*E;
@@ -803,12 +808,7 @@ void ASolarHUD::Home(const ASolarPawn& P)
     const float Roof=TopMargin/Unit;
     // Fade only behind the menu. The roof and the horizon stay visible.
     Shade(-Gutter,-Roof,824+Gutter,810+2*Roof,rgb(0x10283a,.42f),rgb(0x10283a,0.f));
-    for(int I=0;I<3;++I)
-    {
-        const float X=81+I*12,Size=13+I*6;
-        Line(X,66,X+Size*.36f,66-Size,7.1f,Gold);
-    }
-    Typeface(132,39,TEXT("MINI  POWER"),29,Chalk,175,false,1);
+    BrandMark(76,28,.98f);
     const auto About=solarsettings::homeInfo;
     Chip(About.x,About.y,About.w,About.h,TEXT("Impressum & Datenschutz"),false,false);
 
@@ -933,7 +933,7 @@ void ASolarHUD::Wallet(const ASolarPawn& P)
     }
     const bool Hall=Id==solar::Career::hallPass;
     const int First=Hall?solar::hallFirst:0;
-    const int Models=(Hall?solar::labModelCount:solar::hallFirst)-First;
+    const int Models=(Hall?solar::labShopFirst:solar::hallFirst)-First;
     Label(589,337,FString::Printf(TEXT("%s   ·   %d Modelle"),Hall?TEXT("Ruhmeshalle"):TEXT("Weitere Marken"),Models),20,Snow,494);
     const int Rows=(Models+1)/2;
     const float Step=FMath::Min(29.f,166.f/FMath::Max(1,Rows));

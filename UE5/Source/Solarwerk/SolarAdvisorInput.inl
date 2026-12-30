@@ -60,7 +60,8 @@ if(A.view==Flow::Mode)
 }
 if(A.view==Flow::Busy || A.view==Flow::Results || A.view==Flow::Months)
 {
-    if(A.revision!=solar::contract::revision() || A.powerRevision!=solar::powercontrol::revision()) {A.begin(B);return;}
+    if(A.revision!=solar::contract::revision() || A.powerRevision!=solar::powercontrol::revision() ||
+       A.thermal!=solar::storagecycle::temperatureEnabled()) {A.begin(B);return;}
     if(GoBack)
     {
         if(A.view==Flow::Months) A.change(Flow::Results);
@@ -136,6 +137,7 @@ if(A.view==Flow::Busy || A.view==Flow::Results || A.view==Flow::Months)
     {
         B=Proposal.build;
         A.change(Flow::Off);
+        A.applied=true;
         Row=5;
         Rebuild();
     }

@@ -1,4 +1,5 @@
 #include "SolarEconomics.h"
+#include "SolarAdvisor.h"
 #include "SolarGridCharging.h"
 #include "SolarTariffPlan.h"
 #include "SolarPVStatus.h"
@@ -57,12 +58,28 @@ struct Snapshot
     Selection Q;
     std::uint64_t Revision;
     unsigned PowerVersion=solar::powercontrol::revision();
+    unsigned ContractVersion=solar::contract::revision();
+    double Price=solar::contract::price(),Standing=solar::contract::fixedAnnual(),Feed=solar::contract::feedIn();
+    // Keep the worker's input immutable. The static last-result cache must
+    // not keep a customer's meter trace alive after closing the project.
+    std::weak_ptr<const solar::usage::Timeline> Curve;
+    bool Guided=false;
+    static auto PlanLoads(const ASolarPawn& P)
+    {
+        if(P.CareerMode || P.Life.active || P.Session.studyMode()) return std::shared_ptr<const solar::usage::Timeline>{};
+        return solaradvice::ui.planLoads(P.Session.cfg);
+    }
     // Exclude the lazy annual cache. Other views can populate it while
     // the same layout is still being displayed.
     unsigned char LayoutBytes[offsetof(solar::Build,cache)]{};
     unsigned char CarBytes[sizeof(solar::EVConfig)]{};
     Snapshot(const ASolarPawn& P,const Selection& In):G(P.Session),L(P.Life),Q(In),Revision(P.ForecastRevision)
     {
+        if(Q.Type==Kind::Plan)
+        {
+            Curve=PlanLoads(P);
+            Guided=!Curve.expired();
+        }
         // Keep the exact source bytes for the fast UI equality check.
         // Implicit memberwise copies may leave different padding behind.
         std::memcpy(LayoutBytes,&P.Session.cfg,sizeof(LayoutBytes));
@@ -83,7 +100,12 @@ struct Snapshot
            G.upgrade.spentCents!=Game.upgrade.spentCents || G.settledPolicy!=Game.settledPolicy ||
            std::memcmp(LayoutBytes,&Game.cfg,sizeof(LayoutBytes))!=0) return false;
         if(Q.Type==Kind::Plan)
+        {
+            const auto Current=PlanLoads(P);
+            if(bool(Current)!=Guided || (Guided && (Current!=Curve.lock() ||
+               ContractVersion!=solar::contract::revision() || Q.Temperature!=In.Temperature))) return false;
             return G.studyMode()==Game.studyMode() && G.meter.policy==Game.meter.policy && solar::Life::samePlanLoads(G.cfg,Game.cfg);
+        }
         if(Q.Type==Kind::GridCharging && (Q.Interval!=In.Interval || Q.Temperature!=In.Temperature)) return false;
         if((Q.Type==Kind::Retrofit || Q.Type==Kind::Auxiliary) && !(Q.Offer==In.Offer)) return false;
         if(Q.Type==Kind::Optimizer && (Q.Tigo.mask!=In.Tigo.mask || Q.Tigo.priceCents!=In.Tigo.priceCents)) return false;
@@ -105,7 +127,13 @@ struct Snapshot
         {
             case Kind::Plan:
                 E.Check(G.cfg,G.finished()?G.settledPolicy:G.meter.policy,&G);
-                if(G.finished() || G.paid)
+                if(Guided)
+                {
+                    if(const auto Loads=Curve.lock())
+                        E.Totals=solar::recommend::plan(G.cfg,G.paid || G.stage==solar::Stage::Order?
+                            G.receipt:solar::quote(G.cfg,G.budgetCents),*Loads,Price,Standing,Feed);
+                }
+                else if(G.finished() || G.paid)
                     E.Totals=Model.projection(G.cfg,G.finished()?G.settledPolicy:solar::Policy::Self);
                 else
                     E.Totals=Model.initial(G.cfg,solar::Policy::Self,G.stage==solar::Stage::Order?
@@ -228,7 +256,8 @@ void ASolarHUD::InvestmentPreview(const ASolarPawn& Pawn)
     constexpr float X=545.f,Y=696.f,Width=842.f,Pitch=202.f;
     Round(X,Y,Width,94,15,Ink);
     FString Heading=G.cfg.park()?TEXT("Pro Musterfeld   ·   Simulation"):TEXT("Wirtschaftlichkeit   ·   Simulation");
-    FString Note=TEXT("Modellhaushalt   ·   keine Ertragsgarantie");
+    FString Note=Snapshot::PlanLoads(Pawn)?TEXT("Dein Verbrauch und Tarif   ·   Planung"):
+        TEXT("Modellhaushalt   ·   keine Ertragsgarantie");
     if(E && E->CheckInputs)
     {
         const auto& Routes=E->Inputs;

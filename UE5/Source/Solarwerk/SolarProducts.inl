@@ -72,8 +72,12 @@ if(!LateSun)
 // Width or height (whichever limits framing) spans half the corresponding
 // viewport axis. Fit the actual projected parts, not the empty box corners.
 const bool LargeItem=Product.Source==3 || Product.Source==6;
-const FRotator ProductTurn(0.,LargeItem?30.:42.,0.);
-const FRotator LocalLook(-10.,-30.,0.);
+// Rear pass for inspecting ports, clips and the backs of panels. Turn
+// the product in place so the camera stays on the clear side of the road.
+const bool BackSide=FParse::Param(FCommandLine::Get(),TEXT("SolarProductRear"));
+const double TurnOffset=BackSide?180.:0.;
+const FRotator ProductTurn(0.,(LargeItem?30.:42.)+TurnOffset,0.);
+const FRotator LocalLook(-10.,-30.-TurnOffset,0.);
 const auto BoxMid=ProductBox.GetCenter();
 const double ForecourtX=LargeItem?-390.:-458.;
 const FVector BasePoint(ForecourtX,LargeItem?0.:182.5,solartruck::CrossingHeight(Session.cfg,ForecourtX));

@@ -160,7 +160,7 @@ void ACStoreRoofFrame(FVector Foot,double Slope)
         const auto Datum=Foot+FVector(Row,0.,-solar::maxbank::clearance(Slope,Row));
         const auto Rail=Datum+Normal*2.18;
         Part(Rail,{4.8,58.,1.5},Iron,Pitch);
-        Part(Rail+Normal*.73,{5.3,58.,.28},Zinc,Pitch);
+        Part(Rail+Normal*.73,{5.3,57.84,.28},Zinc,Pitch);
         const bool Downhill=Row*Slope<0.;
         const double Upright=Row+Normal.X*2.93;
         if(Downhill) Part(Foot+FVector(Upright,0.,3.55),{3.1,2.*Y,3.54},Iron);
@@ -248,8 +248,10 @@ void ACStoreStand(int Id,FVector Foot,FQuat Q,bool Wall,double Isolate,double Pl
     // while the stack moves, independent of the number of incoming packs.
     // The MAX inlet datum already includes the socket collar. Clear it
     // axially before descending into the clip. Other sockets project 1.46.
+    // Centre the pin while it is still outside the collar. Keep the
+    // remaining insertion (and the start of removal) purely axial.
     const auto Loose=MaxAC?Port+Axis*(5.9*(1.-Plug)):
-                          Port+Axis*(1.46+2.6*(1.-Plug))+Up*(1.45*(1.-Plug));
+                          Port+Axis*(1.46+2.6*(1.-Plug))+Up*(1.45*(1.-UpgradeEase(Plug,0.,.40)));
     const auto Dock=Foot+Q.RotateVector(ACStoreCradle());
     // Arrive vertically between the two jaws, clear of the outer lip.
     const auto Tip=FMath::Lerp(Loose,Dock,Park)+F*(FVector::DotProduct(Dock-Loose,F)*Park*(1.-Park));
