@@ -2235,6 +2235,8 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
     }
     if(Transit)
     {
+        const auto& Skip=solarfront::skipFreight;
+        Chip(Skip.x,Skip.y,Skip.w,Skip.h,Local(TEXT("Lieferung überspringen"))+TEXT("   ·   ")+Local(TEXT("Leertaste")),true);
         Round(258,676,924,114,30,rgb(0x1e3c5a,.10f));
         Round(258,673,924,112,28,Ink);
         const TCHAR* StepName=T<.22?TEXT("Der Lkw trifft ein"):T<.32?TEXT("Die Ladeklappe öffnet sich"):
@@ -3316,6 +3318,8 @@ void ASolarHUD::MeterSetup(const ASolarPawn& PlayerView)
 }
 
 #include "SolarSettingsPanel.inl"
+#include "Misc/ScopeExit.h"
+#include "SolarFirstPanel.inl"
 
 void ASolarHUD::DrawHUD()
 {
@@ -3359,8 +3363,21 @@ void ASolarHUD::DrawHUD()
         HotX=Pointing?MX:-1.f;
         HotY=Pointing?MY:-1.f;
         SettingsPanel(*PlayerView);
+        if(PlayerView->FirstGuide.page==solarintro::Page::Tariff && solar::contract::editor.visible)
+            FirstPanel(*PlayerView);
         return;
     }
+    const bool FirstSheet=PlayerView->FirstGuide.open();
+    if(FirstSheet) HotX=HotY=-1.f;
+    ON_SCOPE_EXIT
+    {
+        if(FirstSheet)
+        {
+            HotX=Pointing?MX:-1.f;
+            HotY=Pointing?MY:-1.f;
+            FirstPanel(*PlayerView);
+        }
+    };
     if(PlayerView->CityChoice>=0) { CityPanel(*PlayerView); return; }
     if(PlayerView->StartTime.open)
     {

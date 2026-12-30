@@ -2,6 +2,7 @@
 #include "PVLegacyCases.h"
 #include <cassert>
 #include <cstdio>
+#include <memory>
 
 namespace
 {
@@ -249,9 +250,23 @@ void project(Site site,int panel,int unit,bool isFree)
     const auto quoted=g.cfg.acLead(g.cfg.outletAnchor());
     assert(quoted.allowed() && meters==int(meter) && paired==int(unit==6));
     assert(acLines==int(quoted.state==aclead::State::Fixed || quoted.number()>0));
+    assert(!g.skipDelivery() && !g.paid);
     assert(g.approveOrder() && !g.approveOrder() && !g.reviseOrder());
     const int balance=initial-total-g.receipt.freightCents();
     assert(g.stage==Stage::Delivery && g.paid && g.balanceCents==balance);
+    for(double progress:{0.,.5,.9999})
+    {
+        auto copy=std::make_unique<Game>(g);
+        auto& delivered=*copy;
+        delivered.tick(progress*freightSeconds);
+        assert(delivered.skipDelivery() && !delivered.skipDelivery());
+        assert(delivered.stage==Stage::Unpack && delivered.freightT==1. && !delivered.skippedInstallation);
+        delivered.tick(60.);
+        assert(delivered.paid && delivered.balanceCents==balance && delivered.receipt.total==g.receipt.total);
+        assert(!delivered.boxes && !delivered.opening && !delivered.beginInstallation() && !delivered.skipInstallation());
+        assert(!delivered.approveOrder() && !delivered.finished() && delivered.openBox());
+        assert(delivered.boxes==1 && !delivered.skipDelivery());
+    }
     g.tick(25.95);
     assert(g.stage==Stage::Delivery && !g.openBox());
     g.tick(.05);

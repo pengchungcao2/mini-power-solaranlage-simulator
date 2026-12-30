@@ -803,6 +803,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         else Label(1040,494,TEXT("Spielablauf · keine Montageanleitung"),16,Soft,352);
         if(Moving)
         {
+            if(S==Stage::Delivery) key(skipTransport,Local(TEXT("Lieferung überspringen"))+TEXT("   ·   ")+Local(TEXT("Leertaste")));
             const float Fraction=float(std::clamp(Pawn.UpgradeT,0.,1.));
             // A click leaves the pointer on the action below. Keep the
             // readout above that target throughout delivery and assembly.

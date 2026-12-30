@@ -115,6 +115,16 @@ bool ASolarPawn::StartCapture()
     CaptureLimit=solarcapture::Count;
     CaptureGroup=0;
     if(Chosen==TEXT("umwelt")) { CaptureGroup=1; CaptureLimit=6; }
+    else if(Chosen==TEXT("guide")) { CaptureGroup=13; CaptureLimit=10; }
+    else if(Chosen==TEXT("firstroom")) { CaptureGroup=10; CaptureLimit=4; }
+    else if(Chosen==TEXT("firstadvice")) { CaptureGroup=8; CaptureLimit=2; }
+    else if(Chosen==TEXT("firsttariff")) { CaptureGroup=8; CaptureIndex=6; CaptureLimit=7; }
+    else if(Chosen==TEXT("firstsite")) { CaptureGroup=13; CaptureIndex=17; CaptureLimit=18; }
+    else if(Chosen==TEXT("firstplan")) { CaptureIndex=int32(solar::photo::View::Plan); CaptureLimit=CaptureIndex+1; }
+    else if(Chosen==TEXT("firstmarket")) { CaptureGroup=8; CaptureIndex=20; CaptureLimit=21; }
+    else if(Chosen==TEXT("moretips")) { CaptureGroup=13; CaptureIndex=10; CaptureLimit=17; }
+    else if(Chosen==TEXT("shadecheck")) { CaptureGroup=13; CaptureIndex=7; CaptureLimit=10; }
+    else if(Chosen==TEXT("courier")) { CaptureGroup=9; CaptureIndex=13; CaptureLimit=15; }
     else if(Chosen==TEXT("pruefung")) { CaptureGroup=2; CaptureLimit=7; }
     else if(Chosen==TEXT("produkte")) { CaptureGroup=3; CaptureLimit=1; }
     else if(Chosen==TEXT("ueberschneidung")) { CaptureGroup=4; CaptureLimit=10; }
@@ -299,6 +309,20 @@ void ASolarPawn::SetCaptureFrame()
             ShotIndex=CaptureIndex>=10 && CaptureIndex<=12?solarcapture::Base+(CaptureIndex==12?36:33):14;
             if(CaptureIndex==24) ShotIndex=15;
             CaptureLabel=Scenes[CaptureIndex];
+        }
+        else if(CaptureGroup==13)
+        {
+            constexpr const TCHAR* Names[]={TEXT("01-welcome"),TEXT("02-goal"),TEXT("03-stages"),TEXT("04-choice"),
+                TEXT("05-morning"),TEXT("06-comparison"),TEXT("07-expansion"),TEXT("08-tree"),TEXT("09-house"),TEXT("10-help"),
+                TEXT("11-household"),TEXT("12-devices"),TEXT("13-service"),TEXT("14-panel"),TEXT("15-car"),
+                TEXT("16-returns"),TEXT("17-phone"),TEXT("18-equipment")};
+            ShotIndex=CaptureIndex<4 || CaptureIndex==9 || CaptureIndex==17?15:14;
+            CaptureLabel=Names[CaptureIndex];
+            FirstGuide={};
+            InfoOpen=UpgradeGuide=UpgradeComparing=false;
+            int32 Lang=0;
+            if(FParse::Value(FCommandLine::Get(),TEXT("-SolarGuideLanguage="),Lang))
+                Settings.language=FMath::Clamp(Lang,0,int(solartext::count)-1);
         }
         else ShotIndex=CaptureGroup==5?14:33;
     }
@@ -505,13 +529,14 @@ void ASolarPawn::SetCaptureFrame()
         }
         Row=Front==Page::Equipment?5:CareerMode?2:1;
     }
-    const bool Morning=CheckHouse || CaptureGroup==5 || CaptureGroup==12 || CaptureLabel==TEXT("05-morning") || CaptureLabel==TEXT("05-1930") || FParse::Param(FCommandLine::Get(),TEXT("SolarMorning"));
+    const bool Morning=CheckHouse || CaptureGroup==5 || CaptureGroup==12 || CaptureGroup==13 || CaptureLabel==TEXT("05-morning") || CaptureLabel==TEXT("05-1930") || FParse::Param(FCommandLine::Get(),TEXT("SolarMorning"));
     const bool Expand=CaptureLabel==TEXT("07-expansion") || FParse::Param(FCommandLine::Get(),TEXT("SolarExpand"));
     const bool CompareLab=(CaptureGroup!=9 && CaptureLabel.StartsWith(TEXT("06-"))) || FParse::Param(FCommandLine::Get(),TEXT("SolarThree"));
     if(Shot==7 && (Morning || Expand || CompareLab))
     {
         Session.initializeEnvironment();
-        Life.begin(Session.cfg,Session.settledPolicy,2027,6,15,CompareLab || CheckHouse || CaptureGroup==12?12.:6.4);
+        const bool ShadowShot=CaptureGroup==13 && (CaptureIndex==7 || CaptureIndex==8);
+        Life.begin(Session.cfg,Session.settledPolicy,2027,ShadowShot?3:6,15,CompareLab || CheckHouse || CaptureGroup==12 || ShadowShot?12.:6.4);
         Life.running=false;
         if(!Session.beginUpgrade(Profile)) { StopCapture(TEXT("Cannot initialize continuous mode")); return; }
         // The invoice is for the base unit. This camera fixture exercises
@@ -785,7 +810,7 @@ void ASolarPawn::SetCaptureFrame()
                 A.schedule.annualKWh=2800.;
                 A.schedule.items.clear();
                 A.refresh();
-                if(CaptureIndex==19) { A.begin(Cfg); Family=A.pending; }
+                if(CaptureIndex==19 || CaptureLimit==21) { A.begin(Cfg); Family=A.pending; }
                 else { A.pending=Family; A.change(Flow::Busy); }
                 if(CaptureIndex==23) Family.Reset();
             }
@@ -974,7 +999,54 @@ void ASolarPawn::SetCaptureFrame()
         if(AppView!=8 && !UpgradeComparing && !AuxiliaryOpen) {StopCapture(TEXT("No calculation to inspect"));return;}
         LabTrace=FMath::Clamp(TracePage-1,0,4);
     }
-    CaptureWithHud=!Study && (Film || View==solar::photo::View::Plan || Shot>=4);
+    CaptureWithHud=!Study && (Film || View==solar::photo::View::Plan || Shot>=4 ||
+        FParse::Param(FCommandLine::Get(),TEXT("SolarDeliveryHud")));
+    if(CaptureGroup==13)
+    {
+        if(CaptureIndex<4)
+        {
+            FirstGuide.start();
+            for(int I=0;I<CaptureIndex;++I) FirstGuide.next();
+        }
+        else if(CaptureIndex==9)
+        {
+            FirstGuide.choose(false);
+            SettingsOpen=InfoOpen=true;
+        }
+        else
+        {
+            FirstGuide.choose(false);
+            if(CaptureIndex==6) UpgradeGuide=true;
+            if(CaptureIndex==17)
+            {
+                Front=Page::Equipment;
+                solaradvice::ui={};
+            }
+            else if(CaptureIndex>=10)
+            {
+                const int Views[]={1,2,3,4,5,10,solarphone::liveView};
+                AppView=Views[CaptureIndex-10];
+            }
+            if(CaptureIndex==7 || CaptureIndex==8)
+            {
+                if(!Session.beginEnvironment(Life) ||
+                   !Session.addEnvironment(CaptureIndex==7?solar::Item::Maple:solar::Item::House))
+                { StopCapture(TEXT("Cannot add shadow object")); return; }
+                Session.placeEnvironment(CaptureIndex==7?-700.:-1830.,0.);
+                Session.resizeEnvironment(0,40);
+                AppView=7; EnvYaw=-90.; EnvPitch=64.; EnvZoom=.48;
+                const auto Sun=Life.sun();
+                UE_LOG(LogTemp,Display,TEXT("SolarCapture direct %.3f to %.3f, PV %.2f W to %.2f W"),
+                    solar::directShade(Session.cfg.spec(),Sun).fraction(),
+                    solar::directShade(Session.environment.draft.spec(),Sun).fraction(),
+                    Life.pv,Session.environmentPreview(Life));
+                Surroundings->Additions(Session);
+            }
+            if(CaptureIndex!=8 && !FirstGuide.show(FirstTopic()))
+            { StopCapture(TEXT("No guide for scene")); return; }
+        }
+    }
+    if(CaptureGroup!=13) FirstGuide={};
     PlanningFace=CaptureWithHud?Session.cfg.workFace():solar::Face::Auto;
     Rebuild();
     Animate();
@@ -1438,6 +1510,16 @@ void ASolarPawn::TickCapture()
             A.mathPage=CaptureIndex==8?2:1;
         }
         StableFrames=0;
+    }
+    if(FCString::Stristr(FCommandLine::Get(),TEXT("-SolarCapture=firstplan")) ||
+       (CaptureGroup==10 && CaptureLimit==4) || (CaptureGroup==8 && (CaptureLimit==2 || CaptureLimit==7 || CaptureLimit==21)))
+    {
+        if(!FirstGuide.open())
+        {
+            FirstGuide.choose(false);
+            if(!FirstGuide.show(FirstTopic())) { StopCapture(TEXT("Missing first use guide")); return; }
+            if(CaptureGroup==10) FirstGuide.point=CaptureIndex%2;
+        }
     }
     if(CaptureGroup==7 && CaptureIndex>=6 && CaptureIndex<=8 && Now-CaptureStart<16.) return;
     if(CaptureGroup==9 && CaptureIndex<=1 && Now-CaptureStart<12.) return;

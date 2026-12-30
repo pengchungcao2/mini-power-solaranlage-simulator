@@ -770,6 +770,12 @@ void ASolarPawn::InspectFreight(APlayerController* PC,double Dt)
     }
     else Pointer=solarrun::Pointer(PC,X,Y);
     auto On=[&](solarfront::Rect R){ return Pointer && Fresh && R.hit(X,Y); };
+    if(G.stage==solar::Stage::Delivery)
+    {
+        // Consume this press here, even on the last frame before unpacking.
+        if(Press(EKeys::SpaceBar) || On(skipFreight)) G.skipDelivery();
+        return;
+    }
     auto Select=[&](int Box,int Index=-1)
     {
         FreightBox=Box; FreightRow=Index; FreightReturn=0.;
@@ -2690,7 +2696,7 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
     }
     if(G.delivering())
     {
-        if(G.stage==Stage::Unpack) InspectFreight(PC,Dt);
+        InspectFreight(PC,Dt);
         if(G.delivering()) G.tick(Dt);
         if(!G.delivering())
         {
@@ -3136,6 +3142,8 @@ void ASolarPawn::UpdateInstallView(APlayerController* PC)
     WorkView.adjust(DX,DY,Steps,Press(EKeys::F));
 }
 
+#include "SolarFirstInput.inl"
+
 void ASolarPawn::Tick(float DeltaSeconds)
 {
     static const bool MeasureArchive=FParse::Param(FCommandLine::Get(),TEXT("SolarPerf"));
@@ -3182,6 +3190,8 @@ void ASolarPawn::Tick(float DeltaSeconds)
         Configured=true;
     }
     if(MaterialsOpen) { MaterialsInput(PC); return; }
+    if((!SettingsOpen || (solar::contract::editor.visible && (!FirstGuide.open() ||
+         FirstGuide.page==solarintro::Page::Tariff))) && !Tour.IsValid() && FirstInput(PC)) { RadioQueue(); return; }
     if(SettingsInput(PC))
     {
         StartupRequest=0;
@@ -3253,7 +3263,7 @@ void ASolarPawn::Tick(float DeltaSeconds)
     if(Session.step==solar::Step::Carry && StepBefore!=Session.step) CarryAge=0.;
     else if(!Paused || !Session.cfg.balcony()) CarryAge+=Dt;
     const bool ShowCursor=Paused || Session.editing || Session.meterPending() || Session.cablePending() || Session.linkView() ||
-        Session.acView() || Session.stage==solar::Stage::Order || Session.stage==solar::Stage::Unpack ||
+        Session.acView() || Session.stage==solar::Stage::Order || Session.delivering() ||
         Session.step==solar::Step::Select || Arrival || Session.finished() || Session.phone;
     if(Session.editing && !EditingBefore)
     {

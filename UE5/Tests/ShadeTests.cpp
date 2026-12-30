@@ -47,8 +47,40 @@ static void checkRays()
     }
     assert(hits && misses);
 }
+static void checkBeamReadout()
+{
+    energy::ArraySpec front{1,20,500,2};
+    constexpr energy::Sun noon{.8,.6,0.};
+    const auto empty=directShade(front,noon);
+    assert(empty.incident>0. && empty.panels==2 && !empty.affected && !empty.blocked);
+    assert(!directShade(front,energy::Sun{.01,.99,0.}).incident);
+    assert(!directShade(front,energy::Sun{-.8,.6,0.}).incident);
+    // Independent inverter: a shaded 450 Wp panel next to two 500 Wp
+    // panels sees the same ray. Its share is not one third by count.
+    auto other=std::make_shared<energy::ArraySpec>(front);
+    other->count=1;
+    other->watts=450;
+    other->shadows.panels={{0.,0.,100.,20.,0.,0.,0.,20.}};
+    other->shadows.items=1;
+    other->shadows.objects={{2,-300.,0.,0.,85.,90.,900.,860.,0.}};
+    front.balcony=other;
+    const auto combo=directShade(front,noon);
+    assert(combo.panels==3 && combo.affected==1);
+    assert(std::abs(combo.fraction()-450./1450.)<1.e-9);
+    // Vertical module facing away, with and without a free bifacial rear.
+    other->tilt=90;
+    other->azimuth[0]=180;
+    other->module=2;
+    assert(!directShade(*other,noon).incident);
+    other->rear[0]=energy::RearView::rack(1.,0.,0.,90.);
+    assert(directShade(*other,noon).fraction()==1.);
+    other->shadows.objects[0].x=300.;
+    assert(!directShade(*other,noon).affected);
+    std::puts("Direct shade OK: night, low sun, two inverters, optical weighting, exposed and closed rear.");
+}
 int main()
 {
+    checkBeamReadout();
     checkRays();
     for(int id:{2,4,16})
     {

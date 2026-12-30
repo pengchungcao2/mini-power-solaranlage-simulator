@@ -1,0 +1,18 @@
+Mini Power · Solaranlage Simulator 2027 · Windows 1.013
+
+Daten und Annahmen
+
+Das Spiel rechnet mit Wetterprofilen. Für Deutschland stammen die
+lokalen Monatswerte für Global- und Diffusstrahlung aus den Rastern
+des DWD Climate Data Center (2021–2025). Der zeitliche Verlauf und
+die Umrechnung auf das jeweilige Modul werden simuliert.
+
+Quellen, Nutzungsbedingungen und Lizenztexte zu Wetterdaten, Bildern
+und Schriften stehen in den Dateien THIRD-PARTY.txt und NOTICES.txt.
+Die Bilder der Einführung stammen aus dem Spiel.
+
+Rechenmodell und Vergleich mit Messwerten
+https://github.com/pengchungcao2/mini-power-solaranlage-simulator/tree/1.013/research/spec
+
+Die Beispiele enthalten keine Zugangsdaten. Die Ergebnisse sind
+Schätzungen. Prüfe vor einem Kauf Lieferumfang und Endpreis im Shop.

@@ -184,6 +184,56 @@ struct HomeState
     }
 };
 
+void editedShade(const fs::path& dir)
+{
+    HomeState a,b;
+    a.start(Site::Garden,0,2);
+    auto& g=a.g;
+    auto& life=a.l;
+    g.cfg.emptyLot=true;
+    assert(g.initializeEnvironment() && g.cfg.items==0);
+    const energy::Sky sky(g.cfg.city,2,15,g.cfg.localWeather);
+    life.begin(g.cfg,g.settledPolicy,2027,3,15,12.+sky.offset);
+    life.setInvestment(g.receipt.total,g.upgrade.spentCents);
+    const auto sun=life.sun();
+    const auto clear=directShade(g.cfg.spec(),sun);
+    const auto original=life.pv;
+    assert(clear.panels==2 && !clear.affected && clear.incident>0. && original>0.);
+    assert(g.beginEnvironment(life) && g.addEnvironment(Item::Maple));
+    const auto p=g.cfg.center(0);
+    // At local solar noon the engine rotates the incoming south ray by
+    // -heading. Put the tree upstream, then test both directions of travel.
+    const double yaw=g.cfg.headingDeg*rad,x=std::cos(yaw),y=-std::sin(yaw);
+    assert(g.placeEnvironment(p.x-320.*x,p.y-320.*y));
+    const auto tree=directShade(g.environment.draft.spec(),sun);
+    const auto preview=g.environmentPreview(life);
+    assert(tree.affected>0 && tree.fraction()>0. && preview<original);
+    assert(g.applyEnvironment(life) && life.pv==preview);
+    const auto file=dir/"MeasuredShade.swa";
+    assert(a.store(file) && b.open(file));
+    const auto loaded=directShade(b.g.cfg.spec(),b.l.sun());
+    assert(loaded.affected==tree.affected && std::abs(loaded.fraction()-tree.fraction())<1.e-8);
+    assert(std::abs(b.l.pv-preview)<1.e-6);
+    assert(g.beginEnvironment(life));
+    g.environment.selected=0;
+    assert(g.removeEnvironment() && g.addEnvironment(Item::House));
+    assert(g.placeEnvironment(-1680.*x,-1680.*y) && g.resizeEnvironment(0,40));
+    const auto house=directShade(g.environment.draft.spec(),sun);
+    const auto shaded=g.environmentPreview(life);
+    assert(house.affected==2 && house.fraction()>.99 && shaded<original);
+    assert(g.applyEnvironment(life) && life.pv==shaded && a.store(file) && b.open(file));
+    assert(directShade(b.g.cfg.spec(),b.l.sun()).fraction()>.99 && std::abs(b.l.pv-shaded)<1.e-6);
+    assert(g.beginEnvironment(life));
+    g.environment.selected=0;
+    assert(g.placeEnvironment(2750.*x,2750.*y));
+    assert(!directShade(g.environment.draft.spec(),sun).affected);
+    assert(std::abs(g.environmentPreview(life)-original)<1.e-5);
+    g.cancelEnvironment();
+    assert(life.pv==shaded);
+    std::printf("PASS archive: clear %.2f W, tree %.2f W (%.2f%%), house %.2f W (%.2f%%), restore and cancel\n",
+                original,preview,tree.fraction()*100.,shaded,house.fraction()*100.);
+}
+
 void relocatedModule(const fs::path& dir)
 {
     HomeState a,b;
@@ -2199,6 +2249,7 @@ int main(int argc,char** argv)
     (void)argc;
     (void)argv;
 #endif
+    editedShade(dir);
     household(dir);
     relocatedModule(dir);
     protect(dir);

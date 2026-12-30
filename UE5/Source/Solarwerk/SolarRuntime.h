@@ -21,6 +21,7 @@
 #include "SolarPhoneControls.h"
 #include "SolarExposure.h"
 #include "SolarSettings.h"
+#include "SolarFirstGuide.h"
 #include "SolarInstallView.h"
 #include "SolarCityUI.h"
 #include "SolarRuntime.generated.h"
@@ -453,6 +454,11 @@ public:
     void ApplyAudioSettings();
     void ToggleSettingsRadio();
     solarsettings::Preferences Settings;
+    solarintro::Guide FirstGuide;
+    solarintro::Progress LastGuide;
+    solarintro::Page FirstTopic() const;
+    solarintro::Path GuideTargets(const solarfront::DockPlan& Dock) const;
+    bool FirstInput(APlayerController* PC);
     bool SettingsOpen=false, SettingsWriteFailed=false, InfoOpen=false, InfoDirect=false;
     bool LanguageOpen=false, LanguageDirect=false;
     int32 LanguageFocus=0;
@@ -604,6 +610,8 @@ private:
                   float PanX=0.f,float PanY=0.f,float Interior=0.f,float FocusX=0.f,float FocusY=0.f);
     void FloorView(const solar::Build& B,const solar::Life* L,solar::Face Floor,bool Technical,float X,float Y,float W,float H);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> ShopMark;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> GuidePhotos;
+    void FirstPanel(const ASolarPawn& Pawn);
     void BrandMark(float X,float Y,float Scale);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> FlowDay;
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> FlowNight;

@@ -234,6 +234,11 @@ inline FString Money(double Value,bool Sign=false)
 }
 // Share the household estimate with the economics screen. Read returns
 // nothing while a changed mode or reserve is being calculated.
+bool HouseholdForecastReady(const ASolarPawn& Pawn)
+{
+    const auto* E=Read(Pawn,Selection(Kind::Household));
+    return E && E->Totals.valid;
+}
 FString PhoneSavings(const ASolarPawn& Pawn)
 {
     const auto* E=Read(Pawn,Selection(Kind::Household));

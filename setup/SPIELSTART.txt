@@ -1,5 +1,5 @@
 MINI POWER  /  SOLARANLAGE SIMULATOR 2027
-Kraftwerk   ·   Win64   ·   1.012
+Kraftwerk   ·   Win64   ·   1.013
 
 SPRACHE  /  LANGUAGE  /  语言
 Windows: F10 oder „Sprache“ im Hauptmenü. Web: Sprachauswahl im Menü
@@ -24,9 +24,18 @@ Solarwerk/Saved/SaveGames。若缺少上述运行库，微软官网提供 x64 �
 电脑不支持游戏的三维显示时，可尝试离线网页版的 2D 模式。
 Für den ersten Aufbau empfehlen wir »Freies Spiel«.
 Für eine gespeicherte Anlage wähle »Anlage laden«. »Freier Test« öffnet den Vergleich im Spiel.
-Für die Webfassung allein öffne Mini-Power-Solaranlage-Simulator-2027-Web.html.
+Dieses Paket enthält nur die Windows-Version. Die Hinweise zur Webfassung gelten separat.
 Der Vergleich in Solarwerk.exe benötigt keinen Browser.
 Der separate Webvergleich und die Beispieldateien sind optional.
+
+EINFÜHRUNG IN WINDOWS
+Beim ersten Start kannst du zuerst Sprache und Einstellungen prüfen.
+Nach dem Überblick entscheidest du, ob du Hinweise im Spiel möchtest.
+Der Pfeil zeigt auf den passenden Bereich. Klicke auf die markierte
+Funktion, um sie zu öffnen. Mit → oder „Weiter“ siehst du den nächsten
+Hinweis. Mit Esc oder × beendest du die Hinweise für diese Seite.
+Im Hauptmenü öffnet F2 die Spielhinweise. Dort wiederholt F1 die
+Einführung. Mit G kannst du weitere Tipps ein- oder ausschalten.
 
 F10 öffnet die Einstellungen für Grafik, Auflösung, Gesamtlautstärke,
 Effekte und Radio. Mit Esc zurück ins Spiel. Die Einstellungen bleiben
@@ -171,6 +180,8 @@ LIEFERUNG UND MONTAGE
 Unter F10 → Lieferland das Ziel wählen. Beim Start gilt Deutschland.
 Für den Vergleich zählen die geschätzten Kosten einschließlich Versand
 und Mehrwertsteuer. Bereits bezahlte Bestellungen bleiben unverändert.
+Mit der Leertaste oder „Lieferung überspringen“ kürzt du die Anfahrt ab.
+Du packst selbst aus und schließt die Geräte im Spiel an.
 E öffnet ein Paket. Nach dem vierten Paket siehst du die gesamte Lieferung.
 1 bis 4 wählen eine Kiste, 0 oder V die Übersicht. Klicke in der Liste auf ein
 Teil für die Nahansicht. Mit der Maus drehen und zoomen, F setzt die Ansicht

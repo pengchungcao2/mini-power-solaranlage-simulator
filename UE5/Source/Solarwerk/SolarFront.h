@@ -117,6 +117,7 @@ constexpr Rect archiveRead(int I){return {951,285.f+45.f*I,160,36};}
 constexpr Rect archiveName(int I){return {1124,285.f+45.f*I,113,36};}
 constexpr Rect back{53,37,48,48};
 constexpr Rect resume{514,360,412,53},leave{514,424,412,50};
+constexpr Rect skipFreight{1022,43,376,54};
 constexpr Rect carton(int I) { return {38.f+I*204.f,703,195,57}; }
 constexpr Rect unpackNext{1068,703,332,57},unpackReset{1145,38,254,48};
 constexpr Rect cableAction{744,604,502,64};

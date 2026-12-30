@@ -814,6 +814,14 @@ struct Game
         stage=Stage::Delivery;
         return true;
     }
+    // Transport only. Use the same handover as a completed drive and leave
+    // every carton closed. Unlike skipInstallation(), this cannot award a job.
+    bool skipDelivery()
+    {
+        if(stage!=Stage::Delivery || editing || !paid) return false;
+        tick(freightSeconds);
+        return stage==Stage::Unpack;
+    }
     bool openBox()
     {
         if(stage!=Stage::Unpack || boxes>=4 || opening<boxes) return false;

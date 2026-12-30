@@ -47,6 +47,7 @@ struct FString
         return tmp;
     }
     static FString FromInt(int num) {return Printf(L"%d",num);}
+    bool operator==(const FString&) const=default;
     FString operator+(const FString& other) const {return (s+other.s).c_str();}
     FString& operator+=(const FString& other) {s+=other.s;return *this;}
     bool IsEmpty() const {return s.empty();}
@@ -61,6 +62,7 @@ struct FString
         return out;
     }
 };
+#include "SolarTestCity.h"
 FString SolarShout(const FString& text) {return text.ToUpper();}
 // Only the few helpers the panels use. Rendering stays out of this test.
 namespace FMath
@@ -388,12 +390,32 @@ void animate(ASolarPawn& p,bool keyboard=false)
         if(keyboard) enter(p);
         else press(p,action);
     }
-    assert(screen(p).controls.empty());
+    if(s==Stage::Delivery)
+    {
+        const auto hud=screen(p);
+        assert(hud.controls.size()==1 && hud.controls.front().hit(skipTransport.center(),skipTransport.mid()));
+        assert(hud.has(L"Lieferung überspringen   ·   Leertaste"));
+        for(bool space:{false,true})
+        {
+            auto alt=std::make_unique<ASolarPawn>(p);
+            alt->UpgradeT=space?.9999:0.;
+            auto skip=[&](){
+                return handle(*alt,20.,!space,skipTransport.center(),skipTransport.mid(),false,false,0,
+                              false,0,false,false,false,false,false,space);
+            };
+            assert(skip() && skip()); // A double-click cannot open a carton.
+            const auto& job=alt->Session.upgrade;
+            assert(!alt->UpgradeError && !alt->UpgradeT && !alt->UpgradeTask && job.phase==Stage::Unpack);
+            assert(job.orders==u.orders && job.links==link && alt->Session.balanceCents==paid);
+            assert(!alt->Life.isolated && screen(*alt).has(L"Selbst auspacken    ·    Enter"));
+        }
+    }
+    else assert(screen(p).controls.empty());
     // Click spam, escape and a lost frame must not skip animation or cables.
     assert(handle(p,3600.,true,action.center(),action.mid(),true,true,1));
     assert(p.UpgradeT>0. && p.UpgradeT<1. && u.phase==s);
     assert(std::abs(p.UpgradeT-.25/duration)<1.e-7);
-    assert(screen(p).controls.empty());
+    assert(screen(p).controls.size()==(s==Stage::Delivery?1u:0u));
     for(int frame=0;frame<100 && u.phase==s && u.links==link && p.UpgradeTask==task;++frame)
         assert(handle(p,.25,true,action.center(),action.mid(),true,true,-1));
     assert(!p.UpgradeError && p.UpgradeT==0. && p.AppView==6);

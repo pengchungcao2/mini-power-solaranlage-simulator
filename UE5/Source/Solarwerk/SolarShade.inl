@@ -36,4 +36,43 @@ inline double shadeAt(const Build& b,int i,int month,double hour)
     const energy::Sky sky(b.city,month-1,0,b.localWeather);
     return b.spec().shadows.beamCover(i,sky.at(hour));
 }
+
+// Use the very same clock, panel normals and ray masks as the running
+// installation. Weight by potential direct output, before shading, strings
+// and clipping. A power-limited inverter can conceal a large cast shadow.
+struct DirectShade
+{
+    int affected=0,panels=0;
+    double incident=0.,blocked=0.;
+    double fraction() const { return incident>0.?std::clamp(blocked/incident,0.,1.):0.; }
+    void add(const energy::ArraySpec& a,energy::Sun sun)
+    {
+        panels+=a.count;
+        if(sun.up<energy::directUp) return;
+        const double ratio=energy::bifaciality(a.module,a.watts);
+        for(int i=0;i<a.count;++i)
+        {
+            const double tilt=a.inclination(i)*rad, yaw=a.azimuth[i]*rad;
+            const double c=std::cos(tilt);
+            const double dot=sun.up*c+std::sin(tilt)*(sun.south*std::cos(yaw)+sun.west*std::sin(yaw));
+            const double front=std::clamp(dot/sun.up,0.,8.);
+            const double back=ratio>0.?ratio*a.rear[i].receive(1.,0.,sun.up,dot,c,0.).direct:0.;
+            const double weight=a.watts*(front+back);
+            if(weight<=1.e-8) continue;
+            const double cover=a.shadows.beamCover(i,sun);
+            incident+=weight;
+            blocked+=weight*cover;
+            // Count a visible patch only, without rounding away smaller
+            // contributions to the percentage.
+            if(cover>=.0005) ++affected;
+        }
+    }
+};
+inline DirectShade directShade(const energy::ArraySpec& a,energy::Sun sun)
+{
+    DirectShade result;
+    result.add(a,sun);
+    if(a.balcony) result.add(*a.balcony,sun);
+    return result;
+}
 }

@@ -9,6 +9,9 @@ namespace solarupgrade
 using Stage=solar::UpgradePhase;
 constexpr solarfront::Rect backTo{48,52,214,50};
 constexpr solarfront::Rect action{1040,626,352,53};
+// Never share the mouse target with the mail and unpacking actions.
+constexpr solarfront::Rect skipTransport{1040,526,352,48};
+static_assert(skipTransport.y+skipTransport.h<action.y);
 // A double click on "review" must not also pay for the order.
 constexpr solarfront::Rect pay{1040,558,352,52};
 constexpr solarfront::Rect meterPick{42,264,300,26};
@@ -148,7 +151,8 @@ inline bool moveInput(ASolarPawn& P,bool Click,float X,float Y,bool Enter,bool B
 }
 
 inline bool handle(ASolarPawn& P,double Dt,bool Click,float X,float Y,bool Enter,bool Escape,int Move,bool Shop=false,int Adjust=0,
-                   bool CycleSlot=false,bool Align=false,bool CycleSite=false,bool Place=false,bool Hold=false)
+                   bool CycleSlot=false,bool Align=false,bool CycleSite=false,bool Place=false,bool Hold=false,
+                   bool SkipDelivery=false)
 {
     if(P.AppView!=6) return false;
     auto& G=P.Session;
@@ -322,6 +326,11 @@ inline bool handle(ASolarPawn& P,double Dt,bool Click,float X,float Y,bool Enter
     const double Duration=taskSeconds(S,G.upgrade.offer,P.UpgradeTask);
     if(Duration>0. && (S==Stage::Delivery || P.UpgradeT>0.))
     {
+        if(S==Stage::Delivery && (SkipDelivery || (Click && skipTransport.hit(X,Y))))
+        {
+            advance();
+            return true;
+        }
         if(Dt>0. && std::isfinite(Dt))
             P.UpgradeT=std::min(1.,P.UpgradeT+std::min(.25,Dt)/Duration);
         if(P.UpgradeT>=1.-1.e-9) advance();

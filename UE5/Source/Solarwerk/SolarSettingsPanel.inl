@@ -87,7 +87,10 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
         Note(517,TEXT("Geschäftsführer Yun Zhou   ·   Amtsgericht München HRB 229456   ·   USt-IdNr. DE310927020"));
         Note(546,TEXT("info@miniminipower.com   ·   +49 89 940056911"));
         Note(589,TEXT("Hinweise zu Lizenzen und Quellen stehen in NOTICES.txt und QUELLEN.txt."));
-        Label(285,done.y+15,TEXT("Solaranlage Simulator 2027   ·   1.012   ·   F2"),19,Soft,560);
+        Option(replayFirst,Local(TEXT("Einführung wiederholen"))+TEXT("   ·   F1"),false);
+        if(P.FirstGuide.saved.mode!=solarintro::Mode::New && !P.FirstGuide.open())
+            Option(guideSwitch,Local(P.FirstGuide.saved.mode==solarintro::Mode::Guided?TEXT("Tipps ausschalten"):TEXT("Tipps einschalten"))+TEXT("   ·   G"),false);
+        Label(285,done.y+15,TEXT("Solaranlage Simulator 2027   ·   1.013   ·   F2"),19,Soft,560);
         Chip(done.x,done.y,done.w,done.h,TEXT("Verstanden"),true,false);
         return;
     }

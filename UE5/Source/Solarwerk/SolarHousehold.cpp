@@ -519,7 +519,8 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         else if(Go && !UpgradeT) UpgradeWalking=true;
         const bool Reviewing=UpgradeConfirm;
         solarupgrade::handle(*this,UpgradeWalking && !Go?0.:Dt,Click,X,Y,Use || Go,
-            Back,Move,Press(EKeys::B),Horizontal,Cycle,Rotate,Align,Press(EKeys::P));
+            Back,Move,Press(EKeys::B),Horizontal,Cycle,Rotate,Align,Press(EKeys::P),false,
+            Before==UpgradePhase::Delivery && Press(EKeys::SpaceBar));
         if(Relocating && !UpgradePlan && AppView==0)
         {
             Installed->Installation(G);
@@ -633,6 +634,9 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
     if((AppView==0 && Press(EKeys::U)) || On(liveTab(3)))
     {
         if(!G.beginEnvironment(L)) { Message(TEXT("Die Umgebung lässt sich gerade nicht bearbeiten.")); return; }
+        // A legacy save can still contain the background village. Hide
+        // its fixed copies as soon as the editable neighbours take over.
+        if(!G.cfg.customEnvironment) Yard->Environment(G.environment.draft);
         View(7);
         EnvYaw=-90.; EnvPitch=64.; EnvZoom=.65; EnvGrip=0;
         TreeSizing={};

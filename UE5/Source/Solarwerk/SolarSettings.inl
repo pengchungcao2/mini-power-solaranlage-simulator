@@ -97,6 +97,11 @@ bool ASolarPawn::LoadPreferences()
         }
     }
     Settings=Found?Read:Preferences{};
+    int32 GuideMode=0,SeenTips=0;
+    if(Found && FParse::Value(*Data,TEXT("GuideMode="),GuideMode))
+        FParse::Value(*Data,TEXT("GuideTips="),SeenTips);
+    FirstGuide.saved=LastGuide=solarintro::Progress::restore(GuideMode,SeenTips);
+    if(!Tour.IsValid() && CaptureIndex<0) FirstGuide.start();
     solarlook::ChoosePicture(Tour.IsValid() || CaptureIndex>=0 ? SolarProbePicture() : Settings.look);
     if(Tour.IsValid()) UE_LOG(LogTemp,Display,TEXT("SolarTour picture=%d"),int(solarlook::Picture));
     SolarApplyResolution(Settings,Tour.IsValid() || CaptureIndex>=0);
@@ -121,7 +126,7 @@ bool ASolarPawn::SavePreferences()
     const int32 Scenery=SolarSurroundingsForced() && !SolarSurroundingsPicked?SolarStoredSurroundings:solarlook::Scene.Surroundings;
     // A file without the key and the village as built are the same state.
     const bool SameScenery=Scenery==SolarStoredSurroundings || (Scenery<=0 && SolarStoredSurroundings<=0);
-    if(Written==SavedPreferences && !SettingsWriteFailed && SameScenery) return true;
+    if(Written==SavedPreferences && FirstGuide.saved==LastGuide && !SettingsWriteFailed && SameScenery) return true;
     const FString Data=FString::Printf(TEXT("[Solarwerk]\nVersion=1\nMainVolume=%d\nEffectVolume=%d\nRadioVolume=%d\nQuality=%d\nRenderScale=%d\nResolution=%d\nLook=%d\nLanguage=%s\nRadioEnabled=%d\n"),
         Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale,Written.resolution,Written.look,
         UTF8_TO_TCHAR(solartext::codes[Written.language]),int32(Written.radioEnabled));
@@ -129,7 +134,8 @@ bool ASolarPawn::SavePreferences()
     const FString Temporary=PreferencesFile+TEXT(".tmp");
     const FString Directory=FPaths::GetPath(PreferencesFile);
     SettingsWriteFailed=!((Files.DirectoryExists(*Directory) || Files.MakeDirectory(*Directory,true)) &&
-        FFileHelper::SaveStringToFile(Scenery>=0?Data+FString::Printf(TEXT("Surroundings=%d\n"),Scenery):Data,
+        FFileHelper::SaveStringToFile(Data+FString::Printf(TEXT("GuideMode=%d\nGuideTips=%d\n"),int(FirstGuide.saved.mode),FirstGuide.saved.seen)+
+            (Scenery>=0?FString::Printf(TEXT("Surroundings=%d\n"),Scenery):FString()),
             *Temporary,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) &&
         Files.Move(*PreferencesFile,*Temporary,true));
     if(SettingsWriteFailed)
@@ -138,6 +144,7 @@ bool ASolarPawn::SavePreferences()
         return false;
     }
     SavedPreferences=Written;
+    LastGuide=FirstGuide.saved;
     if(Scenery>=0) SolarStoredSurroundings=Scenery;
     UE_LOG(LogTemp,Display,TEXT("SolarSettings saved qa=%d main=%d effects=%d radio=%d quality=%d scale=%d"),
         int32(Tour.IsValid()),Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale);
@@ -187,7 +194,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
             !G.acView() && !G.cablePending() && !G.meterPending() && !G.linkView() && !G.detail &&
             !G.delivering() && !PlanHelp && ArrayReveal<=0. && !ParkDashboard() && AppView==0 &&
             (Life.active || (G.stage==solar::Stage::Work && !G.finished()));
-        const bool ShowInfo=Home && !RadioList && (Hit(homeInfoRect()) || Press(EKeys::F2));
+        const bool ShowInfo=!RadioList && ((Home && Hit(homeInfoRect())) || ((Home || Life.active || FirstGuide.open()) && Press(EKeys::F2)));
         const bool ShowLanguages=Home && !RadioList && Hit(homeLanguageRect());
         if(!Key && !ShowInfo && !ShowLanguages && !((Home || (Top && Paused)) && Hit(Home && !Paused?solarfront::homeGraphics():solarfront::graphics)) &&
            !(Press(EKeys::Escape) && (Bare || (Home && !RadioList)))) return false;
@@ -246,6 +253,20 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     const bool ExitInfo=Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || Press(EKeys::F2) || Accept;
     if(InfoOpen)
     {
+        if(Hit(replayFirst) || Press(EKeys::F1))
+        {
+            FirstGuide.start(true);
+            SettingsOpen=InfoOpen=InfoDirect=false;
+            SettingsGuard=true;
+            SavePreferences();
+            return true;
+        }
+        if((Hit(guideSwitch) || Press(EKeys::G)) && FirstGuide.saved.mode!=solarintro::Mode::New && !FirstGuide.open())
+        {
+            FirstGuide.saved.mode=FirstGuide.saved.mode==solarintro::Mode::Guided?solarintro::Mode::Expert:solarintro::Mode::Guided;
+            SavePreferences();
+            return true;
+        }
         if(!ExitInfo) return true;
         InfoOpen=false;
         if(!InfoDirect) return true;

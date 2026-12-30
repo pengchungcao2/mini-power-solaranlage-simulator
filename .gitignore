@@ -35,6 +35,7 @@
 !/setup/
 /setup/*
 !/setup/SPIELSTART.txt
+!/setup/QUELLEN.txt
 !/setup/Start-Sparsam.cmd
 !/setup/steam/
 /setup/steam/*

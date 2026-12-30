@@ -1,10 +1,16 @@
 # Mini Power · Solaranlage Simulator 2027
 
-**版本 1.012**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
+**版本 1.013**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
 
 这是 Mini Power 的光伏安装与家庭储能模拟游戏。玩家可以按自己的住宅规划光伏系统，动手安装，再用相同的天气和用电条件比较不同设备组合，了解哪些投入可能省电、什么时候可能回本。项目含 Windows 三维版和可离线打开的网页版。
 
 [分钟模拟与结账核对](research/spec/minute-validation-1012.md) · [新增机型的测量来源](research/spec/lab-comparison-1011.md) · [德国住宅用电数据复核（德语）](research/spec/load-validation-1011.md)
+
+## Windows 版首次使用
+
+首次启动可先选语言、按 F10 设置画面、声音、收货国家和电价，再选择是否需要逐页提示。箭头指向实际操作位置。点击高亮入口打开功能，右方向键查看下一条，Esc 收起当前提示。主菜单按 F2 可重看介绍或切换提示。送货车到达前按空格可跳过运输动画，保留拆包和接线。
+
+在运行界面按 U 进入周边编辑。移动树木或邻房时，对照同一时刻的功率和直射光遮挡率。散射光、反射光和逆变器限功率都会影响结果，遮挡率不能直接当作发电损失率。
 
 ## 用一套房子试几种方案
 

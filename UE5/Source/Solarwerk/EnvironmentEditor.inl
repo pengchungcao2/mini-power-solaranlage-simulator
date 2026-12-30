@@ -148,7 +148,11 @@ void ASolarPawn::EditEnvironment(APlayerController* PC)
             Yard->Environment(G.cfg);
             LastCover=-1;
         }
-        else G.cancelEnvironment();
+        else
+        {
+            G.cancelEnvironment();
+            if(!G.cfg.customEnvironment) Yard->Environment(G.cfg);
+        }
         Surroundings->Additions(G);
         AppView=0;
         return;
@@ -176,6 +180,7 @@ void ASolarPawn::EditEnvironment(APlayerController* PC)
     for(int I=0;I<2;++I) if(On(envScenery(I)))
     {
         ChooseSurroundings(SurroundingsKind()==I+1?0:I+1);
+        if(!G.cfg.customEnvironment) Yard->Environment(Draft);
         return;
     }
     if(On(envReset) || Press(EKeys::Home)) { ResetView(); return; }
@@ -337,12 +342,26 @@ void ASolarHUD::EnvironmentPanel(const ASolarPawn& Pawn)
     { Chip(R.x,R.y,R.w,R.h,Title,Main,Active); };
     Box(29,25,971,64,Ink);
     const int Minute=FMath::Clamp(int(L.hour*60.),0,1439);
-    Label(49,45,FString::Printf(TEXT("Pause   ·   %02d.%02d.   %02d:%02d"),L.day,L.month,Minute/60,Minute%60),20,Soft,238);
+    Label(49,30,FString::Printf(TEXT("Pause   ·   %02d.%02d.   %02d:%02d"),L.day,L.month,Minute/60,Minute%60),20,Soft,238);
     Box(305,39,1,37,Edge);
-    Label(331,44,FString::Printf(TEXT("Bisher   %.0f W"),L.pv),22,Snow,214);
+    Label(331,30,FString::Printf(TEXT("Bisher   %.0f W"),L.pv),22,Snow,214);
     const double Preview=OK?G.environmentPreview(L):0.;
-    Label(558,44,OK?FString::Printf(TEXT("Vorschau   %.0f W"),Preview):FString(TEXT("Vorschau   –")),22,Mint,248);
-    if(OK) Label(827,44,FString::Printf(TEXT("%+.0f W"),Preview-L.pv),22,Preview+.5<L.pv?Mint:Mint,151);
+    Label(558,30,OK?FString::Printf(TEXT("Vorschau   %.0f W"),Preview):FString(TEXT("Vorschau   –")),22,Mint,248);
+    if(OK) Label(827,30,FString::Printf(TEXT("%+.0f W"),Preview-L.pv),22,Mint,151);
+    const auto Sun=L.sun();
+    const auto Before=solar::directShade(G.cfg.spec(),Sun);
+    if(Before.incident>0.)
+    {
+        Label(49,61,TEXT("Direktlicht blockiert"),17,Soft,238);
+        Label(331,61,Num(Before.fraction()*100.,1)+TEXT(" %"),18,Snow,214);
+        if(OK)
+        {
+            const auto After=solar::directShade(B.spec(),Sun);
+            Label(558,61,Num(After.fraction()*100.,1)+TEXT(" %"),18,Mint,248);
+            Label(827,61,FString::Printf(TEXT("%d / %d  "),After.affected,After.panels)+Local(TEXT("Module")),17,Soft,151);
+        }
+    }
+    else Label(49,61,TEXT("Kein direktes Sonnenlicht"),17,Soft,238);
     Box(1018,25,393,758,Ink);
     Typeface(1038,42,TEXT("Umgebung"),31,Snow,350,false,1);
     Label(1039,89,TEXT("Objekt hinzufügen"),17,Soft,352);
