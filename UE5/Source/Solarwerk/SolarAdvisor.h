@@ -57,6 +57,7 @@ struct State
     bool overview=false;
     int cursorPick=0,panelFilter=0,capacityFilter=-1,yearFilter=0;
     unsigned revision=0,powerRevision=0;
+    int market=-1;
     bool useCsv=false,byDevices=false,anotherTime=false,suggested=false;
     bool applied=false,thermal=solar::storagecycle::temperatureEnabled();
     FString digits;

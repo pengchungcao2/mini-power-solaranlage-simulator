@@ -461,7 +461,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         }
         else
         {
-            const int BasePrice=O.priceCents-O.dockCents-O.cableCents-(Pack?0:O.packCents())-(Added?0:SensorPrice.separate());
+            const int BasePrice=O.priceCents-O.freightCents-O.dockCents-O.cableCents-(Pack?0:O.packCents())-(Added?0:SensorPrice.separate());
             right(O.includesMeter()?340.f:350.f,Pair?Target:Pack?Batteries:
                 FString(O.includesMeter() && Added && !SensorPrice.open?TEXT("Mit Smart Meter"):TEXT("Gerätepreis")),Euros(BasePrice),Snow);
             if(Pair)
@@ -488,7 +488,11 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         right(432,TEXT("Zu zahlen"),Euros(O.dueCents),Mint,true);
         right(462,Funds?TEXT("Restguthaben"):TEXT("Es fehlen"),Euros(std::abs(G.balanceCents-O.dueCents)),Funds?Snow:Coral);
         Box(1040,492,352,1,Edge);
-        right(506,O.pallet()?TEXT("Spedition · Palette"):TEXT("Paketdienst"),weights(),Soft);
+        const auto Charges=O.charges();
+        const auto Shipping=Local(O.pallet()?TEXT("Spedition"):TEXT("Paketdienst"));
+        if(Charges.vat)
+            right(506,Shipping+TEXT(" ")+Euros(Charges.shipping)+TEXT(" · ")+Local(TEXT("MwSt.")),Euros(Charges.vat),Soft);
+        else right(506,Shipping+TEXT(" · ")+Num((O.grams+O.dockGrams)*.001,1)+TEXT(" kg"),Euros(Charges.shipping),Soft);
         const bool Usable=ACOnly || O.extendAC()?G.acStoreFits(I,&Pawn.Life):!O.includesMeter() || G.replacementFits(I,&Pawn.Life);
         if(O.includesMeter())
         {

@@ -129,7 +129,10 @@ struct TariffSet
 struct TariffKey
 {
     LayoutKey Layout;
-    double Loads[24]{};
+    std::vector<solar::TestBench::Load> Schedule;
+    double Background=0.;
+    bool Fine=solar::loadseconds::enabled();
+    solar::loadseconds::Meter Meter=solar::loadseconds::meter();
     unsigned char Car[sizeof(solar::EVConfig)]{};
     int From=0,Until=0;
     double IdleGrid=0.,IdleBattery=0.;
@@ -137,7 +140,8 @@ struct TariffKey
     bool Temperature=true,Active=false,SingleYear=false;
     bool operator==(const TariffKey& Other) const
     {
-        return PowerVersion==Other.PowerVersion && Layout==Other.Layout && std::memcmp(Loads,Other.Loads,sizeof(Loads))==0 &&
+        return PowerVersion==Other.PowerVersion && Layout==Other.Layout && Background==Other.Background &&
+               Fine==Other.Fine && Meter==Other.Meter && Schedule==Other.Schedule &&
                std::memcmp(Car,Other.Car,sizeof(Car))==0 && From==Other.From && Until==Other.Until &&
                IdleGrid==Other.IdleGrid && IdleBattery==Other.IdleBattery &&
                Temperature==Other.Temperature && Active==Other.Active && SingleYear==Other.SingleYear;
@@ -159,7 +163,11 @@ const TariffSet* LabTariffs(const ASolarPawn& P,int Col)
     const auto& Home=Test.live(Col);
     TariffKey Now;
     Now.Layout=LayoutKey(Test.setup(Col));
-    for(int H=0;H<24;++H) Now.Loads[H]=solar::gridcharge::detail::demand(Home,H);
+    // Two appliance runs can have the same hourly Wh but overlap different
+    // solar minutes. Include virtual loads and the charging window as well.
+    Now.Background=Home.backgroundKWh();
+    Now.Schedule.reserve(Test.loadCount());
+    for(int I=0;I<Test.loadCount();++I) Now.Schedule.push_back(Test.loadAt(I));
     std::memcpy(Now.Car,&Home.ev.cfg,sizeof(Now.Car));
     Now.From=P.LabWindowFrom; Now.Until=P.LabWindowUntil;
     Now.Temperature=solar::storagecycle::temperatureEnabled();
@@ -301,8 +309,10 @@ void ASolarPawn::OpenTestBench()
         TestBench.openSession(Session,Life,AppView);
         LoadLabList();
     }
+    // Daily credits increase the available balance, never reduce the
+    // invoiced cost of the system, its deliveries or later upgrades.
     LabPrice=TestBench.demo?solar::economics::estimate(TestBench.originalSetup()):
-        (Session.budgetCents-Session.balanceCents)*.01;
+        (Session.receipt.total+Session.upgrade.spentCents)*.01;
     AppView=8;
     NoticeTime=0.f;
     LabSetup=true;

@@ -1951,13 +1951,17 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
         if(Switchable) Arrow(M.x+M.w-23,M.mid(),8,Mint);
     }
     Box(78,510,418,1,Edge);
-    const TCHAR* Captions[]={TEXT("Projektbudget"),TEXT("Gesamt"),TEXT("Danach verfügbar")};
-    const int Sums[]={Q.start,Q.total,Q.remaining()};
-    for(int K=0;K<3;++K)
+    const auto Charges=Q.charges();
+    const TCHAR* Captions[]={TEXT("Projektbudget"),TEXT("Versand"),TEXT("MwSt."),TEXT("Gesamt"),TEXT("Danach verfügbar")};
+    const int Sums[]={Q.start,Charges.shipping,Charges.vat,Q.total,Q.remaining()};
+    for(int K=0;K<5;++K)
     {
-        const float Y=521+32*K;
-        Label(78,Y,Captions[K],19,Soft,185);
-        Typeface(427,Y-(K==1?4:1),Euros(Sums[K]),K==1?27:21,K==2?(Q.affordable()?Mint:Warn):Snow,146,true,1);
+        const float Y=514+21*K;
+        FString Caption=Local(Captions[K]);
+        if(K==1) Caption+=TEXT("   ·   ")+FString(UTF8_TO_TCHAR(solar::delivery::countryCode()));
+        if(K==2) Caption+=TEXT("   ·   ")+Num(solar::delivery::rateBps()*.01,solar::delivery::rateBps()%100?1:0)+TEXT(" %");
+        DrawFace(78,Y,Caption,17,Soft,252,false,1);
+        Typeface(427,Y-(K==3?2:0),Euros(Sums[K]),K==3?21:18,K==4?(Q.affordable()?Mint:Warn):Snow,146,true,1);
     }
     for(const auto& R:{cheaper,extra})
     {

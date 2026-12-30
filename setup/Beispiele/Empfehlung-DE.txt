@@ -32,12 +32,23 @@ Für die gewohnte Geräteauswahl „Selbst planen“ wählen.
    Die kürzeste Amortisationszeit steht zuerst. Ohne Speicher erscheint
    pro Modultyp jeweils die beste passende Variante. Für die Hochrechnung
    bleiben Nutzung, Ertrag und Tarif gleich. Alterung, Finanzierung,
-   zusätzliche Montage-, Versand- und laufende Kosten sind in dieser
-   Rechnung nicht berücksichtigt.
+   Montagearbeit und laufende Kosten sind nicht berücksichtigt.
+   Unter F10 → Lieferland das Ziel wählen. Beim Start gilt Deutschland.
+   Die Schätzung enthält Versand je Bestellung und Mehrwertsteuer für
+   private PV-Anlagen. Im Shop können Postleitzahl, Steuerberechtigung,
+   Versandgruppen und aktuelle Angebote den Endpreis verändern.
    Die Speicher-Mehrkosten beziehen sich auf dieselben Module ohne Speicher.
    Bei Solarbank 3 / 4 wechselt die Modellschaltfläche zur gleichen Anlage
    mit dem jeweils anderen Gerät. „Monatswerte“ zeigt die Energiemengen.
    Der Speicher gilt ab 99 % seiner nutzbaren Kapazität als voll.
+   Wenn es einen passenden Wechselrichter ohne Speicher und einen
+   Zusatzakku gleicher Größe gibt, vergleicht „Monatswerte“ alle drei
+   Varianten. Die dritte Zeile enthält den Preis für die gesamte Anlage
+   mit dem Zusatzakku. „Im Plan öffnen“ bestellt den Akku nicht mit.
+
+   Die Rechnung folgt jeder Minute vom Solarertrag über den Hausverbrauch
+   bis zur Batterie. Längere Messintervalle behalten ihre mittlere Leistung.
+   Die Sonne folgt einem Modell. Wolken im Minutentakt sind nicht gemessen.
 
 6. Die Liste ist nach Amortisationszeit sortiert. Filter für Speicher, Module und
    Amortisationszeit sind optional. Das Budget schränkt die Liste nicht ein.

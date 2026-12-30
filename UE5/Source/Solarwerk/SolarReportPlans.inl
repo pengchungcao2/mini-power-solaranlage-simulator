@@ -566,25 +566,25 @@ struct SunTotals
         double trial=clock.weatherHours();
         auto unlimited=spec;
         unlimited.acLimitW=1.e6;
-        auto part=[&](int date,double from,double to)
+        auto capped=std::make_unique<energy::MinuteDay>();
+        auto open=std::make_unique<energy::MinuteDay>();
+        auto part=[&](int d,bool automatic,double from,double to)
         {
             if(to<=from) return;
-            const int c=date?0:chosen;
-            const energy::Sky sky(spec.city,month,date);
-            const auto mode=date?energy::Irradiance::Typical:clock.weatherTest();
-            const int d=date?date:clock.day;
-            const auto capped=energy::production(spec,month,nullptr,mode,d,date?&shape:nullptr);
-            const auto open=energy::production(unlimited,month,nullptr,mode,d,date?&shape:nullptr);
-            // Both curves are integrated Wh. Partial hours only have
-            // output between sunrise and sunset. This includes clipping
-            // of any energy that cannot fit into a short polar day.
+            const int date=automatic?d:0;
+            const int c=automatic?0:chosen;
+            const energy::Sky sky(spec.city,month,d);
+            const auto mode=automatic?energy::Irradiance::Typical:clock.weatherTest();
+            energy::production(spec,month,nullptr,mode,d,automatic?&shape:nullptr,capped.get());
+            energy::production(unlimited,month,nullptr,mode,d,automatic?&shape:nullptr,open.get());
+            // Only include the sunlit fraction of the minutes covered by the report.
             const double noon=12.+sky.offset,half=sky.halfDay();
-            for(int h=0;h<24;++h)
+            for(int i=0;i<1440;++i)
             {
-                const double start=std::max(double(h),noon-half),end=std::min(h+1.,noon+half);
+                const double start=std::max(double(i),(noon-half)*60.),end=std::min(i+1.,(noon+half)*60.);
                 if(end<=start) continue;
-                const double fraction=std::max(0.,std::min(to,end)-std::max(from,start))/(end-start);
-                aboveAC+=(open.h[h].pv-capped.h[h].pv)*fraction*.001*(date?1.:1.-clock.snowLoss());
+                const double fraction=std::max(0.,std::min(to*60.,end)-std::max(from*60.,start))/(end-start);
+                aboveAC+=((*open)[i].pv-(*capped)[i].pv)*fraction/60000.*(automatic?1.:1.-clock.snowLoss());
             }
             for(int k=0;k<18;++k)
             {
@@ -604,8 +604,8 @@ struct SunTotals
         {
             const double start=d==clock.day?clock.hour:0.;
             const double span=std::min(hours,24.-start),overrideHours=std::min(span,trial);
-            part(0,start,start+overrideHours);
-            part(d,start+overrideHours,start+span);
+            part(d,false,start,start+overrideHours);
+            part(d,true,start+overrideHours,start+span);
             trial-=overrideHours;
             hours-=span;
         }

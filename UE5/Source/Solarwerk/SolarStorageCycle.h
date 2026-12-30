@@ -227,8 +227,15 @@ inline double idleW(const Profile& p,bool atFloor)
 {
     return atFloor?p.restW:p.awakeW;
 }
-inline Point singlePath(const Profile& p,double outdoorC,double legacyLeg,
-    double inLimit,double outLimit,double surplusW,double demandW)
+// The equipment and ambient temperature stay fixed within a model
+// hour. Only cache those terms. The low-load efficiency, heater and
+// delivered power still respond to the individual minute.
+struct SingleSetup
+{
+    Climate climate;
+    double inLeg=1.,floor=0.;
+};
+inline SingleSetup prepareSingle(const Profile& p,double outdoorC,double inLimit,double outLimit)
 {
     Climate climate{inLimit,outLimit};
     if(p.thermal)
@@ -237,13 +244,7 @@ inline Point singlePath(const Profile& p,double outdoorC,double legacyLeg,
         if(p.count) climate=limits(p,t,inLimit,outLimit);
         else if(!p.thermalOnly.empty()) climate=singleClimate(p.thermalOnly,p.path,t,inLimit,outLimit);
     }
-    const double input=std::max(0.,std::min(surplusW,climate.chargeW));
-    const double output=std::max(0.,std::min(demandW,climate.dischargeW));
-    // Without a cycle record the generic leg holds from a quarter of the
-    // discharge limit upwards. Below, the fixed draw takes a growing share.
-    if(!p.count) return {input,output,legacyLeg*climate.leg,
-        standby::smallLoadLeg(legacyLeg,p.awakeW,output,standby::rackFloorShare*outLimit)*climate.leg,0.};
-
+    if(!p.count) return {climate};
     double normal=0.,peak=0.,delivered=0.;
     for(int i=0;i<p.count;++i)
     {
@@ -260,15 +261,33 @@ inline Point singlePath(const Profile& p,double outdoorC,double legacyLeg,
     // (1-floor)*normalOut = delivered. Policy reserves overlap this floor.
     const double normalOut=std::clamp(std::sqrt(normal),delivered,normal/peak);
     const double inLeg=normal/normalOut;
+    return {climate,inLeg,1.-delivered/normalOut};
+}
+inline Point singlePrepared(const Profile& p,const SingleSetup& base,double legacyLeg,
+    double outLimit,double surplusW,double demandW)
+{
+    const auto& climate=base.climate;
+    const double inLeg=base.inLeg;
+    const double input=std::max(0.,std::min(surplusW,climate.chargeW));
+    const double output=std::max(0.,std::min(demandW,climate.dischargeW));
+    // Without a cycle record the generic leg holds from a quarter of the
+    // discharge limit upwards. Below, the fixed draw takes a growing share.
+    if(!p.count) return {input,output,legacyLeg*climate.leg,
+        standby::smallLoadLeg(legacyLeg,p.awakeW,output,standby::rackFloorShare*outLimit)*climate.leg,0.};
+
     // Below the lowest test point the fixed draw of the electronics takes a
     // growing share of what leaves the cells.
     const double outLeg=standby::smallLoadLeg(roundTrip(p,output)/inLeg,p.awakeW,output);
-    const double floor=1.-delivered/normalOut;
     // Heater consumption belongs to the available charging supply. If there
     // is not enough surplus to sustain it, defer charging, never import silently.
     const bool charging=input>climate.heatW;
     const double net=charging?1.-climate.heatW/input:1.;
-    return {charging?input:0.,output,inLeg*climate.leg*net,outLeg*climate.leg,floor};
+    return {charging?input:0.,output,inLeg*climate.leg*net,outLeg*climate.leg,base.floor};
+}
+inline Point singlePath(const Profile& p,double outdoorC,double legacyLeg,
+    double inLimit,double outLimit,double surplusW,double demandW)
+{
+    return singlePrepared(p,prepareSingle(p,outdoorC,inLimit,outLimit),legacyLeg,outLimit,surplusW,demandW);
 }
 // The existing save contains one stock. Approximate the split by filling
 // the heads in order. Discharge in proportion to the estimated cell Wh
@@ -282,6 +301,12 @@ struct DockRequest
     double hours=0.;   // zero for instantaneous power, positive for a replay slot
     double cellBudget=1.e12,occupiedW=0.;
     double reserve=.1;
+    // During a chronological AC tariff replay the measured balance of
+    // each head survives the next step. A single shared archive stock or
+    // a forecast without that history keeps the sequential approximation.
+    const double* usableWh=nullptr;
+    double* addedW=nullptr;
+    double* takenW=nullptr;
 };
 inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
     double inLimit,double outLimit,double surplusW,double demandW,DockRequest state={})
@@ -312,8 +337,8 @@ inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
         one.roomC=p.roomC;
         one.awakeW=d.awake;
         const double usable=d.wh*(1.-state.reserve);
-        const double stored=std::min(reserve,std::max(0.,state.stored))*p.share[i]+
-            std::clamp(state.stored-base,0.,usable);
+        const double stored=state.usableWh?state.reserve*d.wh+state.usableWh[i]:
+            std::min(reserve,std::max(0.,state.stored))*p.share[i]+std::clamp(state.stored-base,0.,usable);
         base+=usable;
         const double limit=one.path==Path::AC?d.acW:d.dcW;
         // A head without modules sees the surplus AC left by the home
@@ -341,6 +366,7 @@ inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
             result.captureW+=dc;
             result.chargeW+=input;
             cellIn+=input*point.inLeg;
+            if(state.addedW) state.addedW[i]=input*point.inLeg;
             budget-=input*point.inLeg;
         }
         stock[i]=state.stored<0.?d.wh:std::max(0.,stored-std::max(state.reserve,point.floor)*d.wh);
@@ -364,6 +390,13 @@ inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
     for(int i=0;i<p.count;++i) if(sent[i]>0.)
     {
         const auto outlet=singlePath(head[i],outdoorC,legacyLeg,0.,p.dock[i].acW,0.,sent[i]);
+        if(state.usableWh && state.hours>0.)
+        {
+            const double deliver=std::min(sent[i],stock[i]*outlet.outLeg/state.hours);
+            result.dischargeW-=sent[i]-deliver;
+            sent[i]=deliver;
+        }
+        if(state.takenW) state.takenW[i]=sent[i]/outlet.outLeg;
         cellOut+=sent[i]/outlet.outLeg;
     }
     if(result.chargeW>0.) result.inLeg=cellIn/result.chargeW;

@@ -117,7 +117,6 @@ struct Review
         }
         if(curvePolicy!=q)
         {
-            for(auto& d:days) energy::dispatch(d,q);
             buildLedger(q);
             curvePolicy=q;
         }

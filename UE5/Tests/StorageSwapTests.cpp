@@ -136,7 +136,7 @@ void maxDock(const fs::path& dir)
         for(int k=0;k<g.upgradeCount();++k) assert(!g.upgradeOffer(k).pair());
         p.roundTrip(dir/"dock.swa");
         auto& paid=g.upgrade.history[g.upgrade.orders-1];
-        assert(paid.newDock() && paid.unit==solarbankMaxUnit);
+        assert(paid.newDock() && paid.unit==solarbankMaxUnit && paid.pallet() && !paid.freightCents);
         paid.dockCents=0;
         assert(!archive::save((dir/"missing-dock.swa").wstring().c_str(),g,p.home));
     }

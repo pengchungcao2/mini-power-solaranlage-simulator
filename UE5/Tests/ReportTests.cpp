@@ -277,6 +277,53 @@ void maximum()
     assert(history!=std::string::npos && many.find("Verbrauch bis zur Entfernung",history+1)!=std::string::npos);
     save(many,"Historie40.pdf");
 }
+int paidDeliveries(const std::string& data)
+{
+    int rows=0;
+    for(size_t i=0;(i=data.find("(Spedition)",i))!=std::string::npos;++i) ++rows;
+    return rows;
+}
+void deliveryBreakdown()
+{
+    assert(delivery::countryIndex()==0);
+    Game g;
+    Life l;
+    start(g,l,1,2,0,Site::Tile,false,Face::Ground);
+    int kit=0;
+    while(kit<g.upgradeCount() && g.upgradeOffer(kit).unit!=23) ++kit;
+    assert(kit<g.upgradeCount() && g.setUpgradePacks(kit,7,3));
+    const auto draft=report::materials(g,l,kit);
+    assert(draft.find("SolarFlow 2400 Pro + 3")!=std::string::npos && draft.find("AB3000L")!=std::string::npos);
+    assert(draft.find("2.039,00")!=std::string::npos && draft.find("469,00")==std::string::npos);
+    assert(paidDeliveries(draft)==1 && draft.find("(MwSt.)")==std::string::npos);
+
+    // Both Austrian purchases keep their VAT and shipping split even
+    // after the player changes the destination for their next order.
+    delivery::selectRelative(1);
+    assert(std::string(delivery::countryCode())=="AT");
+    g=Game{}; l=Life{};
+    start(g,l,1,2,0,Site::Tile,false,Face::Ground);
+    int tax=1980; // 20 percent of 99 EUR for the initial two panels.
+    for(int i=0;i<g.receipt.size;++i) tax+=(g.receipt.rows[i].cents+2)/5;
+    assert(g.receipt.freightCents()==9900 && g.receipt.charges().vat==tax);
+    const int index=g.upgradeCount()-acStoreCount;
+    const auto ac=g.upgradeOffer(index);
+    const int net=129900+ac.cableCents;
+    const int acTax=(net+4900+2)/5;
+    assert(ac.addAC() && ac.acStore==0 && ac.pallet() && ac.charges().shipping==4900);
+    assert(ac.charges().vat==acTax && ac.dueCents==net+4900+acTax && g.orderUpgrade(index,&l));
+    for(int i=0;i<20 && g.upgrade.phase!=UpgradePhase::Done;++i) assert(g.nextUpgrade(l));
+    assert(g.upgrade.phase==UpgradePhase::Done);
+    delivery::selectRelative(-1);
+    const auto data=report::pdf(g,l);
+    const auto first=data.find("(MwSt.)"),second=data.find("(MwSt.)",first+1);
+    assert(first<second && second!=std::string::npos && data.find("(MwSt.)",second+1)==std::string::npos);
+    assert(paidDeliveries(data)==2 && data.find("99,00")!=std::string::npos && data.find("49,00")!=std::string::npos);
+    assert(data.find(report::paper::num(tax*.01),first)<second);
+    assert(data.find(report::paper::num(acTax*.01),second)!=std::string::npos);
+    save(data,"Delivery-AT.pdf");
+    std::puts("DE kit price and AT shipping, VAT and retained charges OK");
+}
 void credits()
 {
     Game g;
@@ -297,13 +344,15 @@ void credits()
     assert(swap>=0 && g.setUpgradePacks(swap,2,2));
     const auto combined=g.upgradeOffer(swap);
     assert(combined.extraCents==195800 && combined.bought15() && combined.cableCents==3790);
-    assert(combined.dueCents==149890+195800+3790-10950);
+    assert(!combined.freightCents && combined.dueCents==149890+195800+3790-10950);
     assert(g.orderUpgrade(swap));
     for(int i=0;i<50 && g.upgrade.phase!=UpgradePhase::Done;++i) assert(g.nextUpgrade(l));
     const auto value=report::pdf(g,l);
     assert(value.find("AC-Leitung zum Haus / 15 m")!=std::string::npos && value.find("37,90")!=std::string::npos);
     assert(value.find("Gutschrift f")!=std::string::npos && value.find("-109,50")!=std::string::npos);
     assert(value.find("1.498,90")!=std::string::npos);
+    // The heavy equipment upgrade is delivered free of charge.
+    assert(paidDeliveries(value)==1 && value.find("99,00")!=std::string::npos);
     assert(value.find("Hoymiles HMS-1600")!=std::string::npos && value.find("Anker SOLIX Smart Meter")!=std::string::npos);
     assert(value.find("G1 / Anker SOLIX BP5000")!=std::string::npos &&
            value.find("979,00")!=std::string::npos && value.find("1.958,00")!=std::string::npos);
@@ -314,6 +363,7 @@ void credits()
     start(roof,home,12,10);
     assert(roof.installTigo(home,5));
     const auto tigo=report::pdf(roof,home);
+    assert(!paidDeliveries(tigo)); // Ten standard modules ship free.
     assert(tigo.find("Tigo TS4-A-O")!=std::string::npos && tigo.find("06*")!=std::string::npos);
     std::puts("Trade-in and Tigo OK");
 }
@@ -332,6 +382,7 @@ void mixedSites()
     const auto data=report::pdf(g,l);
     assert(data.find("Garten   /   Draufsicht")!=std::string::npos && data.find("Ziegeldach   /   Draufsicht")!=std::string::npos);
     assert(data.find("14,92 A am MPP")!=std::string::npos && data.find("HMS-1600-4WB: 14 A")!=std::string::npos);
+    assert(paidDeliveries(data)==2 && g.receipt.freightCents()==9900 && g.upgrade.history.back().freightCents==9900);
     save(data,"Standorte.pdf");
     std::puts("Roof and rotated garden array OK");
 }
@@ -363,6 +414,7 @@ void independentCircuits()
     assert(data.find(report::paper::num(g.cfg.householdWp()*.001)+" kWp installiert")!=std::string::npos);
     assert(data.find("1.600 W")!=std::string::npos && data.find(report::paper::num(g.cfg.totalStorage()*.001,3)+" kWh")!=std::string::npos);
     assert(data.find(report::paper::num(.01*(g.receipt.total+first+second+third)),total)!=std::string::npos);
+    assert(paidDeliveries(data)==2); // Roof and balcony. Neither controller replacement adds a fee.
     save(data,"Balkonkraftwerk.pdf");
     std::puts("Independent PV and shared AC: joint bill, two swaps, original prices and total capacity OK");
 }
@@ -427,6 +479,7 @@ void acRetrofit()
             const auto accessory=expanded.find("AC-Leitung am Speicher / 15 m");
             assert(accessory!=std::string::npos && expanded.find("37,90")!=std::string::npos);
             assert(expanded.find("Gutschrift f")==std::string::npos && g.upgrade.spentCents==275534+3790);
+            assert(paidDeliveries(expanded)==1); // Modules only, even after Max AC and BP7000 arrive.
             save(expanded,"MaxAC-BP7000.pdf");
         }
     }
@@ -467,14 +520,15 @@ void trialWeather()
             // midway through a civil hour and expiring in the next month.
             if(mode!=Sky::Typical) for(int m:{5,6})
             {
-                const auto open=energy::production(unlimited,m,nullptr,Sky::Typical,m==5?30:1);
-                const auto full=energy::production(unlimited,m,nullptr,mode);
-                for(int q=m==5?58:0;q<(m==5?96:45);++q)
-                {
-                    const int h=q/4;
-                    const double trial=full.h[h].pv*(mode==Sky::Snow?.85:1.);
-                    potential+=(trial-open.h[h].pv)*.00025;
-                }
+                energy::MinuteDay baseline,trial;
+                const int day=m==5?30:1;
+                energy::production(unlimited,m,nullptr,Sky::Typical,day,nullptr,&baseline);
+                energy::production(unlimited,m,nullptr,mode,day,nullptr,&trial);
+                // Only [14:30, 24:00) on June 30 and [00:00, 11:15)
+                // on July 1 are replaced. Each reading already integrates
+                // the illuminated fraction of its own civil minute.
+                for(int minute=m==5?14*60+30:0;minute<(m==5?1440:11*60+15);++minute)
+                    potential+=(trial[minute].pv*(mode==Sky::Snow?.85:1.)-baseline[minute].pv)/60000.;
             }
             auto direct=l;
             direct.advance(g.cfg,Policy::Direct,366.*24.);
@@ -501,6 +555,7 @@ void trialWeather()
 int main()
 {
     exportCheck();
+    deliveryBreakdown();
     independentCircuits(); mapReport(); house(); maximum(); credits(); mixedSites(); acRetrofit(); trialWeather();
     {
         Game studio;

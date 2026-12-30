@@ -87,7 +87,7 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
         Note(517,TEXT("Geschäftsführer Yun Zhou   ·   Amtsgericht München HRB 229456   ·   USt-IdNr. DE310927020"));
         Note(546,TEXT("info@miniminipower.com   ·   +49 89 940056911"));
         Note(589,TEXT("Hinweise zu Lizenzen und Quellen stehen in NOTICES.txt und QUELLEN.txt."));
-        Label(285,done.y+15,TEXT("Solaranlage Simulator 2027   ·   1.011   ·   F2"),19,Soft,560);
+        Label(285,done.y+15,TEXT("Solaranlage Simulator 2027   ·   1.012   ·   F2"),19,Soft,560);
         Chip(done.x,done.y,done.w,done.h,TEXT("Verstanden"),true,false);
         return;
     }
@@ -98,6 +98,31 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     {
         if(P.SettingsRow==Row) Box(268,Y-13,4,26,Gold);
     };
+    // Market order follows SolarMarket.h, independently of language and weather.
+    static constexpr const TCHAR* Destinations[]={
+        TEXT("Deutschland"),TEXT("Österreich"),TEXT("Belgien"),TEXT("Bulgarien"),TEXT("Kroatien"),
+        TEXT("Tschechien"),TEXT("Dänemark"),TEXT("Estland"),TEXT("Spanien"),TEXT("Finnland"),
+        TEXT("Frankreich"),TEXT("Griechenland"),TEXT("Ungarn"),TEXT("Irland"),TEXT("Italien"),
+        TEXT("Litauen"),TEXT("Luxemburg"),TEXT("Lettland"),TEXT("Niederlande"),TEXT("Polen"),
+        TEXT("Portugal"),TEXT("Rumänien"),TEXT("Schweden"),TEXT("Slowenien"),TEXT("Slowakei")
+    };
+    static_assert(UE_ARRAY_COUNT(Destinations)==solar::delivery::countryCount);
+    Cursor(destinationRow,destination.mid());
+    Caps(285,destination.mid()-8,TEXT("Lieferland"),15.5f,270);
+    const int DestinationRate=solar::delivery::rateBps();
+    const auto DestinationName=Local(Destinations[solar::delivery::countryIndex()])+TEXT("  ·  ")+
+        UTF8_TO_TCHAR(solar::delivery::countryCode());
+    const auto DestinationTax=Local(TEXT("MwSt."))+TEXT("  ")+
+        Local(Num(DestinationRate*.01,DestinationRate%10?2:DestinationRate%100?1:0)+TEXT(" %"));
+    Round(destination.x,destination.y,destination.w,destination.h,14,P.SettingsRow==destinationRow?Teal:Panel);
+    if(!P.ReportWrite)
+    {
+        Hover(destination.x,destination.y,destination.w,destination.h,14);
+        Arrow(destination.x+22,destination.mid(),8,Mint,true);
+        Arrow(destination.x+destination.w-22,destination.mid(),8,Mint,false);
+    }
+    DrawFace(destination.x+51,destination.mid()-11,DestinationName,21,P.ReportWrite?Soft:Snow,300,false,1);
+    DrawFace(destination.x+444,destination.mid()-10,DestinationTax,20,P.ReportWrite?Soft:Mint,170,true,1);
     for(int I=0;I<3;++I)
     {
         const auto Track=slider(I);

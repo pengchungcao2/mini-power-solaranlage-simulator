@@ -506,6 +506,8 @@ void complete(ASolarPawn& p,int index,bool keyboard=false,bool expectRefusal=fal
     if(q.addPanel()) reviewPlan(p,keyboard);
     const auto shopping=screen(p);
     assert(shopping.has(solarui::Euros(q.dueCents)));
+    if(!q.panelCents) assert(!q.freightCents);
+    assert(shopping.has(solarui::Euros(q.freightCents)));
     if(q.pair() && solar::maxDockPair(q.from,q.unit)) assert(shopping.has(L"Simulation · Dock-Firmware prüfen"));
     if(q.addAC())
     {
@@ -526,6 +528,7 @@ void complete(ASolarPawn& p,int index,bool keyboard=false,bool expectRefusal=fal
         assert(q.panel==g.cfg.panel && q.watts==g.cfg.watts() && q.panels==g.cfg.count);
         assert(q.pallet() && q.connections()==q.quantity && q.beforeWh==q.afterWh);
         assert(q.kits==q.quantity && q.mountingCents>0 && q.quantity>=1 && q.quantity<=8);
+        assert(q.freightCents==(q.panel==3?(q.quantity<8?7900:0):9900));
         assert(shopping.has(L"Solarmodule ergänzen"));
         const auto summary=FString::FromInt(q.quantity)+(q.quantity==1?L" Solarmodul":L" Solarmodule");
         assert(shopping.has(solarui::Modules[q.panel]) && shopping.has(summary+FString::Printf(L"  ·  +%d Wp",q.watts*q.quantity)));
@@ -807,6 +810,7 @@ void addModules()
     prepare(p,0,solar::baseBudget,1,3,solar::Site::Fence);
     append();
     assert(b.watts()==250 && screen(p).has(L"Alle PV-Plätze belegt"));
+    assert(g.upgrade.history.back().grams<40000 && g.upgrade.history.back().freightCents==7900);
     p=std::move(*std::make_unique<ASolarPawn>());
     prepare(p,8,solar::baseBudget,5);
     append();
@@ -1384,7 +1388,7 @@ void acStorage()
                 const auto offer=g.upgradeOffer(index);
                 assert(offer.valid() && offer.newPacks()==n && offer.afterWh==7000*(1+n));
                 assert(n?offer.newPack()==solar::bp7000Pack:offer==quote);
-                assert(offer.dueCents==148900+n*126634 && !offer.creditCents);
+                assert(offer.dueCents==148900+n*126634 && !offer.creditCents && !offer.freightCents);
                 assert(screen(p).has(solarui::Euros(offer.dueCents)));
                 if(n) assert(screen(p).has(solarui::Euros(offer.packCents())));
                 assert(g.balanceCents==budget && !g.upgrade.orders);

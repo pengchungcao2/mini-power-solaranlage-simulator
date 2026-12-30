@@ -60,7 +60,7 @@ if(A.view==Flow::Mode)
 }
 if(A.view==Flow::Busy || A.view==Flow::Results || A.view==Flow::Months)
 {
-    if(A.revision!=solar::contract::revision() || A.powerRevision!=solar::powercontrol::revision() ||
+    if(A.market!=solar::delivery::countryIndex() || A.revision!=solar::contract::revision() || A.powerRevision!=solar::powercontrol::revision() ||
        A.thermal!=solar::storagecycle::temperatureEnabled()) {A.begin(B);return;}
     if(GoBack)
     {

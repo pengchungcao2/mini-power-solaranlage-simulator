@@ -820,17 +820,26 @@ private:
         const double sunW=pv, outLimit=gridBatteryW(), bus=spec.busLimitW(), celsius=batteryCelsius();
         levelSunW=sunW; levelExtra=extra; levelInLimit=inLimit;
         levelCharge=mayCharge; levelDischarge=mayDischarge;
+        // All load levels in this minute see the same ambient temperature
+        // and equipment. Keep the low-load efficiency specific to each one.
+        const bool dock=spec.storage.docked();
+        const bool charging=mayCharge && (sunW>0. || extra>0.);
+        const auto setup=!dock && (charging || mayDischarge)?
+            storagecycle::prepareSingle(spec.storage,celsius,inLimit,outLimit):storagecycle::SingleSetup{};
         double in=0.,cell=0.,out=0.,drawn=0.,taken=0.,bought=0.;
         for(int i=0;i<s.size;++i)
         {
             if(s.p[i]<=0.) continue;
             const double w=s.e[i]/s.p[i], p=s.p[i];
             double c=0.,d=0.,t=0.;
-            if(mayCharge || mayDischarge)
+            if((charging && (sunW>w || extra>0.)) || (mayDischarge && sunW<w))
             {
                 const double need=extra<=0.?std::max(0.,std::min(w-sunW,bus-sunW)):0.;
-                const auto point=storagecycle::dispatch(spec.storage,celsius,batteryLeg,inLimit,outLimit,
-                    std::max(0.,sunW-w)+extra,need,dockState(extra));
+                const double surplus=std::max(0.,sunW-w)+extra;
+                const auto point=dock?
+                    storagecycle::dispatch(spec.storage,celsius,batteryLeg,inLimit,outLimit,surplus,need,dockState(extra)):
+                    storagecycle::singlePrepared(spec.storage,setup,batteryLeg,outLimit,
+                        std::min(surplus,spec.storage.chargeCeiling),need);
                 if(mayCharge)
                 {
                     c=point.chargeW;
@@ -884,6 +893,10 @@ private:
             std::fill(module+spec.count,module+energy::maxPanels,0.);
         }
         if(!std::isfinite(hours) || hours<0.) hours=0.;
+        // Anchor long jumps to their original deadline. Subtracting 1/60 h
+        // half a million times can otherwise miss the last midnight.
+        const int firstDay=days;
+        const double finish=hour+hours;
         // Simulate every affected interval even for a fast-forward. Split at
         // each load, solar, calendar and service boundary before changing state.
         for(;;)
@@ -907,15 +920,11 @@ private:
             }
             sample();
             if(hours<=0.) return;
-            double boundary=std::floor(hour)+1.;
-            // Schedule changes between whole hours must also split a jump.
-            const auto splitLoad=[&](const Appliance& a){
-                if(a.mode || !(a.startMinute || a.endMinute)) return;
-                if(a.from()>hour) boundary=std::min(boundary,a.from());
-                if(a.until()>hour) boundary=std::min(boundary,a.until());
-            };
-            for(int i=0;i<installed;++i) splitLoad(apps[i]);
-            for(const auto& a:trialLoads) splitLoad(a);
+            // Same representation as RoomDevice::from()/until(), including
+            // times where (60*h+m)/60. would be just before h+m/60.
+            const int nextMinute=minuteOfDay(hour)+1;
+            const double minuteEnd=nextMinute/60+(nextMinute%60)/60.;
+            double boundary=minuteEnd;
             if(hour<dawn) boundary=std::min(boundary,dawn);
             if(hour<dusk) boundary=std::min(boundary,dusk);
             if(!diffuse.empty())
@@ -942,6 +951,8 @@ private:
             if(snow) boundary=std::min(boundary,hour+meltHours);
             if(hail) boundary=std::min(boundary,hour+hailMinutes/60.);
             if(trialHours>0.) boundary=std::min(boundary,hour+trialHours);
+            // A timer ending at midnight may round one ulp below 24.
+            if(boundary+epsilon>=minuteEnd) boundary=minuteEnd;
             const double span=boundary-hour;
             const double elapsed=std::min(span,hours);
             integrate(elapsed);
@@ -959,7 +970,7 @@ private:
                 }
             }
             hour=hours+epsilon>=span?boundary:hour+elapsed;
-            hours-=elapsed;
+            hours=hours<=span+epsilon?0.:finish-((days-firstDay)*24.+hour);
             if(hour>=24.)
             {
                 hour=0.;
@@ -983,6 +994,9 @@ private:
     Policy policy=Policy::Self;
     energy::ArraySpec spec{};
     energy::Day profile{};
+    // Independent snapshots share only an immutable day. The next date or
+    // change of installation gets fresh bins before it can modify them.
+    std::shared_ptr<energy::MinuteDay> minutePower;
     // Trial copies may share the same immutable month. A change to the
     // hardware, site, month or weather override creates a new set instead.
     std::shared_ptr<const energy::MonthShape> geometry,unshaded;
@@ -1131,7 +1145,11 @@ private:
         geometry=std::make_shared<energy::MonthShape>(spec,month-1,normal);
         diffuse.clear();
         unshaded.reset();
-        if(spec.shadows.active())
+        // A roof with several panels is a potential shadow caster even if
+        // none of the rays hits a panel this month. Its clear curve is then
+        // already identical, including the fractional rise and set minutes.
+        if(spec.shadows.active() && std::any_of(std::begin(geometry->cover),std::end(geometry->cover),
+            [&](const auto& layer){ return std::any_of(layer,layer+spec.count,[](double c){return c>0.;}); }))
         {
             auto open=spec;
             open.shadows={};
@@ -1150,8 +1168,10 @@ private:
         dawn=std::clamp(noon-half,0.,24.);
         dusk=std::clamp(noon+half,0.,24.);
         noonHour=std::clamp(int(noon),1,22);
-        profile=energy::production(spec,month-1,nullptr,trialSky,day,geometry.get());
+        if(!minutePower || minutePower.use_count()>1) minutePower=std::make_shared<energy::MinuteDay>();
+        profile=energy::production(spec,month-1,nullptr,trialSky,day,geometry.get(),minutePower.get());
         fitDaylight(profile);
+        fitMinuteEdges(*minutePower);
         if(!unshaded) return;
         const double direct=sky.directHalfDay();
         if(direct<=0.) { diffuse.clear(); return; }
@@ -1159,10 +1179,135 @@ private:
         beamEdges[1]=std::clamp(noon+direct,0.,24.);
         diffuse.resize(2);
         // The unshaded month differs only in the precomputed shadow rays.
-        auto clear=energy::production(spec,month-1,nullptr,trialSky,day,unshaded.get());
+        auto open=std::make_unique<energy::MinuteDay>();
+        auto clear=energy::production(spec,month-1,nullptr,trialSky,day,unshaded.get(),open.get());
         fitDaylight(clear);
+        fitMinuteEdges(*open);
+        energy::MinutePower before[24];
+        for(int h=0;h<24;++h) before[h]={profile.h[h].pv,profile.h[h].captureW};
+        fitDiffuseMinutes(clear,*open);
+        energy::MinutePower weighted[24];
+        for(int h=0;h<24;++h) weighted[h]={clear.h[h].pv,clear.h[h].captureW};
         coverRefund(profile,clear);
-        fitShading(profile,clear,diffuse.data());
+        fitShading(profile,clear);
+        fitBeamMinutes(*open,before,weighted,clear);
+    }
+    // The day bins are Wh per minute expressed as mean W. The clock stops
+    // at dawn and dusk, so only the illuminated part of a split minute is
+    // integrated. Undo that fraction once, including a sub-minute polar day.
+    void fitMinuteEdges(energy::MinuteDay& curve) const
+    {
+        const int first=minuteOfDay(dawn),last=minuteOfDay(dusk);
+        const auto restore=[&](int i)
+        {
+            const double fraction=std::min(i+1.,dusk*60.)-std::max(double(i),dawn*60.);
+            if(fraction>0. && fraction<1.)
+            {
+                curve[i].pv/=fraction;
+                curve[i].captureW/=fraction;
+            }
+        };
+        restore(first);
+        if(first!=last) restore(last);
+    }
+
+    // The diffuse-only shoulders and the beam can meet in the same minute.
+    // Keep an extra reading for the portion outside the beam, just like
+    // diffuse[] keeps its unshaded panel shares. Charge the real integral
+    // of each shoulder to the shaded hour before settling its remainder.
+    energy::MinutePower shoulder[2]{};
+    void fitDiffuseMinutes(energy::Day& clear,const energy::MinuteDay& open)
+    {
+        const int cut[]={minuteOfDay(beamEdges[0]),minuteOfDay(beamEdges[1])};
+        for(int s=0;s<2;++s)
+        {
+            diffuse[s]=clear.h[cut[s]/60];
+            shoulder[s]=open[cut[s]];
+        }
+        for(int s=0;s<2;++s)
+        {
+            const int h=cut[s]/60;
+            if(s && h==cut[0]/60) break;
+            const double start=std::max(double(h),dawn)*60.,end=std::min(h+1.,dusk)*60.;
+            const double a=std::max(start,beamEdges[0]*60.),b=std::min(end,beamEdges[1]*60.);
+            const double width=(a-start)+(end-b);
+            if(width<=epsilon || b<=a) continue;
+            double ac=0.,dc=0.;
+            for(int i=int(start);i<end;++i)
+            {
+                const double dt=std::max(0.,std::min(i+1.,a)-std::max(double(i),start))+
+                                std::max(0.,std::min(i+1.,end)-std::max(double(i),b));
+                ac+=open[i].pv*dt;
+                dc+=open[i].captureW*dt;
+            }
+            auto& row=clear.h[h];
+            const double fac=row.pv>0.?ac/(width*row.pv):0.;
+            const double fdc=row.captureW>0.?dc/(width*row.captureW):0.;
+            row.pv*=fac;
+            row.captureW*=fdc;
+            for(int j=0;j<spec.count;++j)
+            {
+                row.module[j]*=fac;
+                row.capturePart[j]*=fdc;
+            }
+        }
+    }
+
+    void fitBeamMinutes(const energy::MinuteDay& open,const energy::MinutePower* before,
+                        const energy::MinutePower* weighted,const energy::Day& clear)
+    {
+        auto& curve=*minutePower;
+        const double a=beamEdges[0]*60.,b=beamEdges[1]*60.;
+        for(int h=int(dawn);h<dusk;++h)
+        {
+            const double start=std::max(double(h),dawn)*60.,end=std::min(h+1.,dusk)*60.;
+            const double lo=std::max(start,a),hi=std::min(end,b);
+            const auto& row=profile.h[h];
+            if(start<lo || end>hi)
+            {
+                // coverRefund can reduce a completely shaded module's
+                // shoulder. Preserve the clear curve's original proportions.
+                const auto& adjusted=clear.h[h];
+                const double keep=weighted[h].pv>0.?adjusted.pv/weighted[h].pv:1.;
+                for(int s=0;s<2;++s) if(minuteOfDay(beamEdges[s])/60==h && keep!=1.)
+                {
+                    shoulder[s].pv*=keep;
+                    auto& edge=diffuse[s];
+                    for(int j=0;j<spec.count;++j) edge.module[j]=adjusted.module[j]*edge.pv/weighted[h].pv;
+                    edge.pv*=keep;
+                }
+                for(int i=int(start);i<end;++i) if(i+1.<=lo || i>=hi)
+                {
+                    curve[i]=open[i];
+                    curve[i].pv*=keep;
+                }
+                if(hi<=lo) continue;
+            }
+            // Only retime the portions whose Wh actually moved. Preserve
+            // their mean, contracting excursions if a peak hits the ceiling.
+            if(start==lo && end==hi && row.pv==before[h].pv && row.captureW==before[h].captureW) continue;
+            const auto fit=[&](double energy::MinutePower::*field,double target,double limit)
+            {
+                double total=0.,peak=0.;
+                for(int i=int(lo);i<hi;++i)
+                {
+                    const double w=curve[i].*field;
+                    total+=w*(std::min(i+1.,hi)-std::max(double(i),lo));
+                    peak=std::max(peak,w);
+                }
+                const double mean=total/(hi-lo);
+                double slope=mean>0.?target/mean:0.;
+                if(peak>mean) slope=std::min(slope,std::max(0.,limit-target)/(peak-mean));
+                for(int i=int(lo);i<hi;++i)
+                {
+                    double& w=curve[i].*field;
+                    w=std::max(0.,target+(w-mean)*slope);
+                }
+            };
+            fit(&energy::MinutePower::pv,row.pv,spec.acLimitW*energy::yieldFactor);
+            if(spec.dcChargeW>0.)
+                fit(&energy::MinutePower::captureW,row.captureW,spec.excess(spec.dcInputW)*energy::yieldFactor);
+        }
     }
     // fitShading returns the unshaded output to the part of an edge hour
     // without a beam and takes the same Wh from the sunlit hours towards
@@ -1211,16 +1356,14 @@ private:
             }
         }
     }
-    void fitShading(energy::Day& curve,const energy::Day& clear,energy::Hour* edges) const
+    void fitShading(energy::Day& curve,const energy::Day& clear) const
     {
         double pending[2][energy::maxPanels]{};
         for(int pass=0;pass<=(spec.dcChargeW>0.?1:0);++pass)
         for(int side=0;side<2;++side)
         {
             const double ceiling=pass?spec.excess(spec.dcInputW):spec.acLimitW;
-            const double edge=beamEdges[side];
-            const int cut=std::clamp(int(edge),0,23),step=side?-1:1;
-            edges[side]=clear.h[cut];
+            const int step=side?-1:1;
             double extra[energy::maxPanels]{};
             for(int h=std::clamp(int(side?dusk:dawn),0,23);h!=noonHour;h+=step)
             {
@@ -1309,16 +1452,18 @@ private:
         const bool dark=hour<dawn || hour>=dusk || outage() || isolated;
         const double scale=dark?0.:(faulted && fault==Fault::Heat?.7:1.)*(1.-snowLoss());
         const auto& row=atHour(hour);
+        const auto factors=minuteFactors(hour,row);
+        const double acScale=scale*factors.pv,dcScale=scale*factors.captureW;
         pv=0.;
         double extra=0.;
         const bool coupled=spec.dcChargeW>0. && policy!=Policy::Direct && !dark;
         for(int i=0;i<spec.count;++i)
         {
             const bool shade=faulted && fault==Fault::Shade && i==affected;
-            const double factor=scale*(shade?.55:1.);
-            module[i]=row.module[i]*factor;
+            const double factor=shade?.55:1.;
+            module[i]=row.module[i]*acScale*factor;
             pv+=module[i];
-            if(coupled) extra+=row.capturePart[i]*factor;
+            if(coupled) extra+=row.capturePart[i]*dcScale*factor;
         }
         charge=discharge=gridIn=gridOut=unmet=burst=ownDrawW=0.;
         levelled=false;
@@ -1336,8 +1481,8 @@ private:
             unmet=load-discharge;
             return;
         }
-        if(spec.auxiliary()) sampleAuxiliary(row,scale,extra);
-        else if(loadseconds::enabled() && spreadDispatch(row,scale,extra,inLimit)) {}
+        if(spec.auxiliary()) sampleAuxiliary(row,scale,dcScale,extra);
+        else if(loadseconds::enabled() && spreadDispatch(row,dcScale,extra,inLimit)) {}
         else if(policy!=Policy::Direct)
         {
             if(stored<spec.storageWh-epsilon)
@@ -1346,7 +1491,7 @@ private:
             {
                 const double taken=std::min({charge,extra,batteryPoint.captureW});
                 pv+=taken;
-                const double fraction=scale*taken/extra;
+                const double fraction=dcScale*taken/extra;
                 for(int i=0;i<spec.count;++i)
                     module[i]+=row.capturePart[i]*fraction*(faulted && fault==Fault::Shade && i==affected?.55:1.);
             }
@@ -1427,14 +1572,24 @@ private:
                 ledger.gridIn+=(demand-served)*.001;
                 ledger.gridOut+=std::max(0.,levelled?generated+output-served-input:generated-served-input)*.001;
             }
-            for(int i=0;i<spec.count;++i) ledger.module[i]+=module[i]*dt*.001;
-            // A battery reaching its reserve mid-interval supplies the entire
-            // emergency circuit for only that fraction of the interval.
-            const double poweredHours=outage()?(load>0.?served/load:0.):dt;
-            for(int i=0;i<installed;++i) if(on(i)) ledger.app[i]+=apps[i].watts*poweredHours*.001;
         };
         book(today);
         book(total);
+        for(int i=0;i<spec.count;++i)
+        {
+            const double kWh=module[i]*dt*.001;
+            today.module[i]+=kWh;
+            total.module[i]+=kWh;
+        }
+        // A battery reaching its reserve mid-interval supplies the entire
+        // emergency circuit for only that fraction of the interval.
+        const double poweredHours=outage()?(load>0.?served/load:0.):dt;
+        for(int i=0;i<installed;++i) if(on(i))
+        {
+            const double kWh=apps[i].watts*poweredHours*.001;
+            today.app[i]+=kWh;
+            total.app[i]+=kWh;
+        }
         if(paybackDay<0 && invested>0. && before<invested && total.euro()>=invested)
         {
             // Locate the first crossing inside this interval, including a

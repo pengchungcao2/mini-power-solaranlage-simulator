@@ -110,6 +110,11 @@ void movedPanel()
     assert(g.moveInstalled(0,at.u,at.v-50.));
     assert(g.panelMove.offer.movesPanel() && !g.panelMove.offer.panelCents);
     assert(g.panelMove.offer.mountingCents==mountingPrices[int(Site::Tile)]);
+    // The existing array arrived by pallet. Only a mounting kit and
+    // possibly a longer lead are needed now. No second pallet charge.
+    assert(g.receipt.freightCents()==9900);
+    assert(!g.panelMove.offer.freightCents && !g.panelMove.offer.pallet());
+    assert(g.panelMove.offer.dueCents==g.panelMove.offer.mountingCents+g.panelMove.offer.cableCents);
     assert(!g.moveInstalled(1,at.u,at.v));
     t.compare(moveOfferIndex);
     const auto oldQuote=g.panelMove.offer;
@@ -122,6 +127,7 @@ void movedPanel()
     assert(g.switchInstalled(0,Site::Balcony));
     const auto order=g.panelMove.offer;
     assert(order.mountingCents==mountingPrices[int(Site::Balcony)] && !order.panelCents);
+    assert(!order.freightCents && order.dueCents==order.mountingCents+order.cableCents);
     assert(g.previewUpgrade(order,next));
     assert(next.panelSite(0)==Site::Balcony && next.retroBalcony());
     assert(next.center(0).z>next.balconyDeck() && next.center(0).x<next.balconyFront());
@@ -225,14 +231,34 @@ void dcCapture()
     const auto near=[](double a,double c){ assert(std::abs(a-c)<1.e-7); };
     auto raw=b.spec();
     assert(raw.dcInputW==3600. && raw.dcChargeW==1800. && raw.storageWh==2688.);
+    energy::MinuteDay forecast;
+    const auto reference=energy::production(raw,5,nullptr,Sky::Sunny,1,nullptr,&forecast);
+    const auto& row=reference.h[13];
+    const auto& first=forecast[13*60];
+    const double ac=800.*energy::yieldFactor,available=first.pv+first.captureW;
+    // At 13:00 the unclipped input changes from minute to minute. Keep
+    // the AC ceiling and potential DC surplus independent throughout.
+    double hourWh=0.,quarterWh=0.;
+    for(int m=0;m<60;++m)
+    {
+        const auto& sample=forecast[13*60+m];
+        near(sample.pv,ac);
+        const double watts=sample.pv+sample.captureW;
+        assert(sample.captureW>0. && watts-l.load<raw.dcChargeW);
+        hourWh+=watts/60.;
+        if(m<15) quarterWh+=watts/60.;
+    }
+    // Independent check with an inverter large enough to avoid clipping.
     raw.acLimitW=3600.;
-    const auto reference=energy::production(raw,5,nullptr,Sky::Sunny);
-    const double ac=800.*energy::yieldFactor,available=reference.h[13].pv;
+    near(hourWh,energy::production(raw,5,nullptr,Sky::Sunny,1).h[13].pv);
+    assert(std::abs(quarterWh-hourWh*.25)>.01);
     assert(available>1400. && available<1800. && l.load<ac);
     near(l.pv,available);
     near(l.charge,l.pv-l.load);
+    const double initialCharge=l.charge;
     near(l.gridIn+l.gridOut,0.);
-    for(int i=0;i<b.count;++i) near(l.module[i],reference.h[13].module[i]);
+    for(int i=0;i<b.count;++i)
+        near(l.module[i],first.pv*row.module[i]/row.pv+first.captureW*row.capturePart[i]/row.captureW);
     // The preview follows storage acceptance even with a stationary clock.
     assert(t.g.beginEnvironment(l));
     near(t.g.environmentPreview(l),available);
@@ -247,10 +273,10 @@ void dcCapture()
     assert(t.bench.setup(1).spec().dcChargeW==3600.); // Added BP2700
     t.bench.reset();
     t.bench.advance(1.);
-    const auto oneHour=l.charge;
+    const double oneHour=hourWh-l.load;
     for(int j=0;j<2;++j)
     {
-        near(t.bench.columns[j].pv,available*.001);
+        near(t.bench.columns[j].pv,hourWh*.001);
         near(t.bench.columns[j].charge,oneHour*.001);
         near(t.bench.live(j).stored,oneHour*std::sqrt(.835));
         near(t.bench.columns[j].exported,0.);
@@ -258,15 +284,21 @@ void dcCapture()
 
     // Stop capturing DC after exactly 15 minutes. No spill to AC.
     auto almost=l;
-    almost.stored=b.storage()-std::sqrt(.835)*oneHour*.25;
+    const double quarterCharge=quarterWh-l.load*.25;
+    almost.stored=b.storage()-std::sqrt(.835)*quarterCharge;
     almost.advance(b,Policy::Self,1.);
-    near(almost.total.pv,(available*.25+ac*.75)*.001);
-    near(almost.total.charge,oneHour*.00025);
+    near(almost.total.pv,(quarterWh+ac*.75)*.001);
+    near(almost.total.charge,quarterCharge*.001);
     near(almost.total.gridOut,(ac-l.load)*.00075);
     near(almost.stored,b.storage());
     near(almost.pv,ac);
     double sum=0.;
-    for(int i=0;i<b.count;++i) sum+=almost.total.module[i];
+    for(int i=0;i<b.count;++i)
+    {
+        const double dc=(quarterWh-ac*.25)*row.capturePart[i]/row.captureW;
+        near(almost.total.module[i],(row.module[i]+dc)*.001);
+        sum+=almost.total.module[i];
+    }
     near(sum,almost.total.pv);
     auto demand=l;
     assert(demand.setWatts(0,3200));
@@ -288,7 +320,7 @@ void dcCapture()
     near(l.charge,ac-l.load);
     assert(!acOnly.spec().dcChargeW);
     std::printf("DC: 2 kWp / 800 W, %.2f W PV, %.2f W charging, full pack and %.2f W import OK\n",
-                available,oneHour,need);
+                available,initialCharge,need);
 }
 
 void packs()

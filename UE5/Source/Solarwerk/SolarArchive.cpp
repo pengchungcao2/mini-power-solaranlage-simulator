@@ -572,7 +572,8 @@ bool validPurchases(const Game& g)
        !within(devices,1,b.stationCount()) || (!b.multiPV() && devices!=issued.stationCount()) ||
        meters!=int(issued.needsMeter()) || docks!=int(b.multiPV()) ||
        (b.multiPV() && (q.unit!=b.unit || devices<2 || count<=4 || devices*4<count)) ||
-       total!=q.total || (q.meterLan && (!meters || q.unit==21))) return false;
+       q.charges().shipping<0 ||
+       (q.meterLan && (!meters || q.unit==21))) return false;
     // Systems commissioned before Y pairs were itemised keep their invoice.
     // Once present, both sizes must match the initial input groups exactly.
     issued.directStations=b.directStations;
@@ -614,7 +615,8 @@ bool validPurchases(const Game& g)
                (o.acStore==circuits.sharedStore && (!o.quantity || o.unit==circuits.balconyUnit)) ||
                o.beforeWh!=wh+circuits.totalStorage() || !price(o.dueCents) || !o.dueCents ||
                o.dueCents!=o.priceCents || !price(o.panelCents) || !price(o.mountingCents) || !price(o.cableCents) ||
-               o.panelCents+o.mountingCents+o.cableCents>=o.priceCents) return false;
+               !price(o.freightCents) || !o.valid() ||
+               o.panelCents+o.mountingCents+o.cableCents+o.freightCents>=o.priceCents) return false;
             auxiliary::configure(circuits,o);
             if(o.afterWh!=wh+circuits.totalStorage()) return false;
             cents+=o.dueCents;
@@ -749,7 +751,7 @@ bool validPurchases(const Game& g)
                 if(o.station>=stations || !within(id,0,storagePackCount-1) ||
                    (packIds[o.station]>=0 && packIds[o.station]!=id) || packs[o.station]+n>
                        (acStore!=-1?acStackLimit(acStore,id):stackLimit(o.unit,id)) ||
-                   o.packCents()%n || (!o.expansion() && o.priceCents-o.dockCents-o.cableCents<=o.extraCents))
+                   o.packCents()%n || (!o.expansion() && o.priceCents-o.dockCents-o.cableCents-o.freightCents<=o.extraCents))
                     return false;
                 packIds[o.station]=id;
                 packs[o.station]+=n;

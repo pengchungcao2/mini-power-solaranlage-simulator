@@ -10,6 +10,33 @@ int projects=0, actions=0;
 
 void pricing()
 {
+    static_assert(delivery::fee(39999)==0 && delivery::fee(40000)==0 && delivery::fee(80000)==0);
+    static_assert(delivery::modulesGrams(0,40,Site::Tile)>1000000);
+    static_assert(delivery::fee(70000,delivery::Contents::Mounts)==0);
+    static_assert(delivery::fee(4300,delivery::Contents::Modules)==9900);
+    Build single{Site::Tile,0,0,1};
+    single.resetPose();
+    const auto onePanel=quote(single,baseBudget);
+    assert(onePanel.valid() && delivery::initialGrams(single)+onePanel.schedule.grams()<40000);
+    assert(onePanel.freightCents()==9900);
+    const int base=delivery::initialGrams(single);
+    const double shortRun=900.,longRun=3500.;
+    const int light=cablePlan(&shortRun,1).schedule.grams(),heavy=cablePlan(&longRun,1).schedule.grams();
+    assert(light==1600 && heavy==6400 && base+light<40000 && base+heavy>40000);
+    for(const int coil:{light,heavy}) assert(delivery::fee(base+coil,delivery::Contents::Modules)==9900);
+    Build two{Site::Tile,0,0,2};
+    two.resetPose();
+    const auto invoice=quote(two,baseBudget);
+    assert(invoice.valid() && invoice.freightCents()==9900);
+    // The two mounting kits travel on the same pallet as the panels
+    // and inverter. The freight is separate from all merchandise groups.
+    assert(invoice.groups[1]==2*mountingPrices[int(Site::Tile)]);
+    assert(invoice.total==invoice.groups[0]+invoice.groups[1]+invoice.groups[2]+invoice.groups[3]+9900);
+    assert(!quote(two,invoice.total-1).affordable() && quote(two,invoice.total).affordable());
+    assert(quote(two,baseBudget).total==invoice.total && invoice.remaining()==baseBudget-invoice.total);
+    auto legacy=invoice;
+    legacy.total-=9900;
+    assert(legacy.freightCents()==0 && legacy.valid() && legacy.remaining()==invoice.remaining()+9900);
     static_assert(devicePrices[0]==10500 && devicePrices[1]==21900 && devicePrices[2]==76900 &&
         devicePrices[4]==146900 && devicePrices[5]==91900 && devicePrices[6]==89900 && devicePrices[7]==64900);
     static_assert(modulePrices[0]==7800 && modulePrices[2]==7000);
@@ -202,7 +229,8 @@ void project(Site site,int panel,int unit,bool isFree)
     assert(std::abs(g.receipt.measured-length)<1.e-6);
     int total=0;
     for(int sum:g.receipt.groups) { assert(sum>0); total+=sum; }
-    assert(total==g.receipt.total);
+    const int shipping=panel==3?(g.cfg.count<8?7900:0):(g.cfg.count<10?9900:0);
+    assert(total+shipping==g.receipt.total && g.receipt.freightCents()==shipping);
     checkBill(g.cfg,g.receipt);
     int paired=0, acLines=0, meters=0;
     for(int i=0;i<g.receipt.size;++i)
@@ -222,7 +250,7 @@ void project(Site site,int panel,int unit,bool isFree)
     assert(quoted.allowed() && meters==int(meter) && paired==int(unit==6));
     assert(acLines==int(quoted.state==aclead::State::Fixed || quoted.number()>0));
     assert(g.approveOrder() && !g.approveOrder() && !g.reviseOrder());
-    const int balance=initial-total;
+    const int balance=initial-total-g.receipt.freightCents();
     assert(g.stage==Stage::Delivery && g.paid && g.balanceCents==balance);
     g.tick(25.95);
     assert(g.stage==Stage::Delivery && !g.openBox());

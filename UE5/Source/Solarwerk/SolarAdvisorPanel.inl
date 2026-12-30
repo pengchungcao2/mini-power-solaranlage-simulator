@@ -258,7 +258,7 @@ auto YearsA=[&](double Years)
 if(A.overview && A.view==Flow::Results)
 {
     DrawFace(94,79,Local(TEXT("Empfehlung")),36,Snow,322,false,2);
-    DrawFace(425,90,QuantityKWh(Rpt.loadKWh)+TEXT("   ·   ")+Local(TEXT("Ohne Anlage"))+TEXT("  ")+Currency(Rpt.baselineBill),21,Soft,628,false,1);
+    DrawFace(425,90,Local(TEXT("Schätzung"))+TEXT(" ")+UTF8_TO_TCHAR(solar::delivery::countryCode())+TEXT("   ·   ")+QuantityKWh(Rpt.loadKWh)+TEXT("   ·   ")+Local(TEXT("Ohne Anlage"))+TEXT("  ")+Currency(Rpt.baselineBill),21,Soft,628,false,1);
     if(Rpt.pages()>1)
     {
         const auto R=adv::resultPages;
@@ -316,7 +316,8 @@ if(A.overview && A.view==Flow::Results)
         DrawFace(110,R.y+36,FString::Printf(TEXT("%d × "),DeviceA.count)+Local(Modules[DeviceA.panel])+
             (ClippedA?TEXT(" *"):TEXT("")),17,ClippedA?Warn:Soft,396,false,0);
         DrawFace(577,R.y+22,DeviceA.storage()>0.?CapacityA(DeviceA.storage()):FString(TEXT("—")),19,Snow,125,true,1);
-        DrawFace(725,R.y+22,Euros(Offer.costCents),20,Snow,148,true,1);
+        DrawFace(725,R.y+7,Euros(Offer.costCents),20,Snow,148,true,1);
+        DrawFace(725,R.y+36,Local(TEXT("Versand"))+TEXT("  ")+Euros(Offer.freightCents),16,Soft,148,true,1);
         DrawFace(886,R.y+22,Currency(Offer.bill),20,Snow,160,true,1);
         DrawFace(1067,R.y+7,Currency(Offer.saved),21,Mint,173,true,1);
         if(Rpt.baselineBill>0.) DrawFace(1067,R.y+36,Num(100.*Offer.saved/Rpt.baselineBill,1)+TEXT(" %"),17,Soft,173,true,0);
@@ -335,22 +336,48 @@ const auto& PickA=Rpt.options[A.selection];
 const auto& ModelA=PickA.build;
 if(A.view==Flow::Months)
 {
+    const bool ComparePacks=PickA.expanded.pack>=0 && PickA.plain.unit>=0;
     TitleA(Local(TEXT("Monatswerte"))+TEXT("   ·   ")+Local(Units[ModelA.unit]));
     const TCHAR* Headings[]={TEXT("Ladung"),TEXT("Entladen"),TEXT("Tage unter 99 %"),TEXT("Ruhetage"),TEXT("Abgeregelt bei vollem Speicher")};
     for(int I=0;I<5;++I) Label(315+224.f*I,158,Headings[I],18,Soft,215,true);
     for(int I=0;I<12;++I)
     {
         const auto& M=PickA.monthly[I];
-        const float Top=196.f+I*33.f;
-        if(!(I%2)) Round(94,Top-3,1252,32,8,Panel);
+        const float Top=196.f+I*(ComparePacks?27.f:33.f);
+        if(!(I%2)) Round(94,Top-3,1252,ComparePacks?26.f:32.f,8,Panel);
         Label(111,Top,Months[I],18,Snow,90);
         const FString Data[]={QuantityKWh(M.chargeKWh),QuantityKWh(M.dischargeKWh),
             FString::Printf(TEXT("%d / %d"),M.days-M.fullDays,M.days),FString::FromInt(M.idleDays),QuantityKWh(M.clippedFullKWh)};
         for(int J=0;J<5;++J) Label(315+224.f*J,Top,Data[J],18,Snow,215,true);
     }
-    Reading(94,618,366,TEXT("Vollzyklen"),Num(PickA.cycles,1));
-    Reading(490,618,405,TEXT("Standby"),QuantityKWh(PickA.standbyKWh));
-    Reading(940,618,405,TEXT("Verluste"),QuantityKWh(PickA.lossKWh));
+    const float StatsY=ComparePacks?526.f:618.f;
+    Reading(94,StatsY,366,TEXT("Vollzyklen"),Num(PickA.cycles,1));
+    Reading(490,StatsY,405,TEXT("Standby"),QuantityKWh(PickA.standbyKWh));
+    Reading(940,StatsY,405,TEXT("Verluste"),QuantityKWh(PickA.lossKWh));
+    if(ComparePacks)
+    {
+        Box(94,566,1252,1,Edge);
+        Label(302,580,TEXT("Vergleich"),17,Soft,275);
+        Label(650,580,TEXT("Speicher"),17,Soft,146,true);
+        Label(806,580,TEXT("Investition"),17,Soft,153,true);
+        DrawFace(948,580,Local(TEXT("davon"))+TEXT(" ")+Local(TEXT("Versand")),16,Soft,126,true,1);
+        Label(1097,580,TEXT("Ersparnis pro Jahr"),17,Soft,157,true);
+        Label(1260,580,TEXT("Amortisation"),17,Soft,168,true);
+        const auto ComparisonLine=[&](float Y,const FString& Name,const solar::recommend::ComparisonRow& Data,bool Selected)
+        {
+            if(Selected) Round(294,Y-6,1052,37,8,Teal);
+            DrawFace(302,Y,Name,18,Selected?Mint:Snow,271,false,1);
+            DrawFace(650,Y,Data.wh>0.?CapacityA(Data.wh):Local(TEXT("Ohne Speicher")),18,Snow,148,true,1);
+            DrawFace(806,Y,Euros(Data.costCents),18,Snow,151,true,1);
+            DrawFace(948,Y,Euros(Data.freightCents),17,Soft,126,true,1);
+            DrawFace(1097,Y,Currency(Data.saved),19,Mint,156,true,1);
+            DrawFace(1260,Y,Data.years>0.?YearsA(Data.years):Local(TEXT("Kein Gewinn")),18,Snow,168,true,1);
+        };
+        ComparisonLine(616,Local(Units[PickA.plain.unit]),PickA.plain,false);
+        ComparisonLine(658,Local(Units[ModelA.unit]),solar::recommend::detail::summary(PickA),true);
+        const auto& Pack=solar::storagePacks[PickA.expanded.pack];
+        ComparisonLine(700,Local(TEXT("Nachrüsten"))+TEXT("  +  ")+UTF8_TO_TCHAR(Pack.name),PickA.expanded,false);
+    }
     return;
 }
 auto Pay=[&](int Amount,double Saving,double Years,bool Gap)->FString
@@ -383,7 +410,10 @@ DrawFace(730,155,FString::Printf(TEXT("%d × "),ModelA.count)+Local(Modules[Mode
 Reading(94,200,580,TEXT("Speicher"),ModelA.storage()>0.?CapacityA(ModelA.storage()):Local(TEXT("Ohne Speicher")),true);
 Reading(730,200,585,TEXT("Strombedarf"),QuantityKWh(Rpt.loadKWh));
 Box(94,247,1252,1,Edge);
-Reading(94,266,580,TEXT("Investition"),Q.missingCost?Local(TEXT("Kosten offen")):Euros(Q.costCents),true);
+Reading(94,257,580,TEXT("Investition"),Q.missingCost?Local(TEXT("Kosten offen")):Euros(Q.costCents),true);
+DrawFace(94,282,FString(UTF8_TO_TCHAR(solar::delivery::countryCode()))+TEXT("   ·   ")+
+    Local(TEXT("Versand"))+TEXT("  ")+Euros(Q.freightCents)+TEXT("   ·   ")+
+    Local(TEXT("MwSt."))+TEXT("  ")+Euros(Q.vatCents),16,Soft,570,false,1);
 Reading(94,304,580,TEXT("Ohne Anlage"),Currency(Rpt.baselineBill));
 Reading(94,342,580,TEXT("Mit Anlage"),Currency(Q.bill));
 Reading(94,380,580,TEXT("Ersparnis pro Jahr"),Savings(Q.saved),true);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SolarRig.h"
+#include "SolarDeliveryCost.h"
 
 namespace solar
 {
@@ -14,6 +15,12 @@ struct CableSchedule
 {
     int runs=0, rolls=0, cutRoll[maxDCRuns]{}, rollM[maxDCRuns]{};
     double cutCm[maxDCRuns]{};
+    int grams() const
+    {
+        int metres=0;
+        for(int i=0;i<rolls;++i) metres+=rollM[i];
+        return metres*2*80; // Red and black NEUT H1Z2Z2-K 6 mm², 80 kg/km each.
+    }
     double remaining(int run,bool cut) const
     {
         const int reel=cutRoll[run];
@@ -43,6 +50,31 @@ struct Order
     bool meterLan=false;
     int groups[4]{};
     double measured=0.;
+    // The four merchandise groups and paid total are already archived.
+    // Older invoices without freight still reconcile to exactly zero.
+    delivery::Charges pricing(int country) const
+    {
+        auto shipment=delivery::modules(panel,rows[0].amount);
+        // Shopify rounds the tax on each merchandise line and the shipping
+        // line independently. Rounding the grand total can differ by cents.
+        int vat=0;
+        for(int i=0;i<size;++i)
+        {
+            const auto& row=rows[i];
+            if(row.kind==Supply::SmartMeter && row.number==int(meterchoice::Id::ShellyPro) && row.cents)
+                shipment.separateMeter=true;
+            vat+=delivery::tax(row.cents,country);
+        }
+        auto c=shipment.calculate(0,country);
+        c.vat+=vat;
+        return c;
+    }
+    delivery::Charges charges() const
+    {
+        const int net=groups[0]+groups[1]+groups[2]+groups[3];
+        return delivery::paid(total-net,[this](int i){ return pricing(i); });
+    }
+    int freightCents() const { return charges().shipping; }
     int remaining() const { return start-total; }
     bool valid() const { return size>0 && total>0; }
     bool affordable() const { return valid() && remaining()>=0; }
@@ -191,6 +223,40 @@ inline Price exchange(const UpgradeOffer& q)
 // LV-B094 has no confirmed retail price. €42 is a comparable game estimate.
 inline constexpr int mountingPrices[]={0,2990,4200,2990,2990,4990,2990};
 inline constexpr int strapCents=125, stoneCents=500;
+namespace delivery
+{
+inline int initialGrams(const Build& b)
+{
+    int grams=modulesGrams(b.panel,b.count,b.site)+deviceGrams(b.unit);
+    if(b.multiPV())
+        grams+=(b.stationCount()-1)*deviceGrams(b.unit)+interconnects[b.dock].grams;
+    if(b.needsMeter()) grams+=500;
+    if(b.hasACStore()) grams+=acStores[b.acStore].grams;
+    return grams;
+}
+}
+// Use the very same retail lines for the equipment comparison. Bundled
+// heads and separate meters have different tax rounding and delivery groups.
+inline void addPrimaryEquipment(Order& result,const Build& b)
+{
+    const auto sensor=meterprice::initial(b);
+    if(b.unit==6) result.add(2,Supply::Inverter,1,devicePrices[1]);
+    if(b.dualHMS())
+    {
+        result.add(2,Supply::Device,b.unit==18?2:1,devicePrices[17],17);
+        if(b.unit==19) result.add(2,Supply::Device,1,devicePrices[0],0);
+    }
+    else if(sensor.kit)
+    {
+        result.add(2,Supply::Device,1,meterprice::sb4.cents);
+        if(b.multiPV()) result.add(2,Supply::Device,b.stationCount()-1,devicePrice(b));
+    }
+    else result.add(2,Supply::Device,b.multiPV()?b.stationCount():1,devicePrice(b),b.map0KW());
+    if(b.multiPV()) result.add(2,Supply::Dock,1,interconnects[b.dock].cents,b.dock);
+    if(b.needsMeter()) result.add(2,Supply::SmartMeter,1,sensor.separate(),
+        b.meterId==meterchoice::Id::Legacy?int(result.meterLan):int(b.meterId));
+}
+
 inline Order quote(const Build& b,int budget)
 {
     if(b.unit<0 || b.unit>=deviceCount || b.panel<0 || b.panel>=panelCount ||
@@ -243,22 +309,7 @@ inline Order quote(const Build& b,int budget)
         result.add(1,Supply::ClipSet,count(Part::Cable),0);
         result.add(1,Supply::Stone,count(Part::Stone),stoneCents);
     }
-    const auto sensor=meterprice::initial(b);
-    if(b.unit==6) result.add(2,Supply::Inverter,1,devicePrices[1]);
-    if(b.dualHMS())
-    {
-        result.add(2,Supply::Device,b.unit==18?2:1,devicePrices[17],17);
-        if(b.unit==19) result.add(2,Supply::Device,1,devicePrices[0],0);
-    }
-    else if(sensor.kit)
-    {
-        result.add(2,Supply::Device,1,meterprice::sb4.cents);
-        if(b.multiPV()) result.add(2,Supply::Device,b.stationCount()-1,devicePrice(b));
-    }
-    else result.add(2,Supply::Device,b.multiPV()?b.stationCount():1,devicePrice(b),b.map0KW());
-    if(b.multiPV()) result.add(2,Supply::Dock,1,interconnects[b.dock].cents,b.dock);
-    if(b.needsMeter()) result.add(2,Supply::SmartMeter,1,sensor.separate(),
-        b.meterId==meterchoice::Id::Legacy?int(result.meterLan):int(b.meterId));
+    addPrimaryEquipment(result,b);
     bool ports[energy::maxPanels]{};
     const int runs=b.grouped()?b.strings():b.count;
     int extensions=0;
@@ -317,6 +368,8 @@ inline Order quote(const Build& b,int budget)
         if(!extra.allowed() || result.size>=int(std::size(result.rows))) return {};
         if(extra.number()) result.add(3,Supply::BatteryAC,1,extra.cents,extra.number());
     }
+    // Every first order contains new modules, including a one-panel kit.
+    result.total+=result.pricing(delivery::countryIndex()).total();
     return result;
 }
 }

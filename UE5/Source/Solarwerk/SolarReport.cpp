@@ -557,6 +557,11 @@ struct Book
             row({initialPart(part,original,b.site)+(separate?" (separat)":""),part.byLength()?num(quantity,1)+" m":to_string(part.amount),
                 part.cents?euro(.01*part.cents/quantity):"",part.cents?cash(part.cents):open?"Preis offen":separate?"0 € im Spiel":"inkl."});
         }
+        const auto initialCharges=original.charges();
+        if(const int fee=initialCharges.shipping;fee>0)
+            row({"Spedition","1",cash(fee),cash(fee)});
+        if(const int tax=initialCharges.vat;tax>0)
+            row({"MwSt.","1",cash(tax),cash(tax)});
         int index=0,balconyUnit=-1,sharedStore=-1;
         auto upgradeRows=[&](const UpgradeOffer& order,bool planned)
         {
@@ -577,7 +582,7 @@ struct Book
                 if(order.panelCents) add(modules[order.panel],order.quantity,order.panelCents);
                 if(order.mountingCents) add(Text("Montagepaket ")+kits[int(Site::Balcony)]+" / "+locations[int(Site::Balcony)],
                                              order.quantity,order.mountingCents);
-                const int devices=order.priceCents-order.panelCents-order.mountingCents-order.cableCents;
+                const int devices=order.priceCents-order.freightCents-order.panelCents-order.mountingCents-order.cableCents;
                 if(head && ac && devices!=devicePrices[order.unit]+acStores[order.acStore].cents)
                 {
                     // A historical package price cannot be split accurately
@@ -608,11 +613,10 @@ struct Book
                 add("Leitungen und Stecker / je Pol "+num(order.cableCm*.01)+" m",1,order.cableCents-order.yCents);
                 add("Y-Stecker 2 auf 1 / Paar (+ und -)",order.y2,order.y2*yPairCents(2));
                 add("Y-Stecker 3 auf 1 / Paar (+ und -)",order.y3,order.y3*yPairCents(3));
-                if(order.freightCents) add("Lieferung",1,order.freightCents);
             }
             else if(order.addAC())
             {
-                add(acStores[order.acStore].name,1,order.priceCents-order.extraCents-order.cableCents);
+                add(acStores[order.acStore].name,1,order.priceCents-order.freightCents-order.extraCents-order.cableCents);
                 if(order.newPacks()) add(Text("AC / ")+order.packName(),order.newPacks(),order.packCents());
                 add(order.meterId==meterchoice::Id::Legacy && !planned?"Smart Meter für den AC-Speicher":
                     meterchoice::name(order.meterProfile(),order.proposedMeter()),1,0,order.acStore==solarbankMaxAC);
@@ -620,14 +624,19 @@ struct Book
             else
             {
                 const Text tower=order.extendAC()?"AC / ":"G"+to_string(order.station+1)+" / ";
-                const int hardware=order.priceCents-order.dockCents-order.extraCents-order.cableCents;
+                const int hardware=order.priceCents-order.freightCents-order.dockCents-order.extraCents-order.cableCents;
                 const auto sensor=meterprice::exchange(order);
                 // Older receipts kept only the combined price. Never deduct
                 // today's meter price from a historical package.
                 const bool current=order.includesMeter() && hardware==devicePrices[order.unit]+sensor.extra;
                 const int separate=current?sensor.separate():0;
-                if(!order.expansion()) add(tower+units[order.unit],1,hardware-separate);
-                if(order.newPacks()) add(tower+order.packName(),order.newPacks(),order.packCents());
+                if(order.zendureKit())
+                    add(tower+units[order.unit]+" + "+to_string(order.extraPacks)+" × AB3000L",1,hardware+order.extraCents);
+                else
+                {
+                    if(!order.expansion()) add(tower+units[order.unit],1,hardware-separate);
+                    if(order.newPacks()) add(tower+order.packName(),order.newPacks(),order.packCents());
+                }
                 if(order.newDock()) add(order.dockName(),1,order.dockCents);
                 if(order.includesMeter())
                 {
@@ -640,6 +649,9 @@ struct Book
                 if(order.historicAC() && order.acCents) add("AC-Leitung / "+num(.5*order.acHalfMetres)+" m",1,order.acCents);
                 if(order.creditCents) add(Text("Gutschrift für ")+units[order.from],1,-order.creditCents);
             }
+            const auto charges=order.charges();
+            if(charges.shipping>0) add(order.pallet()?"Spedition":"Versand",1,charges.shipping);
+            if(charges.vat) add("MwSt.",1,charges.vat);
             if(order.bought15())
                 add(order.acStore>=0?"AC-Leitung am Speicher / 15 m":"AC-Leitung zum Haus / 15 m",1,aclead::item10108);
             if(y+11+pitch*(1+int(lines.size()))>689) newPage(false);

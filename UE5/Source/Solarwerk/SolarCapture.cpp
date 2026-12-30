@@ -104,6 +104,11 @@ bool ASolarPawn::StartCapture()
     const TCHAR* Args=FCommandLine::Get();
     if(!FParse::Value(Args,TEXT("-SolarCapture="),Chosen)) return false;
     if(FParse::Param(Args,TEXT("SolarMiniatur"))) solarlook::ChoosePicture(1);
+    FString Destination;
+    if(FParse::Value(Args,TEXT("-SolarDelivery="),Destination))
+        for(int i=0;i<solar::delivery::countryCount;++i)
+            if(Destination==UTF8_TO_TCHAR(solar::delivery::countries[i].code))
+                solar::delivery::selectRelative(i-solar::delivery::countryIndex());
     CanSave=CareerMode=false;
     CaptureIndex=0;
     CaptureLimit=solarcapture::Count;
@@ -1291,7 +1296,8 @@ void ASolarPawn::TickCapture()
         {
             const auto& Options=A.pending->result.options;
             for(int I=0;I<int(Options.size());++I)
-                if(Options[I].build.storage()>0. && !Options[I].uncertain)
+                if(Options[I].build.unit==2 && Options[I].build.panel==0 && Options[I].build.count==2 &&
+                    Options[I].expanded.pack==1 && Options[I].plain.unit>=0 && !Options[I].uncertain)
                 { A.selection=I; A.overview=false; A.change(solaradvice::Screen::Months); break; }
         }
         if(CaptureIndex==21 && A.pending->result.pickCount) A.choosePick(0);

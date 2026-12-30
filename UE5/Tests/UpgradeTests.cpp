@@ -106,6 +106,8 @@ struct Live
         const auto vehicle=h.ev;
         const bool running=h.running;
         assert(q.valid() && q.from==unit && q.beforeWh==wh);
+        const int expectedShipping=!q.panelCents?0:q.panel==3?(q.quantity<8?7900:0):(q.quantity<10?9900:0);
+        assert(q.freightCents==expectedShipping);
         if(q.addPanel() && !g.panelPlanConfirmed())
         {
             assert(!g.orderUpgrade(index) && n==u.orders);
@@ -226,6 +228,15 @@ struct Live
 
 void exchanges()
 {
+    // German shipping is priced per delivery of new modules only.
+    static_assert(delivery::fee(39999)==0 && delivery::fee(40000)==0 && delivery::fee(40001)==0);
+    static_assert(delivery::fee(55000,delivery::Contents::Mounts)==0);
+    static_assert(delivery::fee(27300,delivery::Contents::Modules)==9900);
+    static_assert(delivery::fee(9*27300,delivery::Contents::Modules,9)==9900);
+    static_assert(delivery::fee(10*27300,delivery::Contents::Modules,10)==0);
+    static_assert(delivery::fee(4300,delivery::Contents::Flexible)==7900);
+    static_assert(delivery::fee(7*4300,delivery::Contents::Flexible,7)==7900);
+    static_assert(delivery::fee(8*4300,delivery::Contents::Flexible,8)==0);
     Live l;
     auto& g=l.g;
     for(int id:{0,1,17}) for(int to:{2,3,4,5,7,16,22,23,24})
@@ -305,7 +316,7 @@ void packs()
             if(zendure) assert(accessory.cm<=300. && accessory.state==aclead::State::Supplied && !accessory.cents);
             assert(accessory.allowed() && q.cableCents==accessory.cents);
             assert(q.priceCents==storagePacks[pack].cents+accessory.cents && q.connections()==1);
-            assert(q.pallet()==(pack==2 || pack==4 || pack==5 || pack==6));
+            assert(q.pallet()==(pack==2 || pack==5 || pack==6));
             l.complete(i);
             assert(g.cfg.pack==pack && g.cfg.packs==k && l.h.stored==1500.);
             assert(g.cfg.storage()==batteryWh[unit]+k*storagePacks[pack].wh);
@@ -338,7 +349,7 @@ void packs()
             const auto raised=preview.acLead(preview.outletAnchor());
             assert(raised.state==aclead::State::Unavailable && raised.allowed() && raised.cm>300. && raised.cm<=1500.);
             assert(!raised.cents && !raised.number() && !full.cableCents && !full.bought15());
-            assert(full.dueCents==limit*storagePacks[pack].cents);
+            assert(full.dueCents==limit*storagePacks[pack].cents && !full.freightCents);
             l.complete(i);
             assert(g.balanceCents==before-full.dueCents && g.cfg.packs==limit);
         }
@@ -365,6 +376,7 @@ void pairs()
         assert(q.dockCents==(dock==0?28390:dock==1?39900:1990));
         assert(q.dueCents==devicePrices[peer]+q.dockCents && q.creditCents==0);
         assert(q.pallet()==(peer==4 || peer==16));
+        if(peer==2) assert(q.grams==33000 && q.dockGrams==14000 && !q.freightCents);
         l.complete(i);
         assert(g.cfg.paired() && g.cfg.peer==peer && g.cfg.dock==dock && g.cfg.pack==pack);
         for(int j=0;j<4;++j)
@@ -529,8 +541,8 @@ void panels()
         const auto q=g.upgradeOffer(i);
         assert(i==7 && q.valid() && q.addPanel() && !q.locked && q.pallet() && q.connections()==1);
         assert(q.panelCents==modulePrices[p] && q.mountingCents==4990 && q.cableCents>=3490+2*mc4Pair);
-        assert(q.panelCents+q.mountingCents+q.cableCents==q.dueCents && !q.creditCents);
-        assert(q.port==3 && q.station==0 && q.grams==(site==Site::Tile?50000:65000));
+        assert(q.panelCents+q.mountingCents+q.cableCents+q.freightCents==q.dueCents && !q.creditCents);
+        assert(q.port==3 && q.station==0 && q.grams>delivery::modulesGrams(p,1,site));
         const int invoice=g.receipt.total;
         auto preview=g.cfg;
         assert(retrofit::panelPreview(preview,q) && preview.layoutOK() && preview.count==4);
@@ -557,9 +569,17 @@ void panels()
     assert(g.cfg.count==4 && l.panelIndex()<0);
     l.begin(0,1,false,baseBudget,Site::Fence,3);
     auto q=g.upgradeOffer(l.panelIndex());
-    assert(q.grams==40000 && q.mountingCents==1500 && q.pallet());
+    // Even the lightweight fence module requires a freight delivery.
+    // Twelve straps and its cable roll ride on the same shipment.
+    assert(q.grams>delivery::modulesGrams(3,1,Site::Fence) && q.grams<40000 && q.mountingCents==1500);
+    assert(q.pallet() && q.freightCents==7900 && q.dueCents==q.panelCents+q.mountingCents+q.cableCents+7900);
     l.complete(l.panelIndex());
     assert(g.cfg.count==2 && l.panelIndex()<0);
+    assert(g.receipt.freightCents()==7900 && g.upgrade.history.back().freightCents==7900);
+    // Both modules, straps and cables shipped together cost just one fee.
+    l.begin(0,2,false,baseBudget,Site::Fence,3);
+    assert(g.receipt.freightCents()==7900 && g.receipt.groups[1]==2*1500);
+    assert(delivery::initialGrams(g.cfg)+g.receipt.schedule.grams()<40000);
     l.begin(0,2);
     assert(l.panelIndex()<0);
     l.complete(l.find(2));
@@ -638,9 +658,9 @@ void batches()
             assert(q==g.panelOffer(amount) && q.quantity==amount && q.panels==initial);
             assert(q.panelStation(-1)==-1 && q.panelPort(amount)==-1 && q.panelLinePort(amount)==-1);
             assert(q.panelCents==11900*amount && q.mountingCents==4990*amount && q.kits==amount);
-            assert(q.grams==10000+amount*(tile?40000:55000) && q.pallet() && !q.freightCents);
+            assert(q.grams>delivery::modulesGrams(q.panel,amount,q.site) && q.pallet() && q.freightCents==9900);
             assert(q.cableCents>=3490+amount*2*mc4Pair && !q.creditCents && !q.dockCents);
-            assert(q.dueCents==q.panelCents+q.mountingCents+q.cableCents);
+            assert(q.dueCents==q.panelCents+q.mountingCents+q.cableCents+q.freightCents);
             if(tile)
             {
                 assert(!q.stones && !q.straps && q.rails==2*((amount+1)/2));
@@ -650,6 +670,11 @@ void batches()
             else assert(q.stones==4*amount && !q.straps && !q.rails && !q.roofHooks);
             auto preview=g.cfg;
             assert(retrofit::panelPreview(preview,q) && preview.layoutOK() && preview.count==initial+amount);
+            retrofit::PanelWiring purchase;
+            double wire=0.;
+            const int cable=retrofit::panelWiring(g.cfg,preview,wire,&purchase);
+            assert(cable==q.cableCents);
+            assert(q.grams==delivery::modulesGrams(q.panel,amount,q.site)+purchase.cable.schedule.grams());
             const auto planned=quote(preview,g.budgetCents);
             assert(planned.valid() && planned.groups[1]-g.receipt.groups[1]==q.mountingCents);
             const int balance=g.balanceCents, bill=g.receipt.total;
@@ -832,7 +857,7 @@ void crossSurface()
     assert(g.setPanelQuantity(8) && g.setPanelSite(Site::Garden));
     assert(g.panelQuantity()==8 && g.panelSite()==Site::Garden && g.panelLimit()==8);
     const auto initial=g.panelOffer(8);
-    assert(initial.kits==8 && initial.stones==32 && !initial.rails && initial.grams==450000);
+    assert(initial.kits==8 && initial.stones==32 && !initial.rails && initial.grams>8*(24200+5000) && initial.freightCents==9900);
     assert(initial.spareWp==1360 && initial.spareInputs==2 && initial.cableCm>0.);
     assert(!g.orderUpgrade(0) && !g.panelPlanConfirmed());
     auto next=b;
@@ -1137,6 +1162,7 @@ void positionedSwap()
     assert(ac.allowed() && moved.acCents==ac.cents && moved.acHalfMetres==(ac.cents?30:0));
     assert(moved.newRuns==runs && moved.cableCents==moved.acCents+
            (runs?cablePlan(cuts,runs).cents+2*runs*mc4Pair:0));
+    assert(moved.grams==standard.grams+(runs?cablePlan(cuts,runs).schedule.grams():0));
     assert(moved.dueCents==standard.dueCents-standard.cableCents+moved.cableCents && moved.creditCents==standard.creditCents);
     nearValue(moved.cableCm,preview.wireLength());
     assert(g.confirmReplacement(&h) && g.upgradeOffer(choice)==moved && !g.replacement.active);
@@ -1173,6 +1199,21 @@ void bundledPacks()
     Live l;
     auto& g=l.g;
     Build preview;
+    l.begin(1,2);
+    const int zendure=l.find(23);
+    assert(zendure>=0 && g.upgradePackLimit(zendure,7)>=4);
+    const int sets[]={64900,110900,157900,203900,250900};
+    for(int count=0;count<=4;++count)
+    {
+        assert(g.setUpgradePacks(zendure,7,count));
+        const auto kit=g.upgradeOffer(zendure);
+        assert(kit.zendureKit()==(count>0) && !kit.freightCents);
+        assert(kit.priceCents==sets[count]+kit.cableCents && kit.dueCents==kit.priceCents-kit.creditCents);
+        assert(kit.grams>=28000+count*26300 && !kit.pallet());
+    }
+    l.complete(zendure);
+    const auto single=g.upgradeOffer(l.find(23,7));
+    assert(single.expansion() && !single.zendureKit() && single.packCents()==46900);
     l.begin(0,2);
     const int first=l.find(2);
     const auto bare=g.upgradeOffer(first);
@@ -1188,8 +1229,8 @@ void bundledPacks()
     const auto combo=g.upgradeOffer(first);
     const auto& bp=storagePacks[1];
     assert(combo.includesMeter() && combo.extraPacks==3 && combo.extraCents==3*bp.cents);
-    assert(combo.dueCents==moved.dueCents+3*bp.cents && combo.creditCents==bare.creditCents);
-    assert(combo.cableCents==moved.cableCents && combo.grams==bare.grams+3*bp.grams && combo.pallet());
+    assert(combo.dueCents==moved.dueCents+3*bp.cents && !combo.freightCents && combo.creditCents==bare.creditCents);
+    assert(combo.cableCents==moved.cableCents && combo.grams==moved.grams+3*bp.grams && !combo.pallet());
     assert(!g.setUpgradePacks(first,1,6) && !g.setUpgradePacks(first,3,1) && g.upgradeOffer(first)==combo);
     assert(g.previewUpgrade(combo,preview) && preview.packs==3 && preview.unitAnchor().face==Face::OG);
     assert(g.cfg.unit==0 && !g.cfg.storage() && g.balanceCents==g.budgetCents-l.paid);
@@ -1203,6 +1244,8 @@ void bundledPacks()
     assert(!g.setUpgradePacks(more,1,3) && g.setUpgradePacks(more,1,2));
     const auto top=g.upgradeOffer(more);
     assert(top.expansion() && top.quantity==2 && !top.extraPacks && top.grams==2*bp.grams);
+    // Separate 27 kg packages stay below the limit, even at 54 kg combined.
+    assert(top.grams==54000 && !top.freightCents && !top.pallet());
     assert(top.priceCents==2*bp.cents && top.afterWh==batteryWh[2]+5*bp.wh && top.connections()==1);
     assert(g.previewUpgrade(top,preview) && preview.packs==5 && g.cfg.packs==3);
     l.complete(more);

@@ -82,8 +82,10 @@ inline Draft plan(const Game& g,const Choice& c,const Life* home=nullptr)
             const auto bill=quote(second,baseBudget);
             if(!bill.valid()) return {{},Error::Cable};
             q.priceCents=devicePrice(second);
+            q.grams=delivery::deviceGrams(c.unit);
             if(b.balconyUnit<0)
             {
+                q.grams+=delivery::modulesGrams(c.panel,c.quantity,Site::Balcony)+bill.schedule.grams();
                 q.panelCents=bill.groups[0];
                 q.mountingCents=c.quantity*mountingPrices[int(Site::Balcony)];
                 q.cableCents=bill.groups[3];
@@ -101,7 +103,13 @@ inline Draft plan(const Game& g,const Choice& c,const Life* home=nullptr)
                         cuts[runs++]=second.route(i).cm;
                         q.cableCm+=cuts[runs-1];
                     }
-                if(runs) q.cableCents=cablePlan(cuts,runs).cents+2*runs*mc4Pair;
+                if(runs)
+                {
+                    const auto reels=cablePlan(cuts,runs);
+                    if(reels.cents<0) return {{},Error::Cable};
+                    q.cableCents=reels.cents+2*runs*mc4Pair;
+                    q.grams+=reels.schedule.grams();
+                }
                 q.cableCents+=second.acLead(second.outletAnchor()).cents;
             }
         }
@@ -113,13 +121,17 @@ inline Draft plan(const Game& g,const Choice& c,const Life* home=nullptr)
         if(ac)
         {
             q.priceCents+=acStores[c.store].cents;
+            q.grams+=acStores[c.store].grams;
             auto r=rack(next);
             q.cableCents+=r.acStoreLead(r.outletAnchor()).cents;
         }
     }
     q.afterWh=int(next.totalStorage());
+    // Both branches arrive together. A controller swap never ships the
+    // installed panels again. The component groups above exclude freight.
     q.priceCents+=q.panelCents+q.mountingCents+q.cableCents;
     q.dueCents=q.priceCents;
+    q.priceDelivery();
     return {q,Error::None};
 }
 

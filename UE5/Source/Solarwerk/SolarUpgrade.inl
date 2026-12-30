@@ -362,7 +362,8 @@ inline UpgradeOffer panelBatch(const Build& b,const Build& next)
     }
     q.panelCents=modulePrices[b.panel]*q.quantity;
     q.mountingCents=mountingPrices[int(q.site)]*q.kits+q.straps*strapCents+q.stones*stoneCents;
-    q.cableCents=panelWiring(b,next,q.cableCm);
+    PanelWiring purchase;
+    q.cableCents=panelWiring(b,next,q.cableCm,&purchase);
     if(q.cableCents<0 || (!q.cableCents && !next.groupedPV())) return {};
     // Reuse complete pairs, including a 2-way pair freed on another input.
     // A three-panel input uses one 3-way pair, never two cascaded splitters.
@@ -371,10 +372,9 @@ inline UpgradeOffer panelBatch(const Build& b,const Build& next)
     q.y3=std::max(0,next.branchPairs(3)-b.branchPairs(3));
     q.yCents=q.y2*yPairCents(2)+q.y3*yPairCents(3);
     q.cableCents+=q.yCents;
-    // Game estimate: one 10 kg pallet plus modules, racks and cables.
-    // The existing store simulation has no separate freight fee.
-    q.grams=10000+(q.site==Site::Fence?30000:ballast?55000:40000)*q.quantity;
-    q.priceCents=q.dueCents=q.panelCents+q.mountingCents+q.cableCents+q.freightCents;
+    q.grams=delivery::modulesGrams(q.panel,q.quantity,q.site)+purchase.cable.schedule.grams();
+    q.priceCents=q.dueCents=q.panelCents+q.mountingCents+q.cableCents;
+    q.priceDelivery();
     return q;
 }
 
@@ -451,6 +451,7 @@ inline void priceLead(UpgradeOffer& q,const aclead::Result& lead)
     q.priceCents+=difference;
     q.dueCents+=difference;
     q.cableCents=lead.cents;
+    q.priceDelivery();
     if(q.relocated || q.maxExpansion())
     {
         q.acHalfMetres=lead.cents?30:0;
@@ -486,6 +487,9 @@ inline UpgradeOffer maxLeads(const Build& b,UpgradeOffer q,const Game* game)
     priceLead(q,plugLead);
     if(!q.maxExpansion()) return q.valid()?q:UpgradeOffer{};
     if(!b.solarbankMax()) return {};
+    // The single-pack preview may already contain replacement reels.
+    // Rebuild their weight with this quantity's new cuts only.
+    q.grams=q.quantity*storagePacks[q.pack].grams;
     const bool changedStrings=game && std::any_of(game->upgrade.history.begin(),game->upgrade.history.end(),
         [](const UpgradeOffer& order){ return order.addPanel(); });
     q.newRuns=0;
@@ -518,9 +522,11 @@ inline UpgradeOffer maxLeads(const Build& b,UpgradeOffer q,const Game* game)
         const auto plan=cablePlan(cuts,q.newRuns);
         if(plan.cents<0) return {};
         q.cableCents+=plan.cents+2*mc4Pair*q.newRuns;
+        q.grams+=plan.schedule.grams();
     }
     q.priceCents+=q.cableCents-q.acCents;
     q.dueCents+=q.cableCents-q.acCents;
+    q.priceDelivery();
     return q.valid()?q:UpgradeOffer{};
 }
 
@@ -602,6 +608,7 @@ inline UpgradeOffer describe(const Game& g,int unit,int pack,int dock=-1,int sta
             q.afterWh=batteryWh[unit];
             if(g.upgrade.meterProfile==unit) q.meterId=g.upgrade.selectedMeter;
             q.priceCents+=meterprice::exchange(q).extra;
+            q.grams+=500; // One new meter, as in an initial installation.
         }
     }
     else
@@ -623,6 +630,7 @@ inline UpgradeOffer describe(const Game& g,int unit,int pack,int dock=-1,int sta
         q.afterWh=q.beforeWh+item.wh;
     }
     q.dueCents=q.priceCents-q.creditCents;
+    q.priceDelivery();
     return q.valid()?maxLeads(b,q,&g):UpgradeOffer{};
 }
 
@@ -673,6 +681,7 @@ inline UpgradeOffer acQuote(const Game& g,int id)
     q.priceCents=q.dueCents=product.cents;
     q.afterWh=product.wh;
     q.grams=product.grams;
+    q.priceDelivery();
     return rackLead(g.cfg,q,&g);
 }
 inline bool acSpace(const Build& b,const UpgradeOffer& q,const Life* household)
@@ -723,9 +732,12 @@ inline UpgradeOffer bundle(const Build& b,UpgradeOffer base,int pack,int count,c
         base.extraCents=count*item.cents;
     }
     base.afterWh+=added*item.wh;
-    base.priceCents+=added*item.cents;
-    base.dueCents+=added*item.cents;
+    const int set=!base.expansion() && base.unit==23 && pack==7?delivery::zendureSet(count):0;
+    const int delta=set?set-devicePrices[23]:added*item.cents;
+    base.priceCents+=delta;
+    base.dueCents+=delta;
     base.grams+=added*item.grams;
+    base.priceDelivery();
     return base.valid()?maxLeads(b,base,game):UpgradeOffer{};
 }
 
@@ -849,9 +861,11 @@ inline UpgradeOffer exchange(const Game& g,const UpgradeOffer& base,Anchor at,Bu
         const auto plan=cablePlan(cuts,q.newRuns);
         if(plan.cents<0) return {};
         q.cableCents+=plan.cents+2*mc4Pair*q.newRuns;
+        q.grams+=plan.schedule.grams();
     }
     q.priceCents+=q.cableCents-q.acCents;
     q.dueCents+=q.cableCents-q.acCents;
+    q.priceDelivery();
     return q;
 }
 
@@ -1172,6 +1186,7 @@ inline bool Game::switchUpgradeMeter(int indexOfOffer,int direction)
         const int difference=meterprice::exchange(replacement.quote).extra-meterprice::exchange(item).extra;
         replacement.quote.priceCents+=difference;
         replacement.quote.dueCents+=difference;
+        replacement.quote.priceDelivery();
         replacement.draft.chooseMeter(id);
     }
     return true;

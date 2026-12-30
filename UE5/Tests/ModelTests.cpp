@@ -501,15 +501,25 @@ void mixedTiltChecks()
            live.total.module[1]==prior.module[1] && live.total.module[2]==0.);
     layout.panelTilt[1]=30;
     layout.inputs=b.spec().inputs;
-    // At 13:00 this empty DC pack can take the entire surplus. Compare
-    // against each module before the 800 W household AC ceiling.
-    layout.acLimitW=3600.;
-    const auto mixedDay=energy::production(layout,5,nullptr,energy::Irradiance::Typical,live.day);
-    for(int i=0;i<3;++i) assert(std::abs(live.module[i]-mixedDay.h[13].module[i])<eps);
+    // This pack has room to recover the clipped DC. Compare each module
+    // at 13:00, then integrate the changing output to 13:30. The former
+    // hourly average is no longer the instantaneous noon reading.
+    layout.dcChargeW=1800.;
+    layout.dcInputW=3600.;
+    energy::MinuteDay minutes;
+    const auto mixedDay=energy::production(layout,5,nullptr,energy::Irradiance::Typical,live.day,nullptr,&minutes);
+    const auto& noon=mixedDay.h[13];
+    const auto expected=[&](int i,int minute){
+        const auto& v=minutes[13*60+minute];
+        return v.pv*noon.module[i]/noon.pv+(noon.captureW>0.?v.captureW*noon.capturePart[i]/noon.captureW:0.);
+    };
+    double gardenKWh=0.;
+    for(int i=0;i<3;++i) assert(std::abs(live.module[i]-expected(i,0))<eps);
+    for(int i=0;i<30;++i) gardenKWh+=expected(2,i)/60000.;
     const double gardenW=live.module[2];
     assert(std::abs(live.module[0]-gardenW)>eps);
     live.advance(b,Policy::Self,.5);
-    assert(std::abs(live.total.module[2]-gardenW*.0005)<eps);
+    assert(std::abs(live.total.module[2]-gardenKWh)<eps);
     const double mixed=b.forecast().total;
     b.pose[2].site=Site::Wall;
     b.pose[2].up=300.;
@@ -524,6 +534,25 @@ void mixedTiltChecks()
 // Independent daily reference for the Solarbank 3 direct-PV path. Solve
 // the overnight SOC by bisection. Do not call dispatchRows, Life, or the
 // storage-cycle implementation for this calculation.
+// Retain the published hourly atlas and browser fixtures as a reference.
+// The game uses a separate minute dispatch tested against bisection below.
+static energy::Annual hourlyReference(const energy::ArraySpec& spec)
+{
+    energy::Annual r;
+    for(int m=0;m<12;++m)
+    {
+        auto day=energy::production(spec,m);
+        r.pvKWh[m]=day.kWh()*weather::days[m];
+        r.total+=r.pvKWh[m];
+        if(m==5) for(int h=0;h<24;++h) r.juneW[h]=day.h[h].pv;
+        for(int q=0;q<5;++q)
+        {
+            r.usedKWh[q]+=energy::dispatch(day,q)*weather::days[m];
+            for(const auto& row:day.h) r.capturedKWh[m][q]+=row.captured*.001*weather::days[m];
+        }
+    }
+    return r;
+}
 struct PVReference { double generated=0.,used=0.; };
 static PVReference solarbankReference(const energy::ArraySpec& spec)
 {
@@ -532,22 +561,23 @@ static PVReference solarbankReference(const energy::ArraySpec& spec)
     PVReference result;
     for(int m=0;m<12;++m)
     {
-        const auto day=energy::production(spec,m);
+        energy::MinuteDay minutes;
+        energy::production(spec,m,nullptr,energy::Irradiance::Typical,0,nullptr,&minutes);
         auto simulate=[&](double soc,PVReference* reading)
         {
-            for(int h=0;h<24;++h)
+            for(int t=0;t<1440;++t)
             {
-                const auto& row=day.h[h];
-                const double load=energy::homeW(h);
+                const auto& row=minutes[t];
+                const double load=energy::homeW(t/60);
                 const double surplus=std::max(0.,row.pv-load)+row.captureW;
-                const double charge=std::min({surplus,1800.,(usable-soc)/leg});
-                const double output=surplus>0.?0.:std::max(0.,std::min({load-row.pv,800.-row.pv,soc*leg}));
+                const double charge=std::min({surplus,1800.,(usable-soc)*60./leg});
+                const double output=surplus>0.?0.:std::max(0.,std::min({load-row.pv,800.-row.pv,soc*leg*60.}));
                 const double extra=std::min(row.captureW,charge);
-                soc=std::clamp(soc+charge*leg-output/leg,0.,usable);
+                soc=std::clamp(soc+(charge*leg-output/leg)/60.,0.,usable);
                 if(reading)
                 {
-                    reading->generated+=(row.pv+extra)*.001*weather::days[m];
-                    reading->used+=std::min(load,row.pv+extra-charge+output)*.001*weather::days[m];
+                    reading->generated+=(row.pv+extra)/60000.*weather::days[m];
+                    reading->used+=std::min(load,row.pv+extra-charge+output)/60000.*weather::days[m];
                 }
             }
             return soc;
@@ -573,8 +603,7 @@ void energyChecks()
         auto compare=[&](int tilt,int watts,int yaw)
         {
             const auto& reference=atlas::lookup(city,tilt,watts,yaw);
-            energy::Annual result;
-            result.update({city,tilt,watts,1,{yaw}});
+            const auto result=hourlyReference({city,tilt,watts,1,{yaw}});
             for(int m=0;m<12;++m) assert(std::abs(result.pvKWh[m]-reference.pvKWh[m])<.000501);
             for(int h=0;h<24;++h) assert(std::abs(result.juneW[h]-reference.juneW[h])<.05001);
             for(int q=0;q<5;++q)
@@ -625,8 +654,7 @@ void energyChecks()
         assert(oldSpec.inputs.moduleIndex==j);
         oldSpec.storage={};
         oldSpec.inputs={};
-        energy::Annual before;
-        before.update(oldSpec);
+        const auto before=hourlyReference(oldSpec);
         assert(std::abs(before.total-pv[j])<eps);
         energy::Raw legacySamples;
         const auto legacyDay=energy::production(oldSpec,r.month,&legacySamples);
@@ -819,8 +847,7 @@ int main()
         ref.cfg.city=i;
         auto legacy=ref.cfg.spec();
         legacy.inputs={};
-        energy::Annual prior;
-        prior.update(legacy);
+        const auto prior=hourlyReference(legacy);
         assert(std::abs(prior.total-referencePV[i])<.1);
         assert(wholeEuros(prior.usedKWh[0])==referenceCredit[i]);
         assert(ref.year()==ref.cfg.forecast().total && ref.year()>0.);

@@ -5,6 +5,7 @@
 #include <array>
 #include <iterator>
 #include <memory>
+#include <vector>
 
 // A side-by-side replay, never a mutation of Life, its meters or its archive.
 namespace solar::gridcharge
@@ -94,52 +95,84 @@ inline double demand(const Life& house,int h)
     }
     return wh;
 }
+struct MinuteLoad
+{
+    double watts=0.;
+    const loadseconds::Spread* levels=nullptr;
+};
+struct Reading
+{
+    energy::MinutePower light{};
+    double car=0.; // traction charger input, Wh in this minute
+};
 struct Slot
 {
     int hour=0;
-    // Load, solar and excess are mean W. Existing tariff slots last one
-    // hour. The advisor replays meter readings and appliance durations.
+    // Load, solar and excess are mean W. Price forecasts use the full hour.
     double price=0.,load=0.,solar=0.,extra=0.,outdoor=0.;
     // Power levels of the household in this hour and the factor that brings
     // their mean to `load`. Absent, the hour runs steadily at its mean.
     const loadseconds::Spread* levels=nullptr;
     double gain=1.;
     double hours=1.;
+    // The matching 60 local minutes for settlement, in chronological order.
+    const MinuteLoad* schedule=nullptr;
+    const Reading* readings=nullptr;
 };
-// The power levels of the 24 local hours of a household, as Life::advance
-// sees them, each scaled to the hourly mean of the replay.
-struct Levels
+// The same household repeats each day. Build its schedule once, including
+// the extra appliances of a comparison and the wallbox replacement rule.
+// The hourly mixture is only used to plan ahead, never to settle a bill.
+struct MinuteLoads
 {
-    loadseconds::Spread hour[24];
-    double gain[24]{};
-    bool fine=false;
+    MinuteLoad minute[1440]{};
+    double mean[24]{};
+    loadseconds::Spread hour[24]{};
+    std::vector<loadseconds::Spread> shapes;
+    void prepare(const Life& house)
+    {
+        const bool fine=loadseconds::enabled();
+        shapes.resize(fine?1440:0);
+        auto probe=std::make_unique<Life>(house);
+        for(int h=0;h<24;++h)
+        {
+            mean[h]=0.;
+            auto& average=hour[h];
+            average={};
+            average.p[0]=0.;
+            for(int j=0;j<60;++j)
+            {
+                const int i=60*h+j;
+                probe->hour=(i+.5)/60.;
+                auto& point=minute[i];
+                point={};
+                loadseconds::Part parts[Life::loadPartLimit];
+                const int n=probe->loadParts(parts);
+                for(int k=0;k<n;++k) point.watts+=parts[k].mean();
+                mean[h]+=point.watts/60.;
+                if(!fine) continue;
+                auto& levels=shapes[i];
+                levels=probe->spread();
+                if(!levels.steady()) point.levels=&levels;
+                for(int k=0;k<levels.size;++k)
+                {
+                    average.p[k]+=levels.p[k]/60.;
+                    average.e[k]+=levels.e[k]/60.;
+                }
+                average.other+=levels.other/60.;
+            }
+        }
+    }
     void attach(Slot& t) const
     {
-        if(!fine || gain[t.hour]<=0. || hour[t.hour].steady()) return;
-        t.levels=&hour[t.hour];
-        t.gain=gain[t.hour];
+        t.schedule=minute+60*t.hour;
+        t.load=mean[t.hour];
+        t.levels=!shapes.empty() && !hour[t.hour].steady()?&hour[t.hour]:nullptr;
     }
 };
-inline void householdLevels(const Life& house,const double* loads,Levels& out)
-{
-    out.fine=loadseconds::enabled();
-    if(!out.fine) return;
-    auto probe=std::make_unique<Life>(house);
-    for(int h=0;h<24;++h)
-    {
-        probe->hour=h+.5;
-        loadseconds::Part parts[Life::loadPartLimit];
-        const int n=probe->loadParts(parts);
-        out.hour[h]=loadseconds::Spread{};
-        for(int i=0;i<n;++i) out.hour[h].add(parts[i]);
-        const double mean=out.hour[h].mean();
-        out.gain[h]=mean>0. && loads[h]>0.?loads[h]/mean:0.;
-    }
-}
 // Mean W of the hour's load that a source limited to `limitW` covers.
 inline double cover(const Slot& t,double limitW)
 {
-    return t.gain*t.levels->covered(limitW/t.gain);
+    return limitW>0.?t.gain*t.levels->covered(limitW/t.gain):0.;
 }
 struct System
 {
@@ -171,7 +204,16 @@ struct System
 struct Store
 {
     double sun=0.,grid=0.;
+    double heads[3]{}; // transferable cell Wh for each docked head
     double level() const { return sun+grid; }
+    // Distribute only the transfer actually accepted after the controller's
+    // limits. A grid-purchase quota can end in the middle of a minute.
+    void transfer(double wh,const double* rates)
+    {
+        const double total=rates[0]+rates[1]+rates[2];
+        if(total<=0.) return;
+        for(int i=0;i<3;++i) heads[i]=std::max(0.,heads[i]+wh*rates[i]/total);
+    }
 };
 struct Flow
 {
@@ -189,55 +231,90 @@ inline double demand(const System& sys,const Slot& t)
     if(t.extra>0.) return 0.;
     return std::max(0.,cover(t,std::min(sys.busW,t.solar+sys.outW))-cover(t,t.solar));
 }
-inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bool holdGrid,double gridDrawWh=0.)
+inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bool holdGrid,double gridDrawWh=0.,
+                 const storagecycle::SingleSetup* setup=nullptr)
 {
     Flow f;
     const auto& s=sys.spec;
     const double hours=t.hours;
+    if(s.storageWh==0. && !t.levels && s.storage.awakeW==0. && s.storage.restW==0.)
+    {
+        f.solar=t.solar*hours;
+        const double net=t.load*hours-f.solar;
+        f.bought=std::max(0.,net);
+        f.sold=f.netSold=std::max(0.,-net);
+        return f;
+    }
     // On power levels the modules serve the load only up to their output at
     // each level, and the storage only up to its own limit above that.
     const double direct=t.levels?cover(t,t.solar):0.;
-    const double need=demand(sys,t);
+    const double need=t.levels?(t.extra>0.?0.:std::max(0.,cover(t,std::min(sys.busW,t.solar+sys.outW))-direct)):
+        demand(sys,t);
     const double balance=s.storageWh-sys.cap+soc.level();
-    const auto pv=storagecycle::dispatch(s.storage,t.outdoor,s.batteryLeg,sys.pvW,sys.ratedOutW,
-        (t.levels?std::max(0.,t.solar-direct):std::max(0.,t.solar-t.load))+t.extra,need,{balance,t.extra,hours});
+    const bool byHead=s.storage.docked() && sys.gridW>0. && hours<1.;
+    double pvIn[3],pvOut[3],acIn[3],acOut[3];
+    storagecycle::DockRequest solarRequest{balance,t.extra,hours};
+    if(byHead)
+    {
+        for(int i=0;i<3;++i) pvIn[i]=pvOut[i]=acIn[i]=acOut[i]=0.;
+        solarRequest.reserve=1.-sys.cap/s.storageWh;
+        solarRequest.usableWh=soc.heads;
+        solarRequest.addedW=pvIn;
+        solarRequest.takenW=pvOut;
+    }
+    const double surplus=std::max(0.,t.solar-(t.levels?direct:t.load))+t.extra;
+    const auto pv=setup && !s.storage.docked()?
+        storagecycle::singlePrepared(s.storage,*setup,s.batteryLeg,sys.ratedOutW,
+            std::min(surplus,s.storage.chargeCeiling),std::min(need,s.storage.dischargeCeiling)):
+        storagecycle::dispatch(s.storage,t.outdoor,s.batteryLeg,sys.pvW,sys.ratedOutW,surplus,need,solarRequest);
     const auto room=[&](){return std::max(0.,sys.cap-soc.level());};
     f.pvCharge=std::min(pv.chargeW*hours,room()/pv.inLeg);
     const double recovered=std::min({f.pvCharge,t.extra*hours,pv.captureW*hours});
     f.solar=t.solar*hours+recovered;
     f.added=f.pvCharge*pv.inLeg;
     soc.sun+=f.added;
+    if(byHead && f.added>0.) soc.transfer(f.added,pvIn);
 
     // Solar has first call on the charger. Conservatively share its input
     // budget and never credit an import while exporting the same energy.
     const double available=std::max(0.,sys.gridW-f.pvCharge/hours);
     // No grid stock or grid purchase is possible in a solar-only replay.
+    storagecycle::DockRequest gridRequest{balance+f.added,0.,hours,buyLimitWh/hours,f.pvCharge/hours};
+    if(byHead)
+    {
+        gridRequest.reserve=solarRequest.reserve;
+        gridRequest.usableWh=soc.heads;
+        gridRequest.addedW=acIn;
+        gridRequest.takenW=acOut;
+    }
     const auto ac=buyLimitWh>0. || soc.grid>0.?
-        sys.gridPoint(t.outdoor,available,need,{balance+f.added,0.,hours,buyLimitWh/hours,f.pvCharge/hours}):pv;
+        sys.gridPoint(t.outdoor,available,need,gridRequest):pv;
     if(buyLimitWh>0. && f.solar-f.pvCharge<=t.load*hours+1.e-8 && room()>1.e-8)
     {
         const double gain=std::min({room(),buyLimitWh,ac.chargeW*hours*ac.inLeg});
         f.gridCharge=gain/ac.inLeg;
         f.added+=gain;
         soc.grid+=gain;
+        if(byHead && gain>0.) soc.transfer(gain,acIn);
     }
     // On power levels the unit charges at the low levels of an hour and
     // delivers at the high ones, as in Life::advance.
     if(f.gridCharge==0. && (t.levels || f.pvCharge==0.) && need>0.)
     {
-        const auto draw=[&](double& stock,const storagecycle::Point& p){
+        const auto draw=[&](double& stock,const storagecycle::Point& p,const double* rates){
             const double take=std::min(stock,std::max(0.,p.dischargeW*hours-f.output)/p.outLeg);
             stock-=take;
             f.taken+=take;
             f.output+=take*p.outLeg;
+            if(byHead && take>0.) soc.transfer(-take,rates);
         };
-        draw(soc.sun,pv);
-        if(!holdGrid) draw(soc.grid,ac);
+        draw(soc.sun,pv,pvOut);
+        if(!holdGrid) draw(soc.grid,ac,acOut);
         else if(gridDrawWh>0.)
         {
             double portion=std::min(soc.grid,gridDrawWh);
             const double before=portion;
-            draw(portion,ac);
+            draw(portion,ac,acOut);
             soc.grid-=before-portion;
         }
     }
@@ -270,6 +347,107 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
     f.sold=sold-fed;
     f.bought=bought+f.own-fed;
     return f;
+}
+
+// Prices, forecasts and limits are issued per hour. Actual transfers run on
+// each of the 60 minutes. A limit is a single cell-Wh budget for the hour.
+inline Slot minuteSlot(const Slot& t,int minute)
+{
+    Slot s=t;
+    s.hours=1./60.;
+    if(t.schedule)
+    {
+        s.load=t.schedule[minute].watts;
+        s.levels=t.schedule[minute].levels;
+        s.gain=1.;
+    }
+    if(t.readings)
+    {
+        s.solar=t.readings[minute].light.pv;
+        s.extra=t.readings[minute].light.captureW;
+    }
+    s.schedule=nullptr;
+    s.readings=nullptr;
+    return s;
+}
+
+// Keep exactly one EV schedule per comparison, determined by the reference
+// household's surplus. Use actual minute boundaries for departures, arrivals
+// and the charger, including a target reached partway through a minute.
+inline void attachReadings(const System& sys,Slot& t,Reading* readings,const energy::MinuteDay& light,
+                           ElectricVehicle& car,Store& reference,int month,int day,int index)
+{
+    t.readings=readings;
+    for(int j=0;j<60;++j)
+    {
+        const int time=60*t.hour+j;
+        auto& r=readings[j];
+        r={light[time],0.};
+        if(sys.spec.dcChargeW<=0.) r.light.captureW=0.;
+        if(!car.cfg.enabled) continue;
+        const auto f=step(sys,reference,minuteSlot(t,j),0.,false);
+        const double end=(time+1)/60.;
+        for(double cursor=time/60.;cursor<end;)
+        {
+            car.sample(2025,month,day,index,cursor,f.sold*60.,false);
+            const double next=std::min(end,car.boundary());
+            if(next<=cursor) break;
+            r.car+=car.watts*(next-cursor);
+            car.book(next-cursor,0.);
+            cursor=next;
+        }
+    }
+}
+struct Settlement
+{
+    Flow flow{};
+    double peak=0.,minWh=0.,maxWh=0.,meanWh=0.;
+    double car=0.,carSolar=0.;
+    int emptyMinutes=0,restingMinutes=0;
+};
+inline Settlement settle(const System& sys,Store& soc,const Slot& t,double buy,bool hold,double draw=0.)
+{
+    Settlement result;
+    result.minWh=sys.cap;
+    auto& sum=result.flow;
+    const auto setup=sys.spec.storage.docked()?storagecycle::SingleSetup{}:
+        storagecycle::prepareSingle(sys.spec.storage,t.outdoor,sys.pvW,sys.ratedOutW);
+    for(int j=0;j<60;++j)
+    {
+        const auto s=minuteSlot(t,j);
+        const double before=soc.grid;
+        const auto f=step(sys,soc,s,buy,hold,draw,&setup);
+        const double change=soc.grid-before;
+        if(change>0.) buy=std::max(0.,buy-change);
+        if(change<0.) draw=std::max(0.,draw+change);
+        sum.solar+=f.solar;
+        sum.pvCharge+=f.pvCharge;
+        sum.gridCharge+=f.gridCharge;
+        sum.output+=f.output;
+        sum.added+=f.added;
+        sum.taken+=f.taken;
+        sum.own+=f.own;
+        sum.bought+=f.bought;
+        sum.sold+=f.sold;
+        sum.netSold+=f.netSold;
+        if(t.readings)
+        {
+            const double car=t.readings[j].car;
+            result.car+=car;
+            result.carSolar+=std::min(car,f.sold);
+        }
+        const double level=soc.level();
+        result.peak=std::max(result.peak,level+(f.added>0.?f.taken:0.));
+        result.minWh=std::min(result.minWh,level);
+        result.maxWh=std::max(result.maxWh,level);
+        result.meanWh+=level/60.;
+        if(f.added<1.e-7 && f.taken<1.e-7)
+        {
+            if(level>1.e-7) ++result.restingMinutes;
+            else ++result.emptyMinutes;
+        }
+    }
+    return result;
 }
 
 // Historical comparison, not a controller. The recorded solar-only trace is
@@ -344,6 +522,7 @@ struct Replay
     Flow flow[3][25]{};
     Store end[3][25]{};
     double quota[3][25]{};
+    double car[25]{},carSolar[3][25]{};
     double saving=0.;
 };
 inline Replay replay(const System& sys,const Slot* day,int n,Window window,Store* stores,bool enabled)
@@ -353,45 +532,51 @@ inline Replay replay(const System& sys,const Slot* day,int n,Window window,Store
     const auto start=stores[0];
     for(int i=0;i<n;++i)
     {
-        r.flow[0][i]=step(sys,stores[0],day[i],0.,false);
+        const auto base=settle(sys,stores[0],day[i],0.,false);
+        r.flow[0][i]=base.flow;
+        r.car[i]=base.car;
+        r.carSolar[0][i]=base.carSolar;
         r.end[0][i]=stores[0];
         // The highest stock within the hour bounds what else fits. On power
         // levels an hour may charge first and deliver afterwards.
-        levels[i]=stores[0].level()+(r.flow[0][i].added>0.?r.flow[0][i].taken:0.);
+        levels[i]=base.peak;
         if(!enabled) continue;
         r.quota[1][i]=window.contains(day[i].hour)?sys.cap:0.;
-        r.flow[1][i]=step(sys,stores[1],day[i],r.quota[1][i],false);
+        const auto timed=settle(sys,stores[1],day[i],r.quota[1][i],false);
+        r.flow[1][i]=timed.flow;
+        r.carSolar[1][i]=timed.carSolar;
         r.end[1][i]=stores[1];
     }
     if(!enabled) return r;
     const auto plan=optimize(sys,day,r.flow[0],levels,n);
     Store trial=start;
     bool ok=plan.saving>1.e-10;
-    // An hour the trial charges or discharges in does not idle. What the
-    // electronics save there is real, and it is not part of the plan.
-    double rested=0.;
+    // The hour's bid estimates a margin. The actual savings depend on
+    // minute-specific low-load efficiency, standby and available EV surplus.
     for(int i=0;i<n && ok;++i)
     {
         r.quota[2][i]=plan.charge[i];
         auto& f=r.flow[2][i];
         const double before=trial.level();
-        f=step(sys,trial,day[i],plan.charge[i],true,plan.draw[i]);
+        const auto smart=settle(sys,trial,day[i],plan.charge[i],true,plan.draw[i]);
+        f=smart.flow;
+        r.carSolar[2][i]=smart.carSolar;
         r.end[2][i]=trial;
-        r.saving+=(r.flow[0][i].bought-f.bought)*day[i].price*.001;
-        rested+=((r.flow[0][i].own-f.own)+(r.flow[0][i].sold-f.sold))*day[i].price*.001;
+        r.saving+=(r.flow[0][i].bought-f.bought+smart.carSolar-r.carSolar[0][i])*day[i].price*.001;
         ok=std::abs(trial.sun-r.end[0][i].sun)<1.e-7 &&
             std::abs(trial.level()-before-plan.charge[i]+plan.draw[i]
                      -r.flow[0][i].added+r.flow[0][i].taken)<1.e-7;
     }
     // Reject the whole trial, including its flows, on any mismatch. Never
     // clamp a negative amount in the report while leaving the energy spent.
-    if(!ok || trial.grid>1.e-7 || r.saving<=1.e-10 || std::abs(r.saving-rested-plan.saving)>1.e-8)
+    if(!ok || trial.grid>1.e-7 || r.saving<=1.e-10)
     {
         r.saving=0.;
         for(int i=0;i<n;++i)
         {
             r.quota[2][i]=0.;
             r.flow[2][i]=r.flow[0][i];
+            r.carSolar[2][i]=r.carSolar[0][i];
             r.end[2][i]=r.end[0][i];
         }
     }
@@ -400,26 +585,9 @@ inline Replay replay(const System& sys,const Slot* day,int n,Window window,Store
 }
 
 
-// Use one downstream EV schedule for every row, driven by the reference
-// household. Traction energy cannot be served by the residential battery.
-inline double carWh(ElectricVehicle& car,int m,int d,int dayIndex,int h,double spare)
+inline void book(Result& row,const System& sys,const Slot& t,const Flow& f,double car,double coveredCar=-1.)
 {
-    if(!car.cfg.enabled) return 0.;
-    double result=0.;
-    for(double cursor=h;cursor<h+1.;)
-    {
-        car.sample(2025,m,d,dayIndex,cursor,spare,false);
-        const double next=std::min(h+1.,car.boundary());
-        if(next<=cursor) break;
-        result+=car.watts*(next-cursor);
-        car.book(next-cursor,0.);
-        cursor=next;
-    }
-    return result;
-}
-inline void book(Result& row,const System& sys,const Slot& t,const Flow& f,double car)
-{
-    const double evSolar=std::min(car,f.sold);
+    const double evSolar=coveredCar>=0.?coveredCar:std::min(car,f.sold);
     const double imports=(f.bought+car-evSolar)*.001;
     row.importKWh+=imports;
     row.costEuro+=imports*t.price;
@@ -446,18 +614,19 @@ inline Comparison annual(const Build& b,const Life& house,Window window={},const
     result.count=unit.supported?3:1;
     detail::Store stores[3]{};
     ElectricVehicle ev;
-    if(house.ev.cfg.enabled && !ev.configure(house.ev.cfg)) return {};
-    double loads[24]{};
-    for(int h=0;h<24;++h) loads[h]=detail::demand(house,h);
-    const auto fine=std::make_unique<detail::Levels>();
-    detail::householdLevels(house,loads,*fine);
+    if(house.ev.cfg.enabled && !ev.startReplay(house.ev)) return {};
+    detail::Store reference{};
+    const auto loads=std::make_unique<detail::MinuteLoads>();
+    loads->prepare(house);
+    auto readings=std::make_unique<detail::Reading[]>(25*60);
+    auto minutes=std::make_unique<energy::MinuteDay>();
     int index=0,dayIndex=0;
     for(int m=0;m<12;++m)
     {
         const energy::MonthShape shape(spec,m,true);
         for(int d=1;d<=Life::monthLength(2025,m+1);++d,++dayIndex)
         {
-            const auto profile=energy::production(spec,m,nullptr,energy::Irradiance::Typical,d,&shape);
+            const auto profile=energy::production(spec,m,nullptr,energy::Irradiance::Typical,d,&shape,minutes.get());
             detail::Slot day[25]{};
             const int n=detail::slots(dayIndex);
             for(int i=0;i<n;++i,++index)
@@ -465,8 +634,9 @@ inline Comparison annual(const Build& b,const Life& house,Window window={},const
                 const int h=detail::localHour(dayIndex,i);
                 const auto& row=profile.h[h];
                 const double spot=flatEuroPerKWh?*flatEuroPerKWh:detail::cents[index]*.00001;
-                day[i]={h,spot,loads[h],row.pv,spec.dcChargeW>0.?row.captureW:0.,profile.celsius[h]};
-                fine->attach(day[i]);
+                day[i]={h,spot,0.,row.pv,spec.dcChargeW>0.?row.captureW:0.,profile.celsius[h]};
+                loads->attach(day[i]);
+                detail::attachReadings(dispatchSystem,day[i],readings.get()+60*i,*minutes,ev,reference,m+1,d,dayIndex);
             }
             const auto trace=detail::replay(dispatchSystem,day,n,window,stores,unit.supported);
             result.dailySavings[dayIndex]=trace.saving;
@@ -474,8 +644,8 @@ inline Comparison annual(const Build& b,const Life& house,Window window={},const
             for(int i=0;i<n;++i)
             {
                 const auto& t=day[i];
-                const double car=detail::carWh(ev,m+1,d,dayIndex,t.hour,trace.flow[0][i].sold);
-                for(int j=0;j<result.count;++j) detail::book(result.rows[j],dispatchSystem,t,trace.flow[j][i],car);
+                for(int j=0;j<result.count;++j)
+                    detail::book(result.rows[j],dispatchSystem,t,trace.flow[j][i],trace.car[i],trace.carSolar[j][i]);
             }
             ev.midnight();
         }

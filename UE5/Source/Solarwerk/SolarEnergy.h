@@ -394,6 +394,11 @@ inline void daylightBins(Day& curve,const ArraySpec& spec,const Sky& sky)
     }
 }
 
+// Civil-minute mean power, after the same MPPT and inverter limits as
+// the hour counters. Keep unclaimed DC separate until a battery accepts it.
+struct MinutePower { double pv=0.,captureW=0.; };
+using MinuteDay=std::array<MinutePower,24*60>;
+
 #include "SolarDailyCurve.inl"
 
 // Each MPPT input is solved by itself. watts holds the unshaded power of
@@ -481,12 +486,12 @@ inline void shadedInputs(const ArraySpec& b,const MonthShape& shape,int k,double
 }
 
 inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weatherDay=Irradiance::Typical,
-                      int date=0,const MonthShape* cached=nullptr)
+                      int date=0,const MonthShape* cached=nullptr,MinuteDay* minutes=nullptr)
 {
     if(!cached)
     {
         const MonthShape once(b,m,date>0 && weatherDay==Irradiance::Typical);
-        return production(b,m,raw,weatherDay,date,&once);
+        return production(b,m,raw,weatherDay,date,&once,minutes);
     }
     const auto& shape=*cached;
     const auto& met=weather::sites[b.city].months[m];
@@ -580,7 +585,8 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
             }
         }
     }
-    if(daily) meterDay(out,b,sky,samples,unoptimized);
+    if(minutes) minutes->fill({});
+    if(daily) meterDay(out,b,sky,samples,unoptimized,minutes);
     if(raw) raw->unoptimized=std::move(unoptimized);
     for(auto& row:out.h)
     {
@@ -590,6 +596,7 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
         for(int j=0;j<b.count;++j) row.module[j]*=yieldFactor;
     }
     if(date>0) daylightBins(out,b,sky);
+    if(minutes && !daily) trialMinutes(*minutes,out,b,sky,date>0);
     return out;
 }
 
@@ -665,6 +672,27 @@ inline double dispatch(Day& day,int q)
         day.storageWh,day.batteryLimitW,day.dcChargeW,day.batteryLeg,day.acChargeW,day.storage,day.celsius);
 }
 
+// A representative day is repeated in the overview. Solve its periodic
+// overnight stock on the same minute grid as the selected day. Store the
+// hourly captured Wh separately so the reporting API remains unchanged.
+inline double dispatchMinutes(Day& day,int q,const MinuteDay& minutes,std::vector<Flow>& rows)
+{
+    rows.resize(minutes.size());
+    for(size_t t=0;t<minutes.size();++t)
+    {
+        rows[t].pv=minutes[t].pv;
+        rows[t].captureW=minutes[t].captureW;
+    }
+    const double used=dispatchRows<60>(rows.data(),q,day.acChargeW>0.?day.batteryLimitW:day.acLimitW,
+        day.storageWh,day.batteryLimitW,day.dcChargeW,day.batteryLeg,day.acChargeW,day.storage,day.celsius);
+    for(int h=0;h<24;++h)
+    {
+        day.h[h].captured=0.;
+        for(int i=0;i<60;++i) day.h[h].captured+=rows[60*h+i].captured/60.;
+    }
+    return used;
+}
+
 #include "SolarPVYear.inl"
 
 struct Annual
@@ -683,9 +711,11 @@ struct Annual
         if(spec==next) return;
         *this=Annual{};
         spec=next;
+        MinuteDay minutes;
+        std::vector<Flow> rows;
         for(int m=0;m<12;++m)
         {
-            auto day=production(spec,m,nullptr,Irradiance::Typical,0,months.size()==12?&months[m]:nullptr);
+            auto day=production(spec,m,nullptr,Irradiance::Typical,0,months.size()==12?&months[m]:nullptr,&minutes);
             pvKWh[m]=day.kWh()*weather::days[m];
             total+=pvKWh[m];
             if(m==5) for(int h=0;h<24;++h)
@@ -696,7 +726,7 @@ struct Annual
             }
             for(int q=0;q<profiles;++q)
             {
-                usedKWh[q]+=dispatch(day,q)*weather::days[m];
+                usedKWh[q]+=dispatchMinutes(day,q,minutes,rows)*weather::days[m];
                 if(day.dcChargeW>0.) for(const auto& row:day.h)
                     capturedKWh[m][q]+=row.captured*.001*weather::days[m];
             }

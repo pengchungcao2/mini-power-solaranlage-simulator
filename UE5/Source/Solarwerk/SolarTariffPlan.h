@@ -144,10 +144,10 @@ struct Idle
 struct Row
 {
     gridcharge::Result energy{};
-    // Share of the nominal capacity, sampled at the end of every hour.
+    // Share of the nominal capacity, sampled at the end of every minute.
     double socMin=0.,socMax=0.,socMean=0.;
     int chargeDays=0;
-    // Hours in which the unit neither charged nor discharged and what it
+    // Time (hours) in which the unit neither charged nor discharged and what it
     // drew meanwhile. Beside the bill: `energy` stays the replay without it.
     // An empty battery cannot feed its own standby, the grid then covers both.
     // Grid standby is billed at the price of its hour, the battery's share
@@ -178,9 +178,9 @@ struct Input
     double expected[8760]{};
     float sun[8760]{},capture[8760]{};
     bool forecastSun=false;
-    // Power levels of the household by local hour. The slots point here.
-    detail::gd::Levels levels;
-    double car[8760]{};
+    // The local load repeats daily, generation and EV charging do not.
+    detail::gd::MinuteLoads loads;
+    std::vector<detail::gd::Reading> readings;
     unsigned char day[8760]{};
     short dayIndex[8760]{};
 };
@@ -267,21 +267,21 @@ inline void run(const detail::gd::System& sys,const Input& in,Strategy strategy,
             buyLimit=std::max(0.,buyLimit);
         }
         const double gridBefore=soc.grid;
-        const auto f=gd::step(sys,soc,t,buyLimit,hold,draw);
-        gd::book(out.energy,sys,t,f,in.car[i]);
-        if((idle.gridW>0. || idle.batteryW>0.) && f.added<eps && f.taken<eps)
+        const auto settled=gd::settle(sys,soc,t,buyLimit,hold,draw);
+        const auto& f=settled.flow;
+        gd::book(out.energy,sys,t,f,settled.car,settled.carSolar);
+        if(idle.gridW>0. || idle.batteryW>0.)
         {
-            const bool stock=soc.level()>eps;
-            const double grid=idle.gridW+(stock?0.:idle.batteryW);
-            out.idleHours+=1.;
-            out.idleGridKWh+=grid*.001;
-            out.idleBatteryKWh+=stock?idle.batteryW*.001:0.;
-            out.idleEuro+=grid*.001*t.price;
+            const double hours=(settled.emptyMinutes+settled.restingMinutes)/60.;
+            const double gridWh=idle.gridW*hours+idle.batteryW*settled.emptyMinutes/60.;
+            out.idleHours+=hours;
+            out.idleGridKWh+=gridWh*.001;
+            out.idleBatteryKWh+=idle.batteryW*settled.restingMinutes/60000.;
+            out.idleEuro+=gridWh*.001*t.price;
         }
-        const double level=nominal>0.?soc.level()/nominal:0.;
-        out.socMin=std::min(out.socMin,level);
-        out.socMax=std::max(out.socMax,level);
-        mean+=level;
+        out.socMin=std::min(out.socMin,nominal>0.?settled.minWh/nominal:0.);
+        out.socMax=std::max(out.socMax,nominal>0.?settled.maxWh/nominal:0.);
+        if(nominal>0.) mean+=settled.meanWh/nominal;
         if(f.gridCharge>eps)
         {
             if(!boughtBefore || released) ++events;
@@ -313,11 +313,11 @@ inline Year annual(const Build& b,const Life& house,Plan plan,gridcharge::Window
     const gd::System sys(spec,unit);
     result.floor=spec.storageWh>0.?1.-sys.cap/spec.storageWh:0.;
     ElectricVehicle ev;
-    if(house.ev.cfg.enabled && !ev.configure(house.ev.cfg)) return result;
-    double loads[24]{};
-    for(int h=0;h<24;++h) loads[h]=gd::demand(house,h);
+    if(house.ev.cfg.enabled && !ev.startReplay(house.ev)) return result;
     auto in=std::make_unique<Input>();
-    gd::householdLevels(house,loads,in->levels);
+    in->loads.prepare(house);
+    in->readings.resize(8760*60);
+    auto minutes=std::make_unique<energy::MinuteDay>();
     int index=0,dayIndex=0;
     {
         // The car follows the solar-only export, as in the grid comparison.
@@ -330,27 +330,30 @@ inline Year annual(const Build& b,const Life& house,Plan plan,gridcharge::Window
             const auto usual=energy::production(spec,m);
             for(int d=1;d<=Life::monthLength(2025,m+1);++d,++dayIndex)
             {
-                const auto profile=energy::production(spec,m,nullptr,energy::Irradiance::Typical,d,&shape);
+                const auto profile=energy::production(spec,m,nullptr,energy::Irradiance::Typical,d,&shape,minutes.get());
                 const int n=gd::slots(dayIndex);
                 for(int i=0;i<n;++i,++index)
                 {
                     const int h=gd::localHour(dayIndex,i);
                     const auto& row=profile.h[h];
-                    in->slots[index]={h,price(plan,index),loads[h],row.pv,spec.dcChargeW>0.?row.captureW:0.,profile.celsius[h]};
-                    in->levels.attach(in->slots[index]);
+                    auto& slot=in->slots[index];
+                    slot={h,price(plan,index),0.,row.pv,spec.dcChargeW>0.?row.captureW:0.,profile.celsius[h]};
+                    in->loads.attach(slot);
+                    auto* readings=in->readings.data()+60*index;
+                    gd::attachReadings(sys,slot,readings,*minutes,ev,base,m+1,d,dayIndex);
                     in->expected[index]=usual.celsius[h];
                     in->sun[index]=float(usual.h[h].pv);
                     in->capture[index]=float(spec.dcChargeW>0.?usual.h[h].captureW:0.);
                     in->dayIndex[index]=short(dayIndex);
-                    const auto f=gd::step(sys,base,in->slots[index],0.,false);
-                    in->car[index]=gd::carWh(ev,m+1,d,dayIndex,h,f.sold);
+                    double wh=slot.load;
+                    if(ev.cfg.enabled) for(int j=0;j<60;++j) wh+=readings[j].car;
+                    result.gridOnlyEuro+=wh*.001*slot.price;
                 }
                 ev.midnight();
             }
         }
     }
     if(index!=8760 || dayIndex!=365) return result;
-    for(int i=0;i<8760;++i) result.gridOnlyEuro+=(in->slots[i].load+in->car[i])*.001*in->slots[i].price;
     in->forecastSun=true;
     forecast(*in,plan);
     const int count=unit.supported?strategyCount:1;

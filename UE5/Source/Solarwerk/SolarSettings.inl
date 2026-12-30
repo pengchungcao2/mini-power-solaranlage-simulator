@@ -170,7 +170,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         if(SettingsGuard && !Key) return true;
     }
     float X=0.f,Y=0.f;
-    const bool Cursor=(Mouse || SettingsDrag>=0) && solarrun::Pointer(PC,X,Y);
+    const bool Cursor=(Mouse || SettingsDrag>=0 || (SettingsOpen && Held)) && solarrun::Pointer(PC,X,Y);
     auto Hit=[&](const solarfront::Rect& R){ return Mouse && Cursor && R.hit(X,Y); };
 #if UE_BUILD_DEVELOPMENT
     if(Mouse && SettingsOpen) UE_LOG(LogTemp,Display,TEXT("SolarSettings click %.1f %.1f cursor=%d dock=%d"),X,Y,int32(Cursor),solarfront::dockPlan.count);
@@ -306,8 +306,50 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     if(ToggleBattery && !Reset) return true;
     const auto Before=Settings;
     const int Vertical=int(Press(EKeys::Down))-int(Press(EKeys::Up))+(Press(EKeys::Tab)?(Shift?-1:1):0);
-    if(Vertical) SettingsRow=(SettingsRow+Vertical+11)%11;
+    constexpr int RowCount=destinationRow+1;
+    if(Vertical) SettingsRow=(SettingsRow+Vertical+RowCount)%RowCount;
     const int Side=int(Press(EKeys::Right))-int(Press(EKeys::Left));
+    if(!ReportWrite && SettingsDrag<0 && !Reset)
+    {
+        int CountryStep=SettingsRow==destinationRow?(Side?Side:int(Accept)):0;
+        if(Cursor && destination.hit(X,Y) && (Mouse || Held))
+        {
+            const int Dir=X<destination.center()?-1:1;
+            if(RepeatStep(PC,Dir*2871)) CountryStep=Dir;
+        }
+        if(CountryStep)
+        {
+            SettingsRow=destinationRow;
+            solar::delivery::selectRelative(CountryStep);
+            // Even A -> B -> A while settings are open invalidates an in-flight comparison.
+            solaradvice::ui.market=-1;
+            ++ForecastRevision;
+            ++UpgradeRevision;
+            // Only draft quotes change. Retain the selected positions,
+            // quantities and offers, and never touch a paid receipt.
+            if(Session.stage==solar::Stage::Order && !Session.paid)
+                Session.receipt=solar::quote(Session.cfg,Session.budgetCents);
+            auto& Additions=Session.upgrade;
+            if(Additions.ready && (Additions.phase==solar::UpgradePhase::Idle || Additions.phase==solar::UpgradePhase::Done))
+            {
+                for(auto& Quote:Additions.panelOptions) Quote.priceDelivery();
+                if(Additions.confirmedPanel.priceCents>0) Additions.confirmedPanel.priceDelivery();
+                if(Session.panelMove.offer.priceCents>0) Session.panelMove.offer.priceDelivery();
+                if(Session.replacement.quote.priceCents>0) Session.replacement.quote.priceDelivery();
+            }
+            if(AppView==8 && TestBench.upgradeView())
+            {
+                // Pending upgrades have a frozen comparison quote. Return
+                // to the repriced proposal for another explicit confirmation.
+                CloseLab();
+                UpgradeComparing=false;
+            }
+            else if(AppView==8 && TestBench.demo)
+                LabPrice=solar::economics::estimate(TestBench.originalSetup());
+            UpgradeConfirm=TigoConfirm=false;
+            return true;
+        }
+    }
     if(Reset)
     {
         Settings=Preferences{};
@@ -359,7 +401,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
                 Settings.resolution=(Settings.resolution+Side+6)%6;
                 if(windowFits(Settings.resolution)) break;
             }
-        if(SettingsRow>=7 && Side) SettingsRow=7+(SettingsRow-7+Side+4)%4;
+        if(SettingsRow>=7 && SettingsRow<destinationRow && Side) SettingsRow=7+(SettingsRow-7+Side+4)%4;
         for(int I=0;I<2;++I)
             if(Hit(picture(I))) Settings.look=I;
     }

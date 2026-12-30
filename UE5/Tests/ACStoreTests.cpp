@@ -70,7 +70,7 @@ void maxExpansion(const fs::path& dir,int unit)
     const int packCost=126634;
     assert(first.addAC() && !first.extendAC() && first.acStore==solarbankMaxAC && first.extraPacks==2 &&
            first.extraCents==2*packCost && first.dueCents==148900+2*packCost+(bare.nep()?3790:0) && first.afterWh==21000);
-    assert(first.commissionsMeter() && first.meterId==meterchoice::Id::Solix2 && first.pallet());
+    assert(first.commissionsMeter() && first.meterId==meterchoice::Id::Solix2 && first.pallet() && !first.freightCents);
     Build preview;
     assert(g.acStoreFits(choice,&home) && g.previewUpgrade(first,preview));
     assert(!g.cfg.hasACStore() && !g.cfg.storage() && g.balanceCents==balance);
@@ -105,7 +105,7 @@ void maxExpansion(const fs::path& dir,int unit)
     assert(g.setUpgradePacks(0,bp7000Pack,3));
     const auto extra=g.upgradeOffer(0);
     assert(extra.extendAC() && !extra.addAC() && !extra.commissionsMeter() && extra.quantity==3 &&
-           extra.beforeWh==21000 && extra.afterWh==42000 && extra.dueCents==3*packCost);
+           extra.beforeWh==21000 && extra.afterWh==42000 && extra.dueCents==3*packCost && !extra.freightCents);
     assert(g.previewUpgrade(extra,preview) && g.orderUpgrade(0,&home));
     while(g.upgrade.phase!=Phase::Done) assert(g.nextUpgrade(home));
     assert(g.nextUpgrade(home) && g.cfg.packs==5 && g.cfg.storage()==42000.);
@@ -152,6 +152,7 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     assert(q.valid() && q.addAC() && q.acStore==id && q.from==unit && q.unit==unit);
     assert(!q.includesMeter() && q.commissionsMeter() && !q.creditCents && !q.newPacks() && q.connections()==1);
     assert(!q.beforeWh && q.afterWh==wh[id] && q.priceCents==cents[id] && q.dueCents==cents[id]);
+    assert(!q.freightCents && q.pallet()==(id==0 || maxAC));
     Build preview;
     assert(g.acStoreFits(choice,&l) && g.previewUpgrade(q,preview) && !g.beginReplacement(choice,&l));
     if(site==Site::Fence && (id==1 || id==2))

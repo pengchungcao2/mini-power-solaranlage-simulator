@@ -279,6 +279,11 @@ void optimizer()
 }
 int main()
 {
+    {
+        Build small{Site::Tile,0,0,1},heavy{Site::Tile,0,2,1};
+        const int premium=economics::equipmentCents(heavy)-economics::equipmentCents(small);
+        near(economics::alternative(small,heavy,400.),400.+premium*.01);
+    }
     assert(economics::payback(100.,0.)<0. && economics::payback(100.,-1.)<0. &&
            economics::payback(-10.,10.)<0. && economics::payback(100.,.00001)<0. &&
            economics::payback(100.,std::numeric_limits<double>::quiet_NaN())<0.);

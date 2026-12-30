@@ -15,6 +15,8 @@ inline InputYear inputYear(const ArraySpec& spec,int column=0)
     auto reference=spec;
     reference.applyLimits=false;
     const int policy=std::clamp(column,0,profiles-1);
+    MinuteDay minutes;
+    std::vector<Flow> rows;
     for(int m=0;m<12;++m)
     {
         const MonthShape shape(spec,m);
@@ -22,11 +24,12 @@ inline InputYear inputYear(const ArraySpec& spec,int column=0)
         {
             auto yield=[&](const ArraySpec& b)
             {
-                auto day=production(b,m,nullptr,Irradiance::Typical,d,&shape);
+                const bool capture=policy && b.dcChargeW>0.;
+                auto day=production(b,m,nullptr,Irradiance::Typical,d,&shape,capture?&minutes:nullptr);
                 double value=day.kWh();
-                if(policy && day.dcChargeW>0.)
+                if(capture)
                 {
-                    dispatch(day,policy);
+                    dispatchMinutes(day,policy,minutes,rows);
                     for(const auto& row:day.h) value+=row.captured*.001;
                 }
                 return value;

@@ -712,9 +712,14 @@ void incidents()
         {
             icy=true;
             nearValue(t.pv,reference.pv);
+            const double beforeHail=t.total.pv;
             t.advance(b,self,.5);
+            // Compare at the same clock minute and over the same half hour.
+            // An undamaged array still follows the moving sun during hail.
+            reference.advance(b,self,.5);
             assert(!t.hail);
             nearValue(t.pv,reference.pv);
+            nearValue(t.total.pv-beforeHail,reference.total.pv);
         }
         else
         {

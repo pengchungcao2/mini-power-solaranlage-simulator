@@ -190,7 +190,7 @@ struct Cart
                 const auto sensor=meterprice::exchange(q);
                 if(sensor.kit) return block("UNMAPPED");
                 if((q.unit!=2 && q.unit!=4) || sensor.open || !sensor.separate() ||
-                    q.priceCents!=devicePrices[q.unit]+sensor.extra+q.extraCents+q.cableCents)
+                    q.priceCents!=devicePrices[q.unit]+sensor.extra+q.extraCents+q.cableCents+q.freightCents)
                     return block("MISMATCH");
                 meter(q.proposedMeter());
             }

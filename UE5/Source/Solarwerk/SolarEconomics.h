@@ -53,20 +53,62 @@ inline int equipmentCents(const Build& b)
     }
     return amount+std::popcount(b.tigoMask)*tigoUnitCents;
 }
+// The comparison keeps the original panels, fixings and measured cables.
+// Price the head and meter as part of the panel delivery. Model subsequent
+// expansions as one more shipment, as in the two-battery recommendation.
+inline int trialCharges(const Build& b,int country,bool additionsOnly=false)
+{
+    if(!country) return 0;
+    int charges=0;
+    if(!additionsOnly)
+    {
+        Order kit;
+        kit.panel=b.panel;
+        kit.add(0,Supply::Panel,b.count,0);
+        addPrimaryEquipment(kit,b);
+        if(b.paired() && !b.multiPV())
+        {
+            for(int s=1;s<b.stationCount();++s)
+                kit.add(2,Supply::Device,1,devicePrices[b.stationUnit(s)]);
+            kit.add(2,Supply::Dock,1,interconnects[b.dock].cents,b.dock);
+        }
+        charges=kit.pricing(country).total()-delivery::modules(b.panel,b.count).calculate(0,country).total();
+    }
+    int heaviest=0;
+    if(b.hasACStore())
+    {
+        const auto& ac=acStores[b.acStore];
+        charges+=delivery::tax(ac.cents,country);
+        heaviest=ac.grams;
+    }
+    for(int s=0;s<b.stationCount();++s)
+    {
+        const int n=b.stationPacks(s);
+        if(n<=0) continue;
+        const auto& pack=storagePacks[b.stationPack(s)];
+        charges+=delivery::tax(n*pack.cents,country);
+        heaviest=std::max(heaviest,pack.grams);
+    }
+    if(heaviest) charges+=delivery::Shipment{delivery::Contents::Equipment,1,heaviest}.calculate(0,country).total();
+    return charges;
+}
 inline double estimate(const Build& b)
 {
     const int equipment=equipmentCents(b);
     if(equipment<0 || b.count<1 || b.count>energy::maxPanels) return -1.;
     const auto q=quote(b,baseBudget);
     if(!q.valid()) return -1.;
-    return (q.total-q.groups[2]+equipment)*.01;
+    return (q.total-q.groups[2]+equipment+trialCharges(b,delivery::countryIndex(),true))*.01;
 }
 inline double alternative(const Build& original,const Build& variant,double originalEuros)
 {
     const int a=equipmentCents(original),b=equipmentCents(variant);
     if(a<0 || b<0 || !std::isfinite(originalEuros) || originalEuros<=0. ||
        original.count!=variant.count || original.panel!=variant.panel) return -1.;
-    const double value=originalEuros+(b-a)*.01;
+    // The panel count is unchanged. Both trial kits have one oversized
+    // delivery. Keep all paid delivery costs of an existing system.
+    const int market=delivery::countryIndex();
+    const double value=originalEuros+(b-a+trialCharges(variant,market)-trialCharges(original,market))*.01;
     return value>0.?value:-1.;
 }
 

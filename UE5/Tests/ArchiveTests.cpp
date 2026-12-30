@@ -199,6 +199,7 @@ void relocatedModule(const fs::path& dir)
     assert(b.g.cfg.transposed(0) && b.g.upgrade.history==g.upgrade.history);
     assert(g.switchInstalled(0,Site::Balcony) && g.commitInstalled(a.l));
     assert(g.receipt.total==original && g.upgrade.orders==2 && g.cfg.count==4);
+    for(const auto& move:g.upgrade.history) assert(!move.freightCents);
     assert(a.store(slot) && read(slot)[4]==version && b.open(slot));
     assert(b.g.cfg.retroBalcony() && b.g.cfg.panelSite(0)==Site::Balcony);
     assert(b.g.upgrade.history==g.upgrade.history && b.g.balanceCents==g.balanceCents);
@@ -1682,6 +1683,22 @@ void branches(const fs::path& dir)
     assert(order.y2==0 && order.y3==1 && order.yCents==yPairCents(3));
     assert(b.g.cfg.branchPairs(2)==3 && b.g.cfg.branchPairs(3)==1);
     assert(b.g.balanceCents==before-order.dueCents && b.g.upgrade.history==a.g.upgrade.history);
+    assert(a.g.receipt.freightCents()==9900 && order.freightCents==9900);
+    // Both purchases in a pre-freight save were free to ship. Loading
+    // those receipts must not apply today's price to either purchase.
+    auto& old=b.g.upgrade.history.back();
+    old.priceCents-=old.freightCents;
+    old.dueCents-=old.freightCents;
+    old.freightCents=0;
+    b.g.upgrade.offer=old;
+    b.g.upgrade.spentCents-=9900;
+    b.g.receipt.total-=9900;
+    b.g.balanceCents+=2*9900;
+    b.l.setInvestment(b.g.receipt.total,b.g.upgrade.spentCents);
+    const auto legacy=dir/"BeforeFreight.swa";
+    assert(b.store(legacy) && b.open(legacy));
+    assert(!b.g.receipt.freightCents() && !b.g.upgrade.history.back().freightCents);
+    assert(b.g.balanceCents==a.g.balanceCents+2*9900 && b.g.upgrade.spentCents==order.dueCents-9900);
     ++order.y2;
     assert(!a.store(slot) && read(slot)==read(copy));
     --order.y2;
@@ -1847,7 +1864,7 @@ void solarbankMax(const fs::path& dir)
             assert(std::abs(required.measured-raised.wireLength())<1.e-6);
             assert(std::abs(o.cableCm-required.measured)<1.e-6);
             assert(o.cableCents==cablePlan(required.schedule.cutCm,2).cents+4*mc4Pair+o.acCents);
-            assert(o.dueCents==o.packCents()+o.cableCents && current.balanceCents==before);
+            assert(!o.freightCents && o.dueCents==o.packCents()+o.cableCents && current.balanceCents==before);
             const auto port=maxbank::ac(false,qty);
             assert((raised.acOrigin()-raised.unitAt(port.x,port.y,maxbank::base+port.z)).size()<1.e-6);
             for(int i=0;i<raised.count;++i)

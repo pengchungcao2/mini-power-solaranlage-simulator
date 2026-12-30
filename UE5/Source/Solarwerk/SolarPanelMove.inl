@@ -61,6 +61,7 @@ inline UpgradeOffer moveQuote(const Build& b,const Build& next,int i)
         q.cableCents=plan.cents+2*mc4Pair*paid;
     }
     q.dueCents=q.priceCents=q.mountingCents+q.cableCents;
+    q.priceDelivery();
     return q;
 }
 

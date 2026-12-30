@@ -89,8 +89,10 @@ else
 Label(46,702,Choice.quantity?TEXT("AC-Speicher nutzen den Überschuss beider Anlagen."):TEXT("AC-Speicher am Hausnetz"),18,Snow,959);
 if(Draft.ready())
 {
-    Label(46,740,Local(TEXT("Kosten"))+TEXT("   ")+Euros(Order.dueCents)+TEXT("     ·     ")+
-        Local(TEXT("Verbleibend"))+TEXT("   ")+Euros(SessionNow.balanceCents-Order.dueCents),21,Mint,950);
+    Label(46,740,Local(TEXT("Kosten"))+TEXT("  ")+Euros(Order.dueCents)+TEXT("  (")+
+        Local(TEXT("Versand"))+TEXT(" ")+Euros(Order.charges().shipping)+TEXT("   ·   ")+
+        Local(TEXT("MwSt."))+TEXT(" ")+Euros(Order.charges().vat)+TEXT(")   ·   ")+
+        Local(TEXT("Verbleibend"))+TEXT("  ")+Euros(SessionNow.balanceCents-Order.dueCents),21,Mint,950);
     if(Order.dueCents>SessionNow.balanceCents)
         Label(1050,720,TEXT("Guthaben reicht nicht aus"),22,Soft,330);
     else if(Valid)

@@ -9,6 +9,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -21,10 +22,18 @@ struct Month
     double chargeKWh=0.,dischargeKWh=0.,clippedFullKWh=0.,generationKWh=0.;
     int days=0,fullDays=0,idleDays=0;
 };
+// These prices are for a complete system. A second pack is an optional
+// later upgrade, never an item silently appended to the initial order.
+struct ComparisonRow
+{
+    int unit=-1,pack=-1,costCents=0;
+    double wh=0.,saved=0.,years=-1.;
+    int freightCents=0,vatCents=0;
+};
 struct Option
 {
     Build build;
-    int costCents=0;
+    int costCents=0,freightCents=0,vatCents=0;
     bool affordable=false,uncertain=false,missingCost=false,partialInput=false;
     shopstatus::Status stock=shopstatus::Status::Unknown;
     double pvKWh=0.,gridKWh=0.,usedKWh=0.,exportKWh=0.;
@@ -38,6 +47,7 @@ struct Option
     // Solarbank 4 vs 3 on this array. -1 if this comparison isn't available.
     int priorCents=-1;
     double upgrade=0.,upgradeYears=-1.,maxUpgrade=0.;
+    ComparisonRow plain,expanded;
 };
 struct Result
 {
@@ -88,14 +98,17 @@ inline double payback(int cents,double annual)
 
 // Use the tariff replay's solar-only path. One usable stock starts empty
 // above the unit's reserve and crosses every midnight, including month ends.
-// PV is the mean power of the model hour. Keep the actual order and
-// duration of the household loads inside it, including both autumn 02:00s.
+// Match each minute of generation to the household and update the
+// usable stock before moving to the next minute. Coarser meter readings
+// retain their measured mean. Repeated autumn hours replay the sun clock
+// twice without repeating a reading or resetting the battery.
 inline void annual(Option& option,const usage::Timeline& loads,double price)
 {
     const auto spec=option.build.spec();
     const gridcharge::detail::System system(spec,{});
     gridcharge::detail::Store store;
     gridcharge::Result row;
+    energy::MinuteDay minutes;
     int t=0;
     auto reading=loads.begin();
     for(int m=0;m<12;++m)
@@ -104,30 +117,36 @@ inline void annual(Option& option,const usage::Timeline& loads,double price)
         auto& month=option.monthly[m];
         for(int d=1;d<=weather::days[m];++d)
         {
-            const auto profile=energy::production(spec,m,nullptr,energy::Irradiance::Typical,d,&shape);
+            const auto profile=energy::production(spec,m,nullptr,energy::Irradiance::Typical,d,&shape,&minutes);
             // Full if the usable stock reached 99% at a step boundary.
             const auto full=[&](){return system.cap>0. && store.level()>=.99*system.cap;};
             bool filled=full(),idle=true;
             for(int h=0;h<24;++h,++t)
-            for(;reading!=loads.end() && reading->hour==t;++reading)
             {
-                const auto& pv=profile.h[h];
-                gridcharge::detail::Slot slot{h,price,reading->watts,pv.pv,
-                    spec.dcChargeW>0.?pv.captureW:0.,profile.celsius[h]};
-                slot.hours=reading->minutes/60.;
-                const auto flow=gridcharge::detail::step(system,store,slot,0.,false);
-                gridcharge::detail::book(row,system,slot,flow,0.);
-                option.standbyKWh+=flow.own*.001;
-                month.generationKWh+=flow.solar*.001;
-                month.chargeKWh+=flow.pvCharge*.001;
-                month.dischargeKWh+=flow.output*.001;
-                if(flow.pvCharge>0. || flow.output>0.) idle=false;
-                if(full())
+                const auto setup=storagecycle::prepareSingle(spec.storage,profile.celsius[h],system.pvW,system.ratedOutW);
+                int offset=0;
+                for(;reading!=loads.end() && reading->hour==t;++reading)
+                for(int i=0;i<reading->minutes;++i)
                 {
-                    filled=true;
-                    // Excess above the AC limit, excluding any DC recovered
-                    // by the charger. Export is metered separately.
-                    month.clippedFullKWh+=std::max(0.,slot.extra*slot.hours-flow.pvCharge)*.001;
+                    const auto& pv=minutes[60*h+offset];
+                    if(++offset==60) offset=0;
+                    gridcharge::detail::Slot slot{h,price,reading->watts,pv.pv,
+                        spec.dcChargeW>0.?pv.captureW:0.,profile.celsius[h]};
+                    slot.hours=1./60.;
+                    const auto flow=gridcharge::detail::step(system,store,slot,0.,false,0.,&setup);
+                    gridcharge::detail::book(row,system,slot,flow,0.);
+                    option.standbyKWh+=flow.own*.001;
+                    month.generationKWh+=flow.solar*.001;
+                    month.chargeKWh+=flow.pvCharge*.001;
+                    month.dischargeKWh+=flow.output*.001;
+                    if(flow.pvCharge>0. || flow.output>0.) idle=false;
+                    if(full())
+                    {
+                        filled=true;
+                        // Excess above the AC limit, excluding any DC recovered
+                        // by the charger. Export is metered separately.
+                        month.clippedFullKWh+=std::max(0.,slot.extra*slot.hours-flow.pvCharge)*.001;
+                    }
                 }
             }
             ++month.days;
@@ -166,24 +185,62 @@ inline bool evaluate(Option& p,const usage::Timeline& loads,double price,double 
     return std::isfinite(p.net) && std::isfinite(p.bill);
 }
 
+inline ComparisonRow summary(const Option& p)
+{
+    return {p.build.unit,p.build.pack,p.costCents,p.build.storage(),p.saved,p.years,p.freightCents,p.vatCents};
+}
+
+// Hold the site, panels, inverter, meter, schedule and tariff fixed.
+// Compare the integrated battery to one further compatible battery of
+// the same size, including its standby consumption and charging limits.
+inline void comparePack(Option& p,const usage::Timeline& loads,double price,double fixedAnnual,int horizon,double feed)
+{
+    const auto& b=p.build;
+    if(p.uncertain || p.missingCost || b.storage()<=0. || b.packs || b.paired() || b.hasACStore()) return;
+    for(int k=0;k<storagePackCount;++k)
+    {
+        const auto& pack=storagePacks[k];
+        if(b.stationPackLimit(0,k)<1 || pack.wh!=b.storage() || pack.cents<=0) continue;
+        auto x=std::make_unique<Option>();
+        x->build=b;
+        x->build.pack=k;
+        x->build.packs=1;
+        if(shopstatus::order(x->build)!=shopstatus::Status::Listed || !x->build.systemOK() ||
+           !x->build.layoutOK() || missingPrice(x->build,shopstatus::Status::Listed)) continue;
+        const int base=economics::equipmentCents(b),plus=economics::equipmentCents(x->build);
+        if(base<0 || plus-base!=pack.cents) continue;
+        // The extra battery arrives on a later order. Never reweigh the
+        // modules or charge for the first delivery twice.
+        const delivery::Shipment carton{delivery::Contents::Equipment,1,pack.grams};
+        const auto charges=carton.calculate(pack.cents);
+        x->freightCents=p.freightCents+charges.shipping;
+        x->vatCents=p.vatCents+charges.vat;
+        x->costCents=p.costCents+pack.cents+charges.total();
+        if(evaluate(*x,loads,price,fixedAnnual,horizon,feed)) p.expanded=summary(*x);
+        return;
+    }
+}
+
 // Keep module, electronics, wiring and mounting prices tied to each real
 // order. The premium is the difference of the two complete quotes.
-inline void compare(std::vector<Option>& rows,int first,int horizon)
+inline void compare(std::vector<Option>& rows,int first,int horizon,int end=-1)
 {
+    if(end<0) end=int(rows.size());
     const Option* plain=nullptr;
     const Option* sb3=nullptr;
-    for(int i=first;i<int(rows.size());++i)
+    for(int i=first;i<end;++i)
     {
         const auto& p=rows[i];
         if(p.build.unit==2) sb3=&p;
         if(!p.build.storage() && (!plain || (p.uncertain!=plain->uncertain?!p.uncertain:p.costCents<plain->costCents)))
             plain=&p;
     }
-    for(int i=first;i<int(rows.size());++i)
+    for(int i=first;i<end;++i)
     {
         auto& p=rows[i];
         if(plain && p.build.storage()>0.)
         {
+            if(!plain->uncertain && !plain->missingCost) p.plain=summary(*plain);
             p.compared=true;
             p.lessBoughtKWh=plain->gridKWh-p.gridKWh;
             p.lessSoldKWh=plain->exportKWh-p.exportKWh;
@@ -263,12 +320,14 @@ inline void shortlist(Result& result)
 }
 }
 
+using Batch=void (*)(int,const std::function<void(int)>&);
+
 // Monetary inputs in EUR except the budget and values named *Cents.
 // Fixed first-year projection over horizon years, no grid charging, no
 // discounting or degradation. Feed-in credit is applied once at the meter.
 inline Result run(const Build& house,const usage::Timeline& loads,double price,double fixedAnnual,
                   int budgetCents,int horizon=10,double feed=0.,std::atomic<int>* progress=nullptr,
-                  const std::atomic<bool>* cancelled=nullptr)
+                  const std::atomic<bool>* cancelled=nullptr,Batch batch=nullptr)
 {
     if(progress) progress->store(0,std::memory_order_relaxed);
     if(budgetCents<0 || horizon<=0 ||
@@ -293,14 +352,13 @@ inline Result run(const Build& house,const usage::Timeline& loads,double price,d
     constexpr int perPanel=4*int(std::size(units)),total=panelCount*perPanel;
     int checked=0;
     const auto report=[&]{
-        if(progress) progress->store(std::min(99,checked*100/total),std::memory_order_relaxed);
+        if(progress) progress->store(checked*10/total,std::memory_order_relaxed);
     };
     for(int panel=0;panel<panelCount;++panel)
     {
         if(house.fence()!=(panel==3)) { checked+=perPanel; report(); continue; }
         for(int count=1;count<=4;++count)
         {
-            const int first=int(result.options.size());
             for(int unit:units)
             {
                 if(cancelled && cancelled->load(std::memory_order_relaxed)) return {};
@@ -327,18 +385,49 @@ inline Result run(const Build& house,const usage::Timeline& loads,double price,d
                 auto& p=result.options.emplace_back();
                 p.build=b;
                 p.costCents=game->receipt.total;
+                p.freightCents=game->receipt.freightCents();
+                p.vatCents=game->receipt.charges().vat;
                 p.affordable=game->receipt.affordable();
                 p.stock=shopstatus::order(b);
                 p.missingCost=detail::missingPrice(b,p.stock);
                 const auto plan=pvplan::plan(b);
                 p.partialInput=plan.unknown();
                 p.uncertain=p.stock!=shopstatus::Status::Listed || p.missingCost || !detail::knownLimits(plan);
-                if(!detail::evaluate(p,loads,price,fixedAnnual,horizon,feed)) return {};
             }
-            detail::compare(result.options,first,horizon);
         }
     }
     report();
+    // Order construction is serial. Once the vector is stable, simulations
+    // own separate rows and can run on a bounded number of engine workers.
+    // Ranking and tie-breaking are always in the original catalog order.
+    const int size=int(result.options.size());
+    std::atomic<int> done{0};
+    std::atomic<bool> failed{false};
+    const auto simulate=[&](int i)
+    {
+        if((cancelled && cancelled->load(std::memory_order_relaxed)) || failed.load()) return;
+        auto& p=result.options[i];
+        if(!detail::evaluate(p,loads,price,fixedAnnual,horizon,feed)) { failed=true;return; }
+        detail::comparePack(p,loads,price,fixedAnnual,horizon,feed);
+        const int n=++done;
+        if(progress)
+        {
+            const int now=10+n*89/size;
+            int last=progress->load(std::memory_order_relaxed);
+            while(last<now && !progress->compare_exchange_weak(last,now,std::memory_order_relaxed)) {}
+        }
+    };
+    if(batch && size>1) batch(size,simulate);
+    else for(int i=0;i<size;++i) simulate(i);
+    if(failed || done!=size || (cancelled && cancelled->load(std::memory_order_relaxed))) return {};
+    for(int first=0;first<size;)
+    {
+        const auto& layout=result.options[first].build;
+        int end=first+1;
+        while(end<size && result.options[end].build.panel==layout.panel && result.options[end].build.count==layout.count) ++end;
+        detail::compare(result.options,first,horizon,end);
+        first=end;
+    }
     std::stable_sort(result.options.begin(),result.options.end(),detail::better);
     detail::shortlist(result);
     result.valid=true;

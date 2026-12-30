@@ -78,6 +78,17 @@ struct ElectricVehicle
         cfg.limit=cfg.maxW();
         return true;
     }
+    // Start the reference year from the configured initial charge. Retain
+    // the comparison's plug-in window, never its trips or live meter.
+    bool startReplay(const ElectricVehicle& source)
+    {
+        ElectricVehicle fresh;
+        if(!fresh.configure(source.cfg)) return false;
+        fresh.plugFrom=source.plugFrom;
+        fresh.plugTo=source.plugTo;
+        *this=fresh;
+        return true;
+    }
     void midnight()
     {
         today=Ledger{};

@@ -37,8 +37,12 @@ inline bool windowFits(int I)
     }
     return Wide<=0 || High<=0 || (Resolutions[I].w*Scaling<=Wide+2 && Resolutions[I].h*Scaling<=High+2);
 }
-constexpr Rect slider(int I){ return {640,187.f+62.f*I,400,50}; }
-constexpr Rect adjust(int I,int By){ return {By<0?575.f:1056.f,slider(I).y+3,44,44}; }
+// Destination is a session setting. Keep the existing keyboard indices
+// for audio, graphics, language and tariff controls.
+inline constexpr int destinationRow=11;
+inline constexpr Rect destination{575,172,579,40};
+constexpr Rect slider(int I){ return {640,218.f+52.f*I,400,52}; }
+constexpr Rect adjust(int I,int By){ return {By<0?575.f:1056.f,slider(I).y+4,44,44}; }
 constexpr Rect quality(int I){ return {548.f+154.f*(I==3?-1:I==4?3:I),466,144,44}; }
 constexpr Rect scale(int I){ return {397.f+126.f*I,520,118,42}; }
 constexpr Rect resolution(int I){ return {397.f+126.f*I,574,118,42}; }

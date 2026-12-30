@@ -1,5 +1,5 @@
 MINI POWER  /  SOLARANLAGE SIMULATOR 2027
-Kraftwerk   ·   Win64   ·   1.011
+Kraftwerk   ·   Win64   ·   1.012
 
 SPRACHE  /  LANGUAGE  /  语言
 Windows: F10 oder „Sprache“ im Hauptmenü. Web: Sprachauswahl im Menü
@@ -168,6 +168,9 @@ Abstände im Spiel sind keine Vorgabe für echte Montagesysteme.
 M öffnet die Nachricht der Spedition. Enter bestätigt die Anlieferung.
 
 LIEFERUNG UND MONTAGE
+Unter F10 → Lieferland das Ziel wählen. Beim Start gilt Deutschland.
+Für den Vergleich zählen die geschätzten Kosten einschließlich Versand
+und Mehrwertsteuer. Bereits bezahlte Bestellungen bleiben unverändert.
 E öffnet ein Paket. Nach dem vierten Paket siehst du die gesamte Lieferung.
 1 bis 4 wählen eine Kiste, 0 oder V die Übersicht. Klicke in der Liste auf ein
 Teil für die Nahansicht. Mit der Maus drehen und zoomen, F setzt die Ansicht

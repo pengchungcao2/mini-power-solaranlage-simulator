@@ -69,11 +69,64 @@ inline void panelCurve(const double* row,double rise,double set,int steps,double
     }
 }
 
+// The civil-minute integral of a node's triangular basis. Its radius is
+// at most one minute, so a node can reach only its two adjacent bins.
+inline void minuteNode(MinuteDay& bins,double clock,double radius,double ac,double dc)
+{
+    const int mid=int(clock);
+    const double f=clock-mid;
+    const double left=std::max(0.,radius-f),right=std::max(0.,radius-(1.-f));
+    const double before=left*left/(2.*radius),after=right*right/(2.*radius);
+    const auto deposit=[&](int i,double weight)
+    {
+        auto& bin=bins[std::clamp(i,0,1439)];
+        bin.pv+=ac*weight;
+        bin.captureW+=dc*weight;
+    };
+    if(before>0.) deposit(mid-1,before);
+    deposit(mid,radius-before-after);
+    if(after>0.) deposit(mid+1,after);
+}
+
+// Manual weather presets only have hourly energy. Reconstruct a bounded
+// linear ramp in the illuminated part of each hour. The symmetric slope
+// adds no energy and cannot overshoot either power limit.
+inline void trialMinutes(MinuteDay& bins,const Day& day,const ArraySpec& spec,const Sky& sky,bool dated)
+{
+    const double half=sky.halfDay(),noon=12.+sky.offset;
+    const double rise=dated?noon-half:0.,set=dated?noon+half:24.;
+    for(int h=0;h<24;++h)
+    {
+        const double first=std::max(0.,(rise-h)*60.),last=std::min(60.,(set-h)*60.);
+        if(last<=first) continue;
+        const auto channel=[&](bool dc)
+        {
+            const auto value=[&](int hour){
+                if(hour<0 || hour>=24) return 0.;
+                return dc?day.h[hour].captureW:day.h[hour].pv;
+            };
+            const double mean=value(h)*60./(last-first);
+            if(mean<=0.) return;
+            const double ceiling=(dc?spec.excess(spec.dcInputW):spec.acLimitW)*yieldFactor;
+            const double room=std::max(0.,std::min(mean,ceiling-mean));
+            const double slope=std::clamp(.25*(value(h+1)-value(h-1)),-room,room);
+            for(int i=int(first);i<last;++i)
+            {
+                const double a=std::max(double(i),first),b=std::min(i+1.,last);
+                auto& row=bins[h*60+i];
+                (dc?row.captureW:row.pv)=(b-a)*(mean+slope*(a+b-first-last)/(last-first));
+            }
+        };
+        channel(false);
+        channel(true);
+    }
+}
+
 // Integrate the capped PV and available battery surplus on one clock.
 // Contributions of a node form a triangular hat. Split a hat at a civil
 // hour boundary before adding it to the ledger. Sunrise and sunset are zero.
 inline void meterDay(Day& day,const ArraySpec& spec,const Sky& sky,const double samples[][18],
-                     std::span<const SampleRow> unoptimized={})
+                     std::span<const SampleRow> unoptimized={},MinuteDay* minutes=nullptr)
 {
     const double half=sky.halfDay(), rise=std::max(12.-half,-sky.offset), set=std::min(12.+half,24.-sky.offset);
     if(set<=rise || spec.count<=0) return;
@@ -123,6 +176,7 @@ inline void meterDay(Day& day,const ArraySpec& spec,const Sky& sky,const double 
             }
         };
         const double t=dawn+i*spacing;
+        if(minutes) minuteNode(*minutes,t*60.,spacing*60.,ac*yieldFactor,dc*yieldFactor);
         const int h=int(t);
         const double edge=std::min(t-h,h+1.-t);
         if(edge<spacing)

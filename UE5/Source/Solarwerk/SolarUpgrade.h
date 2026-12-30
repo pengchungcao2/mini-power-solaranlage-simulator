@@ -3,6 +3,7 @@
 #include "SolarDesign.h"
 #include "SolarACLead.h"
 #include "SolarMeterChoice.h"
+#include "SolarMarket.h"
 #include <vector>
 
 namespace solar
@@ -10,7 +11,7 @@ namespace solar
 enum class Site { Fence, Balcony, Wall, Garden, Flat, Tile, Park };
 // The main unit IDs are shared with Build, the original receipt and the HUD.
 // Add-on IDs stay separate. A 4020 AC retains its paired microinverter.
-// Grams are estimates including packaging, solely for the delivery game.
+// Grams are estimates including packaging, used for simulated delivery.
 struct StoragePack
 {
     const char* name;
@@ -98,7 +99,7 @@ namespace retrofit
 // Complete direct-PV kits only. An AC-only battery keeps its microinverter.
 struct Replacement { int unit, grams; };
 inline constexpr Replacement swaps[]={{2,33000},{3,26000},{4,55000},{5,47000},{7,27000},{16,51000},
-                                       {22,58000},{23,27800},{24,58000}};
+                                       {22,58000},{23,28000},{24,58000}};
 constexpr bool storageHead(int id)
 {
     for(const auto& item:swaps) if(item.unit==id) return true;
@@ -141,6 +142,37 @@ struct PanelSlot
     int yaw=0, linePort=-1, station=-1, port=-1;
     bool operator==(const PanelSlot&) const = default;
 };
+namespace delivery
+{
+constexpr int deviceGrams(int unit)
+{
+    // Use the same boxed head in a first order and in a replacement.
+    for(const auto& item:retrofit::swaps) if(item.unit==unit) return item.grams;
+    switch(unit)
+    {
+    case 0: return 3200;
+    case 1: case 17: return 5600;
+    case 6: return 42000+5600; // 4020 AC plus its microinverter
+    case 8: case 9: case 10: case 11: return 41000;
+    case 12: case 13: case 14: case 15: return 141000;
+    case 18: return 11200;
+    case 19: return 8800;
+    case 20: return 21000;
+    case 21: return 169000;
+    case bdm600x: return 2900;
+    case 26: return 21000;
+    case 27: case 28: case 29: return 21000+12000+68000*(unit-26);
+    case solarbankMaxUnit: return 76500;
+    default: return 0;
+    }
+}
+// A new controller with AB3000L is one SKU. A later addition is SKU 12010.
+constexpr int zendureSet(int n)
+{
+    constexpr int prices[]={0,110900,157900,203900,250900};
+    return n>=1 && n<=4?prices[n]:0;
+}
+}
 struct UpgradeOffer
 {
     meterchoice::Id meterId=meterchoice::Id::Legacy;
@@ -165,6 +197,8 @@ struct UpgradeOffer
     double targetU=0.,targetV=0.;
     int acHalfMetres=0,acCents=0,newRuns=0;
     int spareInputs=0, spareWp=0;
+    // This pre-existing archive slot holds all charges outside the goods
+    // subtotal. Use charges() for separate shipping and VAT on receipts.
     int panelCents=0, mountingCents=0, cableCents=0, freightCents=0;
     int y2=0, y3=0, yCents=0; // New pairs only. yCents is included in cableCents.
     int kits=0, stones=0, straps=0, rails=0, midClamps=0, endClamps=0, roofHooks=0, railJoins=0;
@@ -212,31 +246,99 @@ struct UpgradeOffer
         return relocated || maxExpansion()?acCents==aclead::item10108:cableCents==aclead::item10108;
     }
     bool historicAC() const { return (relocated || maxExpansion()) && acHalfMetres>0 && !bought15(); }
-    int packCents() const { return expansion()?priceCents-cableCents:extraCents; }
+    int packCents() const { return expansion()?priceCents-freightCents-cableCents:extraCents; }
     int connections() const { return addPanel()?quantity:newDock()?2:pair() || expansion() || addAC()?1:panels; }
-    bool pallet() const { return grams>=40000 || dockGrams>=40000; }
+    bool zendureKit() const
+    {
+        return unit==23 && extraPack==7 && extraPacks>=1 && extraPacks<=4 &&
+            priceCents-freightCents-cableCents==delivery::zendureSet(extraPacks);
+    }
+    delivery::Shipment shipment() const
+    {
+        if(panelCents>0) return delivery::modules(panel,quantity);
+        if(movesPanel()) return {delivery::Contents::Mounts};
+        // Total weight drives the animation. Service selection depends on
+        // the heaviest individual carton and exact product variant.
+        int largest=dockGrams;
+        if(newPacks()>0 && newPack()>=0 && newPack()<storagePackCount)
+            largest=std::max(largest,storagePacks[newPack()].grams);
+        if(auxiliary())
+        {
+            const int head=quantity?delivery::deviceGrams(unit):0;
+            const int rack=acStore>=0 && acStore<acStoreCount?acStores[acStore].grams:0;
+            if(grams==rack) largest=rack;
+            else largest=grams>=head+rack?std::max(head,rack):head;
+        }
+        else if(addAC()) largest=std::max(largest,acStores[acStore].grams);
+        else if(!expansion())
+        {
+            const int head=delivery::deviceGrams(unit);
+            largest=std::max(largest,newPacks() && head?head:grams);
+        }
+        const bool meter=includesMeter() && unit>=2 && unit<=7 && unit!=3 &&
+            meterId==meterchoice::Id::ShellyPro;
+        return {delivery::Contents::Equipment,1,largest,meter,zendureKit() && extraPacks!=3};
+    }
+    bool pallet() const { return shipment().pallet(); }
+    delivery::Charges pricing(int country) const
+    {
+        auto c=shipment().calculate(0,country);
+        int net=priceCents-freightCents;
+        auto line=[&](int cents)
+        {
+            if(cents>0 && cents<net) { c.vat+=delivery::tax(cents,country); net-=cents; }
+        };
+        line(panelCents);
+        line(mountingCents);
+        line(cableCents);
+        line(dockCents);
+        if(!zendureKit()) line(extraCents);
+        if(shipment().separateMeter) line(10290);
+        c.vat+=delivery::tax(net,country);
+        return c;
+    }
+    delivery::Charges charges() const
+    {
+        return delivery::paid(freightCents,[this](int i){ return pricing(i); });
+    }
+    void priceDelivery()
+    {
+        const int charge=pricing(delivery::countryIndex()).total();
+        priceCents+=charge-freightCents;
+        dueCents+=charge-freightCents;
+        freightCents=charge;
+    }
     bool valid() const
     {
+        // Historical receipts can have zero freight even on heavy deliveries.
+        // Keep their original amount without recomputing it on load.
+        if(grams<0 || grams>1000000 || dockGrams<0 || dockGrams>1000000 ||
+           (freightCents && (freightCents<0 || priceCents<=freightCents || charges().shipping<0))) return false;
+        if(auxiliary())
+            return from>=0 && unit>=0 && !pair() && !expansion() && !dockGrams &&
+                   quantity>=0 && quantity<=2 && (quantity || acStore>=0) &&
+                   !creditCents && dueCents==priceCents && panelCents>=0 && mountingCents>=0 && cableCents>=0 &&
+                   static_cast<long long>(panelCents)+mountingCents+cableCents+freightCents<priceCents;
         if(pair() && unit==solarbankMaxUnit)
             return maxDockPair(from,unit) && dock==0 && station==1 && panels>=1 && panels<=12 &&
                    beforeWh>0 && afterWh>beforeWh && afterWh-beforeWh==7000 && priceCents==dueCents && !creditCents &&
                    dockCents>0 && priceCents>dockCents && dockGrams>0 && grams>0 && !relocated &&
                    meterId==meterchoice::Id::Legacy && acStore==-1 && !acStoreOffset &&
                    panel==-1 && pack==-1 && quantity==1 && !maxPacks && extraPack==-1 && !extraPacks &&
-                   !extraCents && !panelCents && !mountingCents && !freightCents && !cableCents &&
+                   !extraCents && !panelCents && !mountingCents && !cableCents &&
                    !acHalfMetres && !acCents && !newRuns && !cableCm;
         if(movesPanel())
         {
             const auto& at=panelSlots[0];
             return unit>=0 && from==unit && beforeWh==afterWh && !pair() && !expansion() && acStore==-1 &&
                 !relocated && !locked && !extraPacks && !newDock() && meterId==meterchoice::Id::Legacy &&
-                !creditCents && !panelCents && !freightCents && !yCents && !grams && panels>0 && watts>0 &&
+                !creditCents && !panelCents && !yCents && !grams && panels>0 && watts>0 &&
                 site>=Site::Fence && site<Site::Park && station>=0 && linePort>=0 && port>=0 &&
                 at.linePort==linePort && at.station==station && at.port==port &&
                 at.yaw>=0 && at.yaw<360 && std::abs(at.up)<=5000. && std::abs(at.across)<=5000. &&
                 kits==1 && straps==(site==Site::Fence?12:0) && stones==0 && mountingCents>0 &&
                 cableCm>=0. && cableCm<1.e6 && cableCents>=0 && (cableCm>0.)==(cableCents>0) &&
-                dueCents==priceCents && priceCents==mountingCents+cableCents;
+                dueCents==priceCents && priceCents==mountingCents+cableCents+freightCents;
         }
         if(meterId!=meterchoice::Id::Legacy &&
            (!commissionsMeter() || !meterchoice::allowed(meterProfile(),-1,meterId))) return false;
@@ -249,7 +351,7 @@ struct UpgradeOffer
         {
             if((!addAC() && !extendAC()) || !acceptsACStore(from,acStore) || unit!=from || panels<1 ||
                station || creditCents || relocated || priceCents<=0 || priceCents!=dueCents || grams<=0 ||
-               panel!=-1 || dock!=-1 || dockCents || dockGrams || panelCents || mountingCents || freightCents || cableCents>=priceCents)
+               panel!=-1 || dock!=-1 || dockCents || dockGrams || panelCents || mountingCents || cableCents>=priceCents-freightCents)
                 return false;
             const int limit=acStackLimit(acStore,newPack());
             if(extendAC())

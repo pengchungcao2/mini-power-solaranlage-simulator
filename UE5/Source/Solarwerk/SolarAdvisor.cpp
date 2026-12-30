@@ -1,5 +1,6 @@
 #include "SolarAdvisor.h"
 #include "Async/Async.h"
+#include "Async/ParallelFor.h"
 #include "HAL/PlatformFileManager.h"
 #include "HAL/PlatformFile.h"
 #if PLATFORM_WINDOWS
@@ -12,12 +13,23 @@
 
 namespace solaradvice
 {
+// Cap work even on high-core-count PCs to keep the game responsive.
+static void EvaluateRows(int count,const std::function<void(int)>& row)
+{
+    std::atomic<int> nextRow{0};
+    ParallelFor(FMath::Min(4,count),[&](int32)
+    {
+        for(int i=nextRow++;i<count;i=nextRow++) row(i);
+    });
+}
+
 void State::begin(const solar::Build& house)
 {
     if(!ready()) return;
     change(Screen::Busy);
     revision=solar::contract::revision();
     powerRevision=solar::powercontrol::revision();
+    market=solar::delivery::countryIndex();
     thermal=solar::storagecycle::temperatureEnabled();
     pending=MakeShared<Job,ESPMode::ThreadSafe>();
     pending->loads=std::make_shared<const solar::usage::Timeline>(useCsv?csv.intervals:profile.intervals);
@@ -26,7 +38,7 @@ void State::begin(const solar::Build& house)
     AsyncThread([work=pending,plan=house,price,base,feed]()
     {
         work->result=solar::recommend::run(plan,*work->loads,price,base,solar::baseBudget,10,feed,
-                                            &work->progress,&work->cancelled);
+                                            &work->progress,&work->cancelled,EvaluateRows);
         work->done.store(true,std::memory_order_release);
     },8*1024*1024,TPri_Normal);
 }

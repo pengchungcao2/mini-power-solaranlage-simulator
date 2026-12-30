@@ -54,7 +54,21 @@ const energy::Hour& atHour(double h) const
     }
     return profile.h[slot];
 }
-void sampleAuxiliary(const energy::Hour& row,double scale,double extra)
+// Per-panel Wh are metered by hour. Apportion this minute's independent
+// AC and DC channels to those panels without allocating 1440 × 40 entries.
+energy::MinutePower minuteFactors(double h,const energy::Hour& row) const
+{
+    if(!minutePower) return {};
+    const int i=minuteOfDay(h);
+    auto reading=(*minutePower)[i];
+    if(!diffuse.empty())
+    {
+        if(&row==&diffuse[0] && i==minuteOfDay(beamEdges[0])) reading=shoulder[0];
+        if(&row==&diffuse[1] && i==minuteOfDay(beamEdges[1])) reading=shoulder[1];
+    }
+    return {row.pv>0.?reading.pv/row.pv:0.,row.captureW>0.?reading.captureW/row.captureW:0.};
+}
+void sampleAuxiliary(const energy::Hour& row,double scale,double dcScale,double extra)
 {
     joint.sun[0]=pv;
     joint.clip[0]=extra;
@@ -62,8 +76,9 @@ void sampleAuxiliary(const energy::Hour& row,double scale,double extra)
     if(secondCurve)
     {
         const auto& other=secondCurve->atHour(hour);
-        joint.sun[1]=scale*other.pv;
-        joint.clip[1]=scale*other.captureW;
+        const auto weights=secondCurve->minuteFactors(hour,other);
+        joint.sun[1]=scale*other.pv*weights.pv;
+        joint.clip[1]=scale*other.captureW*weights.captureW;
     }
     levelSunW=joint.sun[0]+joint.sun[1];
     const auto* levels=loadseconds::enabled()?&spread():nullptr;
@@ -103,7 +118,7 @@ void sampleAuxiliary(const energy::Hour& row,double scale,double extra)
     pv+=flow.capture[0]+balconyPV;
     if(flow.capture[0]>0.)
     {
-        const double fraction=scale*flow.capture[0]/extra;
+        const double fraction=dcScale*flow.capture[0]/extra;
         for(int i=0;i<spec.count;++i)
             module[i]+=row.capturePart[i]*fraction*(faulted && fault==Fault::Shade && i==affected?.55:1.);
     }

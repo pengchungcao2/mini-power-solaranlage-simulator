@@ -134,13 +134,14 @@ if(Ready)
 {
     const double DC=Price.relocated?Price.cableCm:Draft.wireLength();
     const int ACCharge=Price.bought15()?solar::aclead::item10108:Price.acCents;
-    right(265,TEXT("DC je Pol"),Num(DC*.01,2)+TEXT(" m"),Snow);
-    right(294,TEXT("AC zum Anschluss"),ACRoute(SwapLead),Snow);
-    right(323,TEXT("Gerät mit Zähler"),Euros(Price.priceCents-Price.cableCents),Snow);
-    if(Price.creditCents) right(352,TEXT("Altgerät   ·   50 %"),Euros(-Price.creditCents),Mint);
-    else Label(1040,352,TEXT("Ohne Anrechnung des Altgeräts"),18,Soft,352);
-    right(381,FString::Printf(TEXT("Neue DC-Paare   ·   %d"),Price.newRuns),Euros(Price.cableCents-ACCharge),Snow);
-    right(410,ACCharge?TEXT("AC 15 m zusätzlich"):TEXT("AC-Leitung"),ACCharge?Euros(ACCharge):ACSummary(SwapLead),Snow);
+    right(260,TEXT("DC je Pol"),Num(DC*.01,2)+TEXT(" m"),Snow);
+    right(285,TEXT("AC zum Anschluss"),ACRoute(SwapLead),Snow);
+    right(310,TEXT("Gerät mit Zähler"),Euros(Price.priceCents-Price.freightCents-Price.cableCents),Snow);
+    if(Price.creditCents) right(335,TEXT("Altgerät   ·   50 %"),Euros(-Price.creditCents),Mint);
+    else Label(1040,335,TEXT("Ohne Anrechnung des Altgeräts"),18,Soft,352);
+    right(360,FString::Printf(TEXT("Neue DC-Paare   ·   %d"),Price.newRuns),Euros(Price.cableCents-ACCharge),Snow);
+    right(385,ACCharge?TEXT("AC 15 m zusätzlich"):TEXT("AC-Leitung"),ACCharge?Euros(ACCharge):ACSummary(SwapLead),Snow);
+    right(410,Price.charges().vat?TEXT("Versand & MwSt."):TEXT("Versand"),Euros(Price.freightCents),Snow);
     Box(1040,438,352,1,Edge);
     right(448,TEXT("Zu zahlen"),Euros(Price.dueCents),Mint,true);
 }
