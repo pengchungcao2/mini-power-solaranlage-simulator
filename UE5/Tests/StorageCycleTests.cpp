@@ -1,4 +1,4 @@
-#include "../Source/Solarwerk/SolarLife.h"
+#include "../Source/Solarwerk/SolarGridCharging.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -92,6 +92,34 @@ void testStorageCatalogue()
     assert(p.column==9 && p.count==1);
     equal(sc::roundTrip(p,300.),.835);
 }
+void expansionLimits()
+{
+    struct Limit { int unit,pack; double base,expanded,gridBase,gridExpanded; };
+    const Limit limits[]={
+        {2,1,1800.,3600.,1200.,1200.}, {3,3,1440.,2000.,1000.,1000.},
+        {4,2,2500.,2500.,2500.,2500.}, {5,4,2000.,4000.,2000.,2500.},
+        {16,5,2500.,4000.,2500.,3000.}
+    };
+    for(const auto& l:limits)
+    {
+        Build b{Site::Flat,1,l.unit,4};
+        b.pack=l.pack;
+        const int maxCount=stackLimit(l.unit,l.pack);
+        for(int count:{0,1,maxCount})
+        {
+            b.packs=count;
+            const auto spec=b.spec();
+            const double watts=count?l.expanded:l.base;
+            equal(spec.dcChargeW,watts);
+            equal(spec.acLimitW,800.);
+            equal(gridcharge::device(b).chargeW,count?l.gridExpanded:l.gridBase);
+            auto p=spec.storage;
+            p.thermal=true;
+            p.indoor=false;
+            equal(sc::dispatch(p,26.,.95,watts,800.,5000.,0.).chargeW,watts);
+        }
+    }
+}
 void temperatures()
 {
     assert(sc::temperatureEnabled());
@@ -173,6 +201,7 @@ int main()
     assert(cold.chargeW==0. && cold.dischargeW>0.);
     calibration();
     testStorageCatalogue();
+    expansionLimits();
     temperatures();
     liveAndForecast();
     std::puts("Storage: 39 calibrated records, both paths, limits, climate, live ledger and forecast OK.");

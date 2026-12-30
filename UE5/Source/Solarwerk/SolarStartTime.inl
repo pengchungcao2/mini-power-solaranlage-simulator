@@ -36,7 +36,11 @@ void ASolarPawn::StartTimeInput(APlayerController* PC)
             return;
         }
         if(Trial) { LabLight=-999; LabDrag=-1; }
-        else { ++ForecastRevision; CarStamp=-1; LastCover=-1; }
+        else
+        {
+            if(!Tour.IsValid() && CaptureIndex<0) solar::daily::restart(Session);
+            ++ForecastRevision; CarStamp=-1; LastCover=-1;
+        }
         F={};
         return;
     }
@@ -55,10 +59,11 @@ void ASolarPawn::StartTimeInput(APlayerController* PC)
             F={};
             const auto& B=Session.cfg;
             const auto Mode=Session.settledPolicy;
-            if(!I) Life.advance(B,Mode,1.);
+            const auto Funds=solar::daily::project(Session,!Tour.IsValid() && CaptureIndex<0);
+            if(!I) Life.advance(B,Mode,1.,Funds);
             else if(Life.needsService()) AppView=3;
-            else if(I==2) Life.skipMonth(B,Mode);
-            else Life.skipPeriod(B,Mode,I==1?1:90);
+            else if(I==2) Life.skipMonth(B,Mode,Funds);
+            else Life.skipPeriod(B,Mode,I==1?1:90,Funds);
             return;
         }
     }
@@ -66,7 +71,12 @@ void ASolarPawn::StartTimeInput(APlayerController* PC)
     for(int I=0;I<Form::Fields;++I)
     {
         const auto Field=startField(I),Plus=startAdjust(I,1),Minus=startAdjust(I,-1);
-        if(On(Plus) || On(Minus)) { F.step(I,On(Plus)?1:-1); return; }
+        if(Cursor && (Plus.hit(X,Y) || Minus.hit(X,Y)))
+        {
+            const int Direction=Plus.hit(X,Y)?1:-1;
+            const int N=RepeatStep(PC,Direction*(1100+I),4);
+            if(N) { F.step(I,N*Direction); return; }
+        }
         if(On(Field)) { F.select(I); return; }
         if(Wheel && Cursor && (Field.hit(X,Y) || Plus.hit(X,Y) || Minus.hit(X,Y)))
         { F.step(I,Wheel); return; }

@@ -183,6 +183,30 @@ struct HomeState
     }
 };
 
+void relocatedModule(const fs::path& dir)
+{
+    HomeState a,b;
+    a.start(Site::Tile,1,4);
+    auto& g=a.g;
+    const auto slot=dir/"MovedPanel.swa",copy=dir/"MovedPanelCopy.swa";
+    assert(a.store(slot));
+    const auto version=read(slot)[4];
+    const auto original=g.receipt.total;
+    assert(g.rotateInstalled(0) && g.commitInstalled(a.l));
+    assert(g.cfg.transposed(0));
+    assert(a.store(slot) && read(slot)[4]==version && b.open(slot));
+    assert(b.g.cfg.transposed(0) && b.g.upgrade.history==g.upgrade.history);
+    assert(g.switchInstalled(0,Site::Balcony) && g.commitInstalled(a.l));
+    assert(g.receipt.total==original && g.upgrade.orders==2 && g.cfg.count==4);
+    assert(a.store(slot) && read(slot)[4]==version && b.open(slot));
+    assert(b.g.cfg.retroBalcony() && b.g.cfg.panelSite(0)==Site::Balcony);
+    assert(b.g.upgrade.history==g.upgrade.history && b.g.balanceCents==g.balanceCents);
+    assert(b.store(copy) && read(copy)==read(slot));
+    assert(b.g.switchInstalled(0,Site::Tile) && b.g.commitInstalled(b.l));
+    assert(b.store(copy) && a.open(copy) && !g.cfg.retroBalcony());
+    std::puts("PASS archive: rotation and roof/balcony moves preserve format, invoice and ledger");
+}
+
 void repairIfNeeded(HomeState& state)
 {
     if(state.l.faulted && !state.l.called) assert(state.l.repair(state.l.fault));
@@ -222,6 +246,8 @@ void household(const fs::path& dir)
     ev.mode=EVMode::Cheap;
     assert(l.setEV(ev));
     l.advance(g.cfg,g.settledPolicy,34.75);
+    assert(!l.autoEvents);
+    l.toggleEvents();
     assert(l.trigger(Fault::Trip) && l.callRepair());
     l.advance(g.cfg,g.settledPolicy,.5);
     l.running=false;
@@ -288,8 +314,8 @@ void household(const fs::path& dir)
     assert(b.l.furnishings==1 && b.l.installed==7 && b.l.apps[6].watts==413 && b.l.apps[1].startMinute==13);
     assert(!b.l.running && b.l.rate==6 && b.l.backup && b.l.ev.cfg.mode==EVMode::Cheap && !b.l.ev.total.trips);
     assert(b.l.year==2028 && b.l.month==2 && b.l.day==29 && !b.l.days && Life::minuteOfDay(b.l.hour)==1439);
-    assert(b.l.skipPeriod(b.g.cfg,b.g.settledPolicy,90) && b.l.days==90 && b.l.pendingConnection() && b.l.hail);
-    b.l.advance(b.g.cfg,b.g.settledPolicy,.5);
+    assert(b.l.skipPeriod(b.g.cfg,b.g.settledPolicy,122) && b.l.days==121 && b.l.pendingConnection() && b.l.outage());
+    b.l.advance(b.g.cfg,b.g.settledPolicy,6.);
     assert(b.l.communication());
     assert(a.open(copy) && a.l.days>400 && a.l.incidents>5 && a.l.total.pv>0.);
     std::puts("PASS archive: date reset, leap day, installations, original save, first incident after reload");
@@ -305,6 +331,7 @@ void planning(const fs::path& dir)
     a.buy(-1);
     auto& l=a.l;
     assert(!roof.originalSmallLot && roof.count==5);
+    l.toggleEvents();
     assert(l.autoEvents && l.trigger(Fault::Offline,Life::Connection::Api));
     l.diagnosed=true;
     l.toggleEvents();
@@ -320,7 +347,7 @@ void planning(const fs::path& dir)
     b.l.advance(restored,b.g.settledPolicy,366.*24.);
     assert(!b.l.incident() && b.l.incidents==1 && b.l.total.pv>0.);
     b.l.toggleEvents();
-    b.l.advance(restored,b.g.settledPolicy,43.*24.);
+    b.l.advance(restored,b.g.settledPolicy,60.*24.);
     assert(b.l.outage() && !b.l.called && b.l.repairMinutes==360.);
     assert(b.store(copy) && a.open(copy));
     a.l.advance(a.g.cfg,a.g.settledPolicy,6.);
@@ -576,7 +603,8 @@ void retainedConnection(const fs::path& dir)
     const auto& roof=a.g.cfg;
     const auto mode=a.g.settledPolicy;
     auto& l=a.l;
-    l.advance(roof,mode,43.*24.);
+    l.toggleEvents();
+    l.advance(roof,mode,59.*24.);
     assert(l.communication());
     l.diagnosed=true;
     l.recent={}; // Recreate a pre-trend V5 export for the V4 migration.
@@ -590,8 +618,8 @@ void retainedConnection(const fs::path& dir)
     std::memcpy(bytes.data()+8,&size,sizeof(size));
     repairCRC(bytes);
     write(legacy,bytes);
-    assert(b.open(legacy) && b.l.communication() && b.l.diagnosed && b.l.days==43);
-    b.l.advance(roof,mode,47.*24.+9.);
+    assert(b.open(legacy) && b.l.communication() && b.l.diagnosed && b.l.days==59);
+    b.l.advance(roof,mode,61.*24.+9.);
     assert(b.l.outage() && b.l.pendingConnection() && b.l.diagnosed && b.l.repairMinutes==360.);
     assert(b.store(slot) && a.open(slot) && a.store(copy) && read(slot)==read(copy));
     assert(l.outage() && l.pendingConnection() && !l.communication() && l.diagnosed);
@@ -617,7 +645,7 @@ void retainedConnection(const fs::path& dir)
     const double hours=(677-l.days)*24.+9.-l.hour;
     l.advance(roof,mode,hours);
     b.l.advance(roof,mode,hours);
-    assert(l.days==677 && l.communication() && l.diagnosed && l.incidents==6 && l.repaired==2);
+    assert(l.days==677 && l.communication() && l.diagnosed && l.incidents==5 && l.repaired==1);
     assert(a.store(slot) && b.store(copy) && read(slot)==read(copy));
     l.recent={}; // The following two corruptions target the V5 tail.
     assert(a.store(slot) && read(slot)[4]==5);
@@ -644,7 +672,7 @@ void consumptionHistory(const fs::path& dir)
     const auto& roof=a.g.cfg;
     const auto mode=a.g.settledPolicy;
     assert(l.restart(roof,mode,2028,2,29,1337/60.) && l.startMinute==1337);
-    l.toggleEvents();
+    assert(!l.autoEvents);
     auto add=[&](int kind)
     {
         assert(l.previewDevice(roof,l.items(),kind,livingFloor(roof)) && l.placeDevice(roof));
@@ -721,6 +749,7 @@ void legacyRooms(const fs::path& dir)
         l.advance(g.cfg,g.settledPolicy,2.25);
         if(version<=3) { l.historyComplete=false; l.startMinute=-1; }
         else assert(l.removeDevice(6));
+        if(version<3) l.autoEvents=true; // V1/V2 had no event flag.
         if(version==5)
         {
             assert(l.trigger(Fault::Offline,Life::Connection::Api));
@@ -1260,6 +1289,7 @@ void phoneTrend(const fs::path& dir)
     reject(offset,-1.);
     reject(offset,43.);
     reject(offset+sizeof(double),std::numeric_limits<double>::quiet_NaN());
+    reject(offset+8*sizeof(double),-l.reading(1).load*Life::tariff-1.);
     assert(l.restart(g.cfg,g.settledPolicy,2028,2,29,8.) && !l.recent.count);
     assert(a.store(slot) && read(slot)[4]==7 && b.open(slot) && !b.l.recent.count);
     std::puts("PASS archive: V8 daily history, EV, outage, suspended Wi-Fi, rollover, corruption and date reset");
@@ -1364,7 +1394,7 @@ void combinedStacks(const fs::path& dir)
         ++paidLeads;
     }
     assert(paidLeads==1 && retrofit::owns15(g));
-    const int net=2*devicePrices[2]+devicePrices[4]+interconnects[0].cents+3790+
+    const int net=2*devicePrices[2]+7390+devicePrices[4]+interconnects[0].cents+3790+
                   10*storagePacks[1].cents+5*storagePacks[2].cents-retrofit::deviceCents(g.receipt)/2;
     assert(net==g.upgrade.spentCents && g.balanceCents==g.receipt.remaining()-net);
     assert(archive::save(named.wstring().c_str(),g,l,a.award,L"Drei Speicher"));
@@ -2090,6 +2120,7 @@ int main(int argc,char** argv)
     (void)argv;
 #endif
     household(dir);
+    relocatedModule(dir);
     protect(dir);
     layouts(dir);
     equipment(dir);

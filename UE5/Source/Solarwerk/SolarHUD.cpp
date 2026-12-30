@@ -1,4 +1,7 @@
 #include "SolarRuntime.h"
+#include "SolarAdvisor.h"
+#include "SolarOutletPin.h"
+#include "SolarWidth.h"
 #include "SolarLook.h"
 #include "SolarEconomics.h"
 #include "SolarReadings.h"
@@ -345,6 +348,8 @@ void CutPanel(UCanvas* Surface,FVector2D Origin,FVector2D Span,double Cut,FLinea
     Translucent(Surface,MoveTemp(List));
 }
 }
+
+#include "SolarArrayMap.inl"
 
 void ASolarHUD::Shade(float X,float Y,float W,float H,const FLinearColor& From,const FLinearColor& To)
 {
@@ -1180,13 +1185,34 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
     }
 }
 
+#include "SolarFloorView.inl"
+
 void ASolarHUD::Menu(const ASolarPawn& P)
 {
     using namespace solarui;
     using namespace solarfront;
     using Page=ASolarPawn::Page;
     if(P.Front==Page::Home) {Home(P); return;}
-    Shade(-LeftMargin/Unit,-TopMargin/Unit,712+LeftMargin/Unit,810+TopMargin*2/Unit,rgb(0x10283a,.34f),rgb(0x10283a,0.f));
+    if(P.Front==Page::Equipment && solarwidth::active)
+    {
+#include "SolarWidthPanel.inl"
+        return;
+    }
+    if(P.Front==Page::Equipment && solaradvice::ui.view!=solaradvice::Screen::Off)
+    {
+#include "SolarAdvisorPanel.inl"
+        return;
+    }
+    const auto& InteriorPlan=P.Session.houseEdit;
+    if(InteriorPlan.active && InteriorPlan.page>=2 && !InteriorPlan.tools.preview)
+    {
+        const auto& Lot=P.Session.cfg;
+        const solar::FloorDrawing Map(Lot.design,InteriorPlan.tools.view);
+        ArrayMap(Lot,InteriorPlan.tools.technical,-LeftMargin/Unit,-TopMargin/Unit,
+                 1440+LeftMargin*2/Unit,810+TopMargin*2/Unit,1,0,0,float(Map.scale),Map.px(0.),
+                 .5f*(Map.top+Map.py(solar::apartment::front)));
+    }
+    else Shade(-LeftMargin/Unit,-TopMargin/Unit,712+LeftMargin/Unit,810+TopMargin*2/Unit,rgb(0x10283a,.34f),rgb(0x10283a,0.f));
     const bool Shop=P.Front==Page::Wallet;
     const bool First=P.Front==Page::Location;
     const auto& B=P.Session.cfg;
@@ -1231,7 +1257,11 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         Round(R.x,R.y,R.w,R.h,12,On?Teal:Fixed?Panel:Sub);
         if(On) Box(R.x+12,R.y+R.h-3,R.w-24,3,Mint);
         if(!Fixed) Hover(HotX<R.center()?R.x:R.center(),R.y,R.w*.5f,R.h,12);
-        Typeface(R.center(),R.mid()-10,Value,19.5f,On?Mint:Snow,R.w-(Fixed?14:53),true,1);
+        // Show the compass bearing even between two named directions.
+        if(Index==4)
+            DrawFace(R.center(),R.mid()-10,Local(Value)+FString::Printf(TEXT("  %03d°"),(B.headingDeg+180)%360),
+                     19.5f,On?Mint:Snow,R.w-53,true,1);
+        else Typeface(R.center(),R.mid()-10,Value,19.5f,On?Mint:Snow,R.w-(Fixed?14:53),true,1);
         if(!Fixed) for(int D:{-1,1})
         {
             const float X=R.center()+D*(R.w*.5f-14);
@@ -1258,12 +1288,14 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         {
             const auto H=B.house();
             const double W=H.halfWidth*.02,D=(H.back-H.front)*.01;
-            Box(992,560,400,165,Ink);
+            Box(992,560,400,B.canTrimGarden()?234.f:165.f,Ink);
             Label(1013,582,TEXT("Grundfläche"),19,Soft,117);
             Typeface(1138,577,Num(W*D,1)+TEXT(" m²"),28,Mint,107,false,1);
-            Pick(shellReset,TEXT("Standard"),false,!(B.widthStep||B.depthStep));
+            Pick(shellReset,TEXT("Standard"),false,!(B.widthStep||B.depthStep||B.gardenCut()));
             Input(shellWidth,12,TEXT("Hausbreite"),Num(W,2)+TEXT(" m"));
             Input(shellDepth,13,TEXT("Haustiefe"),Num(D,2)+TEXT(" m"));
+            if(B.canTrimGarden())
+                Input(gardenDepth,14,TEXT("Vorgartentiefe"),Num((H.front-B.gardenEdge())*.01,2)+TEXT(" m"));
         }
         if(P.CareerMode)
         {
@@ -1330,13 +1362,14 @@ void ASolarHUD::Menu(const ASolarPawn& P)
             B.map0KW(),*Num(B.pvLimitW()*.001),*Num(solar::mapSeries::model[B.map0Index()].efficiency)):
             B.solarbankMax()?TEXT("7 kWh   ·   3 MPPT   ·   8–20 Module   ·   10 kWp"):
             B.nep()?TEXT("2 × 250 Wp   ·   600 VA AC   ·   2 MPPT"):
+            B.hiBatteryX()?TEXT("PV 4 × 1000 W · Netz 800 W · Insel 2500 W"):
             B.sunEnergyXT()?TEXT("4 × 625 W PV   ·   800 W AC   ·   5.024 Wh"):
             B.unit==23?TEXT("4 × 750 W PV   ·   800 W AC   ·   2.400 Wh"):
             B.unit==3?TEXT("4 × 660 W PV   ·   800 W AC   ·   1.920 Wh"):
             B.groupedPV()?(B.unit==2?TEXT("4 MPPT   ·   max. 3.600 W PV"):TEXT("4 MPPT   ·   max. 5.000 W PV")):
             B.huawei()?TEXT("15 kW AC   ·   max. 22,5 kWp PV"):
             !B.needsMeter()?TEXT("Spielmodell   ·   insgesamt 800 W AC"):TEXT("Montagesystem");
-        Label(77,462,Info,17,B.solarbankMax() || B.sunEnergyXT() || B.groupedPV() || B.huawei() || !B.needsMeter()?Mint:Soft,385);
+        Label(77,462,Info,17,B.hiBatteryX() || B.solarbankMax() || B.sunEnergyXT() || B.groupedPV() || B.huawei() || !B.needsMeter()?Mint:Soft,385);
         Label(77,492,B.park()?TEXT("Danach 600 Module je PV-Feld"):Mounts[Level],19,Snow,382);
         if(B.count>=1)
         {
@@ -1371,7 +1404,11 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         }
         if(B.needsMeter())
         {
-            Label(77,528,B.solarbankMax()?TEXT("Smart Meter · nur im Spiel kostenlos"):TEXT("Smart Meter inklusive"),17,Mint,382);
+            const auto SensorPrice=solar::meterprice::initial(B);
+            const FString SensorNote=SensorPrice.open?FString(TEXT("Smart Meter   ·   "))+Local(TEXT("Preis offen")):
+                SensorPrice.separate()?FString(TEXT("Smart Meter   + "))+Euros(SensorPrice.separate()):
+                FString(B.solarbankMax()?TEXT("Smart Meter · nur im Spiel kostenlos"):TEXT("Smart Meter inklusive"));
+            Label(77,528,SensorNote,17,SensorPrice.open?Warn:Mint,382);
             Label(77,553,MeterName(B),20,Snow,382);
         }
         const auto Coins=FString::Printf(TEXT("Münzen einlösen    ·    %d"),C.coins);
@@ -1582,9 +1619,46 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
             (!StoreLead.allowed() || StoreLead.cents>HomeLead.cents ||
              (!HomeLead.cents && StoreLead.state==solar::aclead::State::Unavailable));
         const auto& ActiveLead=ShowStore?StoreLead:HomeLead;
-        const auto Prefix=ShowStore?FString(TEXT("Speicher")):FString(TEXT("AC "))+Place;
-        Button({AC.x,AC.y,AC.w,AC.h},Prefix+TEXT(" · ")+ACRoute(ActiveLead)+TEXT(" · ")+ACSummary(ActiveLead),
-               B.design.acFloor!=solar::Face::Auto);
+        const bool FixedAC=ActiveLead.state==solar::aclead::State::Fixed;
+        const auto Name=Local(FixedAC?TEXT("AC-Anschluss"):TEXT("Steckdose"))+TEXT(" · ")+Local(Place);
+        const auto Prefix=ShowStore?Local(TEXT("AC-Speicher"))+TEXT(" · "):FString();
+        Round(AC.x,AC.y,AC.w,AC.h,9,Ink);
+        if(!PlayerView.PlanHelp) Hover(AC.x,AC.y,AC.w,AC.h,9);
+        DrawFace(AC.x+13,AC.y+7,Name,18,Mint,164,false,1);
+        Typeface(AC.x+183,AC.y+8,TEXT("Standort ändern"),16,Mint,129,false,1);
+        Arrow(AC.x+AC.w-17,AC.y+18,6,Mint);
+        DrawFace(AC.x+13,AC.y+34,Prefix+Local(ACRoute(ActiveLead))+TEXT(" · ")+Local(ACSummary(ActiveLead)),
+                 17,ACReachable?Snow:Warn,AC.w-26,false,1);
+        const auto Pin=solarrun::LocateSocket(PC,B,PlayerView.PlanningFace);
+        if(Pin.tag.w>0 && !PlayerView.PlanHelp)
+        {
+            const auto& R=Pin.tag;
+            const auto Tone=ACReachable?Mint:Warn;
+            const float X=R.center(),Y=R.mid();
+            Line(X,Y,Pin.x,Pin.y,4.f,Ink);
+            Line(X,Y,Pin.x,Pin.y,2.f,Tone);
+            if(Pin.edge)
+            {
+                const float Length=std::hypot(Pin.x-X,Pin.y-Y);
+                const float DX=(Pin.x-X)/Length,DY=(Pin.y-Y)/Length;
+                for(float S:{-1.f,1.f})
+                {
+                    const float U=Pin.x-10*DX+S*7*DY,V=Pin.y-10*DY-S*7*DX;
+                    Line(Pin.x,Pin.y,U,V,6.f,Ink);
+                    Line(Pin.x,Pin.y,U,V,3.f,Tone);
+                }
+            }
+            else
+            {
+                Round(Pin.x-7,Pin.y-7,14,14,7,Ink);
+                Round(Pin.x-4,Pin.y-4,8,8,4,Tone);
+            }
+            Round(R.x,R.y,R.w,R.h,11,Ink);
+            Hover(R.x,R.y,R.w,R.h,11);
+            Round(X-26,Y-10,20,20,10,Tone);
+            for(float S:{-1.f,1.f}) Round(X-18+S*3.5f,Y-2,4,5,2,Ink);
+            Typeface(X+12,Y-10,TEXT("AC"),18,Tone,29,true,1);
+        }
     }
     if(!G.landscaping && (!G.wiring || B.endsIndoors(WireOwner)) && (B.has(solar::Face::EG) || B.has(solar::Face::OG)))
     {
@@ -1680,6 +1754,12 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         Right=PanelPlan?TEXT("Fläche füllen"):B.ballast()?TEXT("+ 15° drehen"):TEXT("Rechts anlegen");
     }
     FString Part=Device?DeviceName(B):FString(G.landscaping?TEXT("Objekt wählen"):Modules[B.panel]);
+    if(G.landscaping && G.prop>=0 && G.prop<B.items && B.decor[G.prop].tree())
+    {
+        Part=TEXT("L + links ziehen   ·   Baum skalieren");
+        const auto& Tree=B.decor[G.prop];
+        Hint=FString::Printf(TEXT("%s m    ·    %d %%"),*Num(Tree.height()*.01,1),Tree.scalePct);
+    }
     if(!B.park() && !Device && !G.landscaping && I>=0 && I<B.count)
     {
         const int Group=solarpvtext::Focus(PVInputs,I);
@@ -1722,7 +1802,7 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         const auto Point=B.outletAnchor();
         const int Shorten=FMath::Max(B.acLead(Point).shortenCm(),
             B.hasACStore()?B.acStoreLead(Point).shortenCm():0);
-        Status=Shorten?FString::Printf(TEXT("AC · %d cm zu lang"),Shorten):FString(TEXT("AC-Leitung prüfen"));
+        Status=Shorten?FString::Printf(TEXT("%d cm zu lang"),Shorten):FString(TEXT("AC-Leitung prüfen"));
     }
     else if(!Ready) Status=TEXT("Abstand und Fläche prüfen");
     else if(Total<0.) Status=TEXT("Leitung blockiert");
@@ -1755,7 +1835,14 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     }
     Box(56,550,341,1,Edge);
     if(!Valid) Round(total.x,total.y,total.w,total.h,9,Panel);
-    Typeface(total.center(),total.mid()-11,Status,22,Valid?Mint:Warn,329,true,1);
+    if(!ACReachable && Draft && !G.landscaping)
+    {
+        if(!PlayerView.PlanHelp) Hover(total.x,total.y,total.w,total.h,9);
+        DrawFace(total.x+12,total.mid()-10,Local(TEXT("AC-Anschluss wählen"))+TEXT(" · ")+Local(Status),
+                 18,Warn,total.w-48,false,1);
+        Arrow(total.x+total.w-18,total.mid(),7,Warn);
+    }
+    else Typeface(total.center(),total.mid()-11,Status,22,Valid?Mint:Warn,329,true,1);
     Round(order.x,order.y,order.w,order.h,10,Valid?Gold:Sub);
     if(Valid && !PlayerView.PlanHelp) Hover(order.x,order.y,order.w,order.h,10);
     const auto Action=InputBlocked?FString(TEXT("Anschluss nicht zulässig")):
@@ -1785,6 +1872,14 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         Label(473,417,Draft && B.meterSwitchable()?TEXT("Z   Zähler      Strg + Z   Rückgängig      Enter   Weiter"):
               TEXT("Strg + Z   Rückgängig      Enter   Weiter"),18,Snow,470);
         Label(473,460,TEXT("F1 oder klicken zum Schließen"),17,Mint,470);
+    }
+    else if(B.needsMeter() && (meter.hit(HotX,HotY) ||
+        (FParse::Param(FCommandLine::Get(),TEXT("SolarMeterPreview")) && FCString::Stristr(FCommandLine::Get(),TEXT("-SolarCapture=beratung")))))
+    {
+        const float MeterLeft=451.f;
+        const int MeterUnit=B.unit,MeterAC=B.acStore,MeterDock=B.dock;
+        const auto MeterId=B.meterId;
+#include "SolarMeterInfo.inl"
     }
 }
 
@@ -1848,7 +1943,11 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
         const bool Switchable=B.meterSwitchable();
         if(Switchable) Hover(M.x,M.y,M.w,M.h);
         Label(87,M.y+5,Switchable?TEXT("Z   ·   Passende Zähler wechseln"):TEXT("Im Set enthalten   ·   Zähler festgelegt"),17,Mint,373);
-        Label(87,M.y+27,MeterName(B),19,Snow,373);
+        const auto SensorPrice=solar::meterprice::initial(B);
+        const FString Suffix=SensorPrice.open?FString(TEXT("   ·   "))+Local(TEXT("Preis offen")):
+            SensorPrice.kit?FString(TEXT("   ·   "))+Local(TEXT("im Set")):
+            SensorPrice.separate()?FString(TEXT("   + "))+Euros(SensorPrice.separate()):FString();
+        Label(87,M.y+27,MeterName(B)+Suffix,19,SensorPrice.open?Warn:Snow,353);
         if(Switchable) Arrow(M.x+M.w-23,M.mid(),8,Mint);
     }
     Box(78,510,418,1,Edge);
@@ -1882,6 +1981,14 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
         Label(1073,661,B.maxWallMount()?TEXT("Am Wandsockel sind bis zu 3 BP7000 möglich"):
                 TEXT("Auf dem Boden oder auf einem geeigneten Sockel aufstellen"),17,Mint,597,true);
     }
+    if(B.needsMeter() && meterOrder.hit(HotX,HotY))
+    {
+        const float MeterLeft=544.f;
+        const int MeterUnit=B.unit,MeterAC=B.acStore,MeterDock=B.dock;
+        const auto MeterId=B.meterId;
+#include "SolarMeterInfo.inl"
+        return;
+    }
     if(Detail<0) { InvestmentPreview(P); return; }
     auto Matches=[&](int I)
     {
@@ -1905,7 +2012,9 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
         const auto Quantity=Row.byLength()?Num(Row.amount*.5)+TEXT(" m"):FString::Printf(TEXT("%d ×"),Row.amount);
         Label(573,Y,Quantity,18,Mint,76);
         Label(655,Y,LineName(Row,B),19,Snow,390);
-        if(Row.cents==0) Label(1073,Y,Detail==1?TEXT("im Set"):
+        if(Row.kind==solar::Supply::SmartMeter && solar::meterprice::initial(B).open)
+            Label(1073,Y,TEXT("Preis offen"),18,Warn,117);
+        else if(Row.cents==0) Label(1073,Y,Detail==1?TEXT("im Set"):
             Row.kind==solar::Supply::SmartMeter && B.solarbankMax()?TEXT("0 € im Spiel"):TEXT("inklusive"),18,Mint,117);
         else Label(1073,Y,Euros(Row.cents),19,Soft,117);
         Y+=Step;
@@ -2578,7 +2687,7 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     const double Credit=Year?Year->annual:solar::wholeEuros(Used);
     auto Monthly=[&](int Index){ return Year?Year->monthlyPV[Index]:B.park()?G.kWhMonth(Index):0.; };
     auto Value=[&](double Amount,const TCHAR* Unit){return Available?Num(Amount,0)+Unit:FString(TEXT("…"));};
-    const bool Next=PlayerView.CareerMode && G.score()>=70 && int(B.site)<5;
+    const bool Next=PlayerView.NextJob()>=0;
     auto Button=[&](solarfront::Rect R,const FString& Title,bool Main=false,bool Green=false)
     { Chip(R.x,R.y,R.w,R.h,Title,Main,Green); };
     // Score card after research/art/direction (screen s4): tracked caps for
@@ -3147,6 +3256,23 @@ void ASolarHUD::DrawHUD()
         return;
     }
     const auto& G=PlayerView->Session;
+    if(PlayerView->NextJobPrompt && PlayerView->NextJob()>=0)
+    {
+        using namespace solarfront;
+        dockPlan=DockPlan{};
+        if(G.celebration>0.) Celebrate(*PlayerView);
+        const auto& Card=jobPrompt;
+        Round(Card.x,Card.y,Card.w,Card.h,24,Ink);
+        const int Destination=PlayerView->NextJob();
+        const FString Completed=Local(TEXT("Auftrag abgeschlossen"))+
+            FString::Printf(TEXT("   ·   %d / 100 "),G.score())+Local(TEXT("Punkte"));
+        DrawFace(Card.center(),Card.y+20,Completed,19,Mint,Card.w-52,true,1);
+        Typeface(Card.center(),Card.y+51,TEXT("Zum nächsten Auftrag wechseln?"),30,Snow,Card.w-52,true,1);
+        Chip(jobStay.x,jobStay.y,jobStay.w,jobStay.h,TEXT("Dauerbetrieb"),false,false);
+        const FString ContinueText=Local(TEXT("Weiter"))+TEXT("   ·   ")+Local(Sites[Destination]);
+        Chip(jobContinue.x,jobContinue.y,jobContinue.w,jobContinue.h,ContinueText,true,false);
+        return;
+    }
     if(G.crewLeft>0. && !PlayerView->Paused)
     {
         const TCHAR* TaskName=G.canFinishPanels()?TEXT("Module platzieren"):G.rigging()?PieceName(G.rig.active().type):

@@ -158,6 +158,8 @@ void household()
     assert(h.setEV(c));
     h.stored=1530.;
     h.advance(g.cfg,self,2.);
+    assert(!h.autoEvents);
+    h.toggleEvents();
     const auto start=h;
     const auto r=f.cache.live(g,self,h);
     near(r.saved,h.total.euro());

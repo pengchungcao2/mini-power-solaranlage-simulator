@@ -10,7 +10,7 @@
             const auto Bay=Custom?Plan::stairs(Design):Plan::stair;
             const int FrameTone=solar::exterior::frame(Design.frame,White);
             const bool RearCut=Editing && std::abs(G.houseEdit.tools.yaw)>90.;
-            const bool Stairwell=Custom && Stairs && Upper;
+            const bool Stairwell=Stairs && Upper;
             // Leave an opening through both the slab and the finish. Trim
             // intersected planks instead of putting steps on top of them.
             auto Slab=[&](double X,double Y,double Z,double D,double W,double H,int Tone)
@@ -67,45 +67,39 @@
                             const int Shade=(int(X)+Row)%5;
                             const int Tone=Stone?(Shade?Sand:0xbab9b1):
                                 Zone?(Shade?Finish:0xb88d66):(Shade?Oak:0xa5734c);
-                            Block(X+D*.5,Y,-.45,D-.34,W-.34,.9,Tone);
+                            Slab(X+D*.5,Y,-.45,D-.34,W-.34,.9,Tone);
                             X+=D;
                         }
                     }
                 }
                 // Low front and side sections reveal the furniture from above.
                 const double Y=Side*(HalfWidth+7.5);
-                Block(Centre,Y,22.,Depth,15.,44.,Shell);
+                Block(Centre,Y,26.,Depth,15.,36.,Shell);
                 Block(Centre,Y,44.5,Depth,15.,1.,White);
-                Block(Centre,Side*(HalfWidth+(Custom?.53:-.6)),4.,Depth,1.2,8.,White);
+                Block(Centre,Y,4.,Depth,15.,8.,White);
                 if(Custom)
                 {
                     constexpr auto Entry=solar::living[9];
-                    const double Start=Side<0?-HalfWidth-15.:Entry.hi;
-                    const double End=Side<0?Entry.lo:HalfWidth+15.;
+                    constexpr double Post=5.;
+                    const double Start=Side<0?-HalfWidth-15.:Entry.hi+Post;
+                    const double End=Side<0?Entry.lo-Post:HalfWidth+15.;
                     const double U=Plan::front-7.5;
                     Block(U,(Start+End)*.5,7.,15.,End-Start,14.,Shell);
                     Block(U,(Start+End)*.5,14.6,15.,End-Start,1.2,White);
-                    Block(U,(Side<0?End:Start)+Side*2.5,10.,15.2,5.,20.,FrameTone);
+                    Block(U,(Side<0?Entry.lo:Entry.hi)+Side*Post*.5,7.6,15.,Post,15.2,FrameTone);
                     continue;
                 }
-                Block(37.5,Side*307.+22.,7.,15.,Side<0.?570.:482.,14.,Shell);
-                if(RearCut) continue;
-                // Recessed paired windows on the far wall. No sill protrudes
-                // into a movable object's footprint.
-                const double V=Side*480.;
-                Block(1086.,V,137.,5.,142.,135.,FrameTone);
-                Block(1082.8,V,137.,1.5,131.,123.,0x96b7bf);
-                Block(1081.,V,137.,2.,4.,124.,FrameTone);
-                Block(1081.,V,73.,3.,139.,5.,Oak);
-                for(int Slat=0;Slat<6;++Slat) Block(1080.,V,203.-Slat*3.,2.,143.,2.2,Linen);
+                constexpr auto Entry=solar::living[9];
+                const double Start=Side<0?-HalfWidth:Entry.hi;
+                const double End=Side<0?Entry.lo:HalfWidth;
+                Block(37.5,(Start+End)*.5,7.,15.,End-Start,14.,Shell);
             }
             if(RearCut)
                 Block(Rear+7.5,0.,22.,15.,Width+30.,44.,Shell);
-            else if(Custom)
+            else
             {
 #include "SolarRearWall.inl"
             }
-            else Block(Rear+7.5,0.,113.,15.,Width+30.,226.,Shell);
             Block(Rear+7.5,0.,RearCut?45.:227.,15.,Width+30.,2.,White);
             Block(95.,24.,.15,78.,81.,.3,Oat);
             for(int I=0;I<13;++I) Block(95.,-12.+I*6.,.34,72.,1.2,.08,Timber);
@@ -113,16 +107,6 @@
             {
                 const bool MarkSections=Editing && G.houseEdit.page==2;
 #include "SolarPartitions.inl"
-                if(MarkSections && G.houseEdit.tools.dimensions)
-                {
-                    auto DoorStroke=[&](double X,double Y,double EndX,double EndY,double Pen,int Tone)
-                    {
-                        const double DX=EndX-X,DY=EndY-Y;
-                        Part(At((X+EndX)*.5,(Y+EndY)*.5,.20),FVector(std::sqrt(DX*DX+DY*DY)+.18,Pen,.20),
-                             Tone,FQuat(FVector::UpVector,std::atan2(DY,DX)));
-                    };
-#include "SolarDoorSweep.inl"
-                }
             }
             else
             {
@@ -132,21 +116,24 @@
                 {
                     const double X=(Segment.left+Segment.right)*.5;
                     const double Y=(Segment.lo+Segment.hi)*.5;
-                    const double D=Segment.right-Segment.left,W=Segment.hi-Segment.lo;
-                    const double H=W>D?Plan::wallTop:74.;
-                    Block(X,Y,H*.5,D,W,H,Shell);
-                    Block(X,Y,H+1.,D+1.,W+1.,2.,Oak);
-                    Block(X,Y,4.,D+1.,W+1.,8.,White);
+                    const double D=Segment.right-Segment.left;
+                    const bool MainWall=Segment.lo==-Plan::jamb && Segment.hi==Plan::jamb;
+                    // The two jambs occupy the last 5 cm of the wall, including its cap.
+                    const double W=Segment.hi-Segment.lo-(MainWall?10.:0.);
+                    const double H=MainWall?Plan::wallTop:74.;
+                    Block(X,Y,(H+8.)*.5,D,W,H-8.,Shell);
+                    Block(X,Y,H+1.,D,W,2.,Oak);
+                    Block(X,Y,4.,D,W,8.,White);
                 }
                 if(Living)
                 {
-                    // Give the built-in wall units a solid back above the cut.
-                    Block(Plan::spine,-184.,167.,15.,302.,90.,Shell);
-                    Block(Plan::spine,12.,148.,15.,62.,52.,Shell);
+                    // Above the cutaway only the distribution panel needs
+                    // backing. Start above the wall cap, clear of the bed.
+                    Block(Plan::spine,12.,149.,15.,62.,50.,Shell);
                 }
                 for(double S:{-1.,1.})
                 {
-                    Block(Plan::spine,S*(Plan::jamb-2.),67.,17.,5.,134.,Timber);
+                    Block(Plan::spine,S*(Plan::jamb-2.5),(Plan::wallTop+2.)*.5,15.,5.,Plan::wallTop+2.,Timber);
                     Block(Plan::spine,S*491.,.15,15.,158.,.3,Timber);
                 }
                 Block(859.,0.,.15,108.,14.,.3,Timber);
@@ -157,24 +144,28 @@
                 // On the landing the descending treads recede into shadow.
                 const double Run=(Bay.right-Bay.left)/11.;
                 const double Y=(Bay.lo+Bay.hi)*.5;
+                // Keep both 6 cm strings inside the opening and clear of
+                // the 105 cm treads. Centre posts over the same supports.
+                constexpr double StringWidth=6.;
+                const double RailOffset=(Bay.hi-Bay.lo-StringWidth)*.5;
                 if(Stairwell)
                 {
                     Block((Bay.left+Bay.right)*.5,Y,-23.5,Bay.right-Bay.left,Bay.hi-Bay.lo,2.,Graphite);
                     for(double S:{-1.,1.})
-                        Block((Bay.left+Bay.right)*.5,Y+S*55.25,-11.,Bay.right-Bay.left,7.5,23.,Timber);
+                        Block((Bay.left+Bay.right)*.5,Y+S*RailOffset,-11.25,Bay.right-Bay.left,StringWidth,22.5,Timber);
                 }
                 for(int I=0;I<11;++I)
                 {
                     const double X=Bay.right-(I+.5)*Run, H=(I+1)*11.;
                     const int Tone=Upper?(I<4?0x5c4637:I<8?Timber:Oak):Oak;
-                    const double Top=Stairwell?(I-10)*1.95:Upper?2.:H;
+                    const double Top=Stairwell?(I-10)*1.95:H;
                     const double Bottom=Stairwell?-22.5:0.;
                     Block(X,Y,(Top+Bottom)*.5,Run-.25,105.,Top-Bottom,Tone);
                     Block(X+Run*.5-1.,Y,Top+(Upper?.1:0.),2.,105.,1.,Upper?Oak:Linen);
                 }
                 for(double S:{-1.,1.})
                 {
-                    const double V=Y+S*54.;
+                    const double V=Y+S*RailOffset;
                     for(int I=0;I<=5;++I)
                     {
                         const double X=Bay.right-4.-I*50., H=Upper?74.:68.+I*22.;

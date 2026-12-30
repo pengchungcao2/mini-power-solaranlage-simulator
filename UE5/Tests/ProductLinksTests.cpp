@@ -78,6 +78,8 @@ int main()
     start(6);more(solar::Supply::Inverter);more(solar::Supply::SmartMeter,8);check(current(pawn),{&p_hiAC,&p_hms4,&p_pro});
     start(2);more(solar::Supply::Dock);more(solar::Supply::SmartMeter,2);check(current(pawn),{&p_solix,&p_dock,&p_gen2});
     start(4);more(solar::Supply::SmartMeter,11);check(current(pawn),{&p_solix4,&p_anker});
+    start(4);order.rows[0].cents=149890;more(solar::Supply::SmartMeter,2);check(current(pawn),{&p_solix4kit});
+    assert(std::wstring_view(p_solix4kit.url).ends_with(L"?variant=53357464158555"));
     for(int id:{9,20,25,26}){start(3);more(solar::Supply::SmartMeter,id);check(current(pawn),{&p_zen});}
     const Product* packs[]={nullptr,&p_bp2700,&p_bp5000,&p_ab2000l,&p_hb4020s,&p_stream5000,&p_sxtb500,&p_ab3000l,&p_bp7000};
     for(int k=1;k<solar::storagePackCount;++k){
@@ -94,6 +96,6 @@ int main()
     pawn.MaterialsOpen=false;check(current(pawn),{});pawn.MaterialsOpen=true;
     pawn.enabled=false;check(current(pawn),{});pawn.enabled=true;
     pawn.Session.paid=true;pawn.AppView=6;pawn.UpgradePlan=4;check(current(pawn),{});
-    assert(seen.size()==40);
+    assert(seen.size()==41);
     std::printf("PASS: %d selections, %zu distinct products, %d control bounds.\n",checks,seen.size(),boxes);
 }

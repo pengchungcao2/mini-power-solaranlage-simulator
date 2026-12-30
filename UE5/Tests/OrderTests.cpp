@@ -10,6 +10,10 @@ int projects=0, actions=0;
 
 void pricing()
 {
+    static_assert(devicePrices[0]==10500 && devicePrices[1]==21900 && devicePrices[2]==76900 &&
+        devicePrices[4]==146900 && devicePrices[5]==91900 && devicePrices[6]==89900 && devicePrices[7]==64900);
+    static_assert(modulePrices[0]==7800 && modulePrices[2]==7000);
+    static_assert(devicePrices[19]==devicePrices[0]+devicePrices[17]);
     const double shared[]={450.,550.}, longCut[]={3000.,2000.};
     const double split[]={1400.,1300.,1200.,1100.};
     const double twoLong[]={11000.,15000.}, tooLong[]={20001.};
@@ -175,8 +179,10 @@ void project(Site site,int panel,int unit,bool isFree)
     assert(g.reviewOrder() && g.stage==Stage::Order && !g.editing);
     assert(!g.reviewOrder() && g.balanceCents==initial && !g.paid);
     const auto fullPrice=g.receipt.total;
+    const auto originalSensor=meterprice::initial(g.cfg);
     assert(g.cfg.needsMeter()==meter && g.receipt.hasMeter()==meter);
-    assert(g.switchMeter()==meter && g.receipt.meterLan==meter && fullPrice==g.receipt.total);
+    assert(g.switchMeter()==meter && g.receipt.meterLan==meter);
+    assert(g.receipt.total==fullPrice-originalSensor.extra+meterprice::initial(g.cfg).extra);
     if(meter)
     {
         g.cfg.meterLan=false;
@@ -205,7 +211,8 @@ void project(Site site,int panel,int unit,bool isFree)
         if(row.kind==Supply::SmartMeter)
         {
             const auto chosen=isFree?meterchoice::next(unit,-1):meterchoice::Id::ShellyPro;
-            assert(row.amount==1 && row.cents==0 && row.number==int(chosen) && !row.cable());
+            assert(row.amount==1 && row.cents==meterprice::lookup(unit,chosen).separate() &&
+                   row.number==int(chosen) && !row.cable());
             ++meters;
         }
         paired+=int(row.kind==Supply::Inverter);
@@ -368,7 +375,7 @@ void multiOrders()
         else assert(g.reviewOrder());
         const auto& bill=g.receipt;
         checkBill(b,bill);
-        assert(bill.groups[2]==devicePrices[id]);
+        assert(bill.groups[2]==devicePrices[id]+(id==2?7390:id==4?2990:0));
         int units=0,hubs=0;
         for(int i=0;i<bill.size;++i)
         {
@@ -738,6 +745,29 @@ void meterOptions()
     using namespace solar;
     using meterchoice::Id;
     using meterchoice::Match;
+    for(int unit:{2,4,solarbankMaxUnit})
+    {
+        assert(meterchoice::next(unit,-1)==Id::Solix2);
+        for(int dock:{-1,0})
+        {
+            for(Id id:{Id::ShellyPro,Id::Shelly})
+                assert(meterchoice::compatibility(unit,dock,id)==Match::Conditional && meterchoice::allowed(unit,dock,id));
+            for(Id id:{Id::Shelly400,Id::Shelly63})
+                assert(meterchoice::compatibility(unit,dock,id)==Match::Incompatible && !meterchoice::allowed(unit,dock,id));
+        }
+    }
+    // Keep the 2400 AC and AC+ cases distinct, including their meter lists.
+    for(Id id:{Id::Shelly400,Id::Shelly63})
+    {
+        assert(meterchoice::compatibility(meterchoice::profile(1,1),-1,id)==Match::Unverified);
+        assert(meterchoice::compatibility(meterchoice::profile(1,2),-1,id)==Match::Compatible);
+        assert(meterchoice::compatibility(meterchoice::profile(1,0),-1,id)==Match::Unverified);
+    }
+    assert(meterchoice::compatibility(16,-1,Id::ShellyPro)==Match::Conditional);
+    assert(meterchoice::evidence(solarbankMaxUnit,-1,-1,Id::ShellyPro)==Match::Unverified);
+    assert(meterchoice::evidence(1,solarbankMaxAC,-1,Id::ShellyPro)==Match::Conditional);
+    assert(meterchoice::compatibility(16,-1,Id::EcoShelly)==Match::Compatible);
+    assert(meterchoice::compatibility(7,-1,Id::Tibber)==Match::Unverified);
     int options=0;
     for(int unit=0;unit<deviceCount;++unit)
     {
@@ -763,11 +793,14 @@ void meterOptions()
     {
         Game g;
         g.cfg=Build{Site::Garden,0,unit,4}; g.plan(true);
-        assert(g.cfg.meterId==Id::Solix2 && g.selectMeter(Id::ShellyPro));
-        assert(g.reviewOrder() && g.receipt.meterModel()==Id::ShellyPro);
+        assert(g.cfg.meterId==Id::Solix2 && g.reviewOrder());
+        assert(g.receipt.groups[2]==(unit==4?149890:84290));
+        assert(g.selectMeter(Id::Solix) && g.receipt.groups[2]==devicePrices[unit]+6390);
+        assert(g.selectMeter(Id::ShellyPro) && g.receipt.meterModel()==Id::ShellyPro);
+        assert(g.receipt.groups[2]==devicePrices[unit]+10290);
         const int cost=g.receipt.total;
         assert(g.selectMeter(Id::TrackerIR) && g.receipt.meterModel()==Id::TrackerIR);
-        assert(!g.selectMeter(Id::Dtsu) && g.receipt.total==cost);
+        assert(!g.selectMeter(Id::Dtsu) && g.receipt.total==cost-10290+7500);
         g.cfg.chooseMeter(Id::Shelly);
         assert(!g.approveOrder()); // two different models, same legacy LAN bit
         g.cfg.chooseMeter(Id::TrackerIR);

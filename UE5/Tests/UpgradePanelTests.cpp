@@ -61,6 +61,7 @@ struct FString
         return out;
     }
 };
+FString SolarShout(const FString& text) {return text.ToUpper();}
 // Only the few helpers the panels use. Rendering stays out of this test.
 namespace FMath
 {
@@ -77,6 +78,11 @@ struct Rect
     float center() const {return x+w*.5f;}
     float mid() const {return y+h*.5f;}
 };
+constexpr Rect optimizeAction(int i) {return {44.f+684.f*i,678,668,52};}
+}
+namespace solartestui
+{
+constexpr solarfront::Rect pairFigures(float lift) {return {24,620.f-lift,1392,198};}
 }
 namespace solarui
 {
@@ -119,6 +125,8 @@ constexpr const TCHAR* Sites[]={L"Gartenzaun",L"Balkon",L"Fassade",L"Garten",L"F
 }
 struct ASolarPawn
 {
+    struct {int previousView=6;} TestBench;
+    float PairLift=0.f;
     solar::InstallView WorkView;
     solar::Game Session;
     solar::Life Life;
@@ -131,17 +139,19 @@ struct ASolarHUD
 {
     using Rect=solarfront::Rect;
     int DisplayLanguage=0;
+    float HotX=-1.f,HotY=-1.f;
     std::vector<Rect> controls,occupied;
     std::vector<std::wstring> labels;
     void UpgradePanel(const ASolarPawn& Pawn);
     void UpgradeComparison(const ASolarPawn& Pawn);
+    void UpgradeFigures(const ASolarPawn&,double,double,int,int);
     bool acPage=false,placementPage=false,comparing=false,waysPage=false;
     void connection(const ASolarPawn* PlayerView)
     {
         using namespace solarui;
         const auto& G=PlayerView->Session;
         acPage=true;
-        constexpr float HotX=485.f,HotY=405.f;
+        HotX=485.f; HotY=405.f;
 #include "../Source/Solarwerk/SolarACPanel.inl"
     }
     void bounds(Rect r) const
@@ -153,6 +163,7 @@ struct ASolarHUD
         if(r.y>=129 && r.y+r.h<=168) {assert(r.x>=30 && r.x+r.w<=1410);return;}
         assert(r.y>=173 && r.y+r.h<=700);
         if(placementPage && r.x>=364 && r.x+r.w<=1012) return;
+        if(HotY==277.f && r.x>=369 && r.x+r.w<=1007 && r.y>=300 && r.y+r.h<=554) return;
         if(r.y>=176 && r.y+r.h<=293 && r.x>=369 && r.x+r.w<=1007) return;
         assert((r.x>=30 && r.x+r.w<=354) || (r.x>=1022 && r.x+r.w<=1410));
     }
@@ -370,6 +381,10 @@ void animate(ASolarPawn& p,bool keyboard=false)
     assert(duration>0.);
     if(s!=Stage::Delivery)
     {
+        // The driver never continues through a work step. Even a long
+        // idle frame must leave the carton or the next lead untouched.
+        assert(handle(p,3600.,false,0,0,false,false,0));
+        assert(!p.UpgradeT && u.phase==s && u.links==link && p.UpgradeTask==task);
         if(keyboard) enter(p);
         else press(p,action);
     }
@@ -423,6 +438,20 @@ int ordinaryCount(const solar::Game& g)
     return i;
 }
 void compareQuote(const ASolarPawn& p,int cents);
+// The mouse path in complete() advances the meter once before paying.
+// All quoted wiring, coordinates and trade-in credit must stay unchanged.
+solar::UpgradeOffer afterMeterPick(solar::UpgradeOffer offer)
+{
+    if(offer.commissionsMeter())
+    {
+        const int prior=solar::meterprice::exchange(offer).extra;
+        offer.meterId=solar::meterchoice::next(offer.meterProfile(),-1,offer.proposedMeter());
+        const int change=solar::meterprice::exchange(offer).extra-prior;
+        offer.priceCents+=change;
+        offer.dueCents+=change;
+    }
+    return offer;
+}
 void complete(ASolarPawn& p,int index,bool keyboard=false,bool expectRefusal=false)
 {
     auto& g=p.Session;
@@ -463,10 +492,21 @@ void complete(ASolarPawn& p,int index,bool keyboard=false,bool expectRefusal=fal
         }
         else q.meterId=initial;
         assert(q.valid() && q.meterId!=solar::meterchoice::Id::Legacy);
+        ASolarHUD detail;
+        detail.HotX=meterPick.center();
+        detail.HotY=meterPick.mid();
+        detail.UpgradePanel(p);
+        const auto choice=solar::meterchoice::evidence(q.unit,q.acStore,-1,q.proposedMeter());
+        assert(detail.has(FString(solar::meterchoice::status(choice))));
+        assert(detail.has(FString(solar::meterchoice::path(q.meterProfile(),-1,q.proposedMeter()))));
+        if(q.meterProfile()==2)
+            assert(detail.has(L"Shelly Pro 3EM-400") && detail.has(L"Shelly Pro 3EM-3CT63") &&
+                   detail.has(L"Nicht kompatibel"));
     }
     if(q.addPanel()) reviewPlan(p,keyboard);
     const auto shopping=screen(p);
     assert(shopping.has(solarui::Euros(q.dueCents)));
+    if(q.pair() && solar::maxDockPair(q.from,q.unit)) assert(shopping.has(L"Simulation · Dock-Firmware prüfen"));
     if(q.addAC())
     {
         assert(shopping.has(FString(solar::acStores[q.acStore].name)) && shopping.has(L"Smart Meter"));
@@ -579,6 +619,7 @@ void complete(ASolarPawn& p,int index,bool keyboard=false,bool expectRefusal=fal
     if(q.pair() && !q.newDock() && !q.pallet()) assert(screen(p).has(L"Das Paket wird zugestellt."));
     animate(p,keyboard);
     assert(u.phase==Stage::Unpack);
+    assert(screen(p).has(L"Selbst auspacken    ·    Enter"));
     if(q.addPanel()) assert(screen(p).has(FString::FromInt(q.quantity)+(q.quantity==1?
         L" Solarmodul und Zubehör prüfen.":L" Solarmodule und Zubehör prüfen.")));
     if(q.pair())
@@ -648,7 +689,11 @@ void complete(ASolarPawn& p,int index,bool keyboard=false,bool expectRefusal=fal
             }
             assert(g.cfg.count==q.panels && u.orders==orders+1 && g.balanceCents==start-q.dueCents);
         }
-        if(q.pair()) assert(screen(p).has(FString::Printf(L"Gerät %d koppeln",q.newDock()?i+1:q.station+1)));
+        if(q.pair())
+        {
+            assert(screen(p).has(FString::Printf(L"Gerät %d koppeln",q.newDock()?i+1:q.station+1)));
+            assert(screen(p).has(L"Stecker anklicken oder E drücken."));
+        }
         if(q.extendAC()) assert(screen(p).has(L"Eigener AC-Anschluss"));
         else if(q.expansion()) assert(screen(p).has(FString(q.newPacks()>1?L"Zusatzakkus mit ":L"Zusatzakku mit ")+target+L" verbinden"));
         animate(p,keyboard);
@@ -1055,8 +1100,10 @@ void replacementPlan()
     enter(p);
     assert(!p.UpgradePlan && !p.UpgradeConfirm && g.replacement.confirmed && g.upgradeOffer(0)==proposal);
     assert(g.cfg.unitAnchor().face==original.face && g.balanceCents==initial && screen(p).has(L"Standort ändern   ·   P"));
+    const auto reviewed=afterMeterPick(proposal);
     complete(p,0);
-    assert(g.cfg.unitAnchor().face==Face::EG && g.balanceCents==initial-proposal.dueCents);
+    assert(g.cfg.unitAnchor().face==Face::EG && g.balanceCents==initial-reviewed.dueCents);
+    assert(g.upgrade.history.size()==1 && g.upgrade.history.back()==reviewed);
     assert(std::abs(g.cfg.unitAnchor().u-proposal.targetU)<.01 && std::abs(g.cfg.unitAnchor().v-proposal.targetV)<.01);
 
     auto tenantOwner=std::make_unique<ASolarPawn>();
@@ -1140,12 +1187,20 @@ void waysOverview()
         ++pages;
         assert(page.has(L"Optimieren") && page.has(L"Was möchtest du ändern?") && page.has(L"DEINE ANLAGE"));
         assert(page.has(L"Solarmodule ergänzen") && page.has(L"Weitere Fläche belegen") && page.has(L"Tigo-Optimierer"));
-        assert(page.has(L"AC-Speicher ergänzen") && page.has(L"Zusatzakkus") && page.has(L"ERZEUGUNG") && page.has(L"SPEICHER"));
+        const bool canSwap=ways::state(g,ways::Storage).exchange;
+        assert(page.has(canSwap?L"Speicher tauschen":L"AC-Speicher ergänzen") && page.has(L"Zusatzakkus") &&
+               page.has(L"ERZEUGUNG") && page.has(L"SPEICHER"));
         int open=0,sorted=0;
         for(int k=0;k<ways::count;++k)
         {
             const auto w=ways::state(g,k);
             open+=int(w.open);
+            if(k==ways::MovePanel || k==ways::Balcony) continue;
+            if(w.exchange)
+            {
+                assert(k==ways::Storage && w.choices<=9 && w.open==(w.choices>0));
+                continue;
+            }
             if(k!=ways::Surface && k!=ways::Shade) sorted+=w.choices;
             assert(w.open?k==ways::Shade || (w.offer>=0 && w.offer<n):k==ways::Shade || k==ways::Surface || k==ways::Modules || w.offer<0);
         }
@@ -1166,7 +1221,25 @@ void waysOverview()
             }
             assert(picked==k && !q.UpgradeGuide && q.AppView==6 && !q.UpgradeConfirm);
             assert(q.Session.balanceCents==balance && !q.Session.upgrade.orders);
-            if(k!=ways::Shade)
+            if(k==ways::MovePanel)
+            {
+                assert(q.UpgradePlan==solar::movePanelScreen && q.UpgradeChoice==solar::moveOfferIndex);
+                assert(screen(q).has(L"Modul versetzen"));
+                press(q,turnLeft);
+                const auto proposal=q.Session.panelMove.offer;
+                screen(q);
+                if(proposal.valid())
+                {
+                    assert(proposal.movesPanel());
+                    press(q,action);
+                    assert(q.UpgradeConfirm && screen(q).has(L"Kaufen & montieren"));
+                    press(q,action);
+                    assert(!q.UpgradeConfirm && q.Session.balanceCents==balance);
+                }
+                press(q,backTo);
+                assert(q.UpgradeGuide && !q.UpgradePlan && !q.Session.panelMove.offer.valid());
+            }
+            else if(k!=ways::Shade && k!=ways::Balcony)
             {
                 const auto offer=q.Session.upgradeOffer(q.UpgradeChoice);
                 assert(offer.valid());
@@ -1174,7 +1247,23 @@ void waysOverview()
                 if(k==ways::Surface)
                     assert(offer.addPanel() && q.UpgradePlan==1 && !q.UpgradeError &&
                            q.Session.panelSite()==w.site && w.site!=g.panelSite() && g.panelSiteAvailable(w.site));
-                if(k==ways::Storage) assert(offer.addAC() && !q.UpgradePlan);
+                if(k==ways::Storage)
+                {
+                    assert(!q.UpgradePlan && (w.exchange?offer.replacesStorage():offer.addAC()));
+                    if(w.exchange)
+                    {
+                        assert(q.Session.upgradeCount()==w.choices);
+                        const auto shop=screen(q);
+                        assert(shop.has(L"Speicher tauschen") && !shop.has(L"Altgerät   ·   50 %"));
+                        for(int row=0;row<w.choices;++row)
+                        {
+                            press(q,product(row));
+                            const auto choice=q.Session.upgradeOffer(q.UpgradeChoice);
+                            assert(q.UpgradeChoice==row && choice.replacesStorage() && !choice.creditCents);
+                            assert(screen(q).has(solarui::Euros(choice.dueCents)));
+                        }
+                    }
+                }
                 if(k==ways::Packs) assert(offer.expansion() && !q.UpgradePlan);
                 if(k==ways::Device) assert(!offer.addPanel() && !offer.addAC() && !offer.expansion() && !q.UpgradePlan);
                 screen(q);
@@ -1190,7 +1279,7 @@ void waysOverview()
         auto back=std::make_unique<ASolarPawn>(p);
         assert(ways::input(*back,true,catalog::back.center(),catalog::back.mid(),false,0)==-1 && !back->AppView);
     }
-    for(int k=0;k<ways::count;++k) assert(reached[k]>0);
+    for(int k=0;k<=ways::MovePanel;++k) assert(reached[k]>0);
     std::printf("Optimieren overview OK: %d systems, ways reached %d/%d/%d/%d/%d/%d (modules, AC storage, device, surface, packs, Tigo)\n",
                 pages,reached[0],reached[1],reached[2],reached[3],reached[4],reached[5]);
 }
@@ -1224,8 +1313,7 @@ void batteryBundles()
         assert(screen(p).has(solarui::Euros(offer.dueCents)));
         assert(screen(p).has(solarui::Euros(offer.packCents())));
         compareQuote(p,offer.dueCents);
-        if(offer.commissionsMeter())
-            offer.meterId=solar::meterchoice::next(offer.meterProfile(),-1,offer.proposedMeter());
+        offer=afterMeterPick(offer);
         const int balance=g.balanceCents;
         complete(p,index);
         assert(g.cfg.stationPacks(offer.station)==quantity && g.cfg.stationPack(offer.station)==type);
@@ -1436,7 +1524,8 @@ int main()
             const auto after=screen(p);
             if(q.pair()) assert(after.has(q.dock==2?
                 (p.Session.upgradeCount()?L"2 Geräte am Parallelkabel":L"Das Parallelkabel verbindet zwei Geräte."):
-                L"Gerät 3 ab 3 PV-Modulen"));
+                p.Session.cfg.maxDocked()?L"2 Geräte am Power Dock":L"Gerät 3 ab 3 PV-Modulen"));
+            if(p.Session.cfg.maxDocked()) assert(!after.has(L"Gerät 3 ab 3 PV-Modulen"));
         }
     }
     assert(swaps && packs && pairs && panels && pallets && parcels && ac==3*solar::acStoreCount);

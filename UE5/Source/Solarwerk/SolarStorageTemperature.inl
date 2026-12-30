@@ -45,7 +45,9 @@ inline Climate singleClimate(std::string_view id,Path path,double t,double inW,d
             t<19.?interpolate(t,12.,19.,580.,860.):interpolate(t,19.,26.,860.,1800.);
         const double b=t<11.?interpolate(t,3.,11.,200.,370.):
             t<18.?interpolate(t,11.,18.,370.,550.):interpolate(t,18.,22.,550.,1000.);
-        if(id=="sb3pro") watts=a;
+        // Scale the one-unit DC temperature curve to the documented expanded
+        // limit. Relative derating of additional packs is a model assumption.
+        if(id=="sb3pro") watts=!ac && inW>1800.?a*inW/1800.:a;
         else if(id=="sb2ac") watts=b;
         else watts=inW*.5*(a/1800.+b/1000.);
         if(t<3.) c.heatW=interpolate(t,-18.,3.,135.,0.); // T1, midpoint
@@ -94,7 +96,7 @@ inline Climate limits(const Profile& p,double t,double inW,double outW)
     Climate result{0.,0.,0.};
     for(int i=0;i<p.count;++i)
     {
-        const auto c=singleClimate(p.device[i]->id,p.path,t,inW*p.share[i],outW*p.share[i]);
+        const auto c=singleClimate(p.device[i]->id,p.pathFor(i),t,inW*p.share[i],outW*p.share[i]);
         result.chargeW+=c.chargeW;
         result.dischargeW+=c.dischargeW;
         result.heatW+=c.heatW;

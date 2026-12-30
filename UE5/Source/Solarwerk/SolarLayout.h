@@ -10,6 +10,7 @@
 #include "SolarLabModels.h"
 #include "SolarMeterChoice.h"
 #include "SolarUpgrade.h"
+#include "SolarPowerSetting.h"
 #include "SolarDesign.h"
 
 namespace solar
@@ -181,6 +182,21 @@ struct Home
 {
     static constexpr double baySpacing=287.;
     double front=0., back=0., halfWidth=0., left=0., right=0., edgeZ=0., slope=0.;
+    // Roof houses keep their original bays at 11.80 m and above. On a
+    // narrower frontage keep the entrance, lamp and ladder clear of the
+    // corners, dropping the middle window only when it no longer fits.
+    int frontWindows() const { return halfWidth<470.?2:3; }
+    double doorY() const { return std::min(468.,halfWidth-122.); }
+    double leftBay() const { return std::max(-277.,212.-halfWidth); }
+    double rightBay() const { return doorY()-189.; }
+    double frontBay(int i) const
+    {
+        if(i==0) return leftBay();
+        if(i==frontWindows()) return doorY();
+        if(i==frontWindows()-1) return rightBay();
+        return std::min(12.,(leftBay()+rightBay())*.5+11.);
+    }
+    double rearBay() const { return std::max(-349.,112.-halfWidth); }
     double ridge() const { return (left+right)*.5; }
     double roofZ(double x) const { return edgeZ+std::min(x-left,right-x)*std::tan(slope*rad); }
 };
@@ -220,11 +236,14 @@ struct Decor
     // Tree kind chosen in the surroundings editor. It sits in the thousands
     // of the variant, so every older save reads as kind 0 (habit by height).
     // Broadleaf: 0 by habit, 1 Birke, 2 Spitzahorn, 3 Kirsche, 4 Linde,
-    // 5 Apfelbaum. Conifer: 0 Fichte, 1 Kiefer. The crown radius used for
-    // shade does not depend on the kind.
+    // 5 Apfelbaum, 6 Rotbuche, 7 Stieleiche. Conifer: 0 Fichte, 1 Kiefer.
+    // Diameter stays as measured by the player. The crown's vertical reach
+    // is shared by the new meshes and their porous shade ellipsoids.
     static constexpr int kindStep=1000;
-    static constexpr int kinds(Item i) { return i==Item::Fir?2:i==Item::Maple?6:1; }
-    int kind() const { const int k=tree()?variant/kindStep:0; return k<kinds(item)?k:0; }
+    static constexpr int beechKind=6,oakKind=7;
+    static constexpr int kinds(Item i) { return i==Item::Fir?2:i==Item::Maple?oakKind+1:1; }
+    int kind() const { const int k=tree()?variant/kindStep:0; return k>=0 && k<kinds(item)?k:0; }
+    static constexpr double crownHalfHeight(int k) { return k==beechKind?.38:k==oakKind?.30:.34; }
     static constexpr int minScale=50;
     int maxScale() const { return tree()?400:item==Item::House?250:200; }
     double minHeight() const { return item==Item::House?300.:200.; }
@@ -316,6 +335,7 @@ struct Build
     // battery tower. They never add storage to the microinverter itself.
     int stationPackCapacity(int s,int id) const
     {
+        if(maxDocked() && s==1) return 0;
         return hasACStore()?(s==0?acStackLimit(acStore,id):0):stackLimit(stationUnit(s),id);
     }
     bool maxWallMount() const { return solarbankMax() && unitAnchor().face==Face::Facade; }
@@ -335,6 +355,39 @@ struct Build
     int peer=-1, dock=-1; // second, free-standing controller and its interconnect
     int peerPack=-1, peerPacks=0;
     int third=-1, thirdPack=-1, thirdPacks=0;
+    // Independent circuits at the same meter. Rebuilt from the existing
+    // purchase history on load, never folded into the main MPPT indices.
+    int balconyUnit=-1, balconyPanels=0, balconyPanel=1, sharedStore=-1, sharedOffset=0;
+    double householdLimitW() const { return balconyUnit>=0?std::min(800.,acLimitW())+800.:acLimitW(); }
+    int householdWp() const { return count*watts()+(balconyUnit>=0?balconyPanels*balconySystem().watts():0); }
+    bool hasAuxiliary() const { return balconyUnit>=0 || sharedStore>=0; }
+    double totalStorage() const
+    {
+        return storage()+(balconyUnit>=0 && balconyUnit<deviceCount?batteryWh[balconyUnit]:0)
+            +(sharedStore>=0 && sharedStore<acStoreCount?acStores[sharedStore].wh:0);
+    }
+    Build balconySystem() const
+    {
+        Build aux=*this;
+        aux.unit=balconyUnit;
+        aux.panel=balconyPanel;
+        aux.count=balconyPanels;
+        aux.balconyUnit=aux.sharedStore=aux.acStore=aux.pack=aux.peerPack=aux.thirdPack=-1;
+        aux.balconyPanels=aux.sharedOffset=aux.acStoreOffset=aux.packs=aux.peerPacks=aux.thirdPacks=0;
+        aux.configureStations();
+        aux.comparisonAC={};
+        aux.meterId=meterchoice::Id::Legacy;
+        aux.meterLan=false;
+        aux.tigoMask=0;
+        aux.mount=balconyMount();
+        for(int i=0;i<aux.count;++i)
+        {
+            aux.pose[i]={0.,(i-.5*(aux.count-1))*(aux.length()+12.),0,Site::Balcony};
+            aux.lines[i]={};
+            aux.lines[i].port=i;
+        }
+        return aux;
+    }
     bool customEnvironment=false;
     bool originalSmallLot=false; // keep the original shell and mount when upgrading beyond four modules
     bool housePlanned=false,houseLarge=false;
@@ -363,18 +416,62 @@ struct Build
     bool seedEnvironment();
     static constexpr int maxWidthStep=12, maxDepthStep=15;
     static constexpr double sizeStep=20.; // centimetres across the whole house
-    int minWidthStep() const { return park()?0:balcony()?-6:wall()?-10:-2; }
+    int minWidthStep() const
+    {
+        if(housePlanned && large() && roof()) return -21; // 8 m, 7.40 m clear inside
+        return park()?0:balcony()?-6:wall()?-10:-2;
+    }
+    double ladderSide() const { return roof()?std::max(ladderY,75.-house().halfWidth):ladderY; }
+    double liftSide() const { return roof()?std::min(liftY,house().halfWidth-77.):liftY; }
     // The existing wall scene already has the shortest house. Other floor
     // plans retain at least 680 cm for the fixed kitchen and rear cutaway.
-    int minDepthStep() const { return park() || wall()?0:tile()?-4:site==Site::Flat?-8:-3; }
+    // Free play reserves the large roof before the number of panels is
+    // known. Its 21 m shell must not impose the small preset's offset limit.
+    int minDepthStep() const
+    {
+        if(housePlanned && large() && roof()) return tile()?-65:-34;
+        return park() || wall()?0:tile()?-4:site==Site::Flat?-8:-3;
+    }
+    int widthLimit() const
+    {
+        if(!housePlanned || park()) return maxWidthStep;
+        // The second half of a duplex occupies another full shell width.
+        // Keep both roofs short of the adjoining house and its log store.
+        if(homeStyle==2 && !wall() && !balcony()) return roof()?12:24;
+        return roof()?30:balcony()?21:wall()?26:42;
+    }
+    int depthLimit() const
+    {
+        if(!housePlanned || park()) return maxDepthStep;
+        // Stay within the linked 24 m interior and the rear access lane.
+        if(roof()) return tile()?(large()?18:60):(large()?48:63);
+        return fence()?27:wall()?72:balcony()?75:47;
+    }
     bool dimensionsOK() const
     {
         return park()?widthStep==0 && depthStep==0:
-            widthStep>=minWidthStep() && widthStep<=maxWidthStep &&
-            depthStep>=minDepthStep() && depthStep<=maxDepthStep;
+            widthStep>=minWidthStep() && widthStep<=widthLimit() &&
+            depthStep>=minDepthStep() && depthStep<=depthLimit();
     }
     void resetDimensions() { widthStep=depthStep=0; }
     bool resizeHouse(int widthSteps,int depthSteps,bool* interiorBlocked=nullptr);
+    // A shortened front garden is a real reserved strip on the ground
+    // plan. The street stays put. Equipment and the private fence retreat.
+    bool canTrimGarden() const { return housePlanned && (roof() || wall() || site==Site::Garden); }
+    int gardenLimit() const { return !canTrimGarden()?0:roof()?24:site==Site::Garden?38:33; }
+    int gardenStrip() const;
+    int gardenCut() const;
+    double gardenEdge() const { return -740.+sizeStep*gardenCut(); }
+    bool resizeGarden(int steps);
+    double fenceSide() const { return std::max(789.,house().halfWidth+92.); }
+    double rearLane() const
+    {
+        const double edge=house().right;
+        // Keep the original framing while there is still room behind the
+        // eaves. If the lot grows farther, move the whole neighbour row.
+        return std::max(fence()?2130.:2050.,std::max(std::min(2312.,edge+212.),edge+182.));
+    }
+    double rearOffset() const { return std::max(0.,rearLane()-2312.); }
     bool solixMeter() const
     {
         return meterId==meterchoice::Id::Solix2 ||
@@ -438,11 +535,20 @@ struct Build
     bool roof() const { return site==Site::Flat || site==Site::Tile; }
     bool tile() const { return site==Site::Tile; }
     bool balcony() const { return site==Site::Balcony; }
+    // A projecting balcony on the upper floor shares a house with the
+    // original roof. Apartment jobs already have their own fixed terrace.
+    bool canAddBalcony() const { return upperFloor(); }
+    bool retroBalcony() const { return canAddBalcony() && (balconyUnit>=0 || panelCountOn(Site::Balcony)>0); }
+    double balconyFront() const { return balcony()?0.:house().front-180.; }
+    double balconyDeck() const { return balcony()?platform():288.; }
+    Anchor balconyMount() const { return {Face::Terrace,balconyFront()+85.,-145.}; }
+    // The upper-storey window boxes stay in place behind the rail returns.
+    static constexpr double railReturnDepth=52.,railInset=24.,braceInset=28.;
     bool wall() const { return site==Site::Wall; }
     bool fence() const { return site==Site::Fence; }
     bool flex() const { return panel==3; }
     bool park() const { return site==Site::Park; }
-    bool hasPlanters() const { return !emptyLot && (wall() || site==Site::Garden); }
+    bool hasPlanters() const { return !emptyLot && (wall() || site==Site::Garden) && gardenEdge()<=planter::x-planter::halfX-8.; }
     bool showPlanter(double row) const;
     Anchor clearPlanters(Anchor point) const;
     bool vertical() const { return wall() || balcony() || fence(); }
@@ -467,6 +573,20 @@ struct Build
     int flexUnit() const { return flex() && count==2 && !park()?bdm600x:-1; }
     bool microPV() const { return unit==0 || unit==1 || unit==6 || unit==17 || dualHMS() || nep(); }
     bool solarbankMax() const { return unit==solarbankMaxUnit; }
+    // Power Dock adds a storage station, not an array or string inverter.
+    bool maxDocked() const { return maxDockPair(unit,peer) && dock==0; }
+    bool powerDock() const { return dock==0 && paired(); }
+    // Sum of the individual AC ratings, not a certified Power Dock
+    // rating. The simulated household outlet keeps its own limit.
+    double dockStationW(int s) const
+    {
+        if(!powerDock() || s<0 || s>=stationCount()) return 0.;
+        const int id=stationUnit(s);
+        return id==2?1200.:id==4?2500.:id==solarbankMaxUnit?3500.:0.;
+    }
+    double dockChargeW() const { return dockStationW(0)+dockStationW(1)+dockStationW(2); }
+    double dockDischargeW() const { return dockChargeW(); }
+    static constexpr double maxDockSpacing=132.;
     bool solarbankMaxFits() const
     {
         return maxbank::accepts(count) && !park() && !flex() && !tigoMask && count*watts()<=maxbank::maxPV;
@@ -521,9 +641,19 @@ struct Build
     }
     static constexpr int e2700MaxACW=1200;
     bool singleE2700() const { return unit==2 && !paired() && !labModel(); }
+    // HB-4020-X manual §4 and §7. The stack, four PV inputs and AC ports
+    // have different ratings. The installed plug remains at 800 W.
+    static constexpr int hb4020PVW=4*1000,hb4020ACW=2500;
+    bool hiBatteryX() const { return unit==5 && !labModel(); }
+    double hiBatteryStackW(bool charging) const
+    {
+        const int n=extensionWh(5,pack,packs)>0?packs:0;
+        return std::min(2000.*(1+n),charging?6500.:double(hb4020ACW));
+    }
     double acLimitW() const
     {
         if(singleE2700() && comparisonAC.watts>e2700MaxACW) return installedACW();
+        if(hiBatteryX() && comparisonAC.watts>hb4020ACW) return installedACW();
         return comparisonAC.watts?comparisonAC.watts:installedACW();
     }
     double pvLimitW() const
@@ -532,6 +662,7 @@ struct Build
         if(nep()) return 900.; // two recommended 450 Wp inputs
         if(map0()) return mapSeries::model[map0Index()].pv;
         if(solarbankMax()) return maxbank::maxPV;
+        if(hiBatteryX()) return hb4020PVW;
         if(unit==3 || unit==23) return unit==3?2640.:3000.;
         return huawei()?22500.:sunEnergyXT()?2500.:unit==2?3600.:unit==4 || unit==16?5000.:installedACW();
     }
@@ -582,6 +713,11 @@ struct Build
            packs<0 || packs>acStackLimit(acStore,pack) || (!packs && pack!=-1) ||
            peerPacks || thirdPacks || dock!=-1 || directStations)) return false;
         if(acStore==-1 && acStoreOffset) return false;
+        if(third==solarbankMaxUnit) return false;
+        if(peer==solarbankMaxUnit)
+            return maxDocked() && !directStations && !park() && count>=1 && count<=inputs() &&
+                   third==-1 && peerPack==-1 && !peerPacks && thirdPack==-1 && !thirdPacks &&
+                   (packs==0?pack==-1:packs>0 && packs<=stackLimit(unit,pack));
         if(nep()) return flexUnit()==unit && !directStations && peer==-1 &&
             third==-1 && dock==-1 && (!packs || solarbankMaxACStore()) && !peerPacks && !thirdPacks;
         if(sunEnergyXT()) return count>=4 && count<=8 && !directStations && peer==-1 && third==-1 && dock==-1;
@@ -608,7 +744,18 @@ struct Build
     }
     // Per head, never a single 8- or 12-input enclosure.
     int strings() const { return solarbankMax()?maxbank::strings(count):map0()?2:stringInverter()?(count+9)/10:std::min(inputs(),4); }
-    int cols() const { return large()?std::min(tile()?10:site==Site::Garden?4:5,count):count; }
+    int cols() const
+    {
+        if(!large()) return count;
+        int span=tile()?10:site==Site::Garden?4:5;
+        // A narrow free-play roof can have fewer slots than the old
+        // preset row. Wrap its base positions instead of pushing the two
+        // outer frames into the 26 cm edge margin. Legacy widths and
+        // manually entered offsets retain their original coordinates.
+        if(housePlanned && compactRows && roof() && widthStep< -2)
+            span=std::min(span,std::max(1,int((2.*panelSide()+gap())/(width()+gap()))));
+        return std::min(span,count);
+    }
     int rows() const { return (count+cols()-1)/cols(); }
     double roofRun() const
     {
@@ -638,9 +785,11 @@ struct Build
     int stationCount() const
     {
         if(dualHMS()) return 2;
+        if(maxDocked()) return 2;
         if(!paired()) return 1;
         return stationLimit(dock)==3 && connectionFor(unit,third)==dock?3:2;
     }
+    int pvStations() const { return maxDocked()?1:stationCount(); }
     int stationUnit(int s) const
     {
         if(dualHMS()) return s==0?17:s==1?(unit==18?17:0):-1;
@@ -663,17 +812,17 @@ struct Build
         if(dualHMS()) return unit==19 && slot>=4?slot-2:slot/2;
         return slot%4;
     }
-    int stationInputs(int s) const { return stationUnit(s)==0?2:strings(); }
+    int stationInputs(int s) const { return maxDocked() && s==1?0:stationUnit(s)==0?2:strings(); }
     int stationFor(int i) const
     {
-        return separateRacks()?stationForSlot(lines[i].port):(groupedPV()?lines[i].port%4:i)%stationCount();
+        return separateRacks()?stationForSlot(lines[i].port):(groupedPV()?lines[i].port%4:i)%pvStations();
     }
     int unitFor(int i) const { return stationUnit(stationFor(i)); }
     int inputFor(int i) const
     {
         if(solarbankMax()) return localInput(lines[i].port);
-        if(groupedPV()) return lines[i].port%4/stationCount();
-        return separateRacks()?localInput(lines[i].port):paired()?i/stationCount():lines[i].port;
+        if(groupedPV()) return lines[i].port%4/pvStations();
+        return separateRacks()?localInput(lines[i].port):pvStations()>1?i/pvStations():lines[i].port;
     }
     int stationWh(int s) const
     {
@@ -821,17 +970,20 @@ struct Build
             values.batteryLimitW=std::min(values.dcChargeW,double(inverter.discharge));
             values.conversion=.95*inverter.efficiency*.01;
         }
-        // Same DC routes as the comparison catalogue. Independent heads
-        // add charging hardware. Passive expansion packs only add Wh.
+        // Per-head battery acceptance is independent of PV input and grid AC.
+        // Only documented pack combinations raise it (research/spec/storage-aging-filled.md).
         if(singleE2700() && values.acLimitW>800)
         {
             // Expansion packs add capacity, not grid output.
             values.batteryLimitW=values.acLimitW;
             values.backupLimitW=1200.; // Separate off-grid socket.
         }
-        for(int s=0;s<stationCount();++s)
+        // The docked MAX shares the stock and conversion profile below.
+        // Only the original 4 Pro supplies PV inputs and power limits.
+        for(int s=0;s<pvStations();++s)
         {
             const int id=stationUnit(s);
+            const int installedPack=extensionWh(id,stationPack(s),stationPacks(s))>0?stationPack(s):-1;
             switch(id)
             {
                 case solarbankMaxUnit:
@@ -840,12 +992,19 @@ struct Build
                     values.batteryLimitW=maxbank::discharge(packs);
                     values.backupLimitW=maxbank::backupW;
                     break;
-                case 2: values.dcInputW+=3600.; values.dcChargeW+=1800.; break;
-                case 3: values.dcInputW+=2640.; values.dcChargeW+=1440.; break;
-                case 4: values.dcInputW+=5000.; values.dcChargeW+=batteryWh[id]*.5; break;
-                case 5: values.dcInputW+=4000.; values.dcChargeW+=2000.; break;
+                case 2: values.dcInputW+=3600.; values.dcChargeW+=installedPack==1?3600.:1800.; break;
+                case 3: values.dcInputW+=2640.; values.dcChargeW+=installedPack==3?2000.:1440.; break;
+                case 4: values.dcInputW+=5000.; values.dcChargeW+=2500.; break;
+                case 5:
+                    values.dcInputW=hb4020PVW;
+                    values.dcChargeW=std::min(values.dcInputW,hiBatteryStackW(true));
+                    values.batteryLimitW=hiBatteryStackW(false);
+                    // Outages run without PV. The independent 2500 W port
+                    // cannot draw more than 2000 W from a single battery.
+                    values.backupLimitW=values.batteryLimitW;
+                    break;
                 case 7: values.dcInputW+=2000.; values.dcChargeW+=batteryWh[id]*.5; break;
-                case 16: values.dcInputW+=5000.; values.dcChargeW+=2500.; break;
+                case 16: values.dcInputW+=5000.; values.dcChargeW+=installedPack==5?4000.:2500.; break;
                 // SunEnergyXT 500 (standard). Grid-tied AC is 800 W.
                 // Its 2400 W backup socket is not a second grid output.
                 case 22: case 24: values.dcInputW=2500.; values.dcChargeW=2400.; break;
@@ -898,6 +1057,7 @@ struct Build
                 const double slope=d.item==Item::Skylight?std::tan(inclination(d.at.face)*rad):0.;
                 const double rise=d.item==Item::Chimney?d.stackRise(inclination(d.at.face)):0.;
                 field.objects[i]={int(d.item),p.x,p.y,p.z,depthOf(d),d.width(),d.height()+rise,d.eavesHeight(),slope};
+                if(d.item==Item::Maple) field.objects[i].broadleafHalfHeight=Decor::crownHalfHeight(d.kind());
             }
             for(int i=0;i<count;++i)
             {
@@ -922,8 +1082,76 @@ struct Build
         }
         values.storage=storagecycle::forBuild(*this);
         if(!park()) values.inputs=pvplan::plan(*this);
+        if(balconyUnit>=0 && balconyUnit<deviceCount && balconyPanels>0 && balconyPanels<=2)
+        {
+            auto second=balconySystem().spec();
+            values.acLimitW=std::min(values.acLimitW,energy::limitW);
+            second.acLimitW=std::min(second.acLimitW,energy::limitW);
+            values.balcony=std::make_shared<const energy::ArraySpec>(std::move(second));
+        }
+        const int acId=hasACStore()?acStore:sharedStore;
+        if(hasAuxiliary() && acId>=0 && acId<acStoreCount)
+        {
+            const auto& model=acStores[acId];
+            // Reuse the installed AC profile and its extensions where possible.
+            // A new AC appliance has no share in the main unit's DC packs.
+            auto& ac=values.acBranch;
+            ac={hasACStore()?double(acStorageWh()):double(model.wh),double(model.acIn),
+                double(model.acOut),std::sqrt(model.roundTrip),values.storage,hasACStore()};
+            if(!hasACStore())
+            {
+                Build rack;
+                rack.unit=0;
+                rack.acStore=acId;
+                rack.mount=unitAnchor();
+                ac.profile=storagecycle::forBuild(rack);
+            }
+        }
+        if(values.totalWh()>0.)
+        {
+            values.storage.chargeCeiling=powercontrol::charge(1.e12);
+            values.storage.dischargeCeiling=powercontrol::discharge(1.e12);
+        }
         return values;
     }
+    // Slider endpoints are equipment sums before the operating setting,
+    // temperature, available surplus or the separate household outlet cap.
+    double storagePowerW(bool charging) const
+    {
+        double result=0.;
+        if(hasACStore()) result=charging?acStores[acStore].acIn:acStores[acStore].acOut;
+        else if(powerDock()) result=charging?dockChargeW():dockDischargeW();
+        else if(hiBatteryX()) result=hiBatteryStackW(charging);
+        else if(storage()>0.)
+        {
+            const auto s=spec();
+            if(unit==4 && !paired()) result=2500.;
+            else if(unit==2 && !paired() && !charging) result=1200.;
+            else if(charging && s.dcChargeW>0.) result=s.dcChargeW;
+            else if(s.batteryLimitW>0.) result=s.batteryLimitW;
+            else result=std::min(s.busLimitW(),s.storageWh*.5);
+            if(charging && !paired())
+            {
+                // Include documented AC input for units with a separate
+                // grid-charging mode. Never add AC to their DC rating.
+                struct Input { bool supported=false; double chargeW=0.; };
+                const auto grid=[&]() -> Input {
+                    if(s.storage.count!=1 || !s.storage.device[0]) return {};
+                    const auto id=s.storage.device[0]->id;
+                    const auto& b=*this;
+#include "SolarGridDevices.inl"
+                    return {};
+                };
+                result=std::max(result,grid().chargeW);
+            }
+        }
+        if(balconyUnit>=0 && balconyUnit<deviceCount) result+=balconySystem().storagePowerW(charging);
+        if(sharedStore>=0 && sharedStore<acStoreCount && !hasACStore())
+            result+=charging?acStores[sharedStore].acIn:acStores[sharedStore].acOut;
+        return result;
+    }
+    double storageChargeW() const { return storagePowerW(true); }
+    double storageDischargeW() const { return storagePowerW(false); }
     int column(Policy mode) const
     {
         if(!storage() || mode==Policy::Direct) return 0;
@@ -990,7 +1218,7 @@ struct Build
     {
         const double s=std::sin(panelTilt(i)*rad), c=std::cos(panelTilt(i)*rad);
         const double reach=balconyReach(panelHeight(i),64.2+(transposed(i)?.5*(panelHeight(i)-height()):0.));
-        return {-reach*c-4.2*s,across(i),platform()+126.1-reach*s+4.2*c};
+        return {balconyFront()-reach*c-4.2*s,across(i),balconyDeck()+126.1-reach*s+4.2*c};
     }
     V center(int i) const
     {
@@ -999,11 +1227,11 @@ struct Build
         {
             const auto location=panelSite(i);
             const double x=pose[i].up;
+            if(location==Site::Balcony) return staged?balconyStand(i):balconySeat(i);
             if(transposed(i))
             {
                 if(wall()) return {341.-55.7*c-3.3*s-standOffset,y,x-(x-107.)*standOffset/124.};
                 if(fence()) return {338.7,y,x};
-                if(balcony()) return staged?balconyStand(i):balconySeat(i);
             }
             if(location==Site::Wall) return {house().front-2.6-55.7*c-3.3*s,y,x};
             const double floor=panelRoof(i)?house().roofZ(x):0.;
@@ -1046,6 +1274,7 @@ struct Build
         return at;
     }
     V unitAt(double x,double y,double z) const;
+    V maxDockAt(double x,double y,double z) const;
     V acAt(double x,double y,double z) const;
     V unitPos() const { return unitAt(0.,0.,0.); }
     Face outletFloor() const
@@ -1056,7 +1285,7 @@ struct Build
     V homeOutlet(Anchor point) const
     {
         if(!indoor(point.face))
-            return {park()?590.:house().front,balcony()?-158.:-460.,balcony()?platform()+80.:80.};
+            return {park()?590.:house().front,balcony()?-158.:roof()?std::max(-460.,26.-house().halfWidth):-460.,balcony()?platform()+80.:80.};
         const auto base=surface({point.face,house().front+point.u,point.v});
         return base+V{0.,0.,design.wallOutlet(point.u,point.v)?80.:3.};
     }
@@ -1154,7 +1383,7 @@ struct Build
         const double inward=anchor.v<0.?1.:-1.;
         for(double direction:{inward,-inward})
         {
-            const double offset=direction*(dualHMS() || luna()?74.:dock==2?72.:103.);
+            const double offset=direction*(dualHMS() || luna()?74.:dock==2?72.:maxDocked()?maxDockSpacing:103.);
             if(previous || legacyEquipment?legacyStationFits(offset):stationFits(offset)) return direction;
         }
         return inward;
@@ -1162,7 +1391,7 @@ struct Build
     double stationOffset(int s,bool previous=false) const
     {
         if(s<1 || s>2) return 0.;
-        const double step=peerSide(previous)*(dualHMS() || luna()?74.:dock==2?72.:103.);
+        const double step=peerSide(previous)*(dualHMS() || luna()?74.:dock==2?72.:maxDocked()?maxDockSpacing:103.);
         if(s==1) return step;
         // Keep the installed pair and hub in place. Try the adjoining
         // slots first, then skip obstructions such as a window or lift.
@@ -1187,7 +1416,7 @@ struct Build
         if(balcony()) return {108.,120.,platform()+93.};
         const double x=roof()?-26.:101.;
         const double z=roof()?(tile()?114.:93.)+platform()*t:deck(x)+93.;
-        return {x,liftY,z};
+        return {x,liftSide(),z};
     }
 
     // Only coplanar R059 neighbours with a 22 mm gap form a shared seam.
@@ -1248,11 +1477,11 @@ struct Build
     }
     V balconyRail(int i,int side) const
     {
-        return {-3.,across(i)+side*(wallAngle==90 ? .5*panelWidth(i)-9.5 : hookV(i)),platform()+34.2};
+        return {balconyFront()-3.,across(i)+side*(wallAngle==90 ? .5*panelWidth(i)-9.5 : hookV(i)),balconyDeck()+34.2};
     }
     V handrailHook(int i,int side) const
     {
-        const V at{0.,across(i)+side*hookV(i),platform()+128.8};
+        const V at{balconyFront(),across(i)+side*hookV(i),balconyDeck()+128.8};
         return staged?at+(balconyStand(i)-balconySeat(i)):at;
     }
     V armEnd(int i,int side) const

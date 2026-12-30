@@ -63,13 +63,23 @@ inline bool Build::acLeadsFit(Anchor point) const
 inline bool Build::seedACLead()
 {
     const auto point=outletAnchor();
-    if(acLeadsFit(point)) return true;
-    if(mount.face!=Face::Auto || point.face!=Face::Auto || hasACStore() || park()) return false;
+    // A warning-only route is editable, but has no priced cable for an
+    // order. For an automatic free-play layout, try the supplied lead at
+    // the same socket before leaving that warning to the player. Planning
+    // a selected recommendation must reproduce the very same quote.
+    const bool seekSupplied=compactRows && mount.face==Face::Auto && !hasACStore() && !park() &&
+        acLead(point).state==aclead::State::Unavailable;
+    if(!seekSupplied)
+    {
+        if(acLeadsFit(point)) return true;
+        if(mount.face!=Face::Auto || point.face!=Face::Auto || hasACStore() || park()) return false;
+    }
     Build candidate=*this;
     const auto wallPoint=homeOutlet(point);
     auto fits=[&](Face face,double u,double v,bool wallOutlet)
     {
         candidate.mount={face,u,v};
+        if(seekSupplied && candidate.acLead(point).state!=aclead::State::Supplied) return false;
         Anchor socket=point;
         if(wallOutlet)
         {
@@ -98,6 +108,8 @@ inline bool Build::seedACLead()
     // usable facade slots between the windows can be far from the corner.
     // Search them again with a real, legal front-wall socket as a last resort.
     for(bool wallOutlet:{false,true})
+    {
+    if(wallOutlet && seekSupplied) break;
     for(double dv:{60.,70.,90.,120.,150.,200.,250.,287.,300.,360.})
     for(double sign:{1.,-1.})
     {
@@ -108,6 +120,7 @@ inline bool Build::seedACLead()
         for(double dx:{55.,85.,120.})
             if(fits(face,house().front-dx,v,wallOutlet)) return true;
     }
-    return false;
+    }
+    return seekSupplied;
 }
 }

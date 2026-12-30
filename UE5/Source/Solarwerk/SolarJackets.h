@@ -61,7 +61,7 @@ class JacketClearance {
     // Coordinates of the public-side face of the unrolled facade.
     // Deflect only the display jacket. Its anchors, bends and paid length
     // are kept in the same unfolded coordinates as older orders.
-    double facadeX=0.;
+    double facadeX=0.,leftBox=-277.,rightBox=279.;
     template<class Emit> void facadeSpan(V a,V b,Emit emit) const {
         const auto d=b-a;
         double cuts[18]={1.};
@@ -73,13 +73,13 @@ class JacketClearance {
         };
         // At the two flower boxes, drop below the lower L brackets
         // (z=328.5) before crossing their legs at y=centre +/- 53.
-        for(double y:{-277.,279.})
+        for(double y:{leftBox,rightBox})
             for(double offset:{-76.,-61.,61.,76.})cut(y+offset,a.y,d.y);
         for(double z:{269.,279.,298.,300.,308.,337.,354.,379.})cut(z,a.z,d.z);
         std::sort(cuts,cuts+k);
-        auto fit=[](V point){
+        auto fit=[this](V point){
             const auto ease=[](double t){return std::clamp(t,0.,1.);};
-            const double side=std::min(std::abs(point.y+277.),std::abs(point.y-279.));
+            const double side=std::min(std::abs(point.y-leftBox),std::abs(point.y-rightBox));
             const double apron=std::min(ease((point.z-300.)/37.),ease((379.-point.z)/25.));
             point.z-=29.*std::min(apron,ease((76.-side)/15.));
             // Belt course on both the rendered and half-timbered facade.
@@ -139,7 +139,8 @@ class JacketClearance {
 public:
     JacketClearance()=default;
     bool same(const JacketClearance& other) const {
-        if(count!=other.count || footCount!=other.footCount || seatCount!=other.seatCount || facadeX!=other.facadeX)return false;
+        if(count!=other.count || footCount!=other.footCount || seatCount!=other.seatCount ||
+           facadeX!=other.facadeX || leftBox!=other.leftBox || rightBox!=other.rightBox)return false;
         auto eq=[](V a,V b){ return a.x==b.x && a.y==b.y && a.z==b.z; };
         for(int i=0;i<count;++i){
             const auto& a=parts[i]; const auto& b=other.parts[i];
@@ -151,7 +152,12 @@ public:
         return true;
     }
     explicit JacketClearance(const Build& b,const HookBatches& batches={}) {
-        if(b.upperFloor())facadeX=b.house().front-3.;
+        if(b.upperFloor()){
+            const auto h=b.house();
+            facadeX=h.front-3.;
+            leftBox=h.leftBay();
+            rightBox=h.rightBay();
+        }
         for(int i=0;i<b.count && i<energy::maxPanels;++i){
             if(b.panelBallast(i)){
                 ballast=true;
@@ -285,7 +291,10 @@ public:
         span(a,b,[&](V from,V to){pairSpan(from,to,offset,pole,emit);});
     }
     template<class Emit> void span(V a,V b,Emit emit) const {
-        if(facadeX && std::abs(a.x-facadeX)<.01 && std::abs(b.x-facadeX)<.01 &&
+        // The surveyed strip already crosses the clear lane below a
+        // flower box. A second deflection bends that level span into a V.
+        if(facadeX && !(std::min(a.z,b.z)>=308. && std::max(a.z,b.z)<=324.) &&
+           std::abs(a.x-facadeX)<.01 && std::abs(b.x-facadeX)<.01 &&
            std::max(a.z,b.z)>269. && std::min(a.z,b.z)<379.){
             facadeSpan(a,b,emit);
             return;

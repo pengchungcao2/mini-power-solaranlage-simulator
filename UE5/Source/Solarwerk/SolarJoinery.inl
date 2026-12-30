@@ -209,7 +209,7 @@
         // front of the rear surface. By day they are a shade apart from it,
         // after dark they stand black against the lit wall. All of it stays
         // behind the drapery and the ledge, inside the lining.
-        constexpr int Deep=0x2b3033,MidTone=0x41474a,Soft=0x5a5f5e,Shade=0x7d7a70;
+        constexpr int Deep=0x383c3e,MidTone=0x655f57,Soft=0x9b8a74,Shade=0xe6d7b6;
         const double Rest=-H*.5+.3,Top=H*.5-.3,Reach=W*.5-1.;
         // Every piece stands half a centimetre into the rear surface. With
         // all backs on one free plane just in front of it, pieces of two
@@ -217,8 +217,8 @@
         const auto Piece=[&](double V,double U,double Thick,double Wide,double Tall,int Tone)
         { Part(Point(-46.5+(Thick+.9)*.5,V,U),FVector(Thick+.9,Wide,Tall),Tone,Q); };
         // Ceiling zone in two steps, each a little further forward.
-        Piece(0.,Top-H*.05,.5,2.*Reach,H*.1,Deep);
-        Piece(0.,Top-H*.14,.3,2.*Reach,H*.08,MidTone);
+        Piece(0.,Top-H*.03,.5,2.*Reach,H*.06,Deep);
+        Piece(0.,Top-H*.085,.3,2.*Reach,H*.05,MidTone);
         const double Lean=A.Room%2?1.:-1.;
         switch(((A.Room%4)+4)%4)
         {
@@ -313,7 +313,7 @@
     void EntranceBoards(const solar::Home& Home)
     {
         using namespace solarpaint;
-        constexpr double Left=373.,Right=563.;
+        const double Left=Home.doorY()-95.,Right=Home.doorY()+95.;
         const double Head=Joinery->Height-10.;
         const int Charcoal=solar::exterior::boards[5];
         auto Course=[&](double L,double R,double B,double T,double D,int Tone)
@@ -328,7 +328,7 @@
         };
         Course(Left,Right,34.,Head,.32,Dark);
         constexpr int N=20;
-        constexpr double Step=(Right-Left)/N;
+        const double Step=(Right-Left)/N;
         for(int I=0;I<N;++I)
         {
             const int Batch=(I*37+I*I*13)%17;
@@ -349,7 +349,7 @@
         if(!B.upperFloor()) return;
         // Real stems meet the soil. Reuse the planted borders' three meshes
         // in place of the old rows of spheres; no separate window assets.
-        for(double Y:{-277.,279.})
+        for(double Y:{Home.leftBay(),Home.rightBay()})
             for(int K=-3;K<=3;++K)
             {
                 const auto At=FVector(Home.front-28.+2.13*std::sin(K*1.7),Y+K*20.8,360.58);

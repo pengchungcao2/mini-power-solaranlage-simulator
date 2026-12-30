@@ -17,6 +17,8 @@ constexpr Product p_solix{TEXT("Anker SOLIX Solarbank 3 E2700 Pro ↗"),
     TEXT("https://miniminipower.com/products/anker-solix-solarbank-3-e2700-pro")};
 constexpr Product p_solix4{TEXT("Anker SOLIX Solarbank 4 E5000 Pro ↗"),
     TEXT("https://miniminipower.com/products/anker-solix-solarbank-4-e5000-pro-solo-ohne-smart-meter")};
+constexpr Product p_solix4kit{TEXT("Solarbank 4 Pro + Smart Meter Gen 2 ↗"),
+    TEXT("https://miniminipower.com/products/anker-solix-solarbank-4-e5000-pro-speicher-rabatt?variant=53357464158555")};
 constexpr Product p_hiX{TEXT("Hoymiles HiBattery 4020 X ↗"),
     TEXT("https://miniminipower.com/products/hoymiles-hibattery-4020-x-mikro-speichersystem")};
 constexpr Product p_hiAC{TEXT("Hoymiles HiBattery 4020 AC ↗"),
@@ -134,15 +136,18 @@ struct Selection
     void order(const solar::Order& invoice)
     {
         using Kind=solar::Supply;
+        const bool kit=invoice.hasMeter() && solar::meterprice::lookup(invoice.unit,invoice.meterModel()).kit;
         for(int i=0;i<invoice.size;++i)
         {
             const auto& row=invoice.rows[i];
             if(row.amount<=0) continue;
-            if(row.kind==Kind::Device)
+            if(row.kind==Kind::Device && kit && row.cents==solar::meterprice::sb4.cents)
+                add(&p_solix4kit);
+            else if(row.kind==Kind::Device)
                 device(invoice.unit==18 || invoice.unit==19?row.number:invoice.unit,row.number);
             else if(row.kind==Kind::Inverter) add(&p_hms4);
             else if(row.kind==Kind::Dock && row.number==0) add(&p_dock);
-            else if(row.kind==Kind::SmartMeter)
+            else if(row.kind==Kind::SmartMeter && !kit)
             {
                 const auto id=invoice.meterModel();
                 if(id==solar::meterchoice::Id::Legacy && !invoice.meterLan && (invoice.unit==2 || invoice.unit==4 || invoice.unit==solar::solarbankMaxUnit))
@@ -155,6 +160,7 @@ struct Selection
     {
         // Only the pending purchase, never the old device credited in the PDF.
         if(offer.addPanel()) return;
+        const bool kit=solar::meterprice::exchange(offer).kit;
         if(offer.addAC())
         {
             constexpr const Product* ac[]={&p_streamac5000,&p_sf2400ac,&p_sf2400acplus,&p_sbmaxac};
@@ -164,7 +170,8 @@ struct Selection
         }
         else
         {
-            if(!offer.expansion()) device(offer.unit);
+            if(kit) add(&p_solix4kit);
+            else if(!offer.expansion()) device(offer.unit);
             constexpr const Product* packs[]={nullptr,&p_bp2700,&p_bp5000,&p_ab2000l,&p_hb4020s,
                 &p_stream5000,&p_sxtb500,&p_ab3000l,&p_bp7000};
             static_assert(std::size(packs)==solar::storagePackCount);
@@ -172,7 +179,7 @@ struct Selection
             if(offer.newPacks()>0 && pack>=0 && pack<solar::storagePackCount) add(packs[pack]);
             if(offer.newDock() && offer.dock==0) add(&p_dock);
         }
-        if(offer.commissionsMeter()) meter(offer.proposedMeter());
+        if(offer.commissionsMeter() && !kit) meter(offer.proposedMeter());
     }
     solarfront::Rect button(int i) const
     {

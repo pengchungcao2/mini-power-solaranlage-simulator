@@ -1,4 +1,6 @@
 #include "SolarRuntime.h"
+#include "SolarAdvisor.h"
+#include "SolarWidth.h"
 #include "SolarEconomics.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -37,6 +39,7 @@
 #include "SolarLighting.inl"
 #include "SolarSettings.inl"
 #include "SolarACInput.inl"
+#include "SolarOutletPin.h"
 #include "SolarFront.h"
 #include "SolarPhoneInput.inl"
 
@@ -611,8 +614,12 @@ void ASolarPawn::Message(const TCHAR* What)
     NoticeTime=solarlook::Scene.NoticeSeconds;
 }
 
-void ASolarPawn::ResetMenu()
+void ASolarPawn::ResetMenu(int Job)
 {
+    NextJobPrompt=false;
+    solar::powercontrol::set(0,0,false);
+    solaradvice::ui={};
+    solarwidth::active=false;
     StartupRequest=0;
     ArrayReveal=0.;
     ClearFreight();
@@ -629,7 +636,7 @@ void ASolarPawn::ResetMenu()
     Dragging=Nudging=false;
     if(CareerMode)
     {
-        Session.cfg.assignJob(Profile.unlocked());
+        Session.cfg.assignJob(Job>=0 && Job<=Profile.unlocked()?Job:Profile.unlocked());
         solarrun::Recommend(Session.cfg,true);
     }
     Inspect=Paused=false;
@@ -845,6 +852,18 @@ void ASolarPawn::ReturnToMenu()
     }
     else if(Front==Page::Equipment)
     {
+        // Back from an applied proposal returns to its comparison. A new
+        // location invalidates the simulated yields, so never reuse those.
+        auto& Advice=solaradvice::ui;
+        if(!CareerMode && Advice.view==solaradvice::Screen::Off && Advice.pending)
+        {
+            if(Advice.selection>=0 && Advice.pending->result.options[Advice.selection].build.city==Session.cfg.city)
+            {
+                Advice.showPicks();
+                return;
+            }
+            Advice.pending.Reset();
+        }
         Front=Page::Location;
         Row=CareerMode?2:1;
         if(!CareerMode && !DirectHouse)
@@ -952,6 +971,13 @@ void ASolarPawn::CityInput(APlayerController* PC)
     else Session.cfg.city=Region;
 }
 
+int ASolarPawn::RepeatStep(APlayerController* PC,int Arrow,int MaxJump)
+{
+    const FKey Button=EKeys::LeftMouseButton;
+    return ParameterHold.poll(Arrow,PC->WasInputKeyJustPressed(Button),
+        PC->IsInputKeyDown(Button),PC->GetInputKeyTimeDown(Button),MaxJump);
+}
+
 void ASolarPawn::Config(APlayerController* PC)
 {
     using namespace solarrun;
@@ -969,6 +995,16 @@ void ASolarPawn::Config(APlayerController* PC)
     const bool HoverEntry=!Tour.IsValid() && Moved && LastMenuX>=0.f && !Vertical && !By && !Press(EKeys::Enter) && !Press(EKeys::SpaceBar);
     if(Moved) { LastMenuX=X; LastMenuY=Y; }
     const bool Accept=Press(EKeys::Enter) || Press(EKeys::SpaceBar);
+    if(Front==Page::Equipment && solarwidth::active)
+    {
+#include "SolarWidthInput.inl"
+        return;
+    }
+    if(Front==Page::Equipment && solaradvice::ui.view!=solaradvice::Screen::Off)
+    {
+#include "SolarAdvisorInput.inl"
+        return;
+    }
     if(!(Session.houseEdit.active && Session.houseEdit.tools.number>=0) &&
        (Press(EKeys::BackSpace)||Press(EKeys::Escape)||(Click && back.hit(X,Y))))
     {
@@ -979,6 +1015,11 @@ void ASolarPawn::Config(APlayerController* PC)
     if(Session.houseEdit.active)
     {
         if(!Session.houseEdit.tools.outlet.active) StudioInput(PC,X,Y,Cursor);
+        ON_SCOPE_EXIT
+        {
+            if(!Session.houseEdit.active && Front==Page::Equipment && !CareerMode && !Tour.IsValid())
+                solaradvice::ui.open(Session.budgetCents);
+        };
 #include "SolarHousePlanInput.inl"
         return;
     }
@@ -1142,12 +1183,54 @@ void ASolarPawn::Config(APlayerController* PC)
         return;
     }
     if(Vertical)
-        Row=!First?move(equipmentRows,Row,Vertical):CareerMode?move(challengeRows,Row,Vertical):move(locationRows,Row,Vertical);
+        Row=!First?move(equipmentRows,Row,Vertical):CareerMode?move(challengeRows,Row,Vertical):
+            B.canTrimGarden()?move(gardenRows,Row,Vertical):move(locationRows,Row,Vertical);
     const bool FreeLocation=First && !CareerMode;
+    if(First)
+    {
+        int ArrowId=0;
+        auto LocationArrow=[&](solarfront::Rect R,int Index)
+        {
+            if(Cursor && R.hit(X,Y)) ArrowId=X<R.center()?-Index:Index;
+        };
+        LocationArrow(height,3);
+        LocationArrow(heading,4);
+        if(FreeLocation)
+        {
+            LocationArrow(shellWidth,12);
+            LocationArrow(shellDepth,13);
+            if(B.canTrimGarden()) LocationArrow(gardenDepth,14);
+        }
+        const int Steps=ParameterHold.poll(ArrowId,Click,PC->IsInputKeyDown(EKeys::LeftMouseButton),
+            PC->GetInputKeyTimeDown(EKeys::LeftMouseButton),FMath::Abs(ArrowId)==3?2:5);
+        if(Steps && !Vertical)
+        {
+            Row=FMath::Abs(ArrowId);
+            const bool Metre=Row>=12 && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift));
+            By=(ArrowId<0?-1:1)*(Metre?5:Steps);
+        }
+    }
     const bool Direct=FreeLocation && ((Click && quickHouse.hit(X,Y)) || Press(EKeys::Q));
     const bool Begin=Direct || Accept || (Click && (FreeLocation?customHouse:go).hit(X,Y));
     const bool WasLarge=B.large();
     int ChosenStation=-1;
+    if(!First && Cursor)
+    {
+        const auto HeldField=[&](solarfront::Rect R,int Index)
+        {
+            if(!R.hit(X,Y)) return;
+            const int Sign=X<R.center()?-1:1;
+            const int N=RepeatStep(PC,Sign*(1000+Index),Index==7 && B.maxCount()>10?4:1);
+            if(!Click && N)
+            {
+                Row=Index;
+                By=Index==7?FMath::Clamp(B.count+Sign*N,1,B.maxCount())-B.count:Sign;
+            }
+        };
+        HeldField(panel,5); HeldField(device,6);
+        if(!B.park()) HeldField(count,7);
+        HeldField(angle,8);
+    }
     if(!PC->IsInputKeyDown(EKeys::LeftMouseButton) && !Click) DialDrag=BudgetDrag=false;
     if(Cursor)
     {
@@ -1171,7 +1254,6 @@ void ASolarPawn::Config(APlayerController* PC)
                 }
                 else for(int I=0;I<4;++I) if(house(I).hit(X,Y)) {Row=1; By=I-home(B.style());}
                 if(!CareerMode) Spin(place,2);
-                Spin(height,3); Spin(heading,4);
                 if(funds.hit(X,Y)) {BudgetDrag=true; Row=9;}
                 if(block.hit(X,Y)) {Row=10; By=1;}
                 // Scenery only: no build value changes, so no row is stepped.
@@ -1186,12 +1268,18 @@ void ASolarPawn::Config(APlayerController* PC)
                     if(shellReset.hit(X,Y))
                     {
                         bool InteriorBlocked=false;
-                        if(B.resizeHouse(0,0,&InteriorBlocked)) {Yard->Environment(B); Installed->Installation(Session); NoticeTime=0.f;}
+                        auto Standard=B;
+                        if((!Standard.gardenCut() || Standard.resizeGarden(0)) && Standard.resizeHouse(0,0,&InteriorBlocked))
+                        {
+                            B=std::move(Standard);
+                            Yard->Environment(B);
+                            Installed->Installation(Session);
+                            NoticeTime=0.f;
+                        }
                         else if(InteriorBlocked) Message(TEXT("Innenraum passt nicht. Maße bleiben."));
                         else Message(TEXT("Die Anlage passt nicht auf das ursprüngliche Haus."));
                         return;
                     }
-                    Spin(shellWidth,12); Spin(shellDepth,13);
                 }
             }
             else
@@ -1219,15 +1307,16 @@ void ASolarPawn::Config(APlayerController* PC)
     if(Row==7 && (Press(EKeys::End) || Press(EKeys::Home))) By=Press(EKeys::End)?B.maxCount()-B.count:1-B.count;
     if(Row==9 && (Press(EKeys::Home)||Press(EKeys::End))) SetFunds(Press(EKeys::Home)?solar::minBudget:solar::baseBudget);
     const bool Fine=PC->IsInputKeyDown(EKeys::LeftShift);
-    if((Row==9 || Row==7 || Row==4) && By==0)
+    if(Row==3 || Row==4 || Row==5 || Row==6 || Row==7 || Row==8 || Row==9 || Row>=12)
     {
-        auto AutoRepeat=[&](FKey Key)
-        {
-            const float T=PC->GetInputKeyTimeDown(Key);
-            const float D=FMath::Min(.1f,GetWorld()->GetDeltaSeconds());
-            return T>.42f && int(T*12.f)>int((T-D)*12.f);
-        };
-        By=int(AutoRepeat(EKeys::Right))-int(AutoRepeat(EKeys::Left));
+        const bool Right=PC->IsInputKeyDown(EKeys::Right) || PC->IsInputKeyDown(EKeys::D);
+        const bool Left=PC->IsInputKeyDown(EKeys::Left) || PC->IsInputKeyDown(EKeys::A);
+        const FKey Key=Right?(PC->IsInputKeyDown(EKeys::Right)?EKeys::Right:EKeys::D):
+            (PC->IsInputKeyDown(EKeys::Left)?EKeys::Left:EKeys::A);
+        const int Dir=int(Right)-int(Left);
+        const int Jump=Row>=12 || Row==9?10:Row==4 || (Row==7 && B.maxCount()>10)?4:1;
+        const int N=KeyHold.poll(Dir*Row,Press(Key),Dir!=0,PC->GetInputKeyTimeDown(Key),Jump);
+        if(!By && N) By=Row==7?FMath::Clamp(B.count+Dir*N,1,B.maxCount())-B.count:Dir*N;
     }
     if(By!=0)
     {
@@ -1254,7 +1343,7 @@ void ASolarPawn::Config(APlayerController* PC)
                 else { B.clearHousePlan(); B.site=static_cast<solar::Site>(Cycle(int(B.site),By,6)); B.resetDimensions(); }
                 Recommend(B,CareerMode);
                 break;
-            case 3: if(!B.park()) B.heightStep=Cycle(B.heightStep+2,By,11)-2; break;
+            case 3: if(!B.park()) B.heightStep=std::clamp(B.heightStep+By,-2,8); break;
             case 4: B.headingDeg=Cycle(B.headingDeg,By*(Fine?1:5),360); break;
             case 5:
                 if(B.fence()) { B.panel=3; Message(TEXT("Für den Zaun sind Flexmodule mit Ösen vorgesehen.")); }
@@ -1284,13 +1373,24 @@ void ASolarPawn::Config(APlayerController* PC)
             case 13:
             {
                 if(CareerMode) return;
-                const int W=B.widthStep+(Row==12?By:0),D=B.depthStep+(Row==13?By:0);
+                const int W=std::clamp(B.widthStep+(Row==12?By:0),B.minWidthStep(),B.widthLimit());
+                const int D=std::clamp(B.depthStep+(Row==13?By:0),B.minDepthStep(),B.depthLimit());
                 bool InteriorBlocked=false;
-                if(W<B.minWidthStep() || W>B.maxWidthStep || D<B.minDepthStep() || D>B.maxDepthStep)
+                if(W==B.widthStep && D==B.depthStep)
                     Message(TEXT("Grenze für diesen Haustyp erreicht."));
                 else if(!B.resizeHouse(W,D,&InteriorBlocked))
                     Message(InteriorBlocked?TEXT("Innenraum passt nicht. Maße bleiben."):
                         TEXT("Maße beibehalten. Bitte zuerst die Anordnung prüfen."));
+                else { Yard->Environment(B); Installed->Installation(Session); }
+                return;
+            }
+            case 14:
+            {
+                if(!FreeLocation || !B.canTrimGarden()) return;
+                const int Cut=std::clamp(B.gardenCut()-By,0,B.gardenLimit());
+                if(Cut==B.gardenCut()) Message(TEXT("Grenze für diesen Haustyp erreicht."));
+                else if(!B.gardenCut() && B.zones>=solar::maxZones) Message(TEXT("Alle zwölf Sperrflächen sind vergeben."));
+                else if(!B.resizeGarden(Cut)) Message(TEXT("Maße beibehalten. Bitte zuerst die Anordnung prüfen."));
                 else { Yard->Environment(B); Installed->Installation(Session); }
                 return;
             }
@@ -1340,6 +1440,7 @@ void ASolarPawn::Config(APlayerController* PC)
                 {
                     Session.houseEdit={};
                     Front=Page::Equipment; Row=5;
+                    if(!Tour.IsValid()) solaradvice::ui.open(Session.budgetCents);
                     Rebuild();
                 }
             }
@@ -1461,7 +1562,7 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
     float MX=0.f,MY=0.f;
     auto& ACPicker=G.houseEdit.tools.outlet;
     const bool Primary=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
-    const bool Cursor=(ACPicker.active || Primary) && solarrun::Pointer(PC,MX,MY);
+    const bool Cursor=(ACPicker.active || Primary || TreeSizing.active()) && solarrun::Pointer(PC,MX,MY);
     const bool Click=Primary && Cursor;
     // The outlet card and placement use the same live result as checkout.
     // Keep the existing notice channel, including when a draft is rejected.
@@ -1514,7 +1615,9 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
         return;
     }
     if(Click && !PlanHelp && !G.paid && G.stage==solar::Stage::BuildPlan && !B.park() && !G.landscaping &&
-       solar::houseui::outletPlan.hit(MX,MY))
+       (solar::houseui::outletPlan.hit(MX,MY) ||
+        (total.hit(MX,MY) && !B.acLeadsFit(B.outletAnchor())) ||
+        solarrun::LocateSocket(PC,B,PlanningFace).hit(MX,MY)))
     {
         Dragging=Nudging=false;
         PanelMove={};
@@ -1600,6 +1703,8 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
     auto Held=[&](FKey K){return PC->IsInputKeyDown(K);};
     auto Delta=[&](FKey Positive,FKey Negative){return int(Held(Positive))-int(Held(Negative));};
     const bool Shift=Held(EKeys::LeftShift) || Held(EKeys::RightShift);
+    if(G.landscaping && !PlanHelp && ScaleTreeInput(PC,MX,MY,Cursor,!InBar && Cursor && !designBox.hit(MX,MY),false))
+        return;
     const bool Remove=Press(EKeys::X) || Press(EKeys::RightMouseButton);
     if(Press(EKeys::Enter) || Press(EKeys::BackSpace))
     {
@@ -2183,7 +2288,7 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
     auto Press=[&](FKey K){return K==Action || PC->WasInputKeyJustPressed(K);};
     auto Held=[&](FKey K){return PC->IsInputKeyDown(K);};
     if(Life.active && (AppView==6 || AppView==7 || (AppView==4 && (TigoConfirm || UpgradeComparing)))) { Household(PC,Dt); return; }
-    if(Press(EKeys::P)) { Paused=!Paused; G.torque=G.bench.pressure=0.; G.ac.release(); return; }
+    if(!NextJobPrompt && Press(EKeys::P)) { Paused=!Paused; G.torque=G.bench.pressure=0.; G.ac.release(); return; }
     if(Paused)
     {
         float X=0.f,Y=0.f;
@@ -2212,6 +2317,7 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
             Award=Profile.award(G.cfg.site,G.score(),solar::economics::awardUsage(G),G.freePlay);
         NoticeTime=0.f;
         if(CareerMode || (G.finished() && Award>0)) StoreProgress();
+        NextJobPrompt=NextJob()>=0;
     };
     auto StartInstalled=[&]()
     {
@@ -2228,6 +2334,24 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
         G.review.compare=false; ReviewPage=Report::Score;
         FloorUp=G.cfg.unitAnchor().face==Face::OG || G.cfg.style()==4;
     };
+    if(NextJobPrompt)
+    {
+        // Keep the accepted installation still while the player decides.
+        // The award was already settled once, before opening this dialog.
+        G.celebration=FMath::Max(0.,G.celebration-Dt);
+        float U=0.f,VScreen=0.f;
+        const bool Hit=Press(EKeys::LeftMouseButton) && solarrun::Pointer(PC,U,VScreen);
+        const int Destination=NextJob();
+        if(Destination<0 || Press(EKeys::Escape) || Press(EKeys::BackSpace)) NextJobPrompt=false;
+        else if(Press(EKeys::Enter) || (Hit && solarfront::jobContinue.hit(U,VScreen)))
+            ResetMenu(Destination);
+        else if(Press(EKeys::S) || (Hit && solarfront::jobStay.hit(U,VScreen)))
+        {
+            NextJobPrompt=false;
+            if(!Life.active) StartInstalled();
+        }
+        return;
+    }
     if(G.skippedInstallation && G.celebration>0.)
         G.celebration=FMath::Max(0.,G.celebration-Dt);
     if(G.live() && !G.editing)
@@ -2250,7 +2374,10 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
         }
         if(InApp)
         {
-            switch(solarphone::input(PhoneUI,G,nullptr,PC))
+            const auto Before=solar::powercontrol::revision();
+            const auto Next=solarphone::input(PhoneUI,G,nullptr,PC);
+            if(Before!=solar::powercontrol::revision()) {++ForecastRevision; ++UpgradeRevision;}
+            switch(Next)
             {
                 case solarphone::Destination::Start: Action=EKeys::S; break;
                 case solarphone::Destination::Sun:
@@ -2288,7 +2415,7 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
             {
                 if(On(saveLab)) { OpenTestBench(); return; }
                 if(On(simulate)) Action=EKeys::S;
-                else if(On(newPlan)) Action=CareerMode && G.score()>=70 && int(G.cfg.site)<5?EKeys::Enter:EKeys::S;
+                else if(On(newPlan)) Action=NextJob()>=0?EKeys::Enter:EKeys::S;
                 else if(On(day)) Action=EKeys::M;
                 else if(On(annual) || Press(EKeys::Y)) { ReviewPage=Report::Months; return; }
                 else if(On(phone) || Press(EKeys::A)) { PhoneUI.open(); ReviewPage=Report::App; return; }
@@ -2503,7 +2630,7 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
         Message(G.paid && !G.finished()?TEXT("Der bezahlte Plan gilt bis zum Abschluss."):
             TEXT("Planung nach dem Aufstieg oder Ablegen öffnen."));
     }
-    if(G.finished() && Press(EKeys::Enter)) { ResetMenu(); return; }
+    if(G.finished() && Press(EKeys::Enter)) { ResetMenu(NextJob()); return; }
     if(G.live() && (Press(EKeys::Tab) || Press(EKeys::M)))
     {
         G.phone=!G.phone;
@@ -2856,6 +2983,8 @@ void ASolarPawn::Tick(float DeltaSeconds)
         }
     };
     Super::Tick(DeltaSeconds);
+    ParameterHold.beginFrame();
+    KeyHold.beginFrame();
     ON_SCOPE_EXIT { if(AppView==8 || AppView==9 || LabCovered.IsValid()) LabBackdrop(Cast<APlayerController>(GetController())); };
     if(CaptureIndex>=0) { TickCapture(); return; }
     auto* PC=Cast<APlayerController>(GetController());
@@ -2917,7 +3046,7 @@ void ASolarPawn::Tick(float DeltaSeconds)
     else if(AppView==9) ArchiveInput(PC);
     else if(UpdateRadio(PC)) return;
 #if PLATFORM_WINDOWS && UE_BUILD_DEVELOPMENT && !UE_BUILD_SHIPPING
-    else if(SiteInput(PC)) return;
+    else if(!NextJobPrompt && SiteInput(PC)) return;
 #endif
     else if(Session.step==solar::Step::Select) Config(PC);
     else Play(PC,Session.delivering()?FMath::Max(0.,double(DeltaSeconds)):Dt);
@@ -3275,7 +3404,8 @@ void ASolarPawn::Animate()
         return;
     }
     UpdateFreight();
-    Installed->SetActorHiddenInGame(ShowShell || SeeRooms || G.delivering());
+    Installed->SetActorHiddenInGame(ShowShell || SeeRooms || G.delivering() ||
+        (ShowingUpgrade() && UpgradePlan==solar::movePanelScreen));
     if(G.delivering())
     {
         WorkerHands->SetActorHiddenInGame(true);
@@ -3460,6 +3590,27 @@ void ASolarPawn::Animate()
                 Eye.Z=FMath::Max(Eye.Z,Facade.roofZ(Eye.X)+55.);
             if((B.wall() || B.balcony()) && !WholeHouse && Eye.Z<Peak+55. && std::abs(Eye.Y)<Facade.halfWidth+35.)
                 Eye.X=FMath::Min(Eye.X,Facade.front-85.);
+            if(YardTop)
+            {
+                // A vertical array needs a front elevation, not a row of thin edges.
+                YardPlanWidth=float(FMath::Max(Span*1.85,770.)*YardZoom);
+                const double Up=B.vertical()?0.:89.99*rad;
+                Eye=Aim+FVector(-std::cos(Angle)*std::cos(Up),std::sin(Angle)*std::cos(Up),std::sin(Up))*1850.;
+            }
+            if(YardInstall)
+            {
+                const double Mate=(B.paired() || B.dualHMS() || B.luna())?B.stationOffset(1):0.;
+                const double LastUnit=B.stationCount()==3?B.stationOffset(2):0.;
+                const double BeginY=std::min({0.,Mate,LastUnit}),EndY=std::max({0.,Mate,LastUnit});
+                const double CenterY=.5*(BeginY+EndY);
+                const double Stack=FMath::Max(65.,B.equipmentHeight(0));
+                const double Arm=(FMath::Max(145.,Stack*1.65)+(EndY-BeginY)*.98)*YardZoom;
+                const double Spin=(YardTurn-23.)*rad,Incline=FMath::Clamp(22.+YardLift,4.,86.)*rad;
+                const double PivotY=CenterY+YardPan.X*.18,PivotZ=.48*Stack+YardPan.Y*.18;
+                Aim=WorldPoint(B.unitAt(0.,PivotY,PivotZ));
+                Eye=WorldPoint(B.unitAt(-Arm*std::cos(Spin)*std::cos(Incline),
+                                        PivotY+Arm*std::sin(Spin)*std::cos(Incline),PivotZ+Arm*std::sin(Incline)));
+            }
         }
         if(Inspect && !Select && !G.live())
         {
@@ -3478,6 +3629,8 @@ void ASolarPawn::Animate()
             const double Drift=FMath::Sin(Phase*.103);
             Eye=Center+(CloseRoof?FVector(-1090.,401.+75.*Drift,420.+12.*Drift):
                                  FVector(-1560.,-920.+86.*Drift,560.+.2*Facade.edgeZ));
+            if(Front==Page::Location && !CareerMode && B.housePlanned && B.widthStep>12)
+                Eye=Center+(Eye-Center)*(1.+.014*(B.widthStep-12));
             Look=(Center-Eye).Rotation();
             Look.Yaw-=CloseRoof?16.:13.;
         }
@@ -3540,8 +3693,8 @@ void ASolarPawn::Animate()
         if(G.step==Step::Ladder && G.ladderSet)
         {
             const double Mix=solartruck::Blend(.0,.79,DropAge);
-            const FVector Aim(-52.,ladderY,B.platform()*.49+28.);
-            const FVector Wide(-255.-B.platform()*1.14,ladderY+246.,B.platform()*.57+70.);
+            const FVector Aim(-52.,B.ladderSide(),B.platform()*.49+28.);
+            const FVector Wide(-255.-B.platform()*1.14,B.ladderSide()+246.,B.platform()*.57+70.);
             const FRotator Finished=(Aim-Wide).Rotation();
             Eye=FMath::Lerp(ViewOrigin,Wide,Mix);
             Look.Yaw=ViewRotation.Yaw+FMath::FindDeltaAngleDegrees(ViewRotation.Yaw,Finished.Yaw)*Mix;
@@ -3601,7 +3754,7 @@ void ASolarPawn::Animate()
     }
     else if(G.step==Step::Ladder && G.ladderSet)
     {
-        const FVector Base(-104.,ladderY,4.),End(4.,ladderY,B.platform()+60.);
+        const FVector Base(-104.,B.ladderSide(),4.),End(4.,B.ladderSide(),B.platform()+60.);
         const auto Aim=FRotationMatrix::MakeFromXY(End-Base,FVector::RightVector).ToQuat();
         const double Turn=solartruck::Blend(.0,.52,DropAge);
         const double Open=solartruck::Blend(.52,1.26,DropAge);
@@ -3814,7 +3967,17 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
             (Life.active && AppView==solarphone::liveView))
         OutResult.OffCenterProjectionOffset.X=-.315f;
     else if(Life.active && AppView==0)
+    {
         OutResult.OffCenterProjectionOffset.X=-.245f;
+        if(YardTop && !Session.cfg.park())
+        {
+            OutResult.ProjectionMode=ECameraProjectionMode::Orthographic;
+            OutResult.OrthoWidth=YardPlanWidth;
+            OutResult.bAutoCalculateOrthoPlanes=false;
+            OutResult.OrthoNearClipPlane=1.f;
+            OutResult.OrthoFarClipPlane=6000.f;
+        }
+    }
     else if(Life.active && AppView==7)
         OutResult.OffCenterProjectionOffset.X=.285f;
     if(StudioOpen) OutResult.OffCenterProjectionOffset=FVector2D(-.33056,-.04444);

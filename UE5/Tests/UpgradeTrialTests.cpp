@@ -15,9 +15,10 @@ struct Trial
     TestBench bench;
     economics::Delta expected;
 
-    Trial(int unit,int panels,Site site=Site::Garden)
+    Trial(int unit,int panels,Site site=Site::Garden,bool upstairs=false)
     {
         g.cfg={site,0,unit,panels};
+        if(upstairs) g.cfg.homeStyle=0;
         if(g.cfg.roof()) g.cfg.widthStep=g.cfg.depthStep=1;
         g.cfg.resetPose();
         g.plan(true);
@@ -96,6 +97,50 @@ struct Trial
             bench.upgradeCents(),expected.before,expected.after,expected.prior.pv,expected.planned.pv);
     }
 };
+
+void movedPanel()
+{
+    Trial t(1,4,Site::Tile,true);
+    auto& g=t.g;
+    const auto at=g.cfg.panelAnchor(0);
+    const int balance=g.balanceCents;
+    const auto other=g.cfg.center(1);
+    assert(!g.moveInstalled(0,at.u,other.y));
+    assert(!g.moveInstalled(0,at.u,10000.) && !g.panelMove.offer.valid());
+    assert(g.moveInstalled(0,at.u,at.v-50.));
+    assert(g.panelMove.offer.movesPanel() && !g.panelMove.offer.panelCents);
+    assert(g.panelMove.offer.mountingCents==mountingPrices[int(Site::Tile)]);
+    assert(!g.moveInstalled(1,at.u,at.v));
+    t.compare(moveOfferIndex);
+    const auto oldQuote=g.panelMove.offer;
+    assert(g.rotateInstalled(0));
+    assert(!g.movePreview().portrait(0) && g.cfg.portrait(0));
+    assert((other-g.movePreview().center(1)).size()<.001);
+    Build next;
+    assert(!g.previewUpgrade(oldQuote,next));
+    t.compare(moveOfferIndex);
+    assert(g.switchInstalled(0,Site::Balcony));
+    const auto order=g.panelMove.offer;
+    assert(order.mountingCents==mountingPrices[int(Site::Balcony)] && !order.panelCents);
+    assert(g.previewUpgrade(order,next));
+    assert(next.panelSite(0)==Site::Balcony && next.retroBalcony());
+    assert(next.center(0).z>next.balconyDeck() && next.center(0).x<next.balconyFront());
+    assert(next.route(0).valid && next.lines[0].port==g.cfg.lines[0].port);
+    assert(!g.rotateInstalled(0) && g.panelMove.offer==order);
+    t.compare(moveOfferIndex);
+    assert(std::abs(t.expected.prior.pv-t.expected.planned.pv)>.01);
+    const auto time=t.home.hour;
+    const auto saved=t.home.total.euro();
+    assert(!g.orderUpgrade(moveOfferIndex));
+    assert(g.commitInstalled(t.home) && !g.commitInstalled(t.home));
+    assert(g.cfg.count==4 && g.cfg.panelSite(0)==Site::Balcony);
+    assert(g.balanceCents==balance-order.dueCents && retrofit::balanced(g));
+    assert(g.upgrade.orders==1 && g.upgrade.history.back()==order);
+    assert(t.home.hour==time && t.home.total.euro()==saved && t.home.currentBuild(g.cfg));
+    assert(g.switchInstalled(0,Site::Tile) && g.commitInstalled(t.home) && !g.cfg.retroBalcony());
+    assert(g.cfg.panelSite(0)==Site::Tile && g.cfg.count==4);
+    std::puts("Existing panel: drag, collision, rotation, balcony, exact price and two-column forecasts OK.");
+}
 
 void movedStorage()
 {
@@ -199,7 +244,7 @@ void dcCapture()
     t.g.cancelEnvironment();
     const int choice=t.find(2,1);
     assert(choice>=0 && t.bench.openUpgrade(t.g,l,6,choice));
-    assert(t.bench.setup(1).spec().dcChargeW==1800.);
+    assert(t.bench.setup(1).spec().dcChargeW==3600.); // Added BP2700
     t.bench.reset();
     t.bench.advance(1.);
     const auto oneHour=l.charge;
@@ -326,6 +371,7 @@ int main()
     // The reference figures below describe conversion alone. The storage's
     // own draw has its own test, StandbyTests.
     solar::storagecycle::setOwnDrawEnabled(false);
+    movedPanel();
     dcCapture();
     solar::storagecycle::setTemperatureEnabled(true);
     movedStorage();

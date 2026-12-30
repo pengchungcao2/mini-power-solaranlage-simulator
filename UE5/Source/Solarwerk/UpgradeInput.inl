@@ -56,6 +56,73 @@ inline double taskSeconds(Stage S,const solar::UpgradeOffer& O,int Task)
         return seconds(S,O.quantity)+solar::roofhook::seconds;
     return O.includesMeter() && S==Stage::Isolate && !Task?4.:seconds(S,O.addPanel()?O.quantity:1);
 }
+inline bool moveInput(ASolarPawn& P,bool Click,float X,float Y,bool Enter,bool Back,int Vertical,int Side,
+                      bool Cycle,bool Rotate,bool ChangeSite)
+{
+    auto& G=P.Session;
+    auto& Slot=P.UpgradePanelSlot;
+    auto on=[&](solarfront::Rect R){return Click && R.hit(X,Y);};
+    if(Back || on(backTo) || (P.UpgradeConfirm && on(action)))
+    {
+        if(!P.UpgradeConfirm)
+        {
+            G.panelMove={};
+            P.UpgradePlan=P.UpgradeChoice=Slot=0;
+            P.UpgradeGuide=true;
+        }
+        P.UpgradeConfirm=P.UpgradeError=false;
+        return true;
+    }
+    if(P.UpgradeConfirm)
+    {
+        if(Enter || on(pay))
+        {
+            P.UpgradeError=!G.commitInstalled(P.Life);
+            if(!P.UpgradeError)
+            {
+                P.UpgradePlan=P.UpgradeChoice=Slot=0;
+                P.UpgradeConfirm=false;
+                P.AppView=0;
+            }
+        }
+        return true;
+    }
+    const auto View=G.movePreview();
+    if(Cycle || on(fewerPanels) || on(morePanels))
+    {
+        Slot=(Slot+View.count+(on(fewerPanels)?-1:1))%View.count;
+        G.panelMove={};
+        P.UpgradeError=false;
+        return true;
+    }
+    const auto Here=View.panelSite(Slot);
+    const int Up=Here==solar::Site::Balcony?0:on(shiftUp)?1:on(shiftDown)?-1:-Vertical;
+    const int Across=on(shiftRight)?1:on(shiftLeft)?-1:Side;
+    if(Up || Across)
+    {
+        const auto At=View.panelAnchor(Slot);
+        P.UpgradeError=!G.moveInstalled(Slot,At.u+5.*Up*std::cos(View.inclination(At.face)*solar::rad),At.v+5.*Across);
+    }
+    else if(Rotate || on(turnLeft)) P.UpgradeError=!G.rotateInstalled(Slot);
+    else if(on(turnRight)) { G.panelMove={}; P.UpgradeError=false; }
+    else if(Enter || on(action))
+    {
+        solar::Build Check;
+        P.UpgradeConfirm=G.previewUpgrade(G.panelMove.offer,Check);
+        P.UpgradeError=!P.UpgradeConfirm;
+    }
+    else for(int K=0;K<int(solar::Site::Park);++K)
+    {
+        const auto Site=solar::Site(ChangeSite?(int(Here)+K+1)%int(solar::Site::Park):K);
+        if(Site==Here || !(ChangeSite || on(planSite(Site))) ||
+           (Site!=View.site && Site!=G.cfg.panelSite(Slot) && Site!=solar::Site::Balcony) ||
+           !View.supportsPanelSite(Site)) continue;
+        P.UpgradeError=!G.switchInstalled(Slot,Site);
+        break;
+    }
+    return true;
+}
+
 inline bool handle(ASolarPawn& P,double Dt,bool Click,float X,float Y,bool Enter,bool Escape,int Move,bool Shop=false,int Adjust=0,
                    bool CycleSlot=false,bool Align=false,bool CycleSite=false,bool Place=false,bool Hold=false)
 {
@@ -69,6 +136,8 @@ inline bool handle(ASolarPawn& P,double Dt,bool Click,float X,float Y,bool Enter
     {
         P.UpgradeT=0.;
         P.UpgradeTask=0;
+        if(P.UpgradePlan==solar::movePanelScreen)
+            return moveInput(P,Click,X,Y,Enter,Escape,Move,Adjust,CycleSlot,Align,CycleSite);
         const int N=G.upgradeCount();
         if(P.UpgradeChoice<0 || P.UpgradeChoice>=N)
         {
@@ -90,7 +159,7 @@ inline bool handle(ASolarPawn& P,double Dt,bool Click,float X,float Y,bool Enter
                     if(P.UpgradePlan==2) G.editPanelPlan();
                     --P.UpgradePlan;
                 }
-                else {G.cancelReplacement();G.clearUpgradePacks();P.AppView=0;}
+                else {G.cancelReplacement();G.clearUpgradePacks();G.upgrade.swapCatalog=false;P.AppView=0;}
             }
             P.UpgradeConfirm=false;
             P.UpgradeError=false;
@@ -140,7 +209,7 @@ inline bool handle(ASolarPawn& P,double Dt,bool Click,float X,float Y,bool Enter
             }
             if(Move!=0) {catalog::select(P,(I+N+(Move>0?1:-1))%N);return true;}
             if(catalog::configure(P,Offer,Click,X,Y,Adjust,CycleSite)) return true;
-            if(Offer.includesMeter() && (Place || on(placement::open) || !Fits))
+            if(Offer.includesMeter() && G.cfg.sharedStore<0 && (Place || on(placement::open) || !Fits))
             {
                 P.UpgradeError=!G.beginReplacement(I,&P.Life);
                 if(G.replacement.active) P.UpgradePlan=placement::screen;

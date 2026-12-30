@@ -19,66 +19,6 @@ static double UpgradePackX(int Unit,int Pack)
     if(Pack==1 || Pack==2)return (Unit==4?-17.55:-15.25)+(Pack==1?11.65:12.7);
     return -2.;
 }
-// In a commissioned roof-to-yard run, automatic cables share one vertical
-// conduit at a clear pier between openings. Preserve the roof route, the
-// entry at the foot of the rack and every hand-placed bend. This is only
-// a drawing of the jacket; the saved and metered line is never changed.
-void UpgradeWallDrop(const solar::Build& B,int I,solar::Wire& Line)
-{
-    using namespace solarpaint;
-    const auto Mount=B.unitAnchor();
-    if(!B.roof() || Mount.face!=solar::Face::Ground || B.lines[I].bends)return;
-    const auto House=B.house();
-    // Stand the trunking off the two-storey facade. The continuous
-    // metal belt extends 8 cm from the wall at the floor joint.
-    const double WallX=House.front-3.,Top=House.edgeZ-29.;
-    const double X=WallX-(B.upperFloor()?9.:0.);
-    int High=-1,Low=-1;
-    for(int K=0;K<Line.size;++K){
-        const auto Point=Line.points[K];
-        if(std::abs(Point.x-WallX)>.01)continue;
-        if(std::abs(Point.z-Top)<.01)High=K;
-        if(High>=0 && std::abs(Point.z-3.)<.01){Low=K;break;}
-    }
-    if(High<0 || Low<=High)return;
-    solar::Opening Panes[8];
-    const int Count=B.openings(Panes);
-    auto Clear=[&](double Y){
-        if(std::abs(Y)>House.halfWidth-11.)return false;
-        for(int K=0;K<Count;++K)
-            if(std::abs(Panes[K].y-Y)<Panes[K].halfWidth()+11.)return false;
-        return true;
-    };
-    const double Center=std::clamp(Mount.v,11.-House.halfWidth,House.halfWidth-11.);
-    double Axis=Center;
-    for(int N=1;N<1800 && !Clear(Axis);++N)Axis=Center+(N%2?1.:-1.)*((N+1)/2);
-    if(!Clear(Axis))return;
-    const int Runs=B.separateRacks() || B.groupedPV()?B.inputs():4;
-    const double Lane=Axis+(B.lines[I].port-.5*(Runs-1))*1.61;
-    const double Width=8.2+(Runs-4)*1.61;
-    solar::Wire Sleeved;
-    for(int K=0;K<=High;++K)Sleeved.add(Line.points[K]);
-    Sleeved.rail=Line.rail;
-    Sleeved.add({X,Lane,Top});
-    Sleeved.add({X,Lane,3.});
-    for(int K=Low;K<Line.size;++K)Sleeved.add(Line.points[K]);
-    if(!Sleeved.valid)return;
-    Line=Sleeved;
-    for(int K=0;K<I;++K)if(!B.lines[K].bends)return;
-    // Galvanised cover, return flanges, saddle straps and a floor elbow.
-    const double Mid=(Top+3.)*.5;
-    Box(X+.53,Axis,Mid,4.95,Width,Top-3.,0x8e9697);
-    Box(X-2.03,Axis,Mid,.38,Width-.43,Top-3.,0xb2b9ba);
-    for(double S:{-1.,1.})Box(X-1.64,Axis+S*(Width*.5-.1),Mid,1.35,.49,Top-3.,Iron);
-    for(double H=18.;H<Top-8.;H+=85.){
-        Box(X+.15,Axis,H,5.63,Width+1.1,1.92,Iron);
-        if(X<WallX)Box(X+7.5,Axis,H,9.,Width-.8,1.75,Iron);
-        for(double S:{-1.,1.})
-            Beam({X-2.63,Axis+S*(Width*.5-.62),H},{X-2.94,Axis+S*(Width*.5-.62),H},.83,Alloy,true);
-    }
-    Box(X+.08,Axis,6.1,5.77,Width+2.1,10.7,Dark);
-    Box(X+.08,Axis,Top-1.25,5.77,Width+2.1,5.1,Iron);
-}
 // An enclosed two-level cable tray shared by the retrofitted towers.
 // The back edge clears the uprights and the top fits under the lowest
 // shelf. The workshop uses a deeper, removable support behind its skids.
@@ -456,7 +396,8 @@ void Equipment(const solar::Game& G,bool Preview,const FUpgradeSample* Sample=nu
 {
     DeviceBody(G.cfg,&G,Preview,Sample);
     const auto Stage=G.upgrade.phase;
-    const bool ServicingAC=G.upgrade.offer.extendAC() && Stage>=solar::UpgradePhase::Isolate && Stage<solar::UpgradePhase::Done;
+    const bool ServicingAC=(G.upgrade.offer.extendAC() || G.upgrade.offer.addAC()) &&
+        Stage>=solar::UpgradePhase::Isolate && Stage<solar::UpgradePhase::Done;
     if(!Sample && G.cfg.hasACStore() && !ServicingAC) ACStoreInstalled(G.cfg,Preview || G.live());
 }
 void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FUpgradeSample* Sample,
@@ -471,7 +412,8 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
     if(!Sample && !MountedStation && B.dualHMS() && (!B.labModel() || TrialSource))
         DeviceBody(B,G,Preview,nullptr,1,TrialSource);
     const auto Face=B.unitAnchor().face;
-    const FQuat Rot=Sample?Sample->Rotation:Tilt(B.unitInclination());
+    const bool DockedMax=!Sample && MountedStation==1 && B.maxDocked();
+    const FQuat Rot=Sample?Sample->Rotation:DockedMax?FQuat::Identity:Tilt(B.unitInclination());
     const bool InCarton=Sample && Sample->InCarton;
     const bool Mounted=Face==solar::Face::Facade;
     // An AC retrofit leaves the original microinverter and its bracket intact.
@@ -496,7 +438,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             SolarMaxUnit(Sample->Bottom,Rot,false,Powered);
             return;
         }
-        auto Point=[&](double X,double Y,double Z){return P(B.unitAt(X,Y,Z));};
+        auto Point=[&](double X,double Y,double Z){return P(DockedMax?B.maxDockAt(X,Y,Z):B.unitAt(X,Y,Z));};
         constexpr double Seat=solar::maxbank::base;
         const int Packs=B.stationPacks(MountedStation);
         const double Slope=B.inclination(Face);
@@ -530,7 +472,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         if(ShowPack){
             const auto Bottom=Point(0.,0.,Seat);
             SolarMaxSupport(Bottom,Rot,false,Packs,Mounted);
-            SolarMaxUnit(Bottom,Rot,false,Powered,Packs,G && !G->editing && G->live() && G->acProfessional());
+            SolarMaxUnit(Bottom,Rot,false,Powered,Packs,!DockedMax && G && !G->editing && G->live() && G->acProfessional());
         }
         return;
     }
@@ -1430,14 +1372,17 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         Plane(Right,Top,0.,2.*Inner,UpperTone,true);
         if(!Four)Block(Front,0.,Belt,.36,Inner*2.,2.52,Screen);
         constexpr int Returns=10;
+        // Adjacent strips share their exact edge. The side return is
+        // measured along the fold, not across the frontal projection.
         constexpr double StripWidth=6.5/Returns;
+        const double FoldWidth=std::hypot(6.5,1.52)/Returns;
         for(double S:{-1.,1.}){
             for(int J=0;J<Returns;J++){
                 const double U=(J+.5)/Returns,Y=S*(Inner+6.5*U);
                 const double A=Left-Lower*U, End=Right+Upper*U;
-                Plane(Base,A,Y,StripWidth+.006,LowerTone,false);
-                Plane(End,Top,Y,StripWidth+.006,UpperTone,true);
-                Part(At(Front+1.52*U,Y,(A+End)*.5),{.29,StripWidth*1.035,End-A+.061},Four?SlateGrey:Steel,
+                Plane(Base,A,Y,StripWidth,LowerTone,false);
+                Plane(End,Top,Y,StripWidth,UpperTone,true);
+                Part(At(Front+1.52*U,Y,(A+End)*.5),{.29,FoldWidth,End-A+.061},Four?SlateGrey:Steel,
                     Rot*FQuat(FVector::UpVector,-S*FMath::Atan(1.52/6.5)));
             }
             for(bool Above:{false,true}){

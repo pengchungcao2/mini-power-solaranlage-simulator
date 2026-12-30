@@ -9,6 +9,7 @@
 #include "SolarMotion.h"
 #include "SolarInteriorFinish.h"
 #include "SolarAC.h"
+#include "SolarConnector.h"
 #include "SolarJackets.h"
 #include "SolarExterior.h"
 #include "SolarParkGeometry.h"
@@ -16,6 +17,7 @@
 #include "SolarHardwareFinish.h"
 #include "SolarTrialAC.h"
 #include "SolarDrapery.h"
+#include "SolarUpgradePlug.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -371,7 +373,10 @@ void ASolarSet::Interior(float Twilight,float Blue)
     const bool Graded=solarlook::FDayGrade::Active();
     if(FMath::Abs(WindowLevel-Twilight)<.001f && (!Graded || Twilight==0.f)) return;
     WindowLevel=Twilight;
-    if(LitWindows) LitWindows->SetScalarParameterValue(TEXT("Night"),Twilight*(Graded?72.f+103.f*Blue:22.f));
+    // Only the player's recessed window bays sit behind both glass and
+    // drapery. Leave the street lights and neighbours on their own curves.
+    const float RoomLight=Twilight*(Dome?1.55f:1.f);
+    if(LitWindows) LitWindows->SetScalarParameterValue(TEXT("Night"),RoomLight*(Graded?72.f+103.f*Blue:22.f));
     if(LampDiffuser) LampDiffuser->SetScalarParameterValue(TEXT("Night"),Twilight*(235.f+380.f*Blue));
     // Three groups of rooms have separate glazing batches, also in the
     // neighbouring houses. Half of them go dark between half past seven and
@@ -385,7 +390,7 @@ void ASolarSet::Interior(float Twilight,float Blue)
         {
             return Hour<12.f?FMath::SmoothStep(Up,Up+1.f,Hour):1.f-FMath::SmoothStep(Down,Down+1.5f,Hour);
         };
-        const float Early=108.f*Twilight*Awake(19.5f,6.25f),Late=108.f*Twilight*Awake(21.5f,5.75f);
+        const float Early=108.f*RoomLight*Awake(19.5f,6.25f),Late=108.f*RoomLight*Awake(21.5f,5.75f);
         for(const auto& Pair:Batches)
         {
             const int32 Tint=Pair.Key&0xffffff;
@@ -591,7 +596,7 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     const auto& B=G.cfg;
     // Centre on the actual sconce to the right of the door. The fence
     // variant moves the entire building, not just its walkway.
-    const double LampY=B.roof()?468.+145.*.5+12.5:solar::Home::baySpacing+121.*.5+12.5;
+    const double LampY=B.roof()?B.house().doorY()+145.*.5+12.5:solar::Home::baySpacing+121.*.5+12.5;
     const FVector LightAt=B.balcony()?FVector(463.,-460.,518.):
         B.wall()?FVector(302.,-531.,231.):B.park()?FVector(193.,-454.,169.):FVector(B.house().front-24.,LampY,181.);
     Porch->SetRelativeLocation(LightAt);
@@ -758,7 +763,13 @@ public:
                     // The source photographs have different average reflectance.
                     // Correct their warm colour casts before applying the palette.
                     if(Textured && Stucco)
+                    {
                         SurfaceColor=Ink*FLinearColor(3.43f,4.92f,8.48f);
+                        // The exterior scan already contains uneven plaster. Keep the
+                        // W4 weathering strength outside, independently of interior walls.
+                        if(!solar::interior::plaster(Tint))
+                            Mat->SetScalarParameterValue(TEXT("Patina"),.55f);
+                    }
                     if(Textured && FCString::Strcmp(ParentName,TEXT("M_Mineral"))==0)
                         SurfaceColor=Ink;
                     if(Textured && FCString::Strcmp(ParentName,TEXT("M_Timber"))==0)
@@ -779,14 +790,12 @@ public:
                     if(Textured && (Tint==Cell || Tint==CellDeep || Tint==CellSoft || Tint==PanelLip ||
                                     Tint==0x121c25 || Tint==0x101a22))
                     {
-                        // A weak, view-dependent sky return: no room light on glass.
+                        // Keep the laminate reflection on the cell faces only.
                         SurfaceColor=Ink;
-                        // The return is emitted, so it does not fade with the
-                        // daylight. Keep it faint on the glass and off on the
-                        // anodised frame, whose thin lips glowed at dusk.
-                        // Seen in the engine: at .32 the array carried a pale blue
-                        // sheen that read as glare, and at .12 the side walls of the
-                        // cells still lit up as dots. Off.
+                        // The laminate reflects daylight through its blue coating.
+                        // No emission on the vertical cell edges or on the trim.
+                        if(Tint==Cell || Tint==CellDeep || Tint==CellSoft)
+                            SurfaceColor=Ink*FLinearColor(.18f,.90f,1.49f);
                         Mat->SetScalarParameterValue(TEXT("SkyReturn"),0.f);
                     }
                     if(Pane && Textured)
@@ -810,9 +819,10 @@ public:
                         SurfaceColor=Tint==Brick?FLinearColor(.68f,.44f,.38f):
                             Tint==0xb05d43?FLinearColor(.734f,.472f,.389f):
                             Tint==0x94452e?FLinearColor(.64f,.408f,.36f):FLinearColor(.58f,.395f,.353f);
-                        // Half the facade-scale stain stored in the material.
-                        Mat->SetScalarParameterValue(TEXT("Patina"),.28f);
                         if(Tint==Slate) SurfaceColor=FLinearColor(.115f,.32f,.74f);
+                        else if(Tint==Brick || Tint==0xb05d43 || Tint==0x94452e || Tint==0x894834)
+                            SurfaceColor*=FLinearColor(.998f,1.045f,1.022f);
+                        Mat->SetScalarParameterValue(TEXT("Patina"),.42f);
                     }
                     // The source scans are coloured, especially the dark
                     // vertical oak. Balance their linear-light averages for
@@ -849,13 +859,14 @@ public:
                     // material, Nanite permutation and instance keys in the PAK.
                     // Module glass has an anti-reflective, lightly textured face and
                     // the frame is anodised, not polished: both scatter the sun more
-                    // than window glass or bare zinc. At .36 the sun still laid a
-                    // sheen across the array; .62 leaves a matt, dark face.
+                    // than window glass or bare zinc. Retain the directional
+                    // reflection of the sky on the blue solar cells only.
                     const bool ModuleFace=Tint==0x101a22 || Tint==0x121c25 || Tint==Encapsulant || Tint==FineGrid ||
                         Tint==Cell || Tint==CellDeep || Tint==CellSoft;
                     const bool ModuleFrame=Tint==PanelLip || Tint==Rim;
                     const float RawRoughness=Coating.roughness>0.f?Coating.roughness:
-                        Pane?.105f:ModuleFace?.62f:Polished?.175f:ModuleFrame?.52f:Metal?.32f:Textured?.88f:.73f;
+                        Pane?.105f:(Tint==Cell || Tint==CellDeep || Tint==CellSoft)?.36f:
+                        ModuleFace?.62f:Polished?.175f:ModuleFrame?.52f:Metal?.32f:Textured?.88f:.73f;
                     Mat->SetScalarParameterValue(TEXT("Roughness"),
                         Set.EquipmentFinish?solarlook::Scene.Finish(RawRoughness):RawRoughness);
                     if(Coating.roughness>0.f)
@@ -1002,11 +1013,11 @@ public:
     {
         Part(Center,Diam,Rgb,FQuat::Identity,2);
     }
-    void Rail(FVector A,FVector B,double H,int32 Rgb,int Divisions=9)
+    void Rail(FVector A,FVector B,double H,int32 Rgb,int Divisions=9,bool SharedStart=false)
     {
         using namespace solarpaint;
         const FVector Up(0,0,H);
-        for(int i=0;i<=Divisions;++i)
+        for(int i=SharedStart?1:0;i<=Divisions;++i)
         {
             const FVector Base=FMath::Lerp(A,B,double(i)/Divisions);
             Beam(Base,Base+Up,4.4,Iron);
@@ -1623,27 +1634,41 @@ public:
     void ApartmentBalcony(const solar::Build& B,bool Interior)
     {
         using namespace solarpaint;
-        const double Depth=B.house().front,Side=B.limits(solar::Face::Terrace).side,Deck=B.platform();
-        Box(Depth*.5,0.,Deck-16.,Depth,2.*Side,28.,0xbab9b1);
-        Box(.5,0.,Deck-15.,3.,2.*Side+2.,21.,Zinc);
+        const double Front=B.balconyFront(),Wall=B.house().front,Depth=Wall-Front;
+        const double Side=B.limits(solar::Face::Terrace).side,Deck=B.balconyDeck();
+        Box(Front+Depth*.5,0.,Deck-16.,Depth,2.*Side,28.,0xbab9b1);
+        Box(Front+.5,0.,Deck-15.,3.,2.*Side+2.,21.,Zinc);
         const int Slats=FMath::Max(1,FMath::RoundToInt(Depth/15.));
         const double Step=Depth/Slats;
         for(int I=0;I<Slats;++I)
-            Box(Step*(I+.5),0.,Deck-1.,Step-.64,2.*Side-2.,2.,I%4?0xb58a60:0xa5734c);
-        Rail(FVector(0.,-Side,Deck),FVector(0.,Side,Deck),126.1,Iron,25);
+            Box(Front+Step*(I+.5),0.,Deck-1.,Step-.64,2.*Side-2.,2.,I%4?0xb58a60:0xa5734c);
+        Rail(FVector(Front,-Side,Deck),FVector(Front,Side,Deck),126.1,Iron,25);
         for(double S:{-1.,1.}){
-            Rail(FVector(0.,S*Side,Deck),FVector(Depth,S*Side,Deck),115.,Iron,11);
-            Box(Depth*.5,S*Side,Deck-16.,Depth,2.1,22.,Zinc);
-            const double Y=S*(Side-28.);
-            Box(Depth*.5,Y,Deck-34.,Depth,11.,8.,Iron);
-            Beam({Depth,Y,Deck-106.},{Depth*.37,Y,Deck-37.},8.,Iron);
-            Box(Depth-2.,Y,Deck-69.,4.,14.,85.,Iron);
+            const FVector Outer(Front,S*Side,Deck);
+            if(B.retroBalcony())
+            {
+                // Return around the existing window box. Each corner shares
+                // one post so its faces are not painted twice.
+                const double Turn=Wall-B.railReturnDepth,Inner=S*(Side-B.railInset);
+                const FVector Bend(Turn,S*Side,Deck),Back(Turn,Inner,Deck);
+                Rail(Outer,Bend,115.,Iron,8,true);
+                Rail(Bend,Back,115.,Iron,2,true);
+                // Allow for the deepest storey band (8 cm of oak) and
+                // the 2.2 cm half-width of the final upright.
+                Rail(Back,FVector(Wall-11.,Inner,Deck),115.,Iron,3,true);
+            }
+            else Rail(Outer,FVector(Wall-2.2,S*Side,Deck),115.,Iron,11,true);
+            Box(Front+Depth*.5,S*Side,Deck-16.,Depth,2.1,22.,Zinc);
+            const double Y=S*(Side-B.braceInset);
+            Box(Front+Depth*.5,Y,Deck-34.,Depth,11.,8.,Iron);
+            Beam({Wall-4.,Y,Deck-106.},{Front+Depth*.37,Y,Deck-37.},8.,Iron);
+            Box(Wall-2.,Y,Deck-69.,4.,14.,85.,Iron);
         }
         if(Interior){
             // A shallow cutaway threshold joins the actual interior floor.
-            const auto Door=P(B.surface({solar::Face::OG,Depth+45.,0.}));
-            Box(Depth+22.5,0.,Door.Z-4.,45.,192.,8.,Timber);
-            Box(Depth,0.,Deck+.3,4.,191.,1.4,Zinc);
+            const auto Door=P(B.surface({solar::Face::OG,Wall+45.,0.}));
+            Box(Wall+22.5,0.,Door.Z-4.,45.,192.,8.,Timber);
+            Box(Wall,0.,Deck+.3,4.,191.,1.4,Zinc);
         }
     }
 
@@ -1674,21 +1699,28 @@ public:
                 if(B.tile()) Gable(Home,Twin,0xd8c6b0,Brick,true,-1);
                 // The second flat roof starts at the first one's upstand instead of running through it.
                 else Box(Mid,Twin+13.,Height+10.,Home.right,ShellWidth-6.,25.,0x969493);
-                for(double Y:{Twin-277.,Twin+12.,Twin+279.}) for(double Z:{154.,438.})
-                    Window(Home.front,Y,Z,147.,164.,false,true,false,true);
-                Door(Home.front,Twin+468.,145.,240.,false,Shutter,16);
+                for(int I=0;I<Home.frontWindows();++I) for(double Z:{154.,438.})
+                    Window(Home.front,Twin+Home.frontBay(I),Z,147.,164.,false,true,false,true);
+                Door(Home.front,Twin+Home.doorY(),145.,240.,false,Shutter,16);
             }
             RoofWindows(B,Home,ShellWidth,Exterior);
-            for(double Y:{-349.,-77.,246.}) Window(Home.back,Y,162.,Y>0.?188.:147.,163.,true,false,false,false,true,&Exterior);
-            Door(Home.front,468.,145.,240.,false,Timber,14,true,&Exterior);
+            for(double Y:{Home.rearBay(),-77.,246.}) Window(Home.back,Y,162.,Y>0.?188.:147.,163.,true,false,false,false,true,&Exterior);
+            Door(Home.front,Home.doorY(),145.,240.,false,Timber,14,true,&Exterior);
             Box(7.,0.,-.9,16.,1314.,2.,0x92979a);
-            Box(-366.,0.,-.64,735.,1315.,.97,0x6a6b69);
+            // Pull the private apron back with the fence. Two courses of
+            // stone still join the front door to the public crossing.
+            const double Apron=B.gardenCut()?B.gardenEdge():-733.5;
+            Box((Apron+1.5)*.5,0.,-.64,1.5-Apron,1315.,.97,0x6a6b69);
+            const int DoorColumn=int((Home.doorY()+620.5)/73.);
             FRandomStream Slabs(8014);
             for(int I=0;I<12;++I)
                 for(int J=0;J<18;++J)
                 {
                     const int Tone=Slabs.RandRange(0,8);
-                    Box(-31.-61.*I,-620.5+73.*J,-.9,60.3,72.3,2.,
+                    const double End=-.85-61.*I;
+                    const double Run=J==DoorColumn || J==DoorColumn+1?60.3:FMath::Min(60.3,End-Apron);
+                    if(Run<1.) continue;
+                    Box(End-Run*.5,-620.5+73.*J,-.9,Run,72.3,2.,
                         J==0 || J==17 || I==11?0x8c9493:Tone<2?0xa2a4a4:Tone<6?0xaba9a4:0xb9b4a9);
                 }
             if(B.tile())
@@ -1901,15 +1933,15 @@ public:
         if(B.roof())
         {
             // Twin-mast lift and the adjacent operator marker.
-            for(double Y:{solar::liftY-36.,solar::liftY+36.})
+            for(double Y:{B.liftSide()-36.,B.liftSide()+36.})
             {
                 Box(-60,Y,(B.platform()+204.)*.5,7,8,B.platform()+204.,Gold);
                 Box(-60,Y,8,91,16,14,Dark);
             }
-            for(int I=0;I<15+(B.platform()-330.)/35.;++I) Box(-62.,solar::liftY,25.+35.*I,6,80,5,Iron);
-            Box(38.,solar::liftY-36.,B.platform()+53.,6.,6.,106.,Iron);
-            Box(38.,solar::liftY-36.,B.platform()+103.,19.,14.,21.,Gold);
-            Box(48.,solar::liftY-36.,B.platform()+103.,3.,7.,9.,Dark);
+            for(int I=0;I<15+(B.platform()-330.)/35.;++I) Box(-62.,B.liftSide(),25.+35.*I,6,80,5,Iron);
+            Box(38.,B.liftSide()-36.,B.platform()+53.,6.,6.,106.,Iron);
+            Box(38.,B.liftSide()-36.,B.platform()+103.,19.,14.,21.,Gold);
+            Box(48.,B.liftSide()-36.,B.platform()+103.,3.,7.,9.,Dark);
             Box(-323,-436,28,66,73,55,Dark);
             Box(-323,-436,56,70,78,10,Gold);
             Box(-323,-436,64,14,44,7,Iron);
@@ -2060,15 +2092,11 @@ public:
                 }
                 // Folded factory tails stay within the 30 mm transport
                 // frame. Only fitted modules feed the paid cable route.
-                const double Z=Routed?-1.35:-.42;
-                Feed(41.7,7.,Z,.64,Rubber);
-                Feed(40.1,7.,Z,1.34,Dark);
-                Feed(39.7,7.,Z,1.44,S>0.?0xab4231:0x8597ae);
-                Feed(35.3,7.,Z,1.34,Dark);
-                Feed(34.,7.,Z,S>0.?.8:1.15,Rubber);
+                const double Z=Routed?-1.35:solar::connector::rearAxis;
+                Feed(solar::connector::rigidStart,7.,Z,.64,Rubber);
+                Last=PanelMC4(Last,Tail(0.,0.,0.)-Tail(1.,0.,0.),Tail(0.,1.,0.)-Tail(0.,0.,0.),S>0.,Routed);
                 if(Routed)
                 {
-                    Feed(29.,7.,-1.6,.64,Rubber);
                     Feed(18.,5.,-1.85,.64,Rubber);
                     Feed(9.,2.,-2.1,.64,Rubber);
                     Feed(4.,1.,-3.1,.64,Rubber);
@@ -2091,32 +2119,29 @@ public:
             }
             for(double S:{-1.,1.})
             {
-                auto Point=[&](double X,double D){return Portrait?At(S*X,D-Band,1.08):At(Band-D,S*X,1.08);};
+                auto Point=[&](double X,double D){
+                    return Portrait?At(S*X,D-Band,solar::connector::flexAxis):At(Band-D,S*X,solar::connector::flexAxis);
+                };
                 FVector Prev=Point(39.3,0.);
                 for(FVector2D P:{FVector2D(48.6,0.),FVector2D(51.8,1.1),FVector2D(52.3,3.6),
-                                  FVector2D(51.2,5.3),FVector2D(47.,5.7),FVector2D(26.8,5.7)})
+                                  FVector2D(51.2,5.3),FVector2D(47.,5.7),FVector2D(solar::connector::flexStart,5.7)})
                 {
                     const FVector Next=Point(P.X,P.Y);
                     Beam(Prev,Next,.6,Rubber,true);
                     Prev=Next;
                 }
-                Beam(Prev,Point(21.7,5.7),1.44,Dark,true);
-                Beam(Point(23.5,5.7),Point(23.,5.7),1.52,S>0.?0xab4231:0x8597ae,true);
-                Beam(Point(21.7,5.7),Point(20.4,5.7),S>0.?.8:1.2,Rubber,true);
+                Prev=PanelMC4(Prev,Point(0.,0.)-Point(1.,0.),Point(0.,1.)-Point(0.,0.),S>0.,Routed);
                 if(Routed)
                 {
                     // The factory plugs face the street. Route each mating
                     // lead over the rim between straps, never through the foil.
-                    Beam(Point(20.8,5.7),Point(15.6,5.7),1.44,Dark,true);
-                    Beam(Point(18.8,5.7),Point(18.1,5.7),1.56,Rubber,true);
-                    Prev=Point(15.6,5.7);
                     auto Guide=[&](double X,double D,double N)
                     {
                         const auto Next=Portrait?At(S*X,D-Band,N):At(Band-D,S*X,N);
                         Beam(Prev,Next,.64,Rubber,true);
                         Prev=Next;
                     };
-                    Guide(12.8,5.7,1.08); Guide(10.9,4.1,1.08);
+                    Guide(12.8,5.7,solar::connector::flexAxis); Guide(10.9,4.1,1.08);
                     Guide(10.5,.5,1.7); Guide(10.5,-3.7,2.1);
                     Guide(10.5,-5.8,1.5); Guide(10.5,-6.4,.4);
                     Guide(10.5,-5.8,-.6); Guide(10.5,-3.7,-.9);
@@ -2641,7 +2666,6 @@ public:
         // jacket out of the expansion batteries at the old terminal height.
         const bool Solix=solar::routing::solix(B) && solar::routing::tail(B,Slot) && Line.valid && !OpenString && Line.size>=4;
         const double Lift=Solix?0.:UpgradeStack(B,B.multiPV()?B.stationFor(I):0);
-        if(!Split && (B.paired() || B.groupedPV() || B.dualHMS()) && Line.valid && !Plan)UpgradeWallDrop(B,I,Line);
         if(Lift>0. && Line.valid && Line.size>=3 && (B.groupedPV() || solar::routing::tail(B,B.lines[I].port))){
             const auto Rise=B.unitAt(0.,0.,Lift)-B.unitAt(0.,0.,0.);
             // Stacked HMS storage lifts the tie and connectors only.
@@ -2655,11 +2679,11 @@ public:
             // length, hand-placed bends and floor/wall entry coordinates.
             const auto Port=solar::routing::solixPort(B,I);
             const bool Wall=B.unitAnchor().face==solar::Face::Facade;
-            if(Port.routedToClip()) Line.size-=3; // Already routed to the physical side clip.
+            if(Port.routedToClip() || (Wall && !solar::routing::pairedPV(B))) Line.size-=3; // Already routed to the physical side clip.
             else {
                 Line.size-=Wall?2:3;
                 if(Wall)Line.add(B.unitAt(21.3,Port.offset-20.4-Port.pin*1.53,4.35));
-                else if(B.paired())Line.add(B.unitAt(18.25,Port.offset-17.,4.35));
+                else if(solar::routing::pairedPV(B))Line.add(B.unitAt(18.25,Port.offset-17.,4.35));
                 Line.add(Port.foot(B));
             }
         }else if(Micro){
@@ -2724,7 +2748,14 @@ public:
             if(!Split && !Micro){
                 if(Active){JacketBeam(Clearance,A,Z,Diameter,Color);return;}
                 FreshLeadRun(Start,End,[&](FVector PieceA,FVector PieceZ){
-                    JacketBeam(Clearance,solar::V{PieceA.X,PieceA.Y,PieceA.Z},solar::V{PieceZ.X,PieceZ.Y,PieceZ.Z},Diameter,Color);
+                    // Give a finished single run the same continuous
+                    // wall jacket as the twin and shared downleads.
+                    const auto OnFacade=[&](FVector Point){
+                        const double Out=Lot.front-Point.X;
+                        return !B.park() && Out>=2.9 && Out<=11.1 && Point.Z<=Lot.edgeZ-28.9;
+                    };
+                    const double Width=OnFacade(PieceA) && OnFacade(PieceZ)?2.:Diameter;
+                    JacketBeam(Clearance,solar::V{PieceA.X,PieceA.Y,PieceA.Z},solar::V{PieceZ.X,PieceZ.Y,PieceZ.Z},Width,Color);
                 });
                 return;
             }
@@ -2896,18 +2927,22 @@ public:
         const int Color=B.layoutOK()?Mint:0xd7543c;
         const bool Indoor=solar::Build::indoor(B.unitAnchor().face);
         const int Racks=B.luna()?2:B.stationCount();
-        const double W=Racks>1?34.:51.;
         for(int I=0;I<Racks;++I){
-            const double H=B.luna() && I?B.lunaHeight()+8.:78.+UpgradeStack(B,I);
+            const bool MaxPeer=B.maxDocked() && I==1;
+            const double W=MaxPeer?41.:Racks>1?34.:51.;
+            const double H=MaxPeer?B.equipmentHeight(I)+4.:B.luna() && I?B.lunaHeight()+8.:78.+UpgradeStack(B,I);
             const double Y=B.stationOffset(I);
+            auto Point=[&](double X,double Across,double Z){
+                return P(MaxPeer?B.maxDockAt(X,Across,Z):B.unitAt(X,Y+Across,Z));
+            };
             for(double S:{-1.,1.})for(double T:{-1.,1.}){
-                const auto Corner=P(B.unitAt(S*28.,Y+T*W,H));
-                Beam(Corner,P(B.unitAt(S*12.,Y+T*W,H)),Indoor?3.7:2.,Color);
-                Beam(Corner,P(B.unitAt(S*28.,Y+T*(W-16.),H)),Indoor?3.7:2.,Color);
+                const auto Corner=Point(S*28.,T*W,H);
+                Beam(Corner,Point(S*12.,T*W,H),Indoor?3.7:2.,Color);
+                Beam(Corner,Point(S*28.,T*(W-16.),H),Indoor?3.7:2.,Color);
                 if(Indoor){
-                    const auto Foot=P(B.unitAt(S*28.,Y+T*W,1.));
-                    Beam(Foot,P(B.unitAt(-S*28.,Y+T*W,1.)),2.45,Color);
-                    Beam(Foot,P(B.unitAt(S*28.,Y-T*W,1.)),2.45,Color);
+                    const auto Foot=Point(S*28.,T*W,1.);
+                    Beam(Foot,Point(-S*28.,T*W,1.),2.45,Color);
+                    Beam(Foot,Point(S*28.,-T*W,1.),2.45,Color);
                 }
             }
         }
@@ -2920,6 +2955,9 @@ public:
         using solar::Step;
         const auto& B=G.cfg;
         GardenBeds(B);
+        // The extra deck belongs to this installation, not the house
+        // shared by both comparison columns.
+        if(B.retroBalcony()) ApartmentBalcony(B,false);
         const bool Preview=G.step==Step::Select || G.stage==solar::Stage::Order;
         const bool Working=!Preview && !G.editing && !G.live();
         if(G.editing) ReservedAreas(B);
@@ -2927,11 +2965,11 @@ public:
         if(Working && B.roof()) AccessSite(G);
         if(Working && B.roof() && G.step>Step::Guard)
         {
-            Rail(FVector(7,-462,B.deck(7)),FVector(7,423,B.deck(7)),109,Gold);
+            Rail(FVector(7,B.ladderSide()+53.,B.deck(7)),FVector(7,B.liftSide()-90.,B.deck(7)),109,Gold);
             const double Edge=B.guardX(),SideGuard=B.house().halfWidth+4.;
             Rail(FVector(Edge,-SideGuard,B.deck(Edge)),FVector(Edge,SideGuard,B.deck(Edge)),109,Gold);
-            for(double Y:{-SideGuard,SideGuard}) Rail(FVector(7,Y,B.deck(7)),FVector(Edge,Y,B.deck(Edge)),109,Gold);
-            for(double Y:{-573.,-456.}) Beam(FVector(4,Y,B.platform()),FVector(4,Y,B.platform()+122.),6,Gold);
+            for(double Y:{-SideGuard,SideGuard}) Rail(FVector(Edge,Y,B.deck(Edge)),FVector(7,Y,B.deck(7)),109,Gold,9,true);
+            for(double Y:{B.ladderSide()-58.,B.ladderSide()+59.}) Beam(FVector(4,Y,B.platform()),FVector(4,Y,B.platform()+122.),6,Gold);
         }
         const bool All=Preview || G.editing;
         const bool Replacing=G.upgrade.offer.includesMeter() && G.upgrade.phase>=solar::UpgradePhase::Isolate &&
@@ -2941,6 +2979,25 @@ public:
         solar::routing::BranchPair Cutaway{};
         if(DetailPanel>=0 && DetailPanel<B.count)Cutaway=solar::routing::branchPair(B,G.leadPort(DetailPanel));
         if(!Cover && !Replacing && (All || G.step>=Step::Battery)) Equipment(G,All);
+        if(!Cover && G.live() && B.hasAuxiliary())
+        {
+            if(B.sharedStore>=0) ACStoreInstalled(solar::auxiliary::rack(B),true);
+            if(B.balconyUnit>=0)
+            {
+                const auto Second=B.balconySystem();
+                DeviceBody(Second,nullptr,true,nullptr);
+                ACEquipmentLead(Second);
+                CrossLeads(Second);
+                for(int N=0;N<Second.count;++N)
+                {
+                    Mount(Second,N,true,nullptr,nullptr,false,FVector::ZeroVector,false,1.,-1,Second.count);
+                    Module(Second,N);
+                    for(auto Phase:{Step::Bolts,Step::Clamp})
+                        for(int J=0;J<Second.joints(N,Phase);++J) Fastener(Second,N,J,Phase,true);
+                    Harness(Second,N,false,false);
+                }
+            }
+        }
         if(!Cover && !Replacing && !G.editing && G.live())
         {
             if(B.design.acFloor==solar::Face::Auto)
@@ -3330,11 +3387,18 @@ void ASolarSet::UpgradeScene(const ASolarPawn& Pawn)
 {
     const auto& G=Pawn.Session;
     FSolarPainter Painter(*this,G);
-    if(Pawn.UpgradePlan==1 || Pawn.UpgradePlan==2){
+    const bool Relocating=Pawn.UpgradePlan==solar::movePanelScreen;
+    if(Pawn.UpgradePlan==1 || Pawn.UpgradePlan==2 || Relocating){
         auto View=G.cfg;
         solar::UpgradeOffer O;
-        if(FSolarPainter::DraftLayout(G,View,O)){
-            Painter.PanelPlan(View,O,Pawn.UpgradePanelSlot,Pawn.UpgradePlan==2,Pawn.UpgradeError);
+        if(FSolarPainter::DraftLayout(Pawn,View,O)){
+            if(Relocating)
+            {
+                auto Trial=MakeUnique<solar::Game>(G);
+                Trial->cfg=View;
+                Painter.Build(*Trial,false);
+            }
+            Painter.PanelPlan(View,O,Pawn.UpgradePanelSlot,Pawn.UpgradePlan==2,Pawn.UpgradeError,Relocating);
             Painter.Flush(true);
             return;
         }
@@ -3365,10 +3429,10 @@ static void OrbitPlan(const ASolarPawn& Pawn,FSolarPainter::FPanelPlanFrame& Fra
 void ASolarSet::UpgradeCamera(const ASolarPawn& Pawn,FVector& Eye,FRotator& Look)
 {
     const auto& G=Pawn.Session;
-    if(Pawn.UpgradePlan==1 || Pawn.UpgradePlan==2){
+    if(Pawn.UpgradePlan==1 || Pawn.UpgradePlan==2 || Pawn.UpgradePlan==solar::movePanelScreen){
         auto View=G.cfg;
         solar::UpgradeOffer O;
-        if(FSolarPainter::DraftLayout(G,View,O)){
+        if(FSolarPainter::DraftLayout(Pawn,View,O)){
             const FSolarPainter::FPanelPlanFrame Frame(View,O,Pawn.UpgradePlan==2,PanelPlanFocal(Pawn));
             Eye=Frame.Eye;
             Look=(Frame.Aim-Eye).Rotation();
@@ -3383,22 +3447,38 @@ void ASolarSet::UpgradeCamera(const ASolarPawn& Pawn,FVector& Eye,FRotator& Look
         FSolarPainter::UpgradeCamera(G,Pawn.UpgradeT,Eye,Look,Pivot,Pawn.UpgradeSpot,Pawn.UpgradeAngle);
     OrbitShop(Pawn,Pivot,Eye,Look);
 }
+bool solarupgrade::plugPoint(const ASolarPawn& Pawn,double& X,double& Y)
+{
+    const auto& U=Pawn.Session.upgrade;
+    if(U.phase!=solar::UpgradePhase::Reconnect || !U.offer.pair() ||
+       U.links>=U.offer.connections() || Pawn.UpgradeT>0. || Pawn.UpgradeError) return false;
+    FVector Eye;
+    FRotator Look;
+    ASolarSet::UpgradeCamera(Pawn,Eye,Look);
+    const auto At=FSolarPainter::ServicePort(Pawn.Session)+FSolarPainter::LoosePlug()-FVector(2.,0.,0.);
+    const auto LocalPoint=Look.UnrotateVector(At-Eye);
+    if(LocalPoint.X<=1.) return false;
+    const double Focal=PanelPlanFocal(Pawn);
+    X=720.+LocalPoint.Y*Focal/LocalPoint.X;
+    Y=405.-LocalPoint.Z*Focal/LocalPoint.X;
+    return X>354. && X<1022. && Y>130. && Y<700.;
+}
 int ASolarSet::UpgradePanelHit(const ASolarPawn& Pawn,double X,double Y)
 {
-    if(Pawn.UpgradePlan!=1)return -1;
+    if(Pawn.UpgradePlan!=1 && Pawn.UpgradePlan!=solar::movePanelScreen)return -1;
     auto View=Pawn.Session.cfg;
     solar::UpgradeOffer O;
-    if(!FSolarPainter::DraftLayout(Pawn.Session,View,O))return -1;
+    if(!FSolarPainter::DraftLayout(Pawn,View,O))return -1;
     FSolarPainter::FPanelPlanFrame Frame(View,O,false,PanelPlanFocal(Pawn));
     OrbitPlan(Pawn,Frame);
-    return Frame.Hit(View,O,X,Y);
+    return Frame.Hit(View,O,X,Y,Pawn.UpgradePlan==solar::movePanelScreen);
 }
 bool ASolarSet::UpgradePanelPoint(const ASolarPawn& Pawn,double X,double Y,solar::Anchor& At)
 {
-    if(Pawn.UpgradePlan!=1)return false;
+    if(Pawn.UpgradePlan!=1 && Pawn.UpgradePlan!=solar::movePanelScreen)return false;
     auto View=Pawn.Session.cfg;
     solar::UpgradeOffer O;
-    if(!FSolarPainter::DraftLayout(Pawn.Session,View,O))return false;
+    if(!FSolarPainter::DraftLayout(Pawn,View,O))return false;
     FSolarPainter::FPanelPlanFrame Frame(View,O,false,PanelPlanFocal(Pawn));
     OrbitPlan(Pawn,Frame);
     return Frame.Point(View,O.panels+std::clamp(Pawn.UpgradePanelSlot,0,O.quantity-1),X,Y,At);

@@ -4,15 +4,53 @@ namespace hp=solar::houseui;
 auto& SiteEdit=Session.houseEdit;
 auto& Editor=SiteEdit.tools;
 auto& Plan=B.design;
+const bool Held=PC->IsInputKeyDown(EKeys::LeftMouseButton);
+const bool Precise=PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+// Arm only the pressed half of the visible counter. Numeric text fields,
+// switches and actions must not fire repeatedly when the pointer is held.
+int StepArrow=0,StepJump=1;
+auto WatchCounter=[&](auto R,int Id,int Jump)
+{
+    if(Cursor && R.hit(X,Y)) { StepArrow=X<R.center()?-Id:Id; StepJump=Jump; }
+};
+if(Editor.number<0 && !Editor.outlet.active && !SiteEdit.dragging && !SiteEdit.shell.active() &&
+   Editor.grip==solar::HouseTools::Grip::None)
+{
+    if(SiteEdit.page==0)
+    {
+        WatchCounter(homeWidth,101,5); WatchCounter(homeDepth,102,5);
+        WatchCounter(homeHeight,103,2); WatchCounter(homeHeading,104,5);
+        for(int Axis=0;Axis<2;++Axis)
+        {
+            if(SiteEdit.roofObject(B) && !hp::roofEntry(Axis).hit(X,Y))
+                WatchCounter(hp::roofSize(Axis),105+Axis,5);
+            if(SiteEdit.selected>=0 && !SiteEdit.drawing) WatchCounter(hp::roofPlace(Axis),107+Axis,5);
+        }
+    }
+    else if(SiteEdit.page==1 || Editor.preview)
+    {
+        for(int I=0;I<5;++I) if(I!=2) WatchCounter(hp::camera(I),120+I,1);
+    }
+    else
+    {
+        WatchCounter(hp::minus,130,1); WatchCounter(hp::plus,131,1);
+        for(int I=0;I<4;++I)
+            if(!hp::input(I).hit(X,Y)) WatchCounter(hp::prop(I),140+10*SiteEdit.page+I,I==3?1:5);
+    }
+}
+const int StepCount=ParameterHold.poll(StepArrow,Click,Held,PC->GetInputKeyTimeDown(EKeys::LeftMouseButton),StepJump);
+if(Click || !Held || !StepArrow) Editor.heldStepRecorded=false;
 auto Tapped=[&](auto R){ return Click && R.hit(X,Y); };
-auto Change=[&](auto R){ return !Tapped(R)?0:X<R.center()?-1:1; };
+auto Stepped=[&](auto R){ return (Click || StepCount) && R.hit(X,Y); };
+auto Change=[&](auto R){ return !Stepped(R)?0:(X<R.center()?-1:1)*std::max(1,StepCount); };
 auto SaveState=[&](){ return Editor.capture(B,SiteEdit); };
 auto ChangeHouse=[&](auto Mutate,const TCHAR* Error)
 {
     auto Before=SaveState();
     if(!Mutate()) { if(Error) Message(Error); return false; }
     Editor.reveal(Plan,SiteEdit.page);
-    Editor.remember(std::move(Before));
+    if(!StepCount || !Editor.heldStepRecorded) Editor.remember(std::move(Before));
+    if(StepCount) Editor.heldStepRecorded=true;
     NoticeTime=0.f;
     RefreshHouseModel();
     return true;
@@ -22,8 +60,6 @@ if(Editor.number>=0)
 #include "SolarHouseNumber.inl"
     return;
 }
-const bool Held=PC->IsInputKeyDown(EKeys::LeftMouseButton);
-const bool Precise=PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
 if(Editor.outlet.active)
 {
     const auto Result=Editor.outlet.input(B,X,Y,Cursor,Click,Held,Precise,Vertical,By,
@@ -121,9 +157,13 @@ for(int I=0;I<4;++I) if(Tapped(hp::tab(I)))
     RefreshHouseModel();
     return;
 }
-if(SiteEdit.page>=2 && Tapped(hp::view))
+if(SiteEdit.page>=2 && (Tapped(hp::view) || Tapped(hp::colourPlan) || Tapped(hp::blueprint)))
 {
-    Editor.preview=!Editor.preview;
+    // Both drawings use the same floor, edit history and cursor transform.
+    // Leaving the cutaway via its active button returns to the last drawing.
+    Editor.preview=Tapped(hp::view) && !Editor.preview;
+    if(!Tapped(hp::view)) Editor.technical=Tapped(hp::blueprint);
+    Editor.hit={};
     Editor.drawing=false;
     RefreshHouseModel();
     return;
@@ -137,7 +177,7 @@ if(SiteEdit.page==1 || Editor.preview)
         Editor.zoom=1.;
         return;
     }
-    for(int I=0;I<5;++I) if(Tapped(hp::camera(I)))
+    for(int I=0;I<5;++I) if(Stepped(hp::camera(I)))
     {
         if(I==2) { Editor.yaw=0.; Editor.zoom=1.; StudioTilt=0.; }
         else if(I<2) Editor.yaw=std::remainder(Editor.yaw+(I?20.:-20.),360.);
@@ -183,7 +223,7 @@ if(Tapped(homeFace) || Press(EKeys::V))
     SiteEdit.nextFace(B,Tapped(homeFace) && X<homeFace.center()?-1:1);
     return;
 }
-if(SiteEdit.roofObject(B)) for(int Axis=0;Axis<2;++Axis) if(Tapped(hp::roofSize(Axis)))
+if(SiteEdit.roofObject(B)) for(int Axis=0;Axis<2;++Axis) if(Stepped(hp::roofSize(Axis)))
 {
     const auto& Object=B.decor[SiteEdit.selected];
     const int Cm=Axis?Object.roofLength():Object.roofWidth();
@@ -245,11 +285,12 @@ const int WidthBy=Change(homeWidth),DepthBy=Change(homeDepth),RiseBy=Change(home
 if(WidthBy || DepthBy || RiseBy || TurnBy)
 {
     auto Trial=B;
-    Trial.widthStep+=WidthBy;
-    Trial.depthStep+=DepthBy;
-    Trial.heightStep+=RiseBy;
+    Trial.widthStep=std::clamp(B.widthStep+WidthBy*(Precise && Click?5:1),B.minWidthStep(),B.widthLimit());
+    Trial.depthStep=std::clamp(B.depthStep+DepthBy*(Precise && Click?5:1),B.minDepthStep(),B.depthLimit());
+    Trial.heightStep=std::clamp(B.heightStep+RiseBy,-2,8);
     Trial.headingDeg=Cycle(B.headingDeg,TurnBy*(Precise?1:5),360);
-    if(!Trial.dimensionsOK() || Trial.heightStep< -2 || Trial.heightStep>8)
+    if(!Trial.dimensionsOK() || (Trial.widthStep==B.widthStep && Trial.depthStep==B.depthStep &&
+        Trial.heightStep==B.heightStep && Trial.headingDeg==B.headingDeg))
         Message(TEXT("Grenze für diesen Haustyp erreicht."));
     else if(!Trial.zonesOK()) Message(TEXT("Sperrfläche reicht über den Rand."));
     else if(!Trial.refitLinkedRooms(B))

@@ -1,7 +1,9 @@
 #pragma once
 
 #include "SolarLayout.h"
+#include "SolarAuxiliaryEnergy.h"
 #include "SolarEV.h"
+#include "SolarDailyFunds.h"
 #include "SolarLoadSeconds.h"
 #include <chrono>
 #include <memory>
@@ -138,7 +140,7 @@ struct Life
     int reservePercent=80;
     bool faulted=false, called=false, backup=false, snow=false, hail=false;
     enum class Connection { Wifi, App, Api };
-    bool autoEvents=true, diagnosed=false;
+    bool autoEvents=false, diagnosed=false;
     Connection connection=Connection::Wifi;
     Fault fault=Fault::Offline;
     // This game event is a light dusting, not a model of heavy snow.
@@ -368,10 +370,17 @@ struct Life
 
     bool outage() const { return faulted && fault==Fault::Trip; }
     bool currentBuild(const Build& b) const { return active && spec==b.spec(); }
+    double balconyW() const { return balconyPV; }
+    double auxStored(int i) const
+    {
+        return spec.auxiliary() && i>=0 && i<3?joint.bank[i].stored:i==0?stored:0.;
+    }
+    double backupStored() const { return auxStored(spec.acBranch.existing?2:0); }
     bool canCaptureDC() const
     {
-        return spec.dcChargeW>0. && policy!=Policy::Direct && !isolated && !outage() &&
-               stored<spec.storageWh-epsilon;
+        if(policy==Policy::Direct || isolated || outage()) return false;
+        return (spec.dcChargeW>0. && auxStored(0)<spec.storageWh-epsilon) ||
+               (spec.balcony && spec.balcony->dcChargeW>0. && auxStored(1)<spec.balcony->storageWh-epsilon);
     }
     void applyEnvironment(const Build& b)
     {
@@ -380,7 +389,7 @@ struct Life
         if(!(spec==next) || profileMonth!=month)
         {
             if(next.batteryLeg!=efficiency || spec.batteryLeg!=efficiency) batteryLeg=next.batteryLeg;
-            spec=next;
+            changeArray(next);
             prepare();
             std::fill(module+spec.count,module+energy::maxPanels,0.);
         }
@@ -412,14 +421,9 @@ struct Life
     void toggleEvents()
     {
         autoEvents=!autoEvents;
-        // Never replay a backlog or a winter forecast in summer. A case
-        // already in progress stays available until the player resolves it.
-        if(autoEvents && calendarFree() && clock()+epsilon>=nextFault)
-        {
-            if(communication()) { schedule(); return; }
-            due=Due::Service;
-            nextFault=clock()+43.*24.;
-        }
+        // Start a new window on opt-in, without replaying missed events.
+        // An open case (including an offline gateway) stays intact.
+        if(autoEvents && calendarFree()) book(2,true);
     }
     double snowCover() const
     {
@@ -474,7 +478,7 @@ struct Life
         const double demand=backupLoad();
         if(demand<=0. || overloaded() || backupW()<=0.) return 0.;
         const auto backupCycle=storagecycle::dispatch(spec.storage,batteryCelsius(),batteryLeg,0.,ratedBackupW(),0.,demand);
-        return std::max(0.,stored-std::max(.1,backupCycle.floor)*spec.storageWh)*backupCycle.outLeg*60./demand;
+        return std::max(0.,backupStored()-std::max(.1,backupCycle.floor)*spec.storageWh)*backupCycle.outLeg*60./demand;
     }
     bool trigger(Fault issue, Connection link=Connection::Wifi)
     {
@@ -512,7 +516,7 @@ struct Life
     // ledgers, fill the battery, complete an incident or advance the clock.
     bool dispatchMode(Policy mode,int reserve)
     {
-        if(!active || isolated || pendingConnection() || outage() || spec.storageWh<=0. ||
+        if(!active || isolated || pendingConnection() || outage() || spec.totalWh()<=0. ||
            mode<Policy::Self || mode>Policy::Direct || reserve<10 || reserve>90) return false;
         reservePercent=reserve;
         policy=mode;
@@ -549,7 +553,7 @@ struct Life
         hour=h>=0. && h<24.?h:0.;
         startMinute=minuteOfDay(hour);
         historyComplete=true;
-        nextFault=hour+43.*24.;
+        book(2,true);
         initialHouse(b);
         advance(b,mode,0.);
     }
@@ -583,13 +587,13 @@ struct Life
         *this=std::move(fresh);
         return true;
     }
-    void tick(const Build& b,Policy mode,double dt)
+    void tick(const Build& b,Policy mode,double dt,daily::Account account={})
     {
         rate=std::clamp(rate,0,speedCount-1);
         if(!running || !(dt>0.) || !std::isfinite(dt) || speeds[rate]<360000.)
         {
             playback={};
-            advance(b,mode,running && std::isfinite(dt)?dt*speeds[rate]/3600.:0.);
+            advance(b,mode,running && std::isfinite(dt)?dt*speeds[rate]/3600.:0.,account);
             return;
         }
         if(!active) return;
@@ -597,7 +601,7 @@ struct Life
         {
             if(!running) return 0.;
             const double before=clock();
-            run(b,mode,hours,false,true);
+            run(b,mode,hours,false,true,account);
             return running?hours:clock()-before;
         });
     }
@@ -607,25 +611,25 @@ struct Life
         const double selected=speeds[std::clamp(rate,0,speedCount-1)];
         return playback.target==selected?playback.measured:selected;
     }
-    void skipDay(const Build& b,Policy mode) { advance(b,mode,24.); }
-    bool skipMonth(const Build& b,Policy mode)
+    void skipDay(const Build& b,Policy mode,daily::Account account={}) { advance(b,mode,24.,account); }
+    bool skipMonth(const Build& b,Policy mode,daily::Account account={})
     {
         const int nextLength=monthLength(year+int(month==12),month%12+1);
         // Simulate each day up to the matching calendar date, clamped to
         // the next month's last day. A pending incident can still stop the jump.
-        return skipPeriod(b,mode,monthLength(year,month)-day+std::min(day,nextLength));
+        return skipPeriod(b,mode,monthLength(year,month)-day+std::min(day,nextLength),account);
     }
-    bool skipPeriod(const Build& b,Policy mode,int n)
+    bool skipPeriod(const Build& b,Policy mode,int n,daily::Account account={})
     {
         if(!active || n<=0) return false;
         if(needsService()) return true;
         const int before=incidents;
-        run(b,mode,n*24.,true);
+        run(b,mode,n*24.,true,false,account);
         return incidents!=before;
     }
-    void advance(const Build& b,Policy mode,double hours)
+    void advance(const Build& b,Policy mode,double hours,daily::Account account={})
     {
-        run(b,mode,hours,false);
+        run(b,mode,hours,false,false,account);
     }
 
 private:
@@ -644,6 +648,9 @@ private:
     {
         if(capacityShare!=1.) s.storageWh*=capacityShare;
         if(moduleShare!=1.) s.conversion*=moduleShare;
+        if(capacityShare!=1.) s.acBranch.wh*=capacityShare;
+        if(s.balcony && (capacityShare!=1. || moduleShare!=1.))
+            s.balcony=std::make_shared<const energy::ArraySpec>(aged(*s.balcony));
         return s;
     }
     storagecycle::Point batteryPoint{0.,0.,efficiency,efficiency,0.};
@@ -765,15 +772,25 @@ public:
         {
             const double w=loadseconds::at(parts,n,seed,from+span*k/shots);
             double c=0.,d=0.,t=0.;
-            if(levelCharge || levelDischarge)
+            if(spec.auxiliary())
+            {
+                const auto flow=joint.at(w);
+                for(int i=0;i<3;++i)
+                {
+                    c+=flow.charge[i];
+                    d+=flow.discharge[i];
+                    t+=flow.capture[i];
+                }
+            }
+            else if(levelCharge || levelDischarge)
             {
                 const double need=levelExtra<=0.?std::max(0.,std::min(w-levelSunW,bus-levelSunW)):0.;
                 const auto point=storagecycle::dispatch(spec.storage,celsius,batteryLeg,levelInLimit,outLimit,
-                    std::max(0.,levelSunW-w)+levelExtra,need);
+                    std::max(0.,levelSunW-w)+levelExtra,need,dockState(levelExtra));
                 if(levelCharge)
                 {
                     c=point.chargeW;
-                    t=levelExtra>0.?std::min(c,levelExtra):0.;
+                    t=levelExtra>0.?std::min({c,levelExtra,point.captureW}):0.;
                 }
                 if(levelDischarge && levelSunW<w && point.dischargeW>0. && point.outLeg>0.) d=point.dischargeW;
             }
@@ -813,11 +830,11 @@ private:
             {
                 const double need=extra<=0.?std::max(0.,std::min(w-sunW,bus-sunW)):0.;
                 const auto point=storagecycle::dispatch(spec.storage,celsius,batteryLeg,inLimit,outLimit,
-                    std::max(0.,sunW-w)+extra,need);
+                    std::max(0.,sunW-w)+extra,need,dockState(extra));
                 if(mayCharge)
                 {
                     c=point.chargeW;
-                    t=extra>0.?std::min(c,extra):0.;
+                    t=extra>0.?std::min({c,extra,point.captureW}):0.;
                     cell+=p*c*point.inLeg;
                 }
                 if(mayDischarge && sunW<w && point.dischargeW>0. && point.outLeg>0.)
@@ -851,7 +868,7 @@ private:
     double invested=0.;
     int investedCents=0;
     PlaybackBudget playback{}; // display-only, rebuilt after loading
-    void run(const Build& b,Policy mode,double hours,bool stopAtIncident,bool stopAtService=false)
+    void run(const Build& b,Policy mode,double hours,bool stopAtIncident,bool stopAtService=false,daily::Account account={})
     {
         if(!active) return;
         policy=mode;
@@ -861,9 +878,9 @@ private:
         if(next.batteryLeg!=efficiency || spec.batteryLeg!=efficiency) batteryLeg=next.batteryLeg;
         if(!(spec==next))
         {
-            spec=next;
+            changeArray(next);
             profileMonth=0;
-            stored=std::clamp(stored,0.,spec.storageWh);
+            stored=std::clamp(stored,0.,spec.totalWh());
             std::fill(module+spec.count,module+energy::maxPanels,0.);
         }
         if(!std::isfinite(hours) || hours<0.) hours=0.;
@@ -903,16 +920,21 @@ private:
             if(hour<dusk) boundary=std::min(boundary,dusk);
             if(!diffuse.empty())
                 for(double edge:beamEdges) if(hour<edge) boundary=std::min(boundary,edge);
+            if(diffuse.empty() && secondCurve && !secondCurve->diffuse.empty())
+                for(double edge:secondCurve->beamEdges) if(hour<edge) boundary=std::min(boundary,edge);
             if(ev.cfg.enabled)
                 boundary=std::min(boundary,ev.boundary());
             // Stop DC capture the instant the pack is full. Only genuine AC
             // surplus is available to an EV or to the grid after this point.
-            if(charge>0. && (ev.cfg.enabled || spec.dcChargeW>0.))
+            if(spec.auxiliary() && !outage())
+                boundary=std::min(boundary,hour+std::max(1.e-13,joint.untilBoundary()));
+            else if(charge>0. && (ev.cfg.enabled || spec.dcChargeW>0.))
             {
                 // With power levels the pack may give and take in one
                 // interval. Only the net flow fills it.
                 const double net=charge*batteryPoint.inLeg-(levelled && discharge>0.?discharge/batteryPoint.outLeg:0.);
-                if(net>0.) boundary=std::min(boundary,hour+std::max(epsilon,(spec.storageWh-stored)/net));
+                const double target=spec.storage.docked()?spec.storage.nextDockEdge(stored,dockState(0.).reserve):spec.storageWh;
+                if(net>0.) boundary=std::min(boundary,hour+std::max(epsilon,(target-stored)/net));
             }
             if(autoEvents && calendarFree()) boundary=std::min(boundary,nextFault-days*24.);
             const bool timedOutage=outage() && (called || repairMinutes>0.);
@@ -943,6 +965,7 @@ private:
                 hour=0.;
                 ++days;
                 recent.closeDay(today);
+                account.close(total.euro(),today.euro());
                 today=Totals{};
                 std::fill_n(removedTodayKWh,roomKinds,0.);
                 ev.midnight();
@@ -999,23 +1022,34 @@ private:
         faulted=true;
         fault=Fault::Offline;
     }
-    void schedule()
+    void book(int months,bool first)
     {
-        // A reproducible cadence in simulation days for both live play and
-        // recording. Skipped service windows do not count as real incidents.
-        constexpr int interval[]={47,65,41,79,53,83,56,39};
-        const int gap=interval[(incidents-1+skippedService)%8];
-        int y=year,m=month,d=day+gap;
-        while(d>monthLength(y,m))
+        // Advance civil months from the current date. End-of-month starts
+        // land on the last valid date of the target month, including Feb 29.
+        int gap=0,y=year,m=month;
+        for(int i=0;i<months;++i)
         {
-            d-=monthLength(y,m);
+            gap+=monthLength(y,m);
             if(++m>12) { m=1; ++y; }
         }
+        gap+=std::min(day,monthLength(y,m))-day;
         due=Due::Service;
-        if((m==12 || m<=2) && lastWinter!=y+(m==12)) due=Due::Snow;
-        if(m>=5 && m<=8 && lastHail!=y) due=Due::Hail;
-        const double at=due==Due::Snow?22.:due==Due::Hail?14.:serviceSlot()==1?18.:11.;
+        // Let the first telemetry and grid scenarios run before seasonal
+        // weather can occupy a window. Only one physical incident at a time.
+        if(!first && incidents>1)
+        {
+            if((m==12 || m<=2) && lastWinter!=y+(m==12)) due=Due::Snow;
+            if(m>=5 && m<=8 && lastHail!=y) due=Due::Hail;
+        }
+        const double at=first?hour:due==Due::Snow?22.:due==Due::Hail?14.:serviceSlot()==1?18.:11.;
         nextFault=(days+double(gap))*24.+at;
+    }
+    void schedule()
+    {
+        // Simulation cadence only. A skipped case advances the timetable
+        // without counting as a failure. No real device failure rates.
+        constexpr int interval[]={2,2,3,3,4,2,3,4};
+        book(interval[(std::max(1,incidents)-1+skippedService)%8],false);
     }
     void occur()
     {
@@ -1088,9 +1122,11 @@ private:
             }
         }
     }
+    #include "SolarAuxiliaryDispatch.inl"
     void prepare()
     {
         profileMonth=month;
+        prepareAuxiliary();
         const bool normal=trialSky==energy::Irradiance::Typical;
         geometry=std::make_shared<energy::MonthShape>(spec,month-1,normal);
         diffuse.clear();
@@ -1108,6 +1144,7 @@ private:
         // A calendar jump visits midnight like normal playback. Neither
         // changes the stored Wh, schedule or state of an active trial.
         profileDay=day;
+        prepareBalconyDay();
         const energy::Sky sky(spec.city,month-1,trialSky==energy::Irradiance::Typical?day:0);
         const double half=sky.halfDay(),noon=12.+sky.offset;
         dawn=std::clamp(noon-half,0.,24.);
@@ -1256,18 +1293,22 @@ private:
             }
         }
     }
+    storagecycle::DockRequest dockState(double extra) const
+    {
+        storagecycle::DockRequest state{stored,extra};
+        if(!outage() && policy==Policy::Reserve) state.reserve=reservePercent*.01;
+        return state;
+    }
     double reserveWh() const
     {
         return spec.storageWh*std::max(batteryPoint.floor,!outage() && policy==Policy::Reserve?reservePercent*.01:.1);
     }
     void sample()
     {
-        const int h=int(hour);
         load=homeLoad();
         const bool dark=hour<dawn || hour>=dusk || outage() || isolated;
         const double scale=dark?0.:(faulted && fault==Fault::Heat?.7:1.)*(1.-snowLoss());
-        const auto& row=!diffuse.empty() && hour<beamEdges[0] && h==int(beamEdges[0])?diffuse[0]:
-                        !diffuse.empty() && hour>=beamEdges[1] && h==int(beamEdges[1])?diffuse[1]:profile.h[h];
+        const auto& row=atHour(hour);
         pv=0.;
         double extra=0.;
         const bool coupled=spec.dcChargeW>0. && policy!=Policy::Direct && !dark;
@@ -1286,22 +1327,24 @@ private:
         // During an outage the independent socket supplies the entire load or
         // trips. Its derated limit is checked by overloaded() below.
         batteryPoint=storagecycle::dispatch(spec.storage,batteryCelsius(),batteryLeg,inLimit,outage()?ratedBackupW():gridBatteryW(),
-            std::max(0.,pv-load)+extra,outage()?load:need);
+            std::max(0.,pv-load)+extra,outage()?load:need,dockState(extra));
         if(outage())
         {
             ev.sample(year,month,day,days,hour,0.,true);
-            if(backup && backupW()>0. && !overloaded() && stored>reserveWh()+epsilon) discharge=load;
+            balconyPV=0.;
+            if(backup && backupW()>0. && !overloaded() && backupStored()>reserveWh()+epsilon) discharge=load;
             unmet=load-discharge;
             return;
         }
-        if(loadseconds::enabled() && spreadDispatch(row,scale,extra,inLimit)) {}
+        if(spec.auxiliary()) sampleAuxiliary(row,scale,extra);
+        else if(loadseconds::enabled() && spreadDispatch(row,scale,extra,inLimit)) {}
         else if(policy!=Policy::Direct)
         {
             if(stored<spec.storageWh-epsilon)
                 charge=batteryPoint.chargeW;
             if(charge>0. && extra>0.)
             {
-                const double taken=std::min(charge,extra);
+                const double taken=std::min({charge,extra,batteryPoint.captureW});
                 pv+=taken;
                 const double fraction=scale*taken/extra;
                 for(int i=0;i<spec.count;++i)
@@ -1312,8 +1355,8 @@ private:
         }
         // Neither charging nor discharging: the electronics still draw, one
         // more load in the home.
-        ownDrawW=spec.storageWh>0. && charge<=0. && discharge<=0.?
-            storagecycle::idleW(spec.storage,stored<=reserveWh()+epsilon):0.;
+        if(!spec.auxiliary() && spec.storageWh>0. && charge<=0. && discharge<=0.)
+            ownDrawW=storagecycle::idleW(spec.storage,stored<=reserveWh()+epsilon);
         load+=ownDrawW;
         const double ac=pv-charge+discharge;
         gridIn=std::max(0.,load-ac);
@@ -1331,17 +1374,25 @@ private:
         // stops charging or the reserve is reached. The balance goes to the
         // grid, or to unmet demand during an outage. Start with an empty pack.
         const double before=total.euro();
-        const double output=std::min(discharge*dt,std::max(0.,stored-reserveWh())*batteryPoint.outLeg);
-        const double input=std::min(charge*dt,(std::max(0.,spec.storageWh-stored)+
-            (levelled?output/batteryPoint.outLeg:0.))/batteryPoint.inLeg);
-        acceptedWh+=input*batteryPoint.inLeg;
-        withdrawnWh+=output/batteryPoint.outLeg;
-        stored=std::clamp(stored+input*batteryPoint.inLeg-output/batteryPoint.outLeg,0.,spec.storageWh);
+        double input=charge*dt,output=discharge*dt;
+        if(spec.auxiliary() && !outage()) integrateAuxiliary(dt);
+        else
+        {
+            // Emergency power remains confined to the original backup socket.
+            double& balance=spec.auxiliary()?joint.bank[spec.acBranch.existing?2:0].stored:stored;
+            output=std::min(output,std::max(0.,balance-reserveWh())*batteryPoint.outLeg);
+            input=std::min(input,(std::max(0.,spec.storageWh-balance)+
+                (levelled?output/batteryPoint.outLeg:0.))/batteryPoint.inLeg);
+            acceptedWh+=input*batteryPoint.inLeg;
+            withdrawnWh+=output/batteryPoint.outLeg;
+            balance=std::clamp(balance+input*batteryPoint.inLeg-output/batteryPoint.outLeg,0.,spec.storageWh);
+            if(spec.auxiliary()) stored=joint.sum();
+        }
         // A pack that fills up or reaches its reserve inside the interval is
         // idle for the remainder. Book the own draw for exactly that part, so
         // the result does not depend on where a run is cut into steps.
         double ownClipWh=0.;
-        if(spec.storage.awakeW>0. && dt>0. && !outage())
+        if(!spec.auxiliary() && spec.storage.awakeW>0. && dt>0. && !outage())
         {
             if(discharge>0.) ownClipWh=spec.storage.restW*dt*(1.-output/(discharge*dt));
             else if(charge>0.) ownClipWh=spec.storage.awakeW*dt*(1.-input/(charge*dt));

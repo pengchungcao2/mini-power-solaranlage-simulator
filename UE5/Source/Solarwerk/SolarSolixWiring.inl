@@ -7,7 +7,7 @@ using FSolixPort=solar::routing::SolixPort;
 // The raised STREAM rail also needs a horizontal approach over the lid.
 static void ClearStorageWall(const solar::Build& B,int I,solar::Wire& Line)
 {
-    if(B.paired() || B.unitAnchor().face!=solar::Face::Facade) return;
+    if(solar::routing::pairedPV(B) || B.unitAnchor().face!=solar::Face::Facade) return;
     // A taller HB-4020 AC or STREAM 5000 has posts above the original
     // entry. Follow their edges before turning across the raised head.
     if((B.unit==6 || B.unit==16) && B.packs>0){
@@ -35,13 +35,13 @@ static void ClearRackFeet(const solar::Build& B,solar::Wire& Line)
 {
     if((!B.microPV() && !solar::routing::solix(B) &&
         B.unit!=3 && B.unit!=7 && B.unit!=16) ||
-       B.unitAnchor().face==solar::Face::Facade || B.paired() || Line.size<2) return;
+       B.unitAnchor().face==solar::Face::Facade || solar::routing::pairedPV(B) || Line.size<2) return;
     const auto Base=B.unitPos(),Axis=B.unitAt(1.,0.,0.)-Base,Up=B.unitAt(0.,0.,1.)-Base;
     solar::routing::Strip Feet;
     for(int S=0;S<B.stationCount();++S){
         const double Offset=B.stationOffset(S);
         // The 4020 AC carries its battery on a 56 cm tray at floor level.
-        if(B.solarbankMax()) Feet.blocks[Feet.count++]={-20.5,22.5,-37.,37.};
+        if(B.stationUnit(S)==solar::solarbankMaxUnit) Feet.blocks[Feet.count++]={-20.5,22.5,Offset-37.,Offset+37.};
         else if(B.unit==6) Feet.blocks[Feet.count++]={-24.65,24.65,-30.,30.};
         else for(double Side:{-16.,16.})
             Feet.blocks[Feet.count++]={-24.65,24.65,Offset+Side-5.8,Offset+Side+5.8};

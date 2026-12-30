@@ -18,11 +18,8 @@
         }
         if(B.balcony() && (G.step==Step::Receive || G.step==Step::Carry || G.step==Step::Align))
         {
-            // Two installers work from the deck. Carry handles stay on the
-            // rear channels so both sets of gloves follow the same rigid
-            // transform as the travelling hooks, independently of the view.
-            // Near the railing the handles ride above the handrail on the
-            // hooks, so neither gloves nor stems pass through it.
+            // Keep the carry handles on the panel. The player moves it
+            // from the deck. Delivery personnel have already left.
             namespace crew=solar::balconycrew;
             const int I=G.index;
             const auto Axis=PanelPose.GetUnitAxis(EAxis::Y);
@@ -45,10 +42,6 @@
                 }
                 Beam(Grip-Axis*18.,Grip+Axis*18.,2.8,solarpaint::Gold,true);
                 for(double D:{-1.,1.})Beam(Grip+Axis*(D*9.),Grip+Axis*(D*18.),3.14,solarpaint::Rubber,true);
-                const auto Feet=crew::feet(B,I,S,{Grip.X,Grip.Y,Grip.Z});
-                const double Walk=G.step==Step::Carry?std::sin(UE_PI*std::clamp(Phase/BalconyCarrySeconds,0.,1.)):0.;
-                UpgradeWorker(solarpaint::P(Feet),-FVector::ForwardVector,Grip-Axis*14.,Grip+Axis*14.,
-                    Walk*crew::walk,Phase*8.+S,Phase);
             }
             return;
         }
@@ -475,11 +468,11 @@
                     // Same tread centreline, projecting stile and two landing
                     // posts as the rendered ladder. Never invent extra rungs.
                     const int Beyond=J-Count;
-                    if(Beyond>=3) return FVector(4.,Side<0.?-573.:-456.,
+                    if(Beyond>=3) return FVector(4.,B.ladderSide()+(Side<0.?-58.:59.),
                         Height+61.+23.*(Beyond-3));
                     const double Z=Beyond>0?Height+22.*Beyond:Height*J/Count;
                     return FVector(-104.+108.*(Z-4.)/(Height+56.),
-                         solar::ladderY+Side*(Beyond>0?30.:15.6),Z);
+                         B.ladderSide()+Side*(Beyond>0?30.:15.6),Z);
                 };
                 // CMU 14_34. Map the two distinct wrist trajectories to this
                 // ladder's spacing. Keep captured depth, splay and elbow bias

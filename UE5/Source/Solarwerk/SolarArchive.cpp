@@ -1,5 +1,6 @@
 #include "SolarArchive.h"
 #include "SolarModel.h"
+#include "SolarAuxiliary.h"
 
 #include <bit>
 #include <cstdint>
@@ -273,8 +274,10 @@ struct Stream
         {
             auto& t=history.ago(i);
             (*this)(t.pv,t.load,t.used,t.gridIn,t.gridOut,t.charge,t.discharge,t.unmet,t.savings);
+            // Standby draw counts as demand and is deducted from the day's
+            // benefit. On a dark day it can outweigh all avoided purchases.
             if(!ok || t.pv<0. || t.load<0. || t.used<0. || t.gridIn<0. || t.gridOut<-.00001 ||
-               t.charge<0. || t.discharge<0. || t.unmet<0. || t.savings<-.00001 ||
+               t.charge<0. || t.discharge<0. || t.unmet<0. || t.savings< -t.load*Life::tariff-.00001 ||
                std::abs(t.load-t.used-t.gridIn-t.unmet)>.00001 ||
                std::abs(t.pv+t.discharge-t.charge-t.used-t.gridOut)>.00001)
             {
@@ -371,8 +374,8 @@ bool price(int cents) { return within(cents,0,baseBudget); }
 
 meterchoice::Id installedMeter(const Game& g)
 {
-    for(const auto& order:g.upgrade.history)
-        if(order.commissionsMeter()) return order.meterId;
+    for(auto at=g.upgrade.history.rbegin();at!=g.upgrade.history.rend();++at)
+        if(at->station>=0 && at->commissionsMeter()) return at->meterId;
     return g.receipt.meterModel();
 }
 
@@ -381,21 +384,27 @@ meterchoice::Id installedMeter(const Game& g)
 void restoreTopology(Game& g)
 {
     auto& b=g.cfg;
-    // The original meter is a zero-price line item. Existing saves use
-    // numbers 0/1 (radio/LAN), and retain their original presentation.
+    for(const auto& order:g.upgrade.history)
+        if(order.auxiliary()) auxiliary::configure(b,order);
+    // Meter numbers 0/1 retain the original legacy radio/LAN presentation.
     b.meterId=installedMeter(g);
+    // A docked Solarbank 4 order now has one kit (with meter) and one
+    // separate line for the remaining heads. Old invoices used one line.
+    // Count only heads on this invoice, never a later retrofit or a dock.
+    std::int64_t heads=0;
     for(int i=0;i<g.receipt.size;++i)
     {
         const auto& row=g.receipt.rows[i];
         if(row.kind==Supply::Device)
         {
-            b.directStations=row.amount>1 && (g.receipt.unit==4 || g.receipt.unit==16);
+            heads+=row.amount;
             if(b.map0()) for(int model=0;model<mapSeries::models;++model)
                 if(mapSeries::model[model].kw==row.number) b.commissionedMap0=model;
         }
         if(row.kind==Supply::Panel)
             b.originalSmallLot=row.amount<=4 && b.count>4 && !b.stringInverter() && !b.houseLarge;
     }
+    b.directStations=heads>1 && (g.receipt.unit==4 || g.receipt.unit==16);
 }
 
 bool validLayout(Build& b,bool allowLegacy)
@@ -458,12 +467,14 @@ bool validPurchases(const Game& g)
     const auto& b=g.cfg;
     const auto& q=g.receipt;
     const auto& u=g.upgrade;
-    if(!price(g.budgetCents) || !price(g.balanceCents) || !price(u.spentCents) || !price(u.tigoCents) ||
+    const int limit=u.ready?daily::maxFunds:baseBudget;
+    if(!price(g.budgetCents) || !within(g.balanceCents,0,limit) || !within(u.spentCents,0,limit) || !price(u.tigoCents) ||
        bool(b.tigoMask)!=bool(u.tigoCents) ||
        (u.phase!=UpgradePhase::Idle && u.phase!=UpgradePhase::Done) ||
        (u.phase==UpgradePhase::Done && !u.orders) || u.lockedUnits>>deviceCount) return false;
     if(!q.size) return !g.paid && !u.ready && !u.orders && !u.spentCents && !q.total && !b.tigoMask && !b.hasACStore();
-    if(!within(q.unit,0,deviceCount-1) || q.panel!=b.panel || q.start!=g.budgetCents ||
+    if(!within(q.unit,0,deviceCount-1) || q.panel!=b.panel || !within(q.start,0,limit) ||
+       (!u.ready && q.start!=g.budgetCents) ||
        !price(q.total) || !q.affordable() || q.measured<=0. || q.measured>1.e6 ||
        q.remaining()-u.spentCents!=g.balanceCents || (!u.ready && (u.orders || u.spentCents))) return false;
     Build issued{};
@@ -472,6 +483,8 @@ bool validPurchases(const Game& g)
     // Recover it from the original invoice without changing the saved format.
     issued.panel=q.panel;
     issued.site=b.site;
+    const bool swapped=std::any_of(u.history.begin(),u.history.end(),
+        [](const UpgradeOffer& order){ return order.station>=0 && order.replacesStorage(); });
     int groups[4]{},count=0,devices=0,meters=0,docks=0,yPairs[4]{},issuedKW=0;
     int legacyAC=0;
     bool acLine=false,rackLine=false,paid15=false,rack15=false;
@@ -487,7 +500,18 @@ bool validPurchases(const Game& g)
         {
             const bool rack=row.kind==Supply::BatteryAC;
             bool& seen=rack?rackLine:acLine;
-            const auto rule=rack?aclead::storeRule(b.acStore):aclead::unitRule(row.number==15?b.unit:q.unit);
+            auto rule=rack?aclead::storeRule(b.acStore):aclead::unitRule(row.number==15?b.unit:q.unit);
+            // A paid cable can belong to a head replaced in a later order.
+            if(swapped && row.number==15 && !rule.longLead)
+            {
+                if(!rack && aclead::unitRule(q.unit).longLead) rule=aclead::unitRule(q.unit);
+                for(const auto& order:u.history)
+                    if(order.station>=0 && (rack?order.addAC():order.includesMeter()))
+                    {
+                        const auto prior=rack?aclead::storeRule(order.acStore):aclead::unitRule(order.unit);
+                        if(prior.longLead) rule=prior;
+                    }
+            }
             // An old by-length row stays on the bill when a later move adds
             // the first 15 m lead. Never allow two purchases for one plug.
             const bool afterCut=!rack && legacyAC && row.number==15 && !paid15;
@@ -515,9 +539,15 @@ bool validPurchases(const Game& g)
         }
         if(row.kind==Supply::SmartMeter)
         {
-            if(row.cents || row.amount!=1 || q.unit!=b.unit ||
-               row.number!=(b.meterId==meterchoice::Id::Legacy?int(q.meterLan):int(b.meterId)) ||
-               q.meterLan!=b.meterLan || !b.validMeter()) return false;
+            // The invoice identifies the first meter. The latest exchange
+            // identifies the active one; both must match their own devices.
+            issued.meterId=q.meterModel();
+            issued.meterLan=q.meterLan;
+            // Before the DE price refresh all meter rows were zero. Keep
+            // those paid invoices unchanged and validate new paid sensors.
+            if((row.cents && row.cents!=meterprice::lookup(q.unit,issued.meterId).separate()) || row.amount!=1 ||
+               row.number!=(issued.meterId==meterchoice::Id::Legacy?int(q.meterLan):int(issued.meterId)) ||
+               !issued.validMeter() || (!swapped && (q.unit!=b.unit || q.meterLan!=b.meterLan || issued.meterId!=b.meterId))) return false;
             meters+=row.amount;
         }
         if(row.kind==Supply::YBranch)
@@ -560,11 +590,38 @@ bool validPurchases(const Game& g)
 
     // Check the sequence against the original bill without repricing it.
     int cents=u.tigoCents,unit=q.unit,wh=devices*batteryWh[unit],stations=devices;
-    int acStore=-1;
-    int packs[3]{};
+    // The last paid mounting order determines the occupied surface.
+    // A module added earlier need no longer stand on its delivery site.
+    Site paidSurface[energy::maxPanels];
+    std::fill_n(paidSurface,energy::maxPanels,Site::Park);
+    int acStore=-1,rackOffset=0;
+    int packs[3]{},packIds[3]={-1,-1,-1};
+    const UpgradeOffer* lastMove=nullptr;
+    Build circuits;
+    for(const auto& order:u.history) if(order.station>=0 && order.relocated) lastMove=&order;
     for(const auto& o:u.history)
     {
+        if(o.auxiliary())
+        {
+            if(o.from!=unit || o.panels!=count || o.locked || o.creditCents || o.relocated ||
+               o.pack!=-1 || o.dock!=-1 || o.extraPacks || o.meterId!=meterchoice::Id::Legacy ||
+               !within(o.quantity,0,2) || !within(o.acStore,-1,acStoreCount-1) ||
+               (o.acStore>=0 && (acStore>=0 || !o.acStoreOffset || !within(o.acStoreOffset,-412,412) ||
+                 o.acStoreOffset%acrack::pitch)) || (o.acStore<0 && (o.acStoreOffset || circuits.sharedStore>=0)) ||
+               (o.quantity && (!auxiliary::supported(o.unit) || !within(o.panel,0,2))) ||
+               (!o.quantity && (o.panel!=-1 || o.unit!=unit || o.acStore<0)) ||
+               (circuits.balconyPanels && (o.panel!=circuits.balconyPanel || o.quantity!=circuits.balconyPanels)) ||
+               (o.acStore==circuits.sharedStore && (!o.quantity || o.unit==circuits.balconyUnit)) ||
+               o.beforeWh!=wh+circuits.totalStorage() || !price(o.dueCents) || !o.dueCents ||
+               o.dueCents!=o.priceCents || !price(o.panelCents) || !price(o.mountingCents) || !price(o.cableCents) ||
+               o.panelCents+o.mountingCents+o.cableCents>=o.priceCents) return false;
+            auxiliary::configure(circuits,o);
+            if(o.afterWh!=wh+circuits.totalStorage()) return false;
+            cents+=o.dueCents;
+            continue;
+        }
         if(o.from!=unit || o.panels!=count || o.beforeWh!=wh || o.locked ||
+           (circuits.sharedStore>=0 && (o.relocated || o.addAC())) ||
            !within(o.unit,0,deviceCount-1) || !within(o.station,0,2) ||
            !within(o.pack,-1,storagePackCount-1) || !within(o.dock,-1,2) ||
            !within(o.panel,-1,panelCount-1) || !within(o.afterWh,0,1000000) ||
@@ -581,7 +638,7 @@ bool validPurchases(const Game& g)
         }
         if(o.relocated)
         {
-            const auto at=b.unitAnchor();
+            const auto at=(&o==lastMove)?b.unitAnchor():Anchor{o.targetFace,o.targetU,o.targetV};
             if(!o.includesMeter() || o.targetFace!=at.face || o.targetU!=at.u || o.targetV!=at.v ||
                !retrofit::legalSwapPoint(b,at) || !within(o.newRuns,0,count) ||
                !(o.cableCm>0. && o.cableCm<=1.e6) || !within(o.acCents,0,o.cableCents) ||
@@ -591,6 +648,8 @@ bool validPurchases(const Game& g)
                 // Recreate the connector and tariff used by the original save.
                 // A later expansion must not alter this paid relocation.
                 auto placed=b;
+                placed.mount=at;
+                placed.unit=o.unit;
                 placed.packs=o.extraPacks;
                 if(!within(o.acHalfMetres,2,100000) ||
                    o.acHalfMetres!=placed.legacyACHalfMetres(placed.outletAnchor()) ||
@@ -600,11 +659,12 @@ bool validPurchases(const Game& g)
             else
             {
                 auto placed=b;
+                placed.mount=at;
                 placed.unit=o.unit;
                 placed.pack=o.extraPack;
                 placed.packs=o.extraPacks;
                 placed.peer=placed.third=placed.dock=-1;
-                const auto lead=placed.acLead(placed.outletAnchor());
+                const auto lead=placed.acLead(placed.outletAnchor(),paid15 && !o.bought15());
                 // Earlier pending bundles had no stock length, fee or cap.
                 // Keep their paid relocations readable. New swaps use exchange().
                 const auto rule=placed.acRule();
@@ -626,13 +686,21 @@ bool validPurchases(const Game& g)
         if(o.addPanel())
         {
             if(o.site<Site::Fence || o.site>=Site::Park || o.panel!=b.panel || o.watts!=b.watts() ||
-               count+o.quantity>b.count || o.station>=stations || o.cableCm<0.) return false;
+               count+o.quantity>b.count || o.station>=stations || (b.maxDocked() && o.station!=0) || o.cableCm<0.) return false;
+            if(o.movesPanel())
+            {
+                const int moved=retrofit::moveIndex(b,o.linePort);
+                if(moved<0 || moved>=count || !within(o.port,0,maxDCRuns-1) ||
+                   (o.site!=b.site && o.site!=Site::Balcony && !b.supportsPanelSite(o.site))) return false;
+                paidSurface[moved]=o.site;
+            }
             for(int j=0;j<o.quantity;++j)
             {
                 const auto& p=o.panelSlots[j];
                 if(!coord(p.up) || !coord(p.across) || !within(p.yaw,0,359) || !within(p.station,0,stations-1) ||
-                   !within(p.linePort,0,energy::maxPanels-1) || !within(p.port,0,maxDCRuns-1) ||
-                   b.panelSite(count+j)!=o.site) return false;
+                   (b.maxDocked() && p.station!=0) || !within(p.linePort,0,energy::maxPanels-1) ||
+                   !within(p.port,0,maxDCRuns-1)) return false;
+                paidSurface[count+j]=o.site;
             }
             count+=o.quantity;
         }
@@ -641,30 +709,37 @@ bool validPurchases(const Game& g)
             if(o.dueCents!=o.priceCents-o.creditCents) return false;
             if(o.addAC())
             {
-                if(acStore!=-1 || o.acStore!=b.acStore || o.acStoreOffset!=b.acStoreOffset ||
-                   unit!=q.unit || wh || g.smartPage!=4) return false;
+                if(acStore==o.acStore || (acStore!=-1)!=o.replacesStorage() ||
+                   unit!=q.unit || !o.acStoreOffset || !within(o.acStoreOffset,-412,412) || g.smartPage!=4) return false;
                 acStore=o.acStore;
+                rackOffset=o.acStoreOffset;
+                packs[0]=0;
+                packIds[0]=-1;
                 wh=acStores[acStore].wh;
             }
             else if(o.extendAC())
             {
-                if(acStore!=o.acStore || b.acStoreOffset!=o.acStoreOffset || unit!=q.unit) return false;
+                if(acStore!=o.acStore || rackOffset!=o.acStoreOffset || unit!=q.unit) return false;
             }
             else if(acStore!=-1) return false;
             else if(o.pair())
             {
                 if(o.expansion() || o.station!=stations || o.unit!=b.stationUnit(stations) ||
                    o.dock!=b.dock || connectionFor(unit,o.unit)!=o.dock) return false;
+                if(o.unit==solarbankMaxUnit && (!b.maxDocked() || stations!=1 || !o.newDock())) return false;
                 ++stations;
                 wh+=batteryWh[o.unit];
             }
             else if(o.expansion())
             {
-                if(o.station>=stations || o.unit!=b.stationUnit(o.station) || b.stationPack(o.station)!=o.pack) return false;
+                if(o.station>=stations || (b.maxDocked() && o.station!=0) ||
+                   o.unit!=(o.station==0?unit:b.stationUnit(o.station))) return false;
             }
             else
             {
-                if(!replaceableHMS(unit) || o.station!=0 || !batteryWh[o.unit]) return false;
+                if(!o.includesMeter() || stations!=1 || o.station!=0 || !retrofit::storageHead(o.unit)) return false;
+                packs[0]=0;
+                packIds[0]=-1;
                 unit=o.unit;
                 wh=batteryWh[unit];
             }
@@ -672,10 +747,11 @@ bool validPurchases(const Game& g)
             {
                 const int id=o.newPack(),n=o.newPacks();
                 if(o.station>=stations || !within(id,0,storagePackCount-1) ||
-                   b.stationPack(o.station)!=id || packs[o.station]+n>
+                   (packIds[o.station]>=0 && packIds[o.station]!=id) || packs[o.station]+n>
                        (acStore!=-1?acStackLimit(acStore,id):stackLimit(o.unit,id)) ||
                    o.packCents()%n || (!o.expansion() && o.priceCents-o.dockCents-o.cableCents<=o.extraCents))
                     return false;
+                packIds[o.station]=id;
                 packs[o.station]+=n;
                 wh+=storagePacks[id].wh*n;
             }
@@ -683,7 +759,13 @@ bool validPurchases(const Game& g)
         if(o.afterWh!=wh) return false;
         cents+=o.dueCents;
     }
-    for(int i=0;i<3;++i) if(packs[i]!=b.stationPacks(i)) return false;
+    for(int i=0;i<3;++i) if(packs[i]!=b.stationPacks(i) || packIds[i]!=b.stationPack(i)) return false;
+    if(rackOffset!=b.acStoreOffset) return false;
+    for(int i=0;i<b.count;++i)
+        if(paidSurface[i]!=Site::Park && b.panelSite(i)!=paidSurface[i]) return false;
+    if(auxiliary::current(circuits)!=auxiliary::current(b) || circuits.sharedOffset!=b.sharedOffset ||
+       (b.sharedStore>=0 && b.hasACStore()) ||
+       (b.balconyUnit>=0 && (!auxiliary::balconyFree(b) || !b.balconySystem().layoutOK()))) return false;
     return u.spentCents==cents && b.unit==unit && b.count==count &&
            stations==b.stationCount() && wh==b.storage() && acStore==b.acStore;
 }
@@ -770,7 +852,7 @@ bool validHouse(const Life& l,const Build& b,int kinds)
        (!l.pendingConnection() && (l.diagnosed || l.connection!=Life::Connection::Wifi)) ||
        l.repairMinutes<0. || l.repairMinutes>(!l.outage()?0.:l.called?90.:360.) ||
        l.meltHours<0. || l.meltHours>17. ||
-       l.hailMinutes<0. || l.hailMinutes>30. || l.stored<0. || l.stored>b.storage()+1.e-7 ||
+       l.hailMinutes<0. || l.hailMinutes>30. || l.stored<0. || l.stored>b.totalStorage()+1.e-7 ||
        !v.cfg.valid() || v.stored<0. || v.stored>v.cfg.capacity+1.e-7 ||
        !validTotals(l.today) || !validTotals(l.total) || !validTrips(v.today) || !validTrips(v.total) ||
        !ArchiveAccess::valid(l)) return false;
@@ -938,6 +1020,8 @@ std::unique_ptr<Snapshot> decode(Bytes& data,bool allowLegacy=true)
     in(snapshot->award);
     in.game(g);
     in.household(l);
+    // V1/V2 had no opt-in flag and always ran the event calendar.
+    if(!in.planningRecords) l.autoEvents=true;
     ArchiveAccess::state(in,l);
     if(in.designRecords) in.design(g.cfg.design);
     if(format>=reserveVersion) in(l.reservePercent);
@@ -952,7 +1036,8 @@ std::unique_ptr<Snapshot> decode(Bytes& data,bool allowLegacy=true)
        !within(r.month,0,11) || !within(r.rate,0,Review::rateCount-1) || r.hour<0. || r.hour>=24. ||
        !within(r.start,0,Review::quarterCount-1) || !within(r.end,0,Review::quarterCount-1) ||
        !within(g.farm.month,0,12) || !within(g.farm.groups,1,Farm::maxGroups) ||
-       !validLayout(g.cfg,allowLegacy) || !validPurchases(g) || !validHouse(l,g.cfg,in.catalogSize()) || !validHistory(l,g)) return {};
+       !validLayout(g.cfg,allowLegacy) || !validPurchases(g) || !validHouse(l,g.cfg,in.catalogSize()) ||
+       !validHistory(l,g) || !daily::plausible(g,l)) return {};
     if(!in.parallelRecords) ArchiveAccess::resumeCalendar(l);
     l.setInvestment(g.receipt.total,g.upgrade.spentCents);
     return snapshot;

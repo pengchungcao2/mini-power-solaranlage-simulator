@@ -36,9 +36,17 @@ cl /nologo /EHsc /std:c++20 /utf-8 /permissive- /W4 /WX /O2 UpgradeTests.cpp /Fe
 if not %errorlevel%==0 exit /b 1
 SolarUpgradeTests.exe
 if not %errorlevel%==0 exit /b 1
+cl /nologo /EHsc /std:c++20 /utf-8 /permissive- /W4 /WX /O2 AuxiliaryOrderTests.cpp ..\Source\Solarwerk\SolarArchive.cpp /Fe:SolarAuxiliaryOrderTests.exe
+if errorlevel 1 exit /b 1
+SolarAuxiliaryOrderTests.exe
+if errorlevel 1 exit /b 1
 cl /nologo /EHsc /std:c++20 /utf-8 /permissive- /W4 /WX /O2 ArchiveTests.cpp ..\Source\Solarwerk\SolarArchive.cpp /Fe:SolarArchiveTests.exe
 if not %errorlevel%==0 exit /b 1
 SolarArchiveTests.exe
+if not %errorlevel%==0 exit /b 1
+cl /nologo /EHsc /std:c++20 /utf-8 /permissive- /W4 /WX /O2 StorageSwapTests.cpp SolarArchive.obj /Fe:SolarStorageSwapTests.exe
+if not %errorlevel%==0 exit /b 1
+SolarStorageSwapTests.exe
 if not %errorlevel%==0 exit /b 1
 cl /nologo /EHsc /std:c++20 /utf-8 /permissive- /W4 /WX /O2 GaragePanelTests.cpp /Fe:SolarGaragePanelTests.exe
 if not %errorlevel%==0 exit /b 1
@@ -48,7 +56,7 @@ cl /nologo /EHsc /std:c++20 /utf-8 /permissive- /W4 /WX /O2 UpgradePanelTests.cp
 if not %errorlevel%==0 exit /b 1
 SolarUpgradePanelTests.exe
 if not %errorlevel%==0 exit /b 1
-for %%S in (CadenceTests JacketTests HouseDimensionsTests HouseEditorTests HouseLifeTests DesignTests PlanningTests SkipInstallTests GridChargingTests TrackerStudyTests RoomScaleTests PhoneTests PhonePanelTests StringCheckTests ACLeadTests PVPlanTests PVYearTests StorageCycleTests StorageYear) do (
+for %%S in (AuxiliaryEnergyTests MaxDockEnergyTests UsageTests UsageCsvTests WidthTests RecommendationTests CadenceTests JacketTests HouseDimensionsTests HouseEditorTests HouseLifeTests DesignTests PlanningTests SkipInstallTests GridChargingTests TrackerStudyTests RoomScaleTests PhoneTests PhonePanelTests StringCheckTests ACLeadTests PVPlanTests PVYearTests StorageCycleTests StorageYear) do (
     cl /nologo /EHsc /std:c++20 /utf-8 /permissive- /W4 /WX /O2 %%S.cpp /Fe:Solar%%S.exe
     if errorlevel 1 exit /b 1
     Solar%%S.exe

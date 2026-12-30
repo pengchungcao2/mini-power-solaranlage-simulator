@@ -64,14 +64,68 @@ inline bool Build::resizeHouse(int widthSteps,int depthSteps,bool* interiorBlock
     return true;
 }
 
+// Leave one centimetre inside each side of the plan. This reserves all
+// usable ground without claiming a hand-drawn edge-to-edge exclusion.
+inline int Build::gardenStrip() const
+{
+    if(!canTrimGarden() || zones<1 || zones>maxZones) return -1;
+    for(int k=0;k<zones;++k)
+    {
+        const auto& z=zone[k];
+        if(z.at.face==Face::Ground && z.at.v==0. && z.halfV==699. &&
+           z.at.u-z.halfU==-740. && z.halfU>=10. && z.halfU<=gardenLimit()*10. &&
+           std::fmod(z.halfU,10.)==0.) return k;
+    }
+    return -1;
+}
+inline int Build::gardenCut() const
+{
+    const int k=gardenStrip();
+    return k<0?0:int(zone[k].halfU/10.);
+}
+inline bool Build::resizeGarden(int steps)
+{
+    if(!canTrimGarden() || steps<0 || steps>gardenLimit() || !zonesOK()) return false;
+    if(steps==gardenCut()) return true;
+    Build next=*this;
+    int k=gardenStrip();
+    if(!steps)
+    {
+        for(int i=k+1;i<zones;++i) next.zone[i-1]=zone[i];
+        --next.zones;
+    }
+    else
+    {
+        if(k<0)
+        {
+            if(zones>=maxZones) return false;
+            k=next.zones++;
+        }
+        const double half=steps*sizeStep*.5;
+        next.zone[k]={{Face::Ground,-740.+half,0.},half,699.};
+    }
+    if(!next.layoutOK() || next.count>next.inputs()) return false;
+    for(int i=0;i<next.count;++i)
+    {
+        if(next.lines[i].bends<0 || next.lines[i].bends>3) return false;
+        for(int j=0;j<next.lines[i].bends;++j)
+            if(next.lines[i].via[j].face==Face::Ground && next.lines[i].via[j].u<next.gardenEdge()) return false;
+    }
+    const double lengthCm=next.wireLength();
+    if(!std::isfinite(lengthCm) || lengthCm<0.) return false;
+    *this=std::move(next);
+    return true;
+}
+
 inline int Build::openings(Opening (&panes)[8]) const
 {
     int n=0;
     if(roof())
     {
-        for(double y:{-277.,12.,279.}) panes[n++]={y,154.,163.,181.};
-        panes[n++]={468.,120.,145.,240.};
-        if(upperFloor()) for(double y:{-277.,12.,279.,468.}) panes[n++]={y,438.,138.,158.};
+        const auto h=house();
+        for(int i=0;i<h.frontWindows();++i) panes[n++]={h.frontBay(i),154.,163.,181.};
+        panes[n++]={h.doorY(),120.,145.,240.};
+        if(upperFloor()) for(int i=0;i<=h.frontWindows();++i) panes[n++]={h.frontBay(i),438.,138.,158.};
     }
     else if(balcony())
     {
@@ -100,7 +154,7 @@ inline bool Build::has(Face f) const
     if(f==Face::OG) return !park() && style()!=1;
     if(homeStyle==4 && f!=Face::Terrace && f!=Face::Facade) return false;
     if(f==Face::Ground) return true;
-    if(f==Face::Terrace) return balcony();
+    if(f==Face::Terrace) return balcony() || retroBalcony();
     if(f==Face::Rear) return house().slope>0.;
     return !park() && (f==Face::Facade || f==Face::Roof);
 }
@@ -111,8 +165,8 @@ inline Bounds Build::limits(Face f) const
     // Same local origin as the floor editor and the furnished cutaway.
     // The equipment footprint is inset separately in unitOK().
     if(indoor(f)) return {h.front+apartment::front,h.front+design.rear(),design.half()};
-    if(f==Face::Ground) return {-740.,park()?702.:balcony()?-4.:fence()?340.:h.front-4.,700.};
-    if(f==Face::Terrace) return {2.,h.front-4.,210.};
+    if(f==Face::Ground) return {gardenEdge(),park()?702.:balcony()?-4.:fence()?340.:h.front-4.,700.};
+    if(f==Face::Terrace) return {balconyFront()+2.,h.front-4.,210.};
     if(f==Face::Facade) return {balcony()?platform()+3.:3.,h.edgeZ-32.,h.halfWidth-10.};
     if(f==Face::Rear) return {h.ridge()+14.,h.right-8.,h.halfWidth};
     return {h.left+8.,h.slope?h.ridge()-14.:h.right-8.,h.halfWidth};
@@ -125,6 +179,7 @@ inline double Build::inclination(Face f) const
 inline bool Build::supportsPanelSite(Site s) const
 {
     if(s==site) return true;
+    if(s==Site::Balcony) return canAddBalcony() && balconyUnit<0;
     if(park() || s<Site::Fence || s>=Site::Park || !has(siteFace(s))) return false;
     // A tenant may use their own terrace or its facade, not the communal
     // roof or the front lawn. A fence needs the actual game fence.
@@ -146,7 +201,8 @@ inline Bounds Build::panelBounds(Site s) const
         const double edge=large()?(roof()?roofRun()-33.:690.):tile()?guardX()-104.:508.;
         return {large()?85.:103.,edge,panelSide()};
     }
-    if(s==Site::Garden) return {-665.,roof()?-90.:150.,410.};
+    if(s==Site::Balcony) return {balconyDeck(),balconyDeck()+152.,210.};
+    if(s==Site::Garden) return {std::max(-665.,gardenEdge()),roof()?-90.:150.,410.};
     if(s==Site::Wall) return {balcony()?platform()+65.:66.,balcony()?platform()+230.:house().edgeZ-92.,
                              balcony()?204.:house().halfWidth-24.};
     const auto top=limits(Face::Roof);
@@ -155,6 +211,8 @@ inline Bounds Build::panelBounds(Site s) const
 
 inline Bounds Build::zoneBounds(Face f) const
 {
+    // The full lot stays visible, including the reserved street strip.
+    if(f==Face::Ground && canTrimGarden()) return {-740.,house().front-4.,700.};
     if(f==Face::Terrace && balcony()) return {platform()-36.,platform()+151.,210.};
     if(f==Face::Ground && fence()) return {0.,184.,436.};
     return limits(f);
@@ -199,6 +257,27 @@ inline bool Build::blockedByZone(int i) const
     return false;
 }
 
+// The added terrace can occupy a previously clear gap between windows.
+// Test separately on either side of the slab so a cabinet can still sit
+// on the decking or under it. Distances are measured out from the facade.
+inline bool hitsRetroBalcony(const Build& b,double y,double halfY,double base,double top,
+                             double nearWall,double farWall)
+{
+    const double deck=b.balconyDeck(),side=b.limits(Face::Terrace).side;
+    const double depth=b.house().front-b.balconyFront();
+    const double inner=std::abs(y)-halfY,outer=std::abs(y)+halfY;
+    if(inner>=side+3.5 || nearWall>=depth+3.5) return false;
+    if(base<deck && top>deck-30. && inner<side+1. && nearWall<depth+1.) return true;
+    if(base<deck-26.5 && top>deck-111.5 && nearWall<depth*.63+4. &&
+       std::abs(std::abs(y)-(side-b.braceInset))<halfY+7.) return true;
+    if(top<=deck) return false;
+    if(base<deck+129. && farWall>depth-3.5) return true;
+    if(base>=deck+118.) return false;
+    if(outer>side-3.5 && farWall>b.railReturnDepth-3.5) return true;
+    return nearWall<b.railReturnDepth+3.5 && outer>side-b.railInset-3.5 &&
+           (inner<side-b.railInset+3.5 || farWall>b.railReturnDepth-3.5);
+}
+
 inline bool Build::panelPositionOK(int i) const
 {
     const auto s=panelSite(i);
@@ -219,6 +298,8 @@ inline bool Build::panelPositionOK(int i) const
         Opening windows[8];
         const int n=openings(windows);
         const double halfZ=.5*panelHeight(i)*std::sin(panelTilt(i)*rad)+5.;
+        if(retroBalcony() && hitsRetroBalcony(*this,at.v,halfY,at.u-halfZ,at.u+halfZ,
+                                             0.,house().front-center(i).x+panelHalfRun(i)+5.)) return false;
         for(int k=0;k<n;++k)
         {
             const auto& w=windows[k];
@@ -281,7 +362,7 @@ inline V Build::surface(Anchor a) const
     if(indoor(a.face)) return {a.u,a.v,a.face==Face::EG?4.:balcony()?platform():288.};
     if(a.face==Face::Facade) return {house().front,a.v,a.u};
     const bool top=a.face==Face::Roof || a.face==Face::Rear;
-    return {a.u,a.v,top?house().roofZ(a.u):a.face==Face::Terrace?platform():0.};
+    return {a.u,a.v,top?house().roofZ(a.u):a.face==Face::Terrace?balconyDeck():0.};
 }
 inline V Build::out(Face f) const
 {
@@ -316,7 +397,7 @@ inline bool Build::pickSurface(V origin,V ray,Anchor& hit,Face only) const
 inline Anchor Build::unitAnchor() const
 {
     if(mount.face!=Face::Auto) return mount;
-    if(large()) return {Face::Ground,-316.,-245.};
+    if(large()) return {Face::Ground,std::max(-316.,gardenEdge()+36.),-245.};
     if(balcony()) return {Face::Terrace,122.,-153.};
     return {roof()?Face::Roof:Face::Ground,wall()||fence()?285.:516.,-460.};
 }
@@ -379,6 +460,17 @@ inline V Build::unitAt(double x,double y,double z) const
     return foot+V{std::cos(t)*x,y,std::sin(t)*x}+out(a.face)*(z+(t==0.?.45:1.55));
 }
 
+// An AE111 on the Power Dock keeps its own level tray even though the
+// original 4 Pro (and the dock) follow the roof. Wall brackets use the
+// original 35 cm datum, with the offset measured along the facade.
+inline V Build::maxDockAt(double x,double y,double z) const
+{
+    const auto at=unitAnchor();
+    const double offset=stationOffset(1);
+    if(at.face==Face::Facade) return unitAt(x,y+offset,z);
+    return surface(at)+V{x,y+offset,z+maxbank::clearance(inclination(at.face),0.)};
+}
+
 // The AC retrofit is a separate rack. On either roof pitch only its
 // levelling feet follow the slope. The original microinverters and all
 // PV cable points stay in their original frame.
@@ -418,6 +510,7 @@ inline double Build::equipmentHeight(int station) const
         return std::max(75.,acrack::top+maxbank::height(true,packs));
     if(hasACStore()) return 75.; // retained microinverter brackets
     if(station<0) return 75.; // original bare rack used when locating neighbours
+    if(maxDocked() && station==1) return maxbank::base+maxbank::postHeight(0);
     if(luna() && station==1) return lunaHeight()+8.;
     if(solarbankMax()) return maxbank::base+std::max(maxbank::height(false,packs),maxbank::postHeight(packs));
     const int n=stationPacks(station);
@@ -460,9 +553,20 @@ inline bool Build::equipmentFits(Anchor a,int station,bool previous) const
     const double c=std::cos(inclination(a.face)*rad);
     const bool wallMounted=a.face==Face::Facade;
     if(!previous && wallMounted && solarbankMax() && packs>maxbank::wallPacks) return false;
-    const bool level=!previous && (solarbankMax() || (solarbankMaxACStore() && station==acrack::acTower));
+    const bool level=!previous && (solarbankMax() || (maxDocked() && station==1) ||
+                                  (solarbankMaxACStore() && station==acrack::acTower));
     const double scale=level?1.:c;
-    if(!has(a.face) || !limits(a.face).inside(a,wallMounted?40.:30.*scale,49.)) return false;
+    auto space=limits(a.face);
+    // The fence's editable ground ends at the fence. A MAX AC tied to
+    // the wall-mounted inverter instead stands on the house apron. Only
+    // its derived support position may use that strip of ground.
+    if(fence() && solarbankMaxACStore() && station==acrack::acTower &&
+       a.face==Face::Ground && unitAnchor().face==Face::Facade)
+    {
+        space.hi=house().front;
+        space.side=house().halfWidth;
+    }
+    if(!has(a.face) || !space.inside(a,wallMounted?40.:30.*scale,49.)) return false;
     // The top of the controller rises with every module. The wall anchor
     // is 35 cm above the bracket base, not halfway up the expanded stack.
     const double height=previous && solarbankMax()?maxbank::base+maxbank::height(false,packs):
@@ -472,7 +576,15 @@ inline bool Build::equipmentFits(Anchor a,int station,bool previous) const
     if(wallMounted || a.face==Face::Ground || (!previous && a.face==Face::Terrace))
     {
         const double wallGap=house().front-a.u;
-        const double base=a.face==Face::Terrace?platform():0.;
+        const double base=a.face==Face::Terrace?balconyDeck():0.;
+        if(balconyUnit>=0 && a.face==Face::Terrace)
+        {
+            const auto occupied=balconyMount();
+            if(std::abs(a.u-occupied.u)<60. && std::abs(a.v-occupied.v)<98.) return false;
+        }
+        if(retroBalcony() && hitsRetroBalcony(*this,a.v,49.,wallMounted?a.u-38.:base,
+            wallMounted?a.u+std::max(38.,height-35.):base+height,
+            wallMounted?0.:wallGap-30.,wallMounted?50.:wallGap+30.)) return false;
         Opening panes[8];
         const int n=openings(panes);
         for(int k=0;k<n;++k)
@@ -526,7 +638,7 @@ inline bool Build::equipmentFits(Anchor a,int station,bool previous) const
         if(a.face==Face::Ground && (panelSite(i)==Site::Fence || panelSite(i)==Site::Wall) &&
            a.u>p.x-extent(i,{1.,0.,0.})-32. && p.z-panelHeight(i)*.5<height) return false;
         if(!panelVertical(i) && a.face==panelFace(i) && std::abs(p.x-a.u)<extent(i,{1.,0.,0.})+32.*scale) return false;
-        if(panelSite(i)==Site::Balcony && a.face==Face::Terrace && a.u<39.) return false;
+        if(panelSite(i)==Site::Balcony && a.face==Face::Terrace && a.u<balconyFront()+39.) return false;
     }
     return true;
 }
@@ -650,7 +762,7 @@ inline bool Build::itemOK(int i,bool beforePanels) const
     if(p.u+dx>-735. && p.u-dx<(park()?3210.:1560.) && std::abs(p.v)<820.+dy)
     {
         if(!customEnvironment || d.item==Item::House || park()) return false;
-        if(std::abs(std::abs(p.v)-789.)<dy+10.) return false;
+        if(std::abs(std::abs(p.v)-fenceSide())<dy+10.) return false;
         if(p.u+dx>house().front-30. && std::abs(p.v)<house().halfWidth+dy) return false;
         if(balcony() && p.u+dx>0. && std::abs(p.v)<210.+dy) return false;
         if(fence() && std::abs(p.u-345.)<dx+15. && std::abs(p.v)<790.+dy) return false;
@@ -717,9 +829,9 @@ inline bool Build::seedEnvironment()
     place(Item::House,-2750.,1690.,3);
     place(Item::House,352.,-2065.,4);
     place(Item::House,564.,pair?2820.:2090.,6);
-    place(Item::House,3070.,0.,7);
-    place(Item::House,3070.,-1810.,8);
-    place(Item::House,3070.,1810.,9);
+    place(Item::House,3070.+rearOffset(),0.,7);
+    place(Item::House,3070.+rearOffset(),-1810.,8);
+    place(Item::House,3070.+rearOffset(),1810.,9);
     place(Item::Maple,1076.,-1088.,14,694.);
     place(Item::Fir,1460.,-1415.,15,513.);
     // The cherry and the birch of the neighbours keep their kind as objects.
@@ -727,8 +839,8 @@ inline bool Build::seedEnvironment()
     place(Item::Maple,-404.,pair?2115.:1365.,23,543.);
     place(Item::Maple,-2125.,-875.,24+Decor::kindStep,633.);
     place(Item::Fir,-3201.,720.,25,748.);
-    place(Item::Fir,3649.,-972.,28,900.);
-    place(Item::Maple,2848.,887.,29,672.);
+    place(Item::Fir,3649.+rearOffset(),-972.,28,900.);
+    place(Item::Maple,2848.+rearOffset(),887.,29,672.);
     return true;
 }
 inline int Build::addItem(Item item)

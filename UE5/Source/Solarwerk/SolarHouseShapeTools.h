@@ -48,13 +48,13 @@ struct ShellPlan
         // The faces on which the plan shows its north arrow.
         compass=face==Face::Roof || face==Face::Rear || (face==Face::Ground && !b.fence());
         slope=b.tile() && (face==Face::Roof || face==Face::Rear);
-        const int w=b.widthStep<Build::maxWidthStep?b.widthStep+1:b.widthStep-1;
-        if(w>=b.minWidthStep() && w<=Build::maxWidthStep)
+        const int w=b.widthStep<b.widthLimit()?b.widthStep+1:b.widthStep-1;
+        if(w>=b.minWidthStep() && w<=b.widthLimit())
             sides=std::abs(with(b,w,b.depthStep,b.heightStep,b.roofAngle).zoneBounds(face).side-map.area.side)>.01;
         const double now=map.area.hi-map.area.lo;
-        const int d=b.depthStep<Build::maxDepthStep?b.depthStep+1:b.depthStep-1;
+        const int d=b.depthStep<b.depthLimit()?b.depthStep+1:b.depthStep-1;
         const int h=b.heightStep<maxHeight?b.heightStep+1:b.heightStep-1;
-        if(d>=b.minDepthStep() && d<=Build::maxDepthStep &&
+        if(d>=b.minDepthStep() && d<=b.depthLimit() &&
            std::abs(span(with(b,b.widthStep,d,b.heightStep,b.roofAngle),face)-now)>.01)
             along=ShellDrag::Along::Depth;
         else if(std::abs(span(with(b,b.widthStep,b.depthStep,h,b.roofAngle),face)-now)>.01)
@@ -130,7 +130,7 @@ struct ShellPlan
         if(g==Grip::Left || g==Grip::Right)
         {
             s.first=b.minWidthStep();
-            s.count=std::min(32,Build::maxWidthStep-s.first+1);
+            s.count=std::min(ShellDrag::reaches,b.widthLimit()-s.first+1);
             for(int i=0;i<s.count;++i)
                 s.reach[i]=with(b,s.first+i,b.depthStep,b.heightStep,b.roofAngle).zoneBounds(map.face).side;
         }
@@ -138,7 +138,7 @@ struct ShellPlan
         {
             const bool deep=along==ShellDrag::Along::Depth;
             s.first=deep?b.minDepthStep():minHeight;
-            s.count=std::min(32,(deep?Build::maxDepthStep:maxHeight)-s.first+1);
+            s.count=std::min(ShellDrag::reaches,(deep?b.depthLimit():maxHeight)-s.first+1);
             for(int i=0;i<s.count;++i)
                 s.reach[i]=span(deep?with(b,b.widthStep,s.first+i,b.heightStep,b.roofAngle):
                     with(b,b.widthStep,b.depthStep,s.first+i,b.roofAngle),map.face);
@@ -219,9 +219,9 @@ struct ShellKnob
         const double mid=h.edgeZ*.55,peak=h.roofZ(h.ridge());
         switch(index)
         {
-        case 0: return {h.ridge(),h.halfWidth,mid,0.,1.,0.,b.minWidthStep()<Build::maxWidthStep};
-        case 1: return {h.ridge(),-h.halfWidth,mid,0.,-1.,0.,b.minWidthStep()<Build::maxWidthStep};
-        case 2: return {h.back,0.,mid,1.,0.,0.,b.minDepthStep()<Build::maxDepthStep};
+        case 0: return {h.ridge(),h.halfWidth,mid,0.,1.,0.,b.minWidthStep()<b.widthLimit()};
+        case 1: return {h.ridge(),-h.halfWidth,mid,0.,-1.,0.,b.minWidthStep()<b.widthLimit()};
+        case 2: return {h.back,0.,mid,1.,0.,0.,b.minDepthStep()<b.depthLimit()};
         case 3: return {h.left,0.,h.edgeZ,0.,0.,1.,true};
         case 4: return {h.ridge(),0.,peak,0.,0.,1.,b.tile()};
         default: return {};
@@ -267,8 +267,8 @@ struct ShellKnob
             return;
         }
         const int next=s.base+int(std::lround(cm/unit(s.knob)));
-        if(s.knob<2) s.width=std::clamp(next,b.minWidthStep(),Build::maxWidthStep);
-        else if(s.knob==2) s.depth=std::clamp(next,b.minDepthStep(),Build::maxDepthStep);
+        if(s.knob<2) s.width=std::clamp(next,b.minWidthStep(),b.widthLimit());
+        else if(s.knob==2) s.depth=std::clamp(next,b.minDepthStep(),b.depthLimit());
         else s.height=std::clamp(next,ShellPlan::minHeight,ShellPlan::maxHeight);
     }
     // Where the knob would sit after the proposal, as travel in cm.

@@ -463,8 +463,12 @@ bool ACStoreUpgrade(const ASolarPawn& Pawn)
     auto Work=B;
     ACStoreWorkSite(Work);
     if(solar::Build::indoor(B.unitAnchor().face)) DeviceBody(Work,&G,true,nullptr);
-    Work.acStore=O.acStore;
-    Work.acStoreOffset=O.acStoreOffset;
+    const bool Replacing=O.replacesStorage() && S==Stage::Isolate;
+    if(!Replacing)
+    {
+        Work.acStore=O.acStore;
+        Work.acStoreOffset=O.acStoreOffset;
+    }
     const auto Face=Work.unitAnchor().face;
     const bool Wall=Face==solar::Face::Facade;
     const double Slope=Work.inclination(Face);
@@ -481,7 +485,15 @@ bool ACStoreUpgrade(const ASolarPawn& Pawn)
     const double Park=Disconnect || ReturnCable?ACStorePark(T,Disconnect):
         Extend && S==Stage::Place?1.:0.;
     const bool Hands=T>.025 && T<(Disconnect?.95:.91) && (!Disconnect || AtLever || T>=ACGraspPlug);
-    const int Packs=B.packs+O.newPacks();
+    if(Replacing)
+    {
+        const double Release=UpgradeEase(T,.48,.92);
+        ACStoreStand(B.acStore,Foot,Q,Wall,UpgradeEase(T,.08,.42),1.-Release,T>.04 && T<.42,B.packs,Slope);
+        ACStoreUnit(B.acStore,Foot+Up*solar::acrack::top,Q,T<.25,B.packs);
+        if(B.solarbankMaxACStore()) ACStoreSupport(Foot,Q,Wall,B.packs,true);
+        return true;
+    }
+    const int Packs=(O.extendAC()?B.packs:0)+O.newPacks();
     ACStoreStand(O.acStore,Foot,Q,Wall,Disconnect?UpgradeEase(T,.06,ACSwitchOff):S==Stage::Isolate?Move:1.,Plug,
         Hands && (S==Stage::Isolate || S==Stage::Reconnect),Disconnect?B.packs:Packs,Slope,Park,AtLever);
     // On the rear pitch the approach from -X runs uphill. Lift the
@@ -552,17 +564,21 @@ static bool ACStoreCamera(const ASolarPawn& Pawn,FVector& Eye,FRotator& Look,FVe
     }else{
         auto View=G.cfg;
         ACStoreWorkSite(View);
-        View.acStore=O.acStore;
-        View.acStoreOffset=O.acStoreOffset;
+        const bool Replacing=O.replacesStorage() && S==Stage::Isolate;
+        if(!Replacing)
+        {
+            View.acStore=O.acStore;
+            View.acStoreOffset=O.acStoreOffset;
+        }
         const auto Face=View.acStoreAnchor().face;
         const auto Q=View.solarbankMaxACStore()?FQuat::Identity:solarpaint::Tilt(View.inclination(Face));
         const auto Base=solarpaint::P(View.acAt(0.,0.,0.));
         const bool Mount=S==Stage::Place && !Pawn.UpgradeTask;
         const bool Wire=S==Stage::Reconnect;
-        const bool MaxAC=O.acStore==solar::solarbankMaxAC;
-        const int Packs=View.packs+O.newPacks();
-        const double Sign=O.acStore && !MaxAC?-1.:1.;
-        const double H=ACStoreHeight(O.acStore,Packs);
+        const bool MaxAC=View.solarbankMaxACStore();
+        const int Packs=Replacing?View.packs:(O.extendAC()?View.packs:0)+O.newPacks();
+        const double Sign=View.acStore && !MaxAC?-1.:1.;
+        const double H=ACStoreHeight(View.acStore,Packs);
         const bool Terrace=Face==solar::Face::Terrace,Rear=Face==solar::Face::Rear;
         const double BackPitch=MaxAC && Rear?-std::tan(View.inclination(Face)*solar::rad):0.;
         const auto OverSocket=FVector(-10.,46.,Terrace?162.:80.);

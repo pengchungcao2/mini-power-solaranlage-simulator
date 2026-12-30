@@ -15,6 +15,7 @@ static FGarageBay GarageBay(const solar::Build& B)
     const double Front=B.house().front;
     auto Free=[&](double X,double Y)
     {
+        if(B.gardenCut() && X-252.<B.gardenEdge()) return false;
         auto Overlap=[&](solar::V C,double HX,double HY)
         {
             return C.x+HX>X-252. && C.x-HX<X+258. && C.y+HY>Y-180. && C.y-HY<Y+131.;

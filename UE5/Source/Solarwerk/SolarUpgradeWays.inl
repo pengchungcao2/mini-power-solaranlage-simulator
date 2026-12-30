@@ -1,6 +1,6 @@
 #pragma once
 
-// First page of "Optimieren": the six ways an installed system can change,
+// First page of "Optimieren": the ways an installed system can change,
 // grouped by what they act on. Each card leads to the existing tab, planner
 // or Tigo list. Nothing is ordered here and no offer index changes.
 // A household can use several of them one after another: more modules on
@@ -8,15 +8,19 @@
 // microinverter, extra packs, a new main unit and optimisers.
 namespace solarupgrade::ways
 {
-enum Id { Modules, Storage, Device, Surface, Packs, Shade, count };
+enum Id { Modules, Storage, Device, Surface, Packs, Shade, MovePanel, Balcony, count };
 // Three columns (generation, storage, devices), two rows.
-constexpr solarfront::Rect card(int I) { return {44.f+456.f*(I%3),216.f+232.f*(I/3),440,216}; }
+constexpr solarfront::Rect card(int I)
+{
+    return I>=MovePanel?solarfront::optimizeAction(I-MovePanel):solarfront::Rect{44.f+456.f*(I%3),216.f+232.f*(I/3),440,216};
+}
 constexpr solarfront::Rect summary{44,112,1352,88};
-static_assert(card(count-1).x+card(count-1).w<=1396 && card(count-1).y+card(count-1).h<=664);
+static_assert(card(count-1).x+card(count-1).w<=1396 && card(count-1).y+card(count-1).h<=732);
 
 struct State
 {
     bool open=false;
+    bool exchange=false; // separate replacement list on the storage card
     int offer=-1;      // first matching offer of the shop, unchanged index
     int choices=0;     // offers of this kind
     int fromCents=0;   // lowest price among them, zero for planned modules
@@ -28,9 +32,23 @@ inline State state(const solar::Game& G,int Which)
 {
     State S;
     const auto& B=G.cfg;
-    if(Which==Shade)
+    if(Which==Balcony)
+    {
+        S.open=G.upgrade.ready && !B.park() && (B.canAddBalcony() || !B.hasACStore());
+        return S;
+    }
+    if(Which==Shade || Which==MovePanel)
     {
         S.open=B.count>0 && !B.park() && G.upgrade.ready;
+        return S;
+    }
+    if(Which==Storage && (solar::retrofit::replaceHead(B) || solar::retrofit::replaceAC(B)))
+    {
+        S.exchange=true;
+        solar::UpgradeOffer First;
+        S.choices=solar::retrofit::replacements(G,0,First);
+        S.open=S.choices>0;
+        S.offer=S.open?0:-1;
         return S;
     }
     const int N=G.upgradeCount();
@@ -74,7 +92,15 @@ inline bool choose(ASolarPawn& P,int Which)
     P.UpgradeGuide=false;
     P.UpgradePlan=P.UpgradePanelSlot=0;
     P.UpgradeError=false;
-    if(Which==Shade) return true;
+    G.upgrade.swapCatalog=S.exchange;
+    if(Which==Shade || Which==Balcony) return true;
+    if(Which==MovePanel)
+    {
+        P.UpgradeChoice=solar::moveOfferIndex;
+        P.UpgradePlan=solar::movePanelScreen;
+        G.panelMove={};
+        return true;
+    }
     catalog::select(P,S.offer);
     if(Which==Surface)
     {

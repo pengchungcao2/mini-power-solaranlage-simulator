@@ -134,18 +134,59 @@ inline CablePlan cablePlan(const double* cm,int runs)
     return plan;
 }
 
-// One price table for the initial purchase and a later inverter exchange.
+// Mini Power DE, 2026-12-29. Exact single items from SolarShopStatus.h,
+// including the 800 W variant of 11006. A second head on a shared dock
+// uses the single-unit price, never a second meter bundle.
 inline constexpr int devicePrices[deviceCount]={
-    13900,22900,94900,47900,159900,119900,99900,76900,
+    10500,21900,76900,47900,146900,91900,89900,64900,
     134900,152900,169900,189900,314800,332800,349800,369800,139900,
-    24900,49800,38800,212900,778900,129900,64900,134900,4900,
+    24900,49800,24900+10500,212900,778900,129900,64900,134900,4900,
     // Starting prices only. An actual MAP0 quote always uses its selected kW.
     77900,412800,647800,882800,
     191900 // Solarbank MAX AE111, lab-catalog.json SKU 10121
 };
 inline int devicePrice(const Build& b) { return b.map0()?b.map0Price():devicePrices[b.unit]; }
 // Shared by the initial order and matching panel retrofits.
-inline constexpr int modulePrices[panelCount]={9900,11900,8900,9500};
+inline constexpr int modulePrices[panelCount]={7800,11900,7000,9500};
+namespace meterprice
+{
+using Id=meterchoice::Id;
+// This kit shares its SKU with the solo E5000 Pro. Only the exact
+// variant includes a Gen 2 meter. The EUR 29.90 difference is never
+// quoted as a standalone meter price.
+struct Set { const char* sku; const char* variant; int cents; };
+inline constexpr Set sb4{"10004","53357464158555",149890};
+struct Price
+{
+    int extra=0;
+    bool kit=false,open=false;
+    constexpr int separate() const { return kit?0:extra; }
+};
+constexpr Price lookup(int unit,Id id)
+{
+    // Leave the pre-existing kits outside the refreshed range untouched.
+    if(unit!=2 && (unit<4 || unit>7)) return {};
+    if(id==Id::Legacy) id=meterchoice::next(unit,-1);
+    if(unit==4 && id==Id::Solix2) return {sb4.cents-devicePrices[4],true};
+    switch(id)
+    {
+        case Id::Solix: return {6390};     // 10101
+        case Id::Solix2: return {7390};    // 10102
+        case Id::ShellyPro: return {10290}; // 38101
+        case Id::HoyCT: return {8900};     // 23990, sold out
+        case Id::TrackerIR: return {7500}; // 33100, sold out
+        default: return {0,false,true};    // no verified retail variant
+    }
+}
+inline Price initial(const Build& b)
+{
+    return b.needsMeter() && !b.hasACStore()?lookup(b.unit,b.meterId):Price{};
+}
+inline Price exchange(const UpgradeOffer& q)
+{
+    return q.includesMeter()?lookup(q.unit,q.proposedMeter()):Price{};
+}
+}
 // One kit per module: 55103 (balcony), 55102 (ballast), 55100 (tile).
 // LV-B094 has no confirmed retail price. €42 is a comparable game estimate.
 inline constexpr int mountingPrices[]={0,2990,4200,2990,2990,4990,2990};
@@ -202,15 +243,21 @@ inline Order quote(const Build& b,int budget)
         result.add(1,Supply::ClipSet,count(Part::Cable),0);
         result.add(1,Supply::Stone,count(Part::Stone),stoneCents);
     }
+    const auto sensor=meterprice::initial(b);
     if(b.unit==6) result.add(2,Supply::Inverter,1,devicePrices[1]);
     if(b.dualHMS())
     {
         result.add(2,Supply::Device,b.unit==18?2:1,devicePrices[17],17);
         if(b.unit==19) result.add(2,Supply::Device,1,devicePrices[0],0);
     }
+    else if(sensor.kit)
+    {
+        result.add(2,Supply::Device,1,meterprice::sb4.cents);
+        if(b.multiPV()) result.add(2,Supply::Device,b.stationCount()-1,devicePrice(b));
+    }
     else result.add(2,Supply::Device,b.multiPV()?b.stationCount():1,devicePrice(b),b.map0KW());
     if(b.multiPV()) result.add(2,Supply::Dock,1,interconnects[b.dock].cents,b.dock);
-    if(b.needsMeter()) result.add(2,Supply::SmartMeter,1,0,
+    if(b.needsMeter()) result.add(2,Supply::SmartMeter,1,sensor.separate(),
         b.meterId==meterchoice::Id::Legacy?int(result.meterLan):int(b.meterId));
     bool ports[energy::maxPanels]{};
     const int runs=b.grouped()?b.strings():b.count;

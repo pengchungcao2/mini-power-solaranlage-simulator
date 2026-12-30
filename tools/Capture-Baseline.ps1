@@ -1,7 +1,8 @@
-param([string]$Editor="$HOME\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe")
+param([string]$Editor="$HOME\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe",
+      [string]$Destination="")
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/..").Path
-$dest="$root/research/art/baseline"
+$dest=if($Destination){[IO.Path]::GetFullPath($Destination)}else{"$root/research/art/baseline"}
 $work="$root/UE5/Saved/BaselineRuns/$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $work | Out-Null
 $shots=[ordered]@{
@@ -12,6 +13,9 @@ $shots=[ordered]@{
     '05-morning'='success -SolarMorning'
     '06-comparison'='success -SolarThree'
     '07-expansion'='success -SolarExpand'
+    '08-phone'='phone'
+    '09-meter'='phone -SolarSetupMeter'
+    '10-settings'='menu -SolarSettings'
 }
 if(Test-Path "$dest/comparison-cameras.csv"){throw 'Existing camera baseline'}
 foreach($name in @($shots.Keys)+@('frames')){

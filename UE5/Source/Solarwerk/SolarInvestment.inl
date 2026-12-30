@@ -1,5 +1,6 @@
 #include "SolarEconomics.h"
 #include "SolarGridCharging.h"
+#include "SolarTariffPlan.h"
 #include "SolarPVStatus.h"
 #include "Async/Async.h"
 #include <cstddef>
@@ -14,7 +15,7 @@ namespace solarreturns
 using solar::economics::Cache;
 using solar::economics::Report;
 using solar::economics::Delta;
-enum class Kind { Plan, Household, Retrofit, Optimizer, Load, GridCharging };
+enum class Kind { Plan, Household, Retrofit, Optimizer, Load, GridCharging, Auxiliary };
 struct Selection
 {
     explicit Selection(Kind K):Type(K) {}
@@ -55,6 +56,7 @@ struct Snapshot
     solar::Life L;
     Selection Q;
     std::uint64_t Revision;
+    unsigned PowerVersion=solar::powercontrol::revision();
     // Exclude the lazy annual cache. Other views can populate it while
     // the same layout is still being displayed.
     unsigned char LayoutBytes[offsetof(solar::Build,cache)]{};
@@ -74,6 +76,7 @@ struct Snapshot
     }
     bool Matches(const ASolarPawn& P,const Selection& In) const
     {
+        if(PowerVersion!=solar::powercontrol::revision()) return false;
         const auto& Game=P.Session;
         if(Q.Type!=In.Type || G.stage!=Game.stage || G.finished()!=Game.finished() || G.paid!=Game.paid || G.budgetCents!=Game.budgetCents ||
            G.balanceCents!=Game.balanceCents || G.receipt.total!=Game.receipt.total ||
@@ -82,7 +85,7 @@ struct Snapshot
         if(Q.Type==Kind::Plan)
             return G.studyMode()==Game.studyMode() && G.meter.policy==Game.meter.policy && solar::Life::samePlanLoads(G.cfg,Game.cfg);
         if(Q.Type==Kind::GridCharging && (Q.Interval!=In.Interval || Q.Temperature!=In.Temperature)) return false;
-        if(Q.Type==Kind::Retrofit && !(Q.Offer==In.Offer)) return false;
+        if((Q.Type==Kind::Retrofit || Q.Type==Kind::Auxiliary) && !(Q.Offer==In.Offer)) return false;
         if(Q.Type==Kind::Optimizer && (Q.Tigo.mask!=In.Tigo.mask || Q.Tigo.priceCents!=In.Tigo.priceCents)) return false;
         if(Q.Type==Kind::Load && (Q.Slot!=In.Slot || !SameDevice(Q.App,In.App))) return false;
         const auto& Home=P.Life;
@@ -109,7 +112,30 @@ struct Snapshot
                         G.receipt:solar::quote(G.cfg,G.budgetCents));
                 break;
             case Kind::Household: E.Totals=Model.live(G,G.settledPolicy,L);break;
-            case Kind::GridCharging: E.Charging=solar::gridcharge::annual(G.cfg,L,Q.Interval);break;
+            case Kind::Auxiliary:
+            {
+                auto Next=G.cfg;
+                solar::auxiliary::configure(Next,Q.Offer);
+                const auto Mode=!G.cfg.totalStorage() && Next.totalStorage()>0.?solar::Policy::Self:G.settledPolicy;
+                E.Change=Model.auxiliary(G,Mode,L,Next,Q.Offer.dueCents);
+                break;
+            }
+            case Kind::GridCharging:
+            {
+                if(!G.cfg.powerDock())
+                {
+                    E.Charging=solar::gridcharge::annual(G.cfg,L,Q.Interval);
+                    break;
+                }
+                // A Dock's available heads and their efficiencies change with SOC.
+                // Use the lab's hourly replay, not the single-head evening bids.
+                const auto Year=solar::tariff::annual(G.cfg,L,solar::tariff::Plan::Awattar,Q.Interval);
+                E.Charging.valid=Year.valid && Year.supported;
+                E.Charging.window=Q.Interval;
+                E.Charging.count=E.Charging.valid?solar::tariff::strategyCount:0;
+                for(int I=0;I<E.Charging.count;++I) E.Charging.rows[I]=Year.rows[I].energy;
+                break;
+            }
             case Kind::Retrofit:
             {
                 solar::Build Next;
@@ -356,6 +382,7 @@ void ASolarHUD::UpgradeReturns(const ASolarPawn& Pawn)
     Label(686,662,WarnLoss?solarpvtext::Loss(E->Loss):Money(D.after),23,Mint,190,true);
 }
 
+#include "SolarLabControls.h"
 #include "SolarUpgradeComparison.inl"
 
 void ASolarHUD::OptimizerReturns(const ASolarPawn& Pawn,const solar::TigoOffer& Offer)

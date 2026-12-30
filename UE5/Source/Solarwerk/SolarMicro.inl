@@ -9,15 +9,18 @@ static FVector HMSPair(int Pole) { return FVector(.18,.39,.27)*Pole; }
 // polarity mark, then either the narrow nose between two spring arms or
 // the wide shroud with the two latch windows. Face is the mating plane
 // and Key points through one spring arm. Stout is the thicker moulding
-// of the branch adapters. Outer limits stay inside the earlier shapes.
-void MC4Half(FVector Face,FVector Out,FVector Key,bool Male,bool Stout,double Scale,int Collar,int Band,int Polarity)
+// of the branch adapters. The compact rack and Y branches retain their
+// measured hand positions. Modules use the catalogue length and diameter.
+void MC4Half(FVector Face,FVector Out,FVector Key,bool Nose,bool Stout,double Scale,int Collar,int Band,int Polarity,
+             bool Catalogue=false,bool Joined=false)
 {
     using namespace solarpaint;
     // Registered matt hardware swatches only: nothing here may glint.
     constexpr int Resin=0x202328, Cap=0x111419, Ridge=0x34373a, Bore=0x080a0b, Seal=0x99392a, Mark=0x70747b;
-    const double L=HMSLength(Male);
-    const double Nut=Stout?1.6:1.42, Body=Stout?1.56:1.31, Flange=Stout?1.71:1.54;
-    const double Arm=Stout?.8:.75, Reach=Stout?.745:.89, Lip=Stout?.38:.49;
+    const double L=Catalogue?solar::connector::shoulder(Nose):HMSLength(Nose);
+    const double Nut=Catalogue?solar::connector::diameter-.14:Stout?1.6:1.42;
+    const double Body=Stout?1.56:1.31, Flange=Stout?1.71:1.54;
+    const double Arm=Catalogue?.73:Stout?.8:.75, Reach=Stout?.745:.89, Lip=Stout?.38:.49;
     const auto Q=FRotationMatrix::MakeFromZX(Out,Key).ToQuat();
     const auto K=Q.RotateVector(FVector::ForwardVector),S=Q.RotateVector(FVector::RightVector);
     auto At=[&](double A){ return Face+Out*(A*Scale); };
@@ -28,20 +31,28 @@ void MC4Half(FVector Face,FVector Out,FVector Key,bool Male,bool Stout,double Sc
     auto Slab=[&](double A,double Radial,double Len,double Thick,double Wide,int Tone,double Sign){
         Part(At(A)+K*(Radial*Sign*Scale),FVector(Thick,Wide,Len)*Scale,Tone,Q);
     };
-    // Seal lip around the cable, domed end and the fluted cap nut. Three
-    // square bars turned by 30 degrees leave twelve narrow ridges.
+    // The gasket and domed shoulder sit behind the cap. Individual
+    // longitudinal ribs replace three coincident square end faces.
     Ring(Stout?-L-.08:-L,-L+.12,.96,Cap);
     Ring(-L+.08,-L+.3,Nut*.8,Resin);
-    Ring(-L+.26,-L+1.5,Nut,Resin);
-    const double FluteMid=Stout?1.11:.88,FluteLen=Stout?.66:1.;
-    for(int F=0;F<3;++F)
-        Part(At(-L+FluteMid),FVector(Nut*.765,Nut*.765,FluteLen)*Scale,Ridge,Q*FQuat(FVector::UpVector,F*UE_PI/6.));
-    Ring(-L+1.5,-L+1.6,Body*.86,Cap);
-    Ring(-L+1.58,Male?-Lip+.03:-1.38,Body,Resin);
-    if(Band) Ring(-L+1.69,-L+1.9,Body+.15,Band);
+    const double Gland=Catalogue?2.16:1.5;
+    Ring(-L+.26,-L+Gland,Nut,Resin);
+    const double RibStart=Stout?.78:.38;
+    for(int F=0;F<12;++F){
+        const auto Rib=Q*FQuat(FVector::UpVector,F*UE_PI/6.);
+        Part(At(-L+(RibStart+Gland-.09)*.5)+Rib.GetAxisX()*((Nut*.5+.005)*Scale),
+             FVector(.12,.16,Gland-.09-RibStart)*Scale,Ridge,Rib);
+    }
+    Ring(-L+Gland-.02,-L+Gland+.1,Body*.86,Cap);
+    Ring(-L+Gland+.08,Nose?-Lip+.03:-1.38,Body,Resin);
+    if(Catalogue) {
+        Ring(-L+Gland+.08,-L+Gland+.26,Body+.3,Ridge);
+        Ring(-L+Gland+.26,-L+Gland+.38,Body+.18,Cap);
+    }
+    if(Band) Ring(-L+Gland+(Catalogue?.42:.19),-L+Gland+(Catalogue?.64:.4),Body+.15,Band);
     if(Polarity){
         // Raised plus or minus on both flanks, clear of the spring arms.
-        const double Mid=Male?-(L-1.58+Lip)*.5-.02:-(L-1.58+1.38)*.5+.14;
+        const double Mid=-(L-Gland-.08+(Nose?Lip:1.38))*.5+(Nose?-.02:.14);
         for(double Flank:{-1.,1.}){
             const auto Spot=At(Mid)+S*(Flank*(Body*.5-.02)*Scale);
             Part(Spot,FVector(.1,.07,.34)*Scale,Mark,Q);
@@ -50,17 +61,24 @@ void MC4Half(FVector Face,FVector Out,FVector Key,bool Male,bool Stout,double Sc
                 Part(Spot+K*(Stub*.11*Scale),FVector(.12,.07,.1)*Scale,Mark,Q);
         }
     }
-    Ring(-Lip,0.,Flange,Collar?Collar:Resin);
-    if(Male){
-        Ring(-.02,1.3,Stout?.81:.84,Cap);
-        Ring(1.28,1.42,.7,Cap);
-        Ring(1.405,1.435,.44,Bore);
-        Ring(.12,.28,1.,Seal);
+    // On the free plug the shroud extends beyond the recessed contact.
+    // Keep the outside lip at the same mating plane as the closed pair.
+    const bool OpenHood=Catalogue && !Nose && !Joined;
+    Ring(-Lip,OpenHood?-.31:0.,Flange,Collar?Collar:Resin);
+    if(Nose){
+        if(!Joined){
+            Ring(-.02,1.3,Stout?.81:.84,Cap);
+            Ring(1.28,1.42,.7,Cap);
+            Ring(1.405,solar::connector::nose,solar::connector::contact,Bore);
+            Ring(.12,.28,1.,Seal);
+        }
         for(double Sign:{-1.,1.}){
             // The barb is a little wider and deeper than its arm and ends
             // past it, so none of their faces lie in one plane.
-            Slab((Reach-.44)*.5,Arm,Reach+.38,.14,.5,Resin,Sign);
-            Slab(Reach-.12,Arm+.045,.24,.25,.52,Ridge,Sign);
+            if(!Joined){
+                Slab((Reach-.44)*.5,Arm,Reach+.38,.14,.5,Resin,Sign);
+                Slab(Reach-.12,Arm+.045,.24,.25,.52,Ridge,Sign);
+            }
             Slab(-.24,Arm-.06,.34,.2,.56,Cap,Sign);
         }
     }else{
@@ -69,11 +87,33 @@ void MC4Half(FVector Face,FVector Out,FVector Key,bool Male,bool Stout,double Sc
         Ring(-1.28,-Lip+.03,Hood,Resin);
         // The barbs of the spring arms come to rest in these windows.
         for(double Sign:{-1.,1.}){
-            Slab(-(Reach-.1),Hood*.5-.06,.44,.16,.46,Bore,Sign);
+            Slab(-(Reach-.1),Hood*.5-.035,.5,.16,.54,Bore,Sign);
+            if(Joined) Slab(-(Reach-.1),Hood*.5+.047,.26,.086,.36,Ridge,Sign);
             Slab(-(Reach+.26),Arm+.02,.22,.22,.5,Ridge,Sign);
         }
-        Ring(-.036,.016,Stout?1.09:1.01,Bore);
+        if(OpenHood){
+            constexpr int Sides=16;
+            const double Width=Flange*std::tan(UE_PI/Sides);
+            for(int I=0;I<Sides;++I){
+                const auto LipPose=Q*FQuat(FVector::UpVector,I*2.*UE_PI/Sides);
+                Part(At(I%2?-.17:-.182)+LipPose.GetAxisX()*(.65*Scale),
+                     FVector(Flange-1.30,Width,.34)*Scale,Resin,LipPose);
+            }
+            Ring(-.34,-.27,1.08,Bore);
+            Ring(-.30,-.18,solar::connector::contact,Mark);
+        }else if(!Joined) Ring(-.036,.016,Stout?1.09:1.01,Bore);
     }
+}
+
+// Start and return value are the two strain reliefs, not the metal contacts.
+// The same mating plane drives both glands, regardless of lead polarity.
+FVector PanelMC4(FVector Start,FVector Out,FVector Key,bool Positive,bool Joined,double Scale=1.)
+{
+    const auto Face=Start+Out*(solar::connector::shoulder(Positive)*Scale);
+    const int Pole=Positive?1:-1;
+    MC4Half(Face,Out,Key,Positive,false,Scale,0,Positive?0xab4231:0x8597ae,Pole,true,Joined);
+    if(Joined) MC4Half(Face,-Out,Key,!Positive,false,Scale,0,0,Pole,true,true);
+    return Start+Out*(solar::connector::mated*Scale);
 }
 
 void HMSConnector(FVector Face,FVector Out,FVector Up,bool Male,bool Positive,int Status=0)

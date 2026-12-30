@@ -16,6 +16,7 @@ struct ShadowField
     {
         int kind;
         double x,y,z,dx,dy,height,eave,slope;
+        double broadleafHalfHeight=.34; // Fraction of tree height. Legacy broadleaf profile.
         bool operator==(const Solid&) const=default;
         double opacity(double px,double py,double pz,double sx,double sy,double sz) const
         {
@@ -34,7 +35,7 @@ struct ShadowField
             {
                 if(pz>=height) return 0.;
                 // A porous ellipsoidal crown, narrower for the fir.
-                const double radius=height*(kind==0?.34:.45);
+                const double radius=height*(kind==0?broadleafHalfHeight:.45);
                 const double X=px/dx,Y=py/dy,Z=(pz-height+radius)/radius;
                 const double u=sx/dx,v=sy/dy,w=sz/radius;
                 const double t=std::max(0.,-(X*u+Y*v+Z*w)/(u*u+v*v+w*w));

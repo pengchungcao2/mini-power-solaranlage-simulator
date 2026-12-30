@@ -219,6 +219,7 @@ struct DeviceMenu
     }
 };
 constexpr Rect shellWidth{1012,664,174,42},shellDepth{1198,664,174,42},shellReset{1255,576,117,36};
+constexpr Rect gardenDepth{1012,737,360,40};
 constexpr Rect homeWidth{76,209,190,40},homeDepth{274,209,190,40};
 constexpr Rect homeHeight{76,277,190,40},homeHeading{274,277,190,40},homeFace{76,344,388,40};
 constexpr Rect homeChimney{76,397,190,42},homeWindow{274,397,190,42},homeZone{76,449,388,42};
@@ -244,6 +245,13 @@ constexpr Rect detail(int I) { return {73,148.f+73*I,428,66}; }
 constexpr Rect meterOrder{73,449,428,56},purchase{73,623,428,54},cancel{73,683,428,47};
 constexpr Rect cheaper{270,517,32,29},extra{306,517,32,29};
 constexpr Rect orderPDF{335,88,166,45},upgradePDF{46,712,174,49};
+constexpr Rect optimizeAction(int i) {return {44.f+684.f*i,678,668,52};}
+namespace auxiliaryUI
+{
+constexpr Rect back{44,35,206,52},apply{1040,704,356,64};
+constexpr Rect equipment{44,116,590,554},year{652,116,744,554};
+constexpr Rect adjust(int row,int by) { return {by<0?68.f:558.f,273.f+103.f*row,52,44}; }
+}
 #if PLATFORM_WINDOWS && UE_BUILD_DEVELOPMENT && !UE_BUILD_SHIPPING
 // These share their hit rectangles with the HUD. Leave the planner's canvas
 // clear and keep the live buttons above the draggable yard (y > 180).
@@ -279,8 +287,14 @@ constexpr Rect upgradeLive{520,35,212,46};
 constexpr Rect investmentLive{744,91,212,46};
 constexpr Rect reportLive(bool saved) { return {520,91,saved?116.f:212.f,46}; }
 constexpr Rect reportOpen{642,91,90,46};
+constexpr Rect jobLive{520,147,212,46};
+constexpr Rect jobPrompt{390,344,660,193};
+constexpr Rect jobStay{416,452,294,59},jobContinue{730,452,294,59};
 constexpr Rect garageLive{744,35,212,46},garageBack{746,99,178,42};
-constexpr Rect yardView(int I) { return {530.f+I*138.f,650,132,42}; }
+constexpr Rect yardView(int I) { return {463.f+I*96.f,650,90,42}; }
+constexpr Rect yardDrawing{490,201,884,420};
+constexpr Rect roomView(int I) { return {488.f+I*153.f,164,146,36}; }
+constexpr Rect roomDrawing{320,207,774,490};
 constexpr Rect yardZoom(int D) { return {D<0?952.f:1004.f,650,46,42}; }
 constexpr Rect yardReset{1056,650,139,42};
 constexpr Rect weatherLive{1192,35,212,46},lensLive{968,35,212,46};
@@ -289,7 +303,7 @@ constexpr Rect dashboard{35,35,403,652},today{59,398,355,40};
 constexpr Rect eventsAuto{1192,91,212,46},serviceAuto{1180,195,165,40};
 constexpr Rect servicePhone{885,195,275,40};
 constexpr Rect signalCheck{885,411,460,44},serviceAction{885,595,460,60};
-constexpr Rect trialFault(int i) { return {885.f+i*117.f,622,109,48}; }
+constexpr Rect trialFault(int i) { return {885.f+i*93.f,622,88,48}; }
 constexpr Rect startLive{47,47,379,106};
 constexpr Rect startField(int i)
 {
@@ -332,6 +346,7 @@ constexpr int homes[]={0,4,2,1};
 inline int home(int Id){return Id==4?1:Id==2?2:Id==1?3:0;}
 constexpr int equipmentRows[]={5,7,8,6};
 constexpr int locationRows[]={1,2,11,3,4,9,10,12,13};
+constexpr int gardenRows[]={1,2,11,3,4,9,10,12,13,14};
 constexpr int challengeRows[]={2,11,3,4,9,10};
 template<int32 N> inline int move(const int (&Rows)[N],int Row,int By)
 {

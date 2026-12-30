@@ -119,7 +119,10 @@ inline View look(const gd::System& sys,gd::Store& sun,double gridStock,const gd:
     const auto f=gd::step(sys,trial,t,0.,true,0.);
     sun.sun=trial.sun;
     const double need=gd::demand(sys,t);
-    const auto ac=sys.gridPoint(t.outdoor,std::max(0.,sys.gridW-f.pvCharge),need);
+    // Future discharge is a price opportunity, including inventory yet to
+    // be bought. Replay dispatch applies the actual available stock.
+    const auto ac=sys.gridPoint(t.outdoor,std::max(0.,sys.gridW-f.pvCharge),need,
+        {-1.,0.,1.,1.e12,f.pvCharge});
     View v;
     v.price=t.price;
     v.capAfter=std::max(0.,sys.cap-sun.sun);

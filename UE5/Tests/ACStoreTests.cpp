@@ -19,6 +19,10 @@ struct ACFixture
     {
         g.cfg={site,unit==bdm600x?3:1,unit,count};
         g.plan(true);
+        // Keep this long-lead fixture on the original fence stand.
+        // The free-play planner now prefers a wall slot within 5 m.
+        // ACPlacementTests exercises that automatic wall position.
+        if(site==Site::Fence && unit==0) g.cfg.mount={};
         // Keep both separate 3 m Zendure leads within reach of the same
         // outlet even when a dual-HMS pair occupies the nearest rack slot.
         if(site==Site::Garden && acceptsACStore(unit))
@@ -171,7 +175,12 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
         economics::Cache cache;
         const auto delta=cache.upgrade(g,g.settledPolicy,l,q);
         assert(delta.valid && std::abs(delta.cost-cents[id]*.01)<.00001);
-        assert(delta.prior.pv==delta.planned.pv && delta.annual>0.);
+        // The same PV array produces the same kWh. With little surplus,
+        // battery losses can outweigh the additional savings. These
+        // scenarios have no EV tariff, so check both ledger differences.
+        assert(delta.prior.pv==delta.planned.pv);
+        assert(std::abs(delta.billDelta-(delta.planned.gridIn-delta.prior.gridIn)*Life::tariff)<1.e-7);
+        assert(std::abs(delta.annual-(delta.planned.savings-delta.prior.savings))<1.e-7);
     }
     auto bogus=q;
     bogus.meterId=maxAC?meterchoice::Id::ZenCT:meterchoice::Id::Solix2;

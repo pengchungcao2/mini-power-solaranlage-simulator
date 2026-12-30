@@ -13,9 +13,19 @@ struct Device
 {
     bool supported=false;
     double chargeW=0.;
+    double tariffBusW=0.;
+    double ratedW=0.;
 };
-inline Device device(const Build& b)
+inline Device ratedDevice(const Build& b)
 {
+    // The single-device tariff optimiser must not be added on top of
+    // shared-meter savings, which already include all active circuits.
+    if(b.hasAuxiliary()) return {};
+    if(b.powerDock())
+    {
+        if(powercontrol::tariffDock()) return {true,b.dockChargeW(),b.dockDischargeW()};
+        return {true,std::min(b.acLimitW(),b.dockChargeW())};
+    }
     const auto p=storagecycle::forBuild(b);
     // Do not infer AC charging from an AC output, bypass rating, DC charger,
     // a rack battery or the sum of several independently controlled heads.
@@ -23,6 +33,13 @@ inline Device device(const Build& b)
     const auto id=p.device[0]->id;
 #include "SolarGridDevices.inl"
     return {};
+}
+inline Device device(const Build& b)
+{
+    auto d=ratedDevice(b);
+    d.ratedW=d.chargeW;
+    d.chargeW=powercontrol::charge(d.chargeW);
+    return d;
 }
 
 struct Window
@@ -125,18 +142,23 @@ struct System
 {
     const energy::ArraySpec& spec;
     storagecycle::Profile ac;
-    double cap,outW,pvW,gridW;
+    double cap,outW,pvW,gridW,busW,ratedGridW,ratedOutW;
     System(const energy::ArraySpec& s,Device unit):spec(s),ac(s.storage),gridW(unit.chargeW)
     {
         ac.path=storagecycle::Path::AC;
-        outW=std::min(s.busLimitW(),s.batteryLimitW>0.?s.batteryLimitW:s.storageWh*.5);
+        busW=unit.tariffBusW>0.?unit.tariffBusW:s.busLimitW();
+        outW=unit.tariffBusW>0.?busW:std::min(busW,s.batteryLimitW>0.?s.batteryLimitW:s.storageWh*.5);
         pvW=s.dcChargeW>0.?s.dcChargeW:s.acChargeW>0.?s.acChargeW:outW;
+        ratedGridW=unit.ratedW>0.?unit.ratedW:gridW;
+        ratedOutW=outW;
+        outW=std::min(outW,s.storage.dischargeCeiling);
         const double floor=storagecycle::dispatch(s.storage,20.,s.batteryLeg,0.,0.,0.,0.).floor;
         cap=s.storageWh*(1.-std::max(.1,floor));
     }
-    storagecycle::Point gridPoint(double outdoor,double available,double need) const
+    storagecycle::Point gridPoint(double outdoor,double available,double need,storagecycle::DockRequest state={}) const
     {
-        return storagecycle::dispatch(ac,outdoor,spec.batteryLeg,gridW,outW,available,need);
+        return storagecycle::dispatch(ac,outdoor,spec.batteryLeg,ratedGridW,ratedOutW,
+            std::min(gridW,available),std::min(outW,need),state);
     }
 };
 
@@ -160,10 +182,9 @@ struct Flow
 // Mean W the storage may add to the modules in this hour.
 inline double demand(const System& sys,const Slot& t)
 {
-    const auto& s=sys.spec;
-    if(!t.levels) return t.extra>0.?0.:std::max(0.,std::min(t.load-t.solar,s.busLimitW()-t.solar));
+    if(!t.levels) return t.extra>0.?0.:std::max(0.,std::min(t.load-t.solar,sys.busW-t.solar));
     if(t.extra>0.) return 0.;
-    return std::max(0.,cover(t,std::min(s.busLimitW(),t.solar+sys.outW))-cover(t,t.solar));
+    return std::max(0.,cover(t,std::min(sys.busW,t.solar+sys.outW))-cover(t,t.solar));
 }
 inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bool holdGrid,double gridDrawWh=0.)
 {
@@ -173,18 +194,20 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
     // each level, and the storage only up to its own limit above that.
     const double direct=t.levels?cover(t,t.solar):0.;
     const double need=demand(sys,t);
-    const auto pv=storagecycle::dispatch(s.storage,t.outdoor,s.batteryLeg,sys.pvW,sys.outW,
-        (t.levels?std::max(0.,t.solar-direct):std::max(0.,t.solar-t.load))+t.extra,need);
+    const double balance=s.storageWh-sys.cap+soc.level();
+    const auto pv=storagecycle::dispatch(s.storage,t.outdoor,s.batteryLeg,sys.pvW,sys.ratedOutW,
+        (t.levels?std::max(0.,t.solar-direct):std::max(0.,t.solar-t.load))+t.extra,need,{balance,t.extra,1.});
     const auto room=[&](){return std::max(0.,sys.cap-soc.level());};
     f.pvCharge=std::min(pv.chargeW,room()/pv.inLeg);
-    f.solar=t.solar+std::min(f.pvCharge,t.extra);
+    const double recovered=std::min({f.pvCharge,t.extra,pv.captureW});
+    f.solar=t.solar+recovered;
     f.added=f.pvCharge*pv.inLeg;
     soc.sun+=f.added;
 
     // Solar has first call on the charger. Conservatively share its input
     // budget and never credit an import while exporting the same energy.
     const double available=std::max(0.,sys.gridW-f.pvCharge);
-    const auto ac=sys.gridPoint(t.outdoor,available,need);
+    const auto ac=sys.gridPoint(t.outdoor,available,need,{balance+f.added,0.,1.,buyLimitWh,f.pvCharge});
     if(buyLimitWh>0. && f.solar-f.pvCharge<=t.load+1.e-8 && room()>1.e-8)
     {
         const double gain=std::min({room(),buyLimitWh,ac.chargeW*ac.inLeg});
@@ -225,7 +248,7 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
     }
     // A purchase at the high levels and a delivery at the low ones happen in
     // the same hour. Their difference stays the net above.
-    const double charged=f.pvCharge-std::min(f.pvCharge,t.extra);
+    const double charged=f.pvCharge-recovered;
     const double sold=std::max(0.,t.solar-direct-charged);
     const double bought=std::max(0.,t.load-direct-f.output)+f.gridCharge;
     const double fed=std::min(f.own,sold);
@@ -263,7 +286,7 @@ inline Plan optimize(const System& sys,const Slot* day,const Flow* base,const do
         }
         else if(f.bought>0. && !f.pvCharge && !t.extra)
         {
-            const double need=t.levels?demand(sys,t):std::max(0.,std::min(t.load,sys.spec.busLimitW())-t.solar);
+            const double need=demand(sys,t);
             const auto leg=sys.gridPoint(t.outdoor,0.,need);
             const double left=std::min(f.bought,leg.dischargeW-f.output);
             if(left>0. && leg.outLeg>0.) uses[u++]={i,t.price*leg.outLeg,left/leg.outLeg};

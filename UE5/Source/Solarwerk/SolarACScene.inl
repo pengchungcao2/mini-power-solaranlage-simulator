@@ -1,3 +1,103 @@
+// Common recessed insert for the close-up, facade, room wall and floor.
+// The keyed frame carries both the round holes and the spring contacts.
+// The outdoor enclosure follows the MENNEKES 10118 hinged-cover layout.
+void ACInsert(FVector Mouth,FQuat InsertPose,bool Detail)
+{
+    using namespace solarpaint;
+    constexpr int Case=0xc8cdcd,Faceplate=0xe6e8df,Edge=0x798487,Seal=0x30383c,Nickel=0xc7c6ba;
+    const auto In=InsertPose.GetAxisX();
+    const auto Key=InsertPose*FQuat(FVector::ForwardVector,UE_PI*.25);
+    auto Axis=[&](double X){return Mouth+In*X;};
+    auto InsertRing=[&](double X,double D,double Inner,double Outer,int Ink)
+    {
+        const int N=Detail?36:20;
+        const double W=2.*Outer*std::tan(UE_PI/N);
+        for(int J=0;J<N;++J)
+        {
+            const auto Segment=InsertPose*FQuat(FVector::ForwardVector,2.*UE_PI*J/N);
+            // Stagger the end faces by 0.1 mm at overlapping corners.
+            Part(Axis(X+(J%2?.01:0.))+Segment.GetAxisY()*((Inner+Outer)*.5),FVector(D,Outer-Inner,W),Ink,Segment);
+        }
+    };
+    InsertRing(.70,1.3,2.12,3.27,Case);
+    InsertRing(-.035,.18,solar::connector::lipRadius,2.49,Seal);
+    if(Detail) InsertRing(-.12,.16,2.09,2.25,Iron);
+    Beam(Axis(.89),Axis(1.32),4.24,Faceplate,true);
+    for(double Side:{-1.,1.})
+    {
+        const auto Contact=Key.GetAxisY()*(Side*solar::connector::pinPitch*.5);
+        Beam(Axis(.83)+Contact,Axis(.92)+Contact,.78,Edge,true);
+        Beam(Axis(solar::connector::opening)+Contact,Axis(.85)+Contact,solar::connector::bore,Graphite,true);
+        const auto Spring=Key.GetAxisZ()*Side;
+        Part(Axis(.36)+Spring*2.,FVector(1.14,.66,.29),Nickel,Key);
+        Part(Axis(.50)+Spring*1.85,FVector(.61,.60,.09),Alloy,Key);
+        // The chamfer at the mouth joins the retaining clip to the insert.
+        Part(Axis(-.115)+Spring*1.93,FVector(.19,.62,.20),Nickel,Key);
+    }
+    Beam(Axis(.81),Axis(.92),.46,Iron,true);
+    Part(Axis(.80),FVector(.05,.34,.06),Nickel,InsertPose);
+}
+
+// Keep the strain relief, earth strips and pins rigidly attached to the
+// mouse-controlled grip. Return the actual cable exit for the service loop.
+FVector ACPlug(FVector Mouth,FQuat InsertPose,double Travel,bool Detail)
+{
+    using namespace solarpaint;
+    constexpr int Seal=0x30383c,Boot=0x242a30,Flute=0x40484c,Nickel=0xc7c6ba,Amber=0xe89139;
+    const auto In=InsertPose.GetAxisX();
+    const auto Key=InsertPose*FQuat(FVector::ForwardVector,UE_PI*.25);
+    auto Axis=[&](double X){return Mouth+In*(X-Travel);};
+    auto Barrel=[&](double A,double C,double Dia,int Ink){Beam(Axis(A),Axis(C),Dia,Ink,true);};
+    Barrel(-.82,.66,solar::connector::plugRadius*2.,Boot);
+    Barrel(.62,solar::connector::carrier,3.43,Seal);
+    for(double Side:{-1.,1.})
+    {
+        const auto Contact=Key.GetAxisY()*(Side*solar::connector::pinPitch*.5);
+        const auto Spring=Key.GetAxisZ()*Side;
+        // The hidden part of each pin stops at the dark bore. On insertion
+        // no nickel nose or collar may reappear through the rear casing.
+        const double Visible=Travel+solar::connector::opening+.01;
+        Beam(Axis(.68)+Contact,Axis(.80)+Contact,.70,Iron,true);
+        constexpr double End=solar::connector::pinTip-solar::connector::pinDiameter*.5;
+        Beam(Axis(.75)+Contact,Axis(std::min(Visible,End))+Contact,solar::connector::pinDiameter,Nickel,true);
+        if(Visible>End) Ellipsoid(Axis(End)+Contact,FVector(solar::connector::pinDiameter),Nickel);
+        Part(Axis(.13)+Spring*1.76,FVector(1.07,.68,.14),Alloy,Key);
+        Part(Axis(.66)+Spring*1.54,FVector(.12,.66,.48),Alloy,Key);
+    }
+    Barrel(-.82,-.22,4.52,Graphite);
+    Barrel(-3.55,-.77,4.08,Seal);
+    Barrel(-1.29,-1.07,4.21,Boot);
+    Barrel(-3.75,-3.58,4.22,Amber);
+    Barrel(-7.74,-3.48,3.73,Boot);
+    Barrel(-7.83,-7.39,3.87,Graphite);
+    if(Detail)
+    {
+        for(int J=0;J<14;++J)
+        {
+            const double A=J*2.*UE_PI/14.;
+            const auto Rib=InsertPose.RotateVector(FVector(0.,1.78*std::cos(A),1.78*std::sin(A)));
+            Beam(Axis(-7.28)+Rib,Axis(-4.08)+Rib,.45,Flute,true);
+        }
+        const auto Grip=Axis(-2.37);
+        const auto Side=InsertPose.GetAxisY();
+        Beam(Grip+Side*1.94,Grip+Side*2.1,.91,Graphite,true);
+        Beam(Grip+Side*2.09,Grip+Side*2.17,.62,Alloy,true);
+        Part(Grip+Side*2.18,FVector(.38,.05,.083),Rubber,InsertPose);
+        for(double Sign:{-1.,1.})
+        {
+            Part(Grip+Side*2.18+InsertPose.GetAxisZ()*(Sign*.115),FVector(.083,.05,.147),Rubber,InsertPose);
+            Part(Axis(-2.34)+Side*(Sign*1.84)+InsertPose.GetAxisZ()*.77,FVector(1.76,.18,.12),Flute,InsertPose);
+        }
+    }
+    Barrel(-10.92,-7.71,1.33,Graphite);
+    for(int K=0;K<7;++K)
+    {
+        const double X=-7.8-K*.42;
+        Barrel(X-.25,X,2.68-K*.19,Boot);
+    }
+    return Axis(-10.84);
+}
+
 // An isolated, shallow close-up keeps the plug and the drag target aligned
 // on every roof, storey and camera orbit. The same socket is also used on
 // the house after commissioning. All dimensions below are visual details.
@@ -91,32 +191,12 @@ void ACAssembly(FVector Origin,double Slide,double Test,bool Service,bool Detail
             for(double T:{-1.,1.}) Pin(X-D*.5,X+D*.5,T*(W*.5-Radius),S*(H*.5-Radius),2.*Radius,Ink);
         }
     };
-    auto Bezel=[&](double X,double D,double Inner,double Outer,int Ink)
-    {
-        constexpr int N=36;
-        const double W=2.*Outer*std::tan(UE_PI/N);
-        for(int J=0;J<N;++J)
-        {
-            const double A=2.*UE_PI*J/N;
-            const double R=(Inner+Outer)*.5;
-            Part(At(X,R*std::cos(A),R*std::sin(A)),FVector(D,Outer-Inner,W),Ink,
-                FRotator(0.,0.,-A/solar::rad).Quaternion());
-        }
-    };
     if(Detail) Block(6.7,0.,0.,3.,260.,160.,0xe6dfd0);
     else Block(6.26,0.,0.,2.2,9.3,9.65,Edge);
     Shell(4.96,.5,8.52,8.81,.73,Seal);
     Shell(3.21,3.18,8.86,9.12,.81,Case);
     Shell(1.58,.23,8.72,8.98,.8,Iron);
     Shell(1.45,.30,8.56,8.82,.74,Faceplate);
-    // Both halves of the diagonal insert use one orientation. From the
-    // oblique camera neither pin is hidden behind the neighbouring pin.
-    const auto Key=FRotator(0.,0.,-45.).Quaternion();
-    const auto PairAxis=Key.RotateVector(FVector::RightVector)*.95;
-    auto Strap=[&](double X,double Z,double D,double W,double H,int Ink)
-    {
-        Part(At(X,0.,0.)+Key.RotateVector(FVector::UpVector)*Z,FVector(D,W,H),Ink,Key);
-    };
     if(Detail)
     {
         for(double S:{-1.,1.})
@@ -132,27 +212,10 @@ void ACAssembly(FVector Origin,double Slide,double Test,bool Service,bool Detail
                 Block(.061,T*3.48,S*3.49,.04,.083,.39,Iron);
             }
         }
-        Bezel(.70,1.3,2.12,3.27,Case);
-        Bezel(-.035,.18,2.07,2.49,Seal);
-        Bezel(-.12,.16,2.09,2.25,Iron);
-        Pin(.89,1.32,0.,0.,4.24,Faceplate);
-        for(double S:{-1.,1.})
-        {
-            Pin(.83,.92,S*PairAxis.Y,S*PairAxis.Z,.78,Edge);
-            Pin(.81,.85,S*PairAxis.Y,S*PairAxis.Z,.57,Graphite);
-            Strap(.36,S*2.,1.14,.66,.29,Nickel);
-            Strap(.50,S*1.85,.61,.60,.09,Alloy);
-        }
-        Pin(.81,.92,0.,0.,.46,Iron);
-        Block(.80,0.,0.,.05,.34,.06,Nickel);
     }
-    else
-    {
-        Pin(-.10,1.34,0.,0.,6.38,Case);
-        Pin(-.16,-.08,0.,0.,4.53,Seal);
-    }
+    ACInsert(Origin,FQuat::Identity,Detail);
     // Spring-loaded flap pivots down onto the moulded plug after seating.
-    const double Angle=Slide<1.?-8.:-8.+16.*std::clamp(Test*3.5,0.,1.);
+    const double Angle=Slide<1.?-8.:-8.+20.*std::clamp(Test*3.5,0.,1.);
     const auto Hinge=At(.08,0.,4.1);
     const auto Swing=FRotator(Angle,0.,0.).Quaternion();
     Beam(Hinge-FVector::RightVector*4.,Hinge+FVector::RightVector*4.,.96,Iron,true);
@@ -186,48 +249,7 @@ void ACAssembly(FVector Origin,double Slide,double Test,bool Service,bool Detail
     Post(3.78,0.,7.83,8.61,2.14,Edge);
     // Rigid pin carrier with rounded nickel pins, a grip collar and a
     // flexible strain relief. Nothing translates independently of the plug.
-    const double Front=-solar::acview::gap(Slide);
-    auto Barrel=[&](double A,double C,double Dia,int Ink){Pin(Front+A,Front+C,0.,0.,Dia,Ink);};
-    if(Detail)
-    {
-        Barrel(-.82,.66,3.54,Boot);
-        Barrel(.62,.72,3.43,Seal);
-        for(double S:{-1.,1.})
-        {
-            Pin(Front+.68,Front+.80,S*PairAxis.Y,S*PairAxis.Z,.70,Iron);
-            Pin(Front+.75,Front+2.54,S*PairAxis.Y,S*PairAxis.Z,.46,Nickel);
-            Ellipsoid(At(Front+2.54,S*PairAxis.Y,S*PairAxis.Z),FVector(.34,.46,.46),Nickel);
-            Strap(Front+.13,S*1.76,1.07,.68,.14,Alloy);
-            Strap(Front+.66,S*1.54,.12,.66,.48,Alloy);
-        }
-    }
-    Barrel(-.82,-.22,4.52,Graphite);
-    Barrel(-3.55,-.77,4.08,Seal);
-    Barrel(-1.29,-1.07,4.21,Boot);
-    Barrel(-3.75,-3.58,4.22,Amber);
-    Barrel(-7.74,-3.48,3.73,Boot);
-    Barrel(-7.83,-7.39,3.87,Graphite);
-    if(Detail)
-    {
-        for(int J=0;J<14;++J)
-        {
-            const double A=J*2.*UE_PI/14.;
-            Pin(Front-7.28,Front-4.08,1.78*std::cos(A),1.78*std::sin(A),.45,Flute);
-        }
-        // Recessed case screw and two tactile score lines beside it.
-        Beam(At(Front-2.37,1.94,0.),At(Front-2.37,2.1,0.),.91,Graphite,true);
-        Beam(At(Front-2.37,2.09,0.),At(Front-2.37,2.17,0.),.62,Alloy,true);
-        Block(Front-2.37,2.18,0.,.38,.05,.083,Rubber);
-        Block(Front-2.37,2.18,0.,.083,.05,.38,Rubber);
-        for(double S:{-1.,1.}) Block(Front-2.34,S*1.84,.77,1.76,.18,.12,Flute);
-    }
-    Barrel(-10.92,-7.71,1.33,Graphite);
-    for(int K=0;K<7;++K)
-    {
-        const double X=-7.8-K*.42;
-        Barrel(X-.25,X,2.68-K*.19,Boot);
-    }
-    const auto Tail=At(Front-10.84,0.,0.);
+    const auto Tail=ACPlug(Origin,FQuat::Identity,solar::acview::gap(Slide),Detail);
     if(Detail)
     {
         // A little slack leaves the frame as the player advances the grip.

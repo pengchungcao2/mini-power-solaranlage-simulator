@@ -6,8 +6,10 @@ static constexpr FPortraitItem Portraits[]={
 #include "SolarProductList.inl"
 };
 const bool ShadeCheck=FParse::Param(FCommandLine::Get(),TEXT("SolarPortraitCheck"));
-CaptureLimit=ShadeCheck?4:2*int32(UE_ARRAY_COUNT(Portraits));
-const int32 ProductIndex=ShadeCheck?(CaptureIndex<2?4:39):CaptureIndex/2;
+const bool HousingCheck=FParse::Param(FCommandLine::Get(),TEXT("SolarHousingCheck"));
+constexpr int32 Housings[]={4,6,39};
+CaptureLimit=HousingCheck?2*int32(UE_ARRAY_COUNT(Housings)):ShadeCheck?4:2*int32(UE_ARRAY_COUNT(Portraits));
+const int32 ProductIndex=HousingCheck?Housings[CaptureIndex/2]:ShadeCheck?(CaptureIndex<2?4:39):CaptureIndex/2;
 const bool LateSun=(CaptureIndex%2)!=0;
 const auto& Product=Portraits[ProductIndex];
 CaptureLabel=FString::Printf(TEXT("%02d-%s-%s"),ProductIndex+1,UTF8_TO_TCHAR(Product.Key),

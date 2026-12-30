@@ -1,6 +1,8 @@
 #pragma once
 #include "SolarFront.h"
+#include "SolarContract.h"
 #include "SolarLanguage.h"
+#include "SolarPreferences.h"
 #include "GenericPlatform/GenericApplication.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "HAL/PlatformTime.h"
@@ -9,21 +11,6 @@
 namespace solarsettings
 {
 using solarfront::Rect;
-struct Preferences
-{
-    int32 mainVolume=100, effectVolume=100, radioVolume=30;
-    int32 quality=3, scale=0, language=0;
-    // Window size. 0 keeps the size the game was started with.
-    int32 resolution=0;
-    // Picture style: 0 Wohnlicht, 1 Miniatur.
-    int32 look=0;
-    bool operator==(const Preferences& Other) const
-    {
-        return mainVolume==Other.mainVolume && effectVolume==Other.effectVolume &&
-               radioVolume==Other.radioVolume && quality==Other.quality && scale==Other.scale &&
-               language==Other.language && resolution==Other.resolution && look==Other.look;
-    }
-};
 inline constexpr int32 Percent[]={0,50,67,80,100,120};
 inline constexpr int32 Preset[]={67,80,100,0,120};
 inline constexpr int32 QualityOrder[]={3,0,1,2,4};
@@ -66,4 +53,16 @@ constexpr Rect languageTile(int I){ return {285.f+294*(I%3),199.f+106*(I/3),281,
 constexpr Rect radioSwitch{894,392,260,48},reset{285,668,242,50},done{922,668,232,50},close{1095,96,50,50};
 inline Rect homeInfoRect() { return solarfront::homeLayout.modern?solarfront::homeLayout.info:homeInfo; }
 inline Rect homeLanguageRect() { return solarfront::homeLayout.modern?solarfront::homeLayout.language:homeLanguage; }
+}
+
+namespace solarcontractui
+{
+using solarfront::Rect;
+// Keep the centre of the old language control clickable for existing tours.
+inline constexpr auto slot=solarsettings::languageButton;
+inline constexpr Rect language{slot.x,slot.y,198,slot.h},button{slot.x+212,slot.y,slot.w-212,slot.h};
+inline constexpr Rect context{285,185,869,28},hint{285,602,869,30},cancel{544,668,361,50};
+constexpr Rect caption(int i){ return {285,246.f+118*i,458,26}; }
+constexpr Rect field(int i){ return {285,280.f+118*i,458,62}; }
+constexpr Rect keypad(int i){ return {786.f+126*(i%3),246.f+86*(i/3),116,74}; }
 }

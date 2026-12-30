@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <span>
 #include <vector>
 #include "SolarClimate.h"
@@ -77,6 +78,21 @@ struct ArraySpec
     // peakScan: the tracker sweeps the whole curve from time to time.
     bool cellStrings=false,peakScan=true;
     int module=-1;
+    // Independent PV circuit and AC-side appliance, all behind one meter.
+    // The original array keeps its own inputs, battery and AC limit.
+    std::shared_ptr<const ArraySpec> balcony{};
+    struct ACBranch
+    {
+        double wh=0.,inW=0.,outW=0.,leg=0.;
+        storagecycle::Profile profile{};
+        bool existing=false; // the original AC store already counts in storageWh
+        bool operator==(const ACBranch&) const = default;
+    } acBranch{};
+    bool auxiliary() const { return balcony || acBranch.wh>0.; }
+    double totalWh() const
+    {
+        return storageWh+(balcony?balcony->storageWh:0.)+(acBranch.existing?0.:acBranch.wh);
+    }
     bool tracked() const { return inputs.groups && inputs.count==count; }
     bool perInput() const { return applyLimits && (tracked() || inputLimitW); }
     void applyStrings(double* power) const { applyStrings(power,optimized); }
@@ -125,6 +141,8 @@ struct ArraySpec
     int inclination(int i) const { return panelTilt[i] ? panelTilt[i] : tilt; }
     bool operator==(const ArraySpec& b) const
     {
+        if(acBranch!=b.acBranch || bool(balcony)!=bool(b.balcony) ||
+           (balcony && !(*balcony==*b.balcony))) return false;
         if(inputs!=b.inputs || applyLimits!=b.applyLimits || city!=b.city || tilt!=b.tilt || watts!=b.watts || count!=b.count ||
            acLimitW!=b.acLimitW || storageWh!=b.storageWh || strings!=b.strings ||
            cellStrings!=b.cellStrings || peakScan!=b.peakScan || module!=b.module ||
@@ -592,15 +610,22 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
     const double usable=cap-floorWh, limit=std::min(acLimitW,q>=9 && batteryLimitW>0.?batteryLimitW:cap*.5);
     const double chargeLimit=q>=9 && acChargeW>0.?acChargeW:cap>0. && dcChargeW>0.?dcChargeW:limit;
     double request[24*samples]{},flowLeg[24*samples]{},sum=0.;
-    for(int t=0;t<24*samples;++t)
+    double capture[24*samples]{};
+    auto apply=[&](int t,double stored)
     {
         const double pv=rows[t].pv;
         const double net=pv-homeW(t/samples);
         const double surplus=std::max(0.,net)+rows[t].captureW;
         const auto cycle=storagecycle::dispatch(active,celsius?celsius[t/samples]:20.,leg,chargeLimit,limit,
-            surplus,surplus>0.?0.:std::min(-net,std::max(0.,acLimitW-pv)));
+            surplus,surplus>0.?0.:std::min(-net,std::max(0.,acLimitW-pv)),
+            {stored,rows[t].captureW,1./samples,1.e12,0.,q%2?.1:.8});
         flowLeg[t]=surplus>0.?cycle.inLeg:cycle.outLeg;
         request[t]=(surplus>0.?cycle.chargeW*cycle.inLeg:-cycle.dischargeW/cycle.outLeg)/samples;
+        capture[t]=std::min(rows[t].captureW,cycle.captureW);
+    };
+    for(int t=0;t<24*samples;++t)
+    {
+        apply(t,-1.);
         sum+=request[t];
     }
     double x=sum>0.?usable:0.;
@@ -611,6 +636,7 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
     {
         auto& row=rows[t];
         const double before=x;
+        if(active.docked()) apply(t,x+floorWh);
         x=std::clamp(x+request[t],0.,usable);
         const double delta=(x-before)*samples;
         // A step without a flow still feeds the electronics, and so does the
@@ -623,7 +649,7 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
         }
         row.battery=delta<0.?-delta*flowLeg[t]:-delta/flowLeg[t];
         row.stored=x+floorWh;
-        row.captured=std::min(row.captureW,std::max(0.,-row.battery));
+        row.captured=std::min(capture[t],std::max(0.,-row.battery));
         const double net=row.pv+row.captured+row.battery-homeW(t/samples)-own;
         row.grid=std::max(0.,-net);
         row.feed=std::max(0.,net);

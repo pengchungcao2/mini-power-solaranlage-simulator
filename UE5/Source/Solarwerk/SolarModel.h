@@ -179,6 +179,14 @@ struct Game
     Order receipt;
     Upgrade upgrade;
     ReplacementPlan replacement;
+    // Draft only. Archive writes just the accepted pose and the ordinary
+    // mounting order; leave the live household untouched until payment.
+    struct PanelMove { Pose pose{}; UpgradeOffer offer{}; } panelMove;
+    bool moveInstalled(int i,double u,double v);
+    bool rotateInstalled(int i);
+    bool switchInstalled(int i,Site destination);
+    bool commitInstalled(Life& household);
+    Build movePreview() const;
     struct Environment
     {
         Build draft{};
@@ -647,7 +655,7 @@ struct Game
             if(!cfg.canWalk(feet.x,feet.y,true,true))
             {
                 const double x=cfg.roof() || cfg.balcony()?55.:-55.;
-                for(double y:{-515.,0.,-202.,215.,-338.,343.,537.})
+                for(double y:{cfg.ladderSide(),0.,-202.,215.,-338.,343.,537.})
                     if(cfg.canWalk(x,y,true,true)) { feet={x,y,cfg.deck(x)}; break; }
             }
             feet.z=cfg.deck(feet.x);
@@ -668,6 +676,14 @@ struct Game
     {
         const int management=cfg.park() && finished() ? (farm.budget>=500. ? 0 : farm.budget>=300. ? 5 : 12) : 0;
         return std::max(1,100-deductions-management);
+    }
+    // A replay advances one domestic job, even if later jobs are unlocked.
+    // The solar park has its own admission and year-end flow.
+    int nextJob(const Career& career) const
+    {
+        const int next=int(cfg.site)+1;
+        return finished() && !freePlay && score()>=70 && next>0 && next<int(Site::Park) &&
+               next<=career.unlocked()?next:-1;
     }
     int requiredReply() const { return fault==Fault::Shade ? 1 : fault==Fault::Offline ? 2 : 3; }
     bool aligned() const { return std::abs(shiftU)<=2. && std::abs(shiftV)<=2. && std::abs(skew)<=1.; }
@@ -788,9 +804,9 @@ struct Game
         {
             case Step::Guard: return {-323.,-436.,57.};
             case Step::Ladder:
-                if(ladderSet) return {-74.,ladderY,126.};
-                return holdingLadder?V{-104.,ladderY,54.}:ladderStore();
-            case Step::Climb: return {-26.,ladderY,feet.z+153.};
+                if(ladderSet) return {-74.,cfg.ladderSide(),126.};
+                return holdingLadder?V{-104.,cfg.ladderSide(),54.}:ladderStore();
+            case Step::Climb: return {-26.,cfg.ladderSide(),feet.z+153.};
             case Step::Assembly: return fetchingStone()?cfg.stoneDepot(index,fastener):
                 cfg.balcony()?rig.active().point(working(index)):rig.active().point(cfg);
             case Step::Frame:
@@ -800,7 +816,7 @@ struct Game
             case Step::Clamp:
             case Step::WallAnchor:
             case Step::Brace: return working(index).access(index,fastener,step);
-            case Step::Call: return {38.,liftY-36.,cfg.platform()+103.};
+            case Step::Call: return {38.,cfg.liftSide()-36.,cfg.platform()+103.};
             case Step::Rising:
             case Step::Receive: return balconyPrep()?cfg.balconyStand(index):cfg.liftPos(lift);
             case Step::Battery: return cfg.unitAt(-12.,0.,22.);
@@ -846,7 +862,7 @@ struct Game
         const double landing=t*t*(3.-2.*t);
         const double x=-126.+57.*u+136.*landing;
         const double z=cfg.platform()*u+(cfg.deck(67.)-cfg.platform())*landing+27.*std::sin(t*3.141592653589793);
-        feet = {x,ladderY,z};
+        feet = {x,cfg.ladderSide(),z};
         if (rung >= cfg.rungs())
         {
             prepare();

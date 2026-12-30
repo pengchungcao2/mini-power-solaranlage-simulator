@@ -65,6 +65,11 @@ bool ASolarPawn::LoadPreferences()
     FString Code;
     if(Found && FParse::Value(*Data,TEXT("Language="),Code))
         Read.language=solartext::index(TCHAR_TO_UTF8(*Code));
+    // Older files stored the volume only. Missing switches retain the
+    // default, including when a volume slider is set to zero.
+    int32 RadioEnabled=1;
+    if(Found && FParse::Value(*Data,TEXT("RadioEnabled="),RadioEnabled))
+        Read.radioEnabled=RadioEnabled==1;
     // Optional since 1.009. Older files keep the start-up window.
     int32 Window=0;
     if(Found && FParse::Value(*Data,TEXT("Resolution="),Window) && Window>=0 && Window<int32(UE_ARRAY_COUNT(solarsettings::Resolutions)))
@@ -89,6 +94,7 @@ bool ASolarPawn::LoadPreferences()
     solarlook::ChoosePicture(Tour.IsValid() || CaptureIndex>=0?0:Settings.look);
     SolarApplyResolution(Settings,Tour.IsValid() || CaptureIndex>=0);
     SavedPreferences=Settings;
+    RadioPlaying=Settings.startRadio(Tour.IsValid() || CaptureIndex>=0,FParse::Param(FCommandLine::Get(),TEXT("nosound")));
     ApplyAudioSettings();
     ApplyRendering(TEXT("preferences"));
     return Found;
@@ -109,9 +115,9 @@ bool ASolarPawn::SavePreferences()
     // A file without the key and the village as built are the same state.
     const bool SameScenery=Scenery==SolarStoredSurroundings || (Scenery<=0 && SolarStoredSurroundings<=0);
     if(Written==SavedPreferences && !SettingsWriteFailed && SameScenery) return true;
-    const FString Data=FString::Printf(TEXT("[Solarwerk]\nVersion=1\nMainVolume=%d\nEffectVolume=%d\nRadioVolume=%d\nQuality=%d\nRenderScale=%d\nResolution=%d\nLook=%d\nLanguage=%s\n"),
+    const FString Data=FString::Printf(TEXT("[Solarwerk]\nVersion=1\nMainVolume=%d\nEffectVolume=%d\nRadioVolume=%d\nQuality=%d\nRenderScale=%d\nResolution=%d\nLook=%d\nLanguage=%s\nRadioEnabled=%d\n"),
         Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale,Written.resolution,Written.look,
-        UTF8_TO_TCHAR(solartext::codes[Written.language]));
+        UTF8_TO_TCHAR(solartext::codes[Written.language]),int32(Written.radioEnabled));
     auto& Files=IFileManager::Get();
     const FString Temporary=PreferencesFile+TEXT(".tmp");
     const FString Directory=FPaths::GetPath(PreferencesFile);
@@ -162,6 +168,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
 #if UE_BUILD_DEVELOPMENT
     if(Mouse && SettingsOpen) UE_LOG(LogTemp,Display,TEXT("SolarSettings click %.1f %.1f cursor=%d dock=%d"),X,Y,int32(Cursor),solarfront::dockPlan.count);
 #endif
+    #include "SolarContractInput.inl"
     if(!SettingsOpen)
     {
         const auto& G=Session;
@@ -216,7 +223,13 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         LanguageOpen=false;
         if(!LanguageDirect && !Key) return true;
     }
-    else if(!InfoOpen && (Hit(languageButton) || (Accept && SettingsRow==8)))
+    else if(!InfoOpen && (Hit(solarcontractui::button) || (Accept && SettingsRow==9)))
+    {
+        solar::contract::open();
+        SettingsRow=9; SettingsDrag=-1;
+        return true;
+    }
+    else if(!InfoOpen && (Hit(solarcontractui::language) || (Accept && SettingsRow==8)))
     {
         LanguageOpen=true;
         LanguageFocus=Settings.language;
@@ -236,7 +249,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         return true;
     }
     const bool Reset=Hit(reset) || (Accept && SettingsRow==7);
-    if(LanguageDirect || InfoDirect || Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || (Accept && SettingsRow==9))
+    if(LanguageDirect || InfoDirect || Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || (Accept && SettingsRow==10))
     {
         const bool Stored=SavePreferences();
         if(!Stored){ Notice=TEXT("Einstellungen nur für diese Sitzung aktiv."); NoticeTime=3.5f; }
@@ -286,12 +299,13 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     if(ToggleBattery && !Reset) return true;
     const auto Before=Settings;
     const int Vertical=int(Press(EKeys::Down))-int(Press(EKeys::Up))+(Press(EKeys::Tab)?(Shift?-1:1):0);
-    if(Vertical) SettingsRow=(SettingsRow+Vertical+10)%10;
+    if(Vertical) SettingsRow=(SettingsRow+Vertical+11)%11;
     const int Side=int(Press(EKeys::Right))-int(Press(EKeys::Left));
     if(Reset)
     {
         Settings=Preferences{};
         Settings.language=Before.language;
+        Settings.radioEnabled=Before.radioEnabled;
         SettingsEcoOverride=false;
         SettingsDrag=-1;
     }
@@ -338,7 +352,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
                 Settings.resolution=(Settings.resolution+Side+6)%6;
                 if(windowFits(Settings.resolution)) break;
             }
-        if(SettingsRow>=7 && Side) SettingsRow=7+(SettingsRow-7+Side+3)%3;
+        if(SettingsRow>=7 && Side) SettingsRow=7+(SettingsRow-7+Side+4)%4;
         for(int I=0;I<2;++I)
             if(Hit(picture(I))) Settings.look=I;
     }

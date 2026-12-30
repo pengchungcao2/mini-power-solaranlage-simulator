@@ -39,12 +39,13 @@
     {
         const float Y=Strip.y+38;
         Caps(Strip.x+23,Y,TEXT("PV-Module"),200,Soft);
-        const FString Array=FString::FromInt(B.count)+(B.count==1?TEXT(" Modul  ·  "):TEXT(" Module  ·  "))+
-            FString::Printf(TEXT("%d Wp"),B.count*B.watts());
+        const int Panels=B.count+B.balconyPanels;
+        const FString Array=FString::FromInt(Panels)+(Panels==1?TEXT(" Modul  ·  "):TEXT(" Module  ·  "))+
+            FString::Printf(TEXT("%d Wp"),B.householdWp());
         FString Places;
         for(int J=0;J<int(solar::Site::Park);++J)
         {
-            const int Here=B.panelCountOn(solar::Site(J));
+            const int Here=B.panelCountOn(solar::Site(J))+(solar::Site(J)==solar::Site::Balcony?B.balconyPanels:0);
             if(!Here) continue;
             if(!Places.IsEmpty()) Places+=TEXT("  ·  ");
             Places+=FString(Sites[J])+FString::Printf(TEXT(" %d"),Here);
@@ -54,8 +55,8 @@
         const int Stations=B.stationCount();
         Label(Strip.x+640,Y+20,Stations>1?FString::Printf(TEXT("%d × "),Stations)+Units[B.unit]:FString(Units[B.unit]),19,Snow,330);
         Caps(Strip.x+1010,Y,TEXT("Speicher"),200,Soft);
-        const int Stored=int(B.storage());
-        Label(Strip.x+1010,Y+20,B.hasACStore()?FString(UTF8_TO_TCHAR(solar::acStores[B.acStore].name)):
+        const int Stored=int(B.totalStorage());
+        Label(Strip.x+1010,Y+20,B.hasACStore() && !B.hasAuxiliary()?FString(UTF8_TO_TCHAR(solar::acStores[B.acStore].name)):
             Stored>0?FString::Printf(TEXT("%d Wh"),Stored):FString(TEXT("–")),19,Stored>0 || B.hasACStore()?Snow:Soft,318);
     }
     const TCHAR* const Groups[]={TEXT("Erzeugung"),TEXT("Speicher"),TEXT("Geräte")};
@@ -70,7 +71,7 @@
         TEXT("Garten, Fassade oder Dach dazunehmen, mit eigener Ausrichtung und eigenem Montageset."),
         TEXT("Mehr Kapazität am vorhandenen Speicher für Abend und Nacht."),
         TEXT("Holt mehr aus Modulen, die zeitweise im Schatten liegen.")};
-    for(int K=0;K<ways::count;++K)
+    for(int K=0;K<ways::MovePanel;++K)
     {
         const auto R=ways::card(K);
         const auto W=ways::state(G,K);
@@ -82,8 +83,8 @@
         Round(R.x+R.w-50,R.y+16,26,24,6,rgb(0x16242e,W.open?.50f:.22f));
         Round(R.x+R.w-48.6f,R.y+17.4f,23.2f,21.2f,4.8f,W.open?rgb(0xffffff):rgb(0xe6edf3));
         DrawFace(R.x+R.w-37,R.y+20.5f,FString::FromInt(K+1),15,W.open?Snow:Soft,20,true,1);
-        DrawFace(R.x+23,R.y+44,Local(Titles[K]),26,W.open?Snow:Soft,R.w-48,false,3);
-        Wrap(R.x+24,R.y+84,Purposes[K],17,Soft,R.w-48,3);
+        DrawFace(R.x+23,R.y+44,Local(W.exchange?TEXT("Speicher tauschen"):Titles[K]),26,W.open?Snow:Soft,R.w-48,false,3);
+        Wrap(R.x+24,R.y+84,W.exchange?TEXT("Andere Marke oder Kapazität wählen. Alte Zusatzakkus werden mit dem Speicher entfernt."):Purposes[K],17,Soft,R.w-48,3);
         Box(R.x+24,R.y+154,R.w-48,1,Edge);
         FString Status;
         if(!W.open)
@@ -106,6 +107,7 @@
             }
         }
         else if(K==ways::Shade) Status=TEXT("Modul wählen");
+        else if(W.exchange) Status=TEXT("Ohne Anrechnung des Altgeräts");
         else
         {
             const auto Q=G.upgradeOffer(W.offer);
@@ -118,6 +120,17 @@
         // The whole card is the button. The arrow marks the ones that lead on.
         if(W.open) Arrow(R.x+R.w-38,R.y+R.h-28,8,Mint);
     }
-    Label(46,684,TEXT("Änderungen lassen sich kombinieren. Erst eine abschließen, dann die nächste wählen."),19,Snow,1341);
-    Label(46,714,TEXT("Jede Bestellung zeigt vor dem Bezahlen den Vergleich Vorher und Nachher."),18,Soft,1341);
+    for(int K=ways::MovePanel;K<ways::count;++K)
+    {
+        const auto R=ways::card(K);
+        const bool Open=ways::state(G,K).open;
+        Round(R.x,R.y,R.w,R.h,20,Open?Ink:Sub);
+        if(Open) Hover(R.x,R.y,R.w,R.h,20);
+        Round(R.x+20,R.mid()-13,28,26,6,Panel);
+        DrawFace(R.x+34,R.mid()-8,FString::FromInt(K+1),16,Open?Mint:Soft,22,true,1);
+        DrawFace(R.x+62,R.mid()-11,Local(K==ways::MovePanel?TEXT("Modul versetzen"):TEXT("Balkonkraftwerk und AC-Speicher")),22,Open?Snow:Soft,R.w-120,false,3);
+        if(Open) Arrow(R.x+R.w-32,R.mid(),8,Mint);
+    }
+    Label(46,744,TEXT("Änderungen lassen sich kombinieren. Erst eine abschließen, dann die nächste wählen."),19,Snow,1341);
+    Label(46,773,TEXT("Jede Bestellung zeigt vor dem Bezahlen den Vergleich Vorher und Nachher."),18,Soft,1341);
 }

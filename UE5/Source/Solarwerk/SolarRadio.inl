@@ -18,8 +18,14 @@ void ASolarPawn::ApplyAudioSettings()
     else if(EffectPlayer) EffectPlayer->SetVolumeMultiplier(Effects);
 
     RadioLevel=FMath::Clamp((Settings.radioVolume+5)/10,0,10);
-    if(!RadioPlayer) return;
     const float Radio=solar::sounds::gain(Settings.mainVolume,Settings.radioVolume);
+    if(!RadioPlayer)
+    {
+        // Defer reading a local track while muted. Returning the volume
+        // above zero starts it only if the player has not paused the radio.
+        if(RadioPlaying && Radio>0.f && !RadioLoading && !RadioFailed) TuneRadio();
+        return;
+    }
     RadioPlayer->SetVolumeMultiplier(Radio);
     const auto State=RadioPlayer->GetPlayState();
     if(!RadioPlaying || Radio<=0.f)
@@ -36,7 +42,9 @@ void ASolarPawn::SetRadioPlaying(bool Enabled,int32 Song)
 {
     const bool Pending=RadioLoading && (Song<0 || Song==RadioSong);
     if(Song>=0) RadioSong=Song;
+    Settings.radioEnabled=Enabled;
     RadioPlaying=Enabled;
+    if(!SettingsOpen && Settings.radioEnabled!=SavedPreferences.radioEnabled) SavePreferences();
     if(RadioPlaying && RadioLoaded!=RadioSong) { if(!Pending) TuneRadio(); }
     else ApplyAudioSettings();
 }

@@ -57,6 +57,9 @@ void equivalent(Site site,int unit)
     assert(!g.approveOrder() && !g.skipInstallation() && !g.beginInstallation());
     if(site==Site::Tile) assert(g.cfg.count==4 && g.rung==g.cfg.rungs());
     manual(*reference);
+    Career open;
+    for(int& mark:open.best) mark=100;
+    assert(g.nextJob(open)==-1 && reference->nextJob(open)==-1);
     assert(g.balanceCents==reference->balanceCents && !reference->skippedInstallation);
     assert(g.smartPage==reference->smartPage && g.bench.run==reference->bench.run);
     assert(g.linkedMask==reference->linkedMask && g.seatedPorts==reference->seatedPorts);
@@ -105,6 +108,40 @@ void park()
     assert(g.step==Step::Manage && g.farm.month==0 && !g.skipInstallation());
 }
 
+void advance()
+{
+    auto model=std::make_unique<Game>();
+    auto& g=*model;
+    g.cfg=Build{Site::Fence,0,1,1};
+    Career profile;
+    g.plan(false);
+    assert(g.reviewOrder() && g.approveOrder());
+    auto reference=std::make_unique<Game>(g);
+    assert(g.nextJob(profile)==-1);
+    assert(g.skipInstallation());
+    assert(g.nextJob(profile)==-1); // Not yet settled.
+    g.deductions=30;
+    profile.award(g.cfg.site,g.score(),economics::awardUsage(g),g.freePlay);
+    assert(g.nextJob(profile)==int(Site::Balcony));
+    auto active=std::make_unique<Life>();
+    solarphone::startClock(g,*active);
+    assert(active->active && g.beginUpgrade(profile));
+    assert(g.nextJob(profile)==int(Site::Balcony));
+    manual(*reference);
+    // Replaying the first challenge with the rest unlocked still offers #2.
+    for(int& mark:profile.best) mark=100;
+    assert(reference->nextJob(profile)==int(Site::Balcony));
+    reference->deductions=31;
+    assert(reference->nextJob(profile)==-1);
+    reference->deductions=0;
+    for(int i=1;i<=int(Site::Park);++i)
+    {
+        reference->cfg.site=Site(i);
+        assert(reference->nextJob(profile)==(i<int(Site::Tile)?i+1:-1));
+    }
+    std::puts("PASS: challenge prompt for manual and skipped jobs, continuous operation, replay, 69/70, final, park and free play");
+}
+
 void career()
 {
     auto model=std::make_unique<Game>();
@@ -120,6 +157,7 @@ void career()
     const auto usage=economics::awardUsage(g);
     const int earned=profile.award(g.cfg.site,g.score(),usage,g.freePlay);
     assert(profile.best[int(Site::Tile)]==g.score());
+    assert(g.nextJob(profile)==-1);
     assert(earned>0 && profile.award(g.cfg.site,g.score(),usage,g.freePlay)==0);
     solarphone::startClock(g,*household);
     assert(household->active && household->hour==9. && g.cfg.count==4);
@@ -138,6 +176,7 @@ int main()
         for(int unit:{1,2}) equivalent(site,unit);
     crewShots();
     park();
+    advance();
     career();
     std::puts("PASS: 12 manual/skip pairs, one rack shot, one payment, park clock unchanged");
 }

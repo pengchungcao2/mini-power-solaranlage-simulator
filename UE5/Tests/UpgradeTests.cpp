@@ -235,8 +235,8 @@ void exchanges()
         if(id==0 && Sun500::supports(to)){ assert(l.find(to)<0); continue; }
         const int i=l.find(to);
         const auto q=g.upgradeOffer(i);
-        assert(q.creditCents==(id==0?6950:id==1?11450:12450));
-        assert(q.dueCents==devicePrices[to]-q.creditCents && q.connections()==g.cfg.count);
+        assert(q.creditCents==(id==0?5250:id==1?10950:12450));
+        assert(q.dueCents==devicePrices[to]+meterprice::exchange(q).extra-q.creditCents && q.connections()==g.cfg.count);
         assert(q.pallet()==(to==4 || to==5 || to==16 || Sun500::supports(to)));
         if(to==7)
         {

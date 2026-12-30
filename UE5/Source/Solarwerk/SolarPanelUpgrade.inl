@@ -92,7 +92,7 @@ void PanelKitTray(const solar::Build& B,const solar::UpgradeOffer& O,FVector Ori
 }
 
 void UpgradePanelSkid(const solar::Build& B,const solar::UpgradeOffer& O,FVector Origin,FQuat Q,double Opening,
-                      bool Lifted=false,bool Crew=false)
+                      bool Lifted=false)
 {
     using namespace solarpaint;
     constexpr int Kraft=0xbc8b55, Edge=0x9a683e, Strap=0x20715f;
@@ -142,7 +142,6 @@ void UpgradePanelSkid(const solar::Build& B,const solar::UpgradeOffer& O,FVector
     const double Span=L*.25,Fold=Swing*UE_PI;
     for(double S:{-1.,1.}){
         auto Hinge=At(ModuleBay,S*L*.5,Top);
-        FVector Grip=Hinge;
         for(int Leaf=0;Leaf<2;++Leaf){
             const double Angle=Leaf?std::max(-Fold,Fold-UE_PI):Fold;
             const auto Wing=Q*FQuat(FVector::ForwardVector,-S*Angle);
@@ -160,15 +159,7 @@ void UpgradePanelSkid(const solar::Build& B,const solar::UpgradeOffer& O,FVector
                 for(int J=-7;J<=7;++J)
                     Part(Lid(1.03*J,Span*.5+5.,.88),{J%3?.38:.77,7.,.12},Graphite,Wing);
             }
-            if(!Leaf)Grip=Lid(0.,23.,3.9);
             Hinge=Lid(0.,Span,-1.16*std::sin(std::min(.5*UE_PI,Fold)));
-        }
-        if(Crew){
-            const auto Axis=Q.RotateVector({0.,S,0.});
-            const auto Side=Q.RotateVector({-S,0.,0.});
-            auto Feet=Grip+Axis*50.;
-            Feet.Z=Origin.Z;
-            UpgradeWorker(Feet,-Axis,Grip-Side*17.,Grip+Side*17.,std::sin(UE_PI*Swing),Fold*2.,Opening);
         }
     }
 }
@@ -236,10 +227,6 @@ void PanelTester(FVector Origin,double Time,bool Test)
         Beam(End,End+X*3.7,3.93,Rubber,true);
         UpgradeLead(A,A-Up*30.,End-X*18.-Up*24.,End,1.06,S<0.?0xab2922:Graphite);
     }
-    const auto Left=Toggle-X*3.7,Right=Meter-Y*9.;
-    const auto Mid=(Left+Right)*.5;
-    auto Feet=Mid-X*49.;Feet.Z=Origin.Z;
-    UpgradeWorker(Feet,X,Left,Right,0.,0.,Time);
 }
 
 // Keep the rack pass separate from the glass pass. The pick-up shot
@@ -314,7 +301,7 @@ bool PanelUpgrade(const solar::Game& G,double Progress)
     if(Stage==Phase::Unpack || Stage==Phase::Isolate || Stage==Phase::Test ||
        (Stage==Phase::Place && T<PanelLiftCut(O.quantity))) PickupBay(Pad,Ground);
     if(Stage==Phase::Unpack){
-        UpgradePanelSkid(B,O,Ground,Skid,T,false,true);
+        UpgradePanelSkid(B,O,Ground,Skid,T);
         return true;
     }
     if(Stage==Phase::Isolate){

@@ -45,7 +45,12 @@ for(int I=0;I<4;++I)
 }
 Button(hp::undo,TEXT("Rückgängig"),false,Editor.past.empty());
 Button(hp::redo,TEXT("Wiederholen"),false,Editor.future.empty());
-if(Inside) Button(hp::view,Preview?TEXT("Zum Grundriss"):TEXT("3D-Vorschau"),Preview);
+if(Inside)
+{
+    Button(hp::view,TEXT("3D-Ansicht"),Preview);
+    Button(hp::colourPlan,TEXT("2D-Ansicht"),!Preview && !Editor.technical);
+    Button(hp::blueprint,TEXT("Bauplan"),!Preview && Editor.technical);
+}
 if(Inside && !Preview)
 {
     const bool Busy=Editor.number>=0 || Editor.grip!=solar::HouseTools::Grip::None;
@@ -54,7 +59,7 @@ if(Inside && !Preview)
     Button(hp::minus,TEXT("−"),false,Busy || Editor.view.zoom<=1.);
     Button(hp::plus,TEXT("+"),false,Busy || Editor.view.zoom>=5.);
     Round(hp::fit.x,hp::fit.y,hp::fit.w,hp::fit.h,2,Ink);
-    Label(hp::fit.center(),hp::fit.mid()-10,Num(100.*Editor.view.zoom,0)+TEXT(" %"),18,Snow,92,true);
+    Label(hp::fit.center(),hp::fit.mid()-10,Num(100.*Editor.view.zoom,0)+TEXT(" %"),18,Snow,hp::fit.w-4,true);
     Button(hp::overview,TEXT("Einpassen"),false,Busy || Editor.view.zoom<=1.);
 }
 if(!Design.page)

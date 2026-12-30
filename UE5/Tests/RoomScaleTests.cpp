@@ -133,6 +133,46 @@ void customSizes()
     }
 }
 
+void kitchen()
+{
+    Build b{Site::Tile,0,2,2};
+    auto& d=b.design;
+    auto check=[&]()
+    {
+        assert(d.valid(b));
+        double back=0.,edge=0.;
+        constexpr int row[]={0,drawerKind,2,sinkKind,5};
+        for(int kind:row)
+        {
+            const auto part=std::find_if(d.apps.begin(),d.apps.end(),[&](const RoomDevice& a)
+            { return a.floor==ground && a.kind==kind; });
+            assert(part!=d.apps.end() && !part->turn);
+            if(!kind) back=part->x+part->dx();
+            else
+            {
+                assert(std::abs(back-part->x-part->dx())<1.e-6);
+                const double space=part->y-part->dy()-edge;
+                assert(space>=2. && space<=3.);
+            }
+            edge=part->y+part->dy();
+        }
+    };
+    for(int width:{910,1000,1140,1160})
+    {
+        d.classic();
+        assert(d.resize(b,width,1040));
+        check();
+        auto fridge=d.apps.front();
+        fridge.x-=90.;
+        assert(d.put(b,0,fridge) && d.init(b) && d.apps.front()==fridge);
+        assert(d.restore(b));
+        check();
+    }
+    d.classic();
+    assert(d.resize(b,600,550) && d.valid(b));
+    assert(d.restore(b) && d.valid(b));
+}
+
 void transactions()
 {
     Build b{Site::Garden,0,2,2};
@@ -153,10 +193,20 @@ void transactions()
     b.widthStep=0;
     d.walls.clear();
     assert(d.resize(b,1800,2400));
+    // The aligned refrigerator and dishwasher now occupy the first 30 cm
+    // of the old bed grid. Occupied drops must still leave the plan intact.
+    const auto appliances=d;
+    for(int slot:{0,2})
+    {
+        RoomDevice blocked(bedKind,ground);
+        blocked.x=d.apps[slot].x;
+        blocked.y=d.apps[slot].y;
+        assert(!d.put(b,-1,blocked) && d==appliances);
+    }
     for(int i=0;i<16;++i)
     {
         RoomDevice bed(bedKind,ground);
-        bed.x=1560.+(i%4)*216.;
+        bed.x=1600.+(i%4)*216.;
         bed.y=-755.+(i/4)*176.;
         assert(d.put(b,-1,bed));
     }
@@ -174,6 +224,7 @@ void transactions()
 
 int main()
 {
+    kitchen();
     shells();
     customSizes();
     transactions();

@@ -55,16 +55,17 @@ struct FloorDrawing
     }
     // Intersect a drawing primitive with the plan. The surrounding rulers
     // and the properties panel are separate interactive areas.
-    static bool crop(float& u,float& v,float& w,float& h)
+    static bool crop(float& u,float& v,float& w,float& h,float leftEdge=L,float topEdge=T,float rightEdge=R,float bottomEdge=D)
     {
-        const float right=std::min(R+7,u+w),bottom=std::min(D+7,v+h);
-        u=std::max(L-7,u); v=std::max(T-7,v);
+        const float right=std::min(rightEdge+7,u+w),bottom=std::min(bottomEdge+7,v+h);
+        u=std::max(leftEdge-7,u); v=std::max(topEdge-7,v);
         w=right-u; h=bottom-v;
         return w>.1f && h>.1f;
     }
-    static bool clip(float& u,float& v,float& p,float& q)
+    static bool clip(float& u,float& v,float& p,float& q,float leftEdge=L,float topEdge=T,float rightEdge=R,float bottomEdge=D)
     {
-        if(inFrame(u,v) && inFrame(p,q)) return true;
+        auto visible=[&](float x1,float y1){return x1>=leftEdge && x1<=rightEdge && y1>=topEdge && y1<=bottomEdge;};
+        if(visible(u,v) && visible(p,q)) return true;
         const float a=p-u,b=q-v;
         float start=0,end=1;
         auto trim=[&](float origin,float delta,float low,float high)
@@ -74,10 +75,33 @@ struct FloorDrawing
             start=std::max(start,std::min(m,n)); end=std::min(end,std::max(m,n));
             return end>start;
         };
-        if(!trim(u,a,L,R) || !trim(v,b,T,D)) return false;
+        if(!trim(u,a,leftEdge,rightEdge) || !trim(v,b,topEdge,bottomEdge)) return false;
         p=u+a*end; q=v+b*end; u+=a*start; v+=b*start;
         return true;
     }
+};
+
+// Top-down live view and comparison thumbnails. The front door is at
+// the bottom, as in FloorDrawing. Margins reserve the dimension line
+// on all sides and never participate in picking.
+struct FloorViewport
+{
+    double half,rear,scale;
+    float L,T,R,D;
+    FloorViewport(const HouseDesign& plan,float u,float v,float width,float height)
+        : half(plan.half()),rear(plan.rear())
+    {
+        const double margin=std::min(32.,.14*std::min(width,height));
+        scale=std::min((width-2.*margin)/plan.roomWidth,(height-2.*margin)/plan.roomDepth);
+        L=u+.5f*(width-float(scale*plan.roomWidth));
+        T=v+.5f*(height-float(scale*plan.roomDepth));
+        R=px(half); D=py(apartment::front);
+    }
+    float px(double y) const { return L+float((half+y)*scale); }
+    float py(double x) const { return T+float((rear-x)*scale); }
+    double x(float v) const { return rear-(v-T)/scale; }
+    double y(float u) const { return (u-L)/scale-half; }
+    bool inside(float u,float v) const { return u>=L && u<=R && v>=T && v<=D; }
 };
 
 // Ruler read-outs share their hit targets with direct dimension entry.
@@ -257,7 +281,7 @@ struct HouseTools
     FloorView view{};
     FloorHit hit{};
     bool dimensions=true,showGrid=true;
-    bool preview=false, snap=true, furniture=true, drawing=false;
+    bool preview=false, technical=false, snap=true, furniture=true, drawing=false;
     int selected=-1, category=0, furniturePage=0;
     double yaw=0., zoom=1.;
     int number=-1;
@@ -360,6 +384,7 @@ struct HouseTools
         int selected;
     };
     std::vector<Snapshot> past,future,roofDrag;
+    bool heldStepRecorded=false; // one undo record per press, including its repeats
 
     template<class Editor>
     static Snapshot capture(const Build& b,const Editor& e)

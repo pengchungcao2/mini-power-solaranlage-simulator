@@ -1,7 +1,11 @@
 #include "SolarRuntime.h"
+#include "SolarAdvisor.h"
+#include "SolarUpgradePlug.h"
+#include "SolarWidth.h"
 #include "SolarEconomics.h"
 #include "SolarPhoto.h"
 #include "SolarDayGrade.h"
+#include "SolarLook.h"
 #if __has_include("ProductOverlapCases.h") && __has_include("SolarOverlaps.inl")
 #include "ProductOverlapCases.h"
 #endif
@@ -23,6 +27,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+namespace solarreturns {const solar::gridcharge::Comparison* GridYear(const ASolarPawn& Pawn);}
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
 #include "ShaderCompiler.h"
@@ -98,6 +103,7 @@ bool ASolarPawn::StartCapture()
     FString Chosen;
     const TCHAR* Args=FCommandLine::Get();
     if(!FParse::Value(Args,TEXT("-SolarCapture="),Chosen)) return false;
+    if(FParse::Param(Args,TEXT("SolarMiniatur"))) solarlook::ChoosePicture(1);
     CanSave=CareerMode=false;
     CaptureIndex=0;
     CaptureLimit=solarcapture::Count;
@@ -108,6 +114,23 @@ bool ASolarPawn::StartCapture()
     else if(Chosen==TEXT("ueberschneidung")) { CaptureGroup=4; CaptureLimit=10; }
     else if(Chosen==TEXT("innen")) { CaptureGroup=5; CaptureLimit=10; }
     else if(Chosen==TEXT("abnahme")) { CaptureGroup=6; CaptureLimit=11; }
+    else if(Chosen==TEXT("optimieren")) { CaptureGroup=7; CaptureLimit=17; }
+    else if(Chosen==TEXT("beratung")) { CaptureGroup=8; CaptureLimit=15; }
+    else if(Chosen==TEXT("dock")) { CaptureGroup=9; CaptureLimit=13; }
+    else if(Chosen==TEXT("handover")) { CaptureGroup=9; CaptureIndex=13; CaptureLimit=22; }
+    else if(Chosen==TEXT("wohnraum")) { CaptureGroup=10; CaptureLimit=8; }
+    else if(Chosen==TEXT("masse")) { CaptureGroup=10; CaptureIndex=8; CaptureLimit=14; }
+    else if(Chosen==TEXT("doorways")) { CaptureGroup=10; CaptureIndex=14; CaptureLimit=19; }
+    else if(Chosen==TEXT("wires")) { CaptureGroup=7; CaptureIndex=17; CaptureLimit=20; }
+    else if(Chosen==TEXT("hb4020")) { CaptureGroup=12; CaptureIndex=24; CaptureLimit=27; }
+    else if(Chosen==TEXT("ansichten")) { CaptureGroup=12; CaptureIndex=15; CaptureLimit=24; }
+    else if(Chosen==TEXT("kern")) { CaptureGroup=7; CaptureLimit=5; }
+    else if(Chosen==TEXT("auswahl")) { CaptureGroup=8; CaptureIndex=15; CaptureLimit=25; }
+    else if(Chosen==TEXT("steckdose")) { CaptureGroup=11; CaptureLimit=3; }
+    else if(Chosen==TEXT("zusatz")) { CaptureGroup=7; CaptureIndex=8; CaptureLimit=9; }
+    else if(Chosen==TEXT("betrieb")) { CaptureGroup=12; CaptureLimit=10; }
+    else if(Chosen==TEXT("garten")) { CaptureGroup=12; CaptureIndex=10; CaptureLimit=13; }
+    else if(Chosen==TEXT("aufstieg")) { CaptureGroup=12; CaptureIndex=13; CaptureLimit=15; }
 
     else if(Chosen.Equals(TEXT("freightfilm"),ESearchCase::IgnoreCase)) CaptureLimit=solarcapture::MovieFrames;
     else if(Chosen.Equals(TEXT("werkfilm"),ESearchCase::IgnoreCase)) CaptureLimit=solarcapture::StudyFrames;
@@ -158,6 +181,9 @@ void ASolarPawn::SetCaptureFrame()
         if(AppView==8) CloseLab();
         SettingsOpen=false;
         AppView=0;
+        NextJobPrompt=false;
+        SetYardView(0);
+        RoomMap=0;
         FloorUp=false;
         Inspect=false;
         Life=*MakeUnique<solar::Life>();
@@ -183,6 +209,81 @@ void ASolarPawn::SetCaptureFrame()
             ShotIndex=5;
             CaptureLabel=Cases[CaptureIndex];
         }
+        else if(CaptureGroup==7)
+        {
+            constexpr FCaptureCase Cases[]={
+                {15,TEXT("menu")},{5,TEXT("plan")},{14,TEXT("05-morning")},{14,TEXT("06-comparison")},
+                {14,TEXT("choices")},{14,TEXT("move")},{14,TEXT("delta")},{14,TEXT("swap")},
+                {14,TEXT("combined")},{14,TEXT("terrace")},{14,TEXT("railing")},
+                {14,TEXT("leads")},{33,TEXT("window")},{14,TEXT("socket")},{14,TEXT("plug")},
+                {14,TEXT("mc4")},{14,TEXT("flex")},{14,TEXT("01-wall")},
+                {14,TEXT("02-wall-stack")},{14,TEXT("03-eaves")}
+            };
+            const auto& Entry=Cases[CaptureIndex];
+            CaptureLabel=Entry.Label;
+            ShotIndex=Entry.Index;
+            UpgradeGuide=AuxiliaryOpen=UpgradeComparing=UpgradeConfirm=false;
+            UpgradePlan=UpgradeChoice=0;
+            UpgradeSpot=-1;
+            ++ForecastRevision;
+            ++UpgradeRevision;
+        }
+        else if(CaptureGroup==8)
+        {
+            constexpr const TCHAR* Cases[]={TEXT("01-choice"),TEXT("02-use"),TEXT("03-list"),TEXT("04-detail"),
+                TEXT("05-width"),TEXT("06-import"),TEXT("07-tariff"),TEXT("08-best"),TEXT("09-months"),
+                TEXT("10-without-store"),TEXT("11-data"),TEXT("12-settings"),TEXT("13-info"),
+                TEXT("14-meter"),TEXT("15-premium"),
+                TEXT("01-bill"),TEXT("02-devices"),TEXT("03-list"),TEXT("04-custom"),
+                TEXT("05-progress"),TEXT("06-picks"),TEXT("07-detail"),TEXT("08-filter"),
+                TEXT("09-without-store"),TEXT("10-appliances")};
+            ShotIndex=CaptureIndex==13?5:15;
+            CaptureLabel=Cases[CaptureIndex];
+            InfoOpen=false;
+        }
+        else if(CaptureGroup==9)
+        {
+            ShotIndex=14;
+            const TCHAR* Steps[]={TEXT("01-offer"),TEXT("02-link"),TEXT("03-unpack"),
+                TEXT("04-place"),TEXT("05-connect"),TEXT("06-paired"),
+                TEXT("07-3pro"),TEXT("08-limits"),TEXT("09-limited-year"),
+                TEXT("10-standard-year"),TEXT("11-dock-year"),TEXT("12-max"),TEXT("13-max-year"),
+                TEXT("01-delivery"),TEXT("02-received"),TEXT("03-unpack"),TEXT("04-place"),
+                TEXT("05-plug-one"),TEXT("06-plug-two"),TEXT("07-connect"),TEXT("08-test"),TEXT("09-done")};
+            solar::powercontrol::set(0,0,false);
+            CaptureLabel=Steps[CaptureIndex];
+            UpgradeGuide=AuxiliaryOpen=UpgradeComparing=UpgradeConfirm=false;
+            UpgradePlan=UpgradeChoice=0;
+            UpgradeSpot=-1;
+            ++ForecastRevision;
+            ++UpgradeRevision;
+        }
+        else if(CaptureGroup==10)
+        {
+            const TCHAR* Rooms[]={TEXT("01-west"),TEXT("02-west-step"),TEXT("03-ground"),TEXT("04-above"),
+                TEXT("05-rear"),TEXT("06-upper"),TEXT("07-stairwell"),TEXT("08-plan"),
+                TEXT("01-default"),TEXT("02-small"),TEXT("03-large"),TEXT("04-editor-3d"),TEXT("05-editor-2d"),TEXT("06-editor-plan"),
+                TEXT("01-narrow"),TEXT("02-ground"),TEXT("03-upstairs"),TEXT("04-reverse"),TEXT("05-narrow-floor")};
+            ShotIndex=15;
+            CaptureLabel=Rooms[CaptureIndex];
+        }
+        else if(CaptureGroup==11)
+        {
+            ShotIndex=5;
+            CaptureLabel=CaptureIndex==0?TEXT("01-outlet"):CaptureIndex==1?TEXT("02-cable"):TEXT("03-picker");
+        }
+        else if(CaptureGroup==12)
+        {
+            const TCHAR* Scenes[]={TEXT("01-3d"),TEXT("02-montage"),TEXT("03-plan"),TEXT("06-system"),
+                TEXT("06-montage"),TEXT("06-plan"),TEXT("07-wifi"),TEXT("08-power"),TEXT("09-clean"),
+                TEXT("10-credit"),TEXT("11-beech-oak"),TEXT("12-noon"),TEXT("13-evening"),
+                TEXT("14-challenge"),TEXT("15-next"),TEXT("01-rooms-3d"),TEXT("02-rooms-2d"),TEXT("03-rooms-plan"),
+                TEXT("04-live-2d"),TEXT("05-live-plan"),TEXT("06-test-2d"),TEXT("06-test-plan"),
+                TEXT("06-room-2d"),TEXT("06-room-plan"),TEXT("01-equipment"),TEXT("02-battery"),TEXT("06-limit")};
+            ShotIndex=CaptureIndex>=10 && CaptureIndex<=12?solarcapture::Base+(CaptureIndex==12?36:33):14;
+            if(CaptureIndex==24) ShotIndex=15;
+            CaptureLabel=Scenes[CaptureIndex];
+        }
         else ShotIndex=CaptureGroup==5?14:33;
     }
     else if(!Film) CaptureLabel=solarcapture::Views[CaptureIndex];
@@ -190,6 +291,8 @@ void ASolarPawn::SetCaptureFrame()
     const int32 Preset=CaptureGroup?ShotIndex-solarcapture::Base:Study?solarcapture::StudyShots[CaptureIndex/solarcapture::StudySpan]:Film?0:CaptureIndex-solarcapture::Base;
     const bool Operator=Preset>=21 && Preset<=23;
     const int32 Shot=Operator?1:Preset>=24?-1:Preset;
+    const bool WireCheck=CaptureGroup==7 && CaptureIndex>=17;
+    const bool CheckHouse=WireCheck || (CaptureGroup==7 && CaptureIndex>=4 && CaptureIndex<=11) || CaptureGroup==9;
     Front=Page::Location;
     Profile={};
     Award=0;
@@ -252,14 +355,26 @@ void ASolarPawn::SetCaptureFrame()
         // physical aim and the camera are scripted in this capture pass.
         using namespace solar;
         auto& G=Session;
-        CareerMode=Shot==19;
+        CareerMode=Shot==19 || (CaptureGroup==12 && CaptureIndex>=13 && CaptureIndex<=14);
         if(CareerMode)
         {
             G.cfg=Build{Site::Fence,3,0,1};
             G.cfg.city=0;
         }
         G.cfg.emptyLot=false;
+        if(CaptureGroup==9) G.cfg.unit=(CaptureIndex>=6 && CaptureIndex<=10)?2:4;
+        if(CaptureGroup==12 && CaptureIndex>=25) G.cfg.unit=5;
+        if(WireCheck && CaptureIndex==18) G.cfg.unit=6;
         G.plan(!CareerMode);
+        if(CheckHouse)
+        {
+            // Choose the actual installation before checkout, including a
+            // reachable socket and a free rack position for the AC store.
+            G.cfg.homeStyle=0;
+            G.cfg.mount=(WireCheck || (CaptureGroup==7 && CaptureIndex==11))?Anchor{Face::Facade,90.,-490.}:Anchor{Face::Ground,-96.,-400.};
+            G.cfg.optimize(false);
+            if(!G.cfg.layoutOK()) { StopCapture(TEXT("Invalid installation in upgrade capture.")); return; }
+        }
         if(!G.reviewOrder()||!G.approveOrder()){StopCapture(TEXT("Checkout failed."));return;}
         G.tick(freightSeconds);
         for(int I=0;I<4;++I)
@@ -347,15 +462,23 @@ void ASolarPawn::SetCaptureFrame()
         }
         Row=Front==Page::Equipment?5:CareerMode?2:1;
     }
-    const bool Morning=CaptureGroup==5 || CaptureLabel==TEXT("05-morning") || CaptureLabel==TEXT("05-1930") || FParse::Param(FCommandLine::Get(),TEXT("SolarMorning"));
+    const bool Morning=CheckHouse || CaptureGroup==5 || CaptureGroup==12 || CaptureLabel==TEXT("05-morning") || CaptureLabel==TEXT("05-1930") || FParse::Param(FCommandLine::Get(),TEXT("SolarMorning"));
     const bool Expand=CaptureLabel==TEXT("07-expansion") || FParse::Param(FCommandLine::Get(),TEXT("SolarExpand"));
-    const bool CompareLab=CaptureLabel.StartsWith(TEXT("06-")) || FParse::Param(FCommandLine::Get(),TEXT("SolarThree"));
+    const bool CompareLab=(CaptureGroup!=9 && CaptureLabel.StartsWith(TEXT("06-"))) || FParse::Param(FCommandLine::Get(),TEXT("SolarThree"));
     if(Shot==7 && (Morning || Expand || CompareLab))
     {
         Session.initializeEnvironment();
-        Life.begin(Session.cfg,Session.settledPolicy,2027,6,15,CompareLab?12.:6.4);
+        Life.begin(Session.cfg,Session.settledPolicy,2027,6,15,CompareLab || CheckHouse || CaptureGroup==12?12.:6.4);
         Life.running=false;
         if(!Session.beginUpgrade(Profile)) { StopCapture(TEXT("Cannot initialize continuous mode")); return; }
+        // The invoice is for the base unit. This camera fixture exercises
+        // the conductor geometry of a later, taller stack.
+        if(WireCheck && CaptureIndex==18)
+        {
+            Session.cfg.pack=4;
+            Session.cfg.packs=2;
+            if(!Session.cfg.layoutOK()) { StopCapture(TEXT("Invalid wall stack")); return; }
+        }
         Life.setInvestment(Session.receipt.total,Session.upgrade.spentCents);
         Session.phone=false;
         Session.celebration=0.;
@@ -369,6 +492,306 @@ void ASolarPawn::SetCaptureFrame()
         }
     }
 #include "SolarAcceptance.inl"
+    if(CaptureGroup==12)
+    {
+        if(CaptureIndex==1 || CaptureIndex==2) SetYardView(CaptureIndex==1?3:2);
+        if(CompareLab) LabView(CaptureIndex==4,CaptureIndex==5);
+        if(CaptureIndex>=6 && CaptureIndex<=8)
+        {
+            AppView=3;
+            Life.toggleEvents();
+            Life.trigger(CaptureIndex==6?solar::Fault::Offline:CaptureIndex==7?solar::Fault::Trip:solar::Fault::Shade);
+            Life.diagnosed=true;
+        }
+        if(CaptureIndex==9)
+        {
+            const int OldBalance=Session.balanceCents;
+            Life.advance(Session.cfg,Session.settledPolicy,7.*24.,solar::daily::project(Session,true));
+            UE_LOG(LogTemp,Display,TEXT("Solar funds before %d after %d"),OldBalance,Session.balanceCents);
+        }
+        if(CaptureIndex==10)
+        {
+            auto& Plot=Session.cfg;
+            Plot.items=2;
+            for(int T=0;T<2;++T)
+                Plot.decor[T]={solar::Item::Maple,{solar::Face::Ground,-850.,T?410.:-410.},
+                    (T?solar::Decor::oakKind:solar::Decor::beechKind)*solar::Decor::kindStep,155,600.};
+        }
+        if(CaptureIndex==11 || CaptureIndex==12) Session.cfg.design.material=2;
+        if(CaptureIndex>=13) NextJobPrompt=CaptureIndex==13;
+        if(CaptureIndex>=15 && CaptureIndex<=17)
+        {
+            AppView=1;
+            RoomMap=CaptureIndex-15;
+            Life.layoutDirty=true;
+        }
+        if(CaptureIndex==18 || CaptureIndex==19) SetYardView(CaptureIndex==18?2:4);
+        if(CaptureIndex==24) { Front=Page::Equipment; Row=6; Session.cfg.unit=5; }
+        if(CaptureIndex==25)
+        {
+            AppView=solarphone::liveView;
+            PhoneUI.open();
+            PhoneUI.select(1);
+            PhoneUI.power.open(Session.cfg);
+        }
+        if(CaptureIndex==26) { OpenACLimit(0); ACDraft=TestBench.acMaximum(0); }
+        if(CaptureIndex>=20 && CaptureIndex<=23)
+        {
+            LabView(false,true,CaptureIndex%2==1);
+            LabFloor=CaptureIndex>=22?1:0;
+        }
+    }
+    if(CaptureGroup==11)
+    {
+        auto& Garden=Session.cfg;
+        Garden=solar::Build{solar::Site::Garden,0,2,4};
+        Session.plan(true);
+        Session.selected=1;
+        if(CaptureIndex>0)
+        {
+            bool FoundLocation=false;
+            const auto Ground=Garden.limits(solar::Face::Ground);
+            for(int X=int(Ground.lo)+25;X<=Ground.hi-20.;++X)
+            {
+                Garden.mount={solar::Face::Ground,double(X),0.};
+                const auto From=Garden.acOrigin(),To=Garden.homeOutlet();
+                Garden.mount.v=To.y+1542.999-std::abs(From.x-To.x)-std::abs(From.z-To.z)-From.y;
+                const auto Lead=Garden.acLead(Garden.outletAnchor());
+                if(Lead.shortenCm()!=43 || !Garden.layoutOK() || Garden.wireLength()<=0.) continue;
+                UE_LOG(LogTemp,Display,TEXT("SolarCapture AC distance=%.3f short=%d"),double(Lead.cm),Lead.shortenCm());
+                FoundLocation=true;
+                break;
+            }
+            if(!FoundLocation) {StopCapture(TEXT("AC position unavailable"));return;}
+            if(CaptureIndex==2) Session.houseEdit.tools.outlet.begin(Garden);
+        }
+    }
+    if(CaptureGroup==10)
+    {
+        Front=Page::Location;
+        auto& Dwelling=Session.cfg;
+        Dwelling.dwelling(0);
+        Dwelling.headingDeg=CaptureIndex==0?90:CaptureIndex==1?95:0;
+        Dwelling.count=4;
+        Dwelling.unit=1;
+        Row=4;
+        if(CaptureIndex==14 || CaptureIndex==18)
+        {
+            solar::HouseEditor::selectHouse(Dwelling);
+            if(!Dwelling.resizeHouse(Dwelling.minWidthStep(),Dwelling.minDepthStep()))
+            { StopCapture(TEXT("Narrow house rejected"));return; }
+            Row=13;
+        }
+        if((CaptureIndex>=8 && CaptureIndex<=10) || CaptureIndex==14)
+        {
+            if(CaptureIndex!=14) solar::HouseEditor::selectHouse(Dwelling);
+            Row=CaptureIndex==9?14:13;
+            if((CaptureIndex==9 && (!Dwelling.resizeHouse(0,Dwelling.minDepthStep()) ||
+               !Dwelling.resizeGarden(Dwelling.gardenLimit()))) ||
+               (CaptureIndex==10 && !Dwelling.resizeHouse(Dwelling.widthLimit(),Dwelling.depthLimit())))
+            { StopCapture(TEXT("House size rejected"));return; }
+            UE_LOG(LogTemp,Display,TEXT("SolarCapture residence width=%d depth=%d garden=%d"),Dwelling.widthStep,Dwelling.depthStep,Dwelling.gardenCut());
+        }
+        else if(CaptureIndex>=2)
+        {
+            auto& Studio=Session.houseEdit;
+            Studio.begin(Dwelling);
+            if(!Dwelling.design.init(Dwelling) || !Dwelling.design.valid(Dwelling))
+            { StopCapture(TEXT("Invalid interior preview"));return; }
+            Studio.page=3;
+            Studio.floor=CaptureIndex==5 || CaptureIndex==6;
+            Studio.tools.preview=CaptureIndex!=7 && CaptureIndex<12;
+            Studio.tools.technical=CaptureIndex==13;
+            Studio.tools.furniture=CaptureIndex!=3;
+            if(CaptureIndex==3)
+            {
+                Studio.tools.addApp(6,solar::Face::EG,0,0);
+                if(!Studio.tools.drop(Dwelling)) { StopCapture(TEXT("Indoor device placement failed"));return; }
+            }
+            Studio.tools.yaw=CaptureIndex==4?180.:0.;
+            StudioTilt=CaptureIndex==3 || CaptureIndex==6?29.:0.;
+            if(CaptureIndex>=15)
+            {
+                Studio.page=2;
+                Studio.tools.preview=true;
+                Studio.tools.dimensions=true;
+                Studio.floor=CaptureIndex==16;
+                Studio.tools.yaw=CaptureIndex==17?202.:22.;
+                StudioTilt=CaptureIndex==17?20.:0.;
+            }
+            StudioRoomDirty=true;
+        }
+    }
+    if(CaptureGroup==8 && CaptureIndex!=13)
+    {
+        using Flow=solaradvice::Screen;
+        auto& A=solaradvice::ui;
+        // The monthly page and the alternative have exactly the same home,
+        // schedule and tariff as frame 08. Navigate the real result, as in play.
+        static TSharedPtr<solaradvice::Job,ESPMode::ThreadSafe> Example;
+        if(CaptureIndex==0) Example.Reset();
+        if(CaptureIndex==8) Example=A.pending;
+        A={};
+        solarwidth::active=false;
+        solar::contract::editor.visible=false;
+        Front=Page::Equipment; Row=5;
+        auto& Cfg=Session.cfg;
+        Cfg.dwelling(2); Cfg.site=solar::Site::Tile; Cfg.unit=1; Cfg.count=4; Cfg.panel=0;
+        Session.houseEdit.begin(Cfg); Session.houseEdit={};
+        Cfg.resetPose();
+        if(!Cfg.placeHousePanels()) {StopCapture(TEXT("Advisor house unavailable"));return;}
+        A.open(31400);
+        A.schedule.annualKWh=4000.;
+        for(int I:{0,3,5,7,25}) A.schedule.items.push_back(solar::usage::example(I));
+        A.draft={45,3600,1,18*60,21*60,2};
+        if(CaptureIndex!=3) A.schedule.items.push_back(A.draft);
+        A.refresh();
+        if(CaptureIndex) A.change(Flow::Usage);
+        if(CaptureIndex==2) A.change(Flow::List);
+        if(CaptureIndex==3) { A.change(Flow::Edit); A.focus=3; }
+        if(CaptureIndex==4) solarwidth::open();
+        if(CaptureIndex==5 || CaptureIndex==10)
+        {
+            FString Sample;
+            if(FParse::Value(FCommandLine::Get(),TEXT("SolarSample="),Sample))
+            {
+                A.readFile(Sample);
+                if(CaptureIndex==10 && A.preview.valid) { A.csv=MoveTemp(A.preview); A.useCsv=true; }
+            }
+        }
+        if(CaptureIndex==6) { solar::contract::open(true); SettingsOpen=true; }
+        if(CaptureIndex>=15)
+        {
+            static TSharedPtr<solaradvice::Job,ESPMode::ThreadSafe> Family;
+            if(CaptureIndex==15) Family.Reset();
+            if(CaptureIndex==16 || CaptureIndex==17 || CaptureIndex==18 || CaptureIndex==24)
+            {
+                A.schedule.items={{7,480,1,795,900,6},{8,500,1,840,870,1},
+                                  {12,1200,1,1065,1090,4},{10,1450,1,1080,1140,7}};
+                A.schedule.annualKWh=0.;
+                A.source(true);
+                if(!A.ready() || std::abs(A.demand()-1084.87)>.005)
+                { StopCapture(TEXT("Household total differs"));return; }
+                if(CaptureIndex==17) A.change(Flow::List);
+                if(CaptureIndex==18)
+                {
+                    A.addDevice(solar::usage::customKind);
+                    A.draft={solar::usage::customKind,1200,1,1350,90,5};
+                    A.focus=3;
+                }
+            }
+            if(CaptureIndex>=19 && CaptureIndex<=23)
+            {
+                A.schedule.annualKWh=2800.;
+                A.schedule.items.clear();
+                A.refresh();
+                if(CaptureIndex==19) { A.begin(Cfg); Family=A.pending; }
+                else { A.pending=Family; A.change(Flow::Busy); }
+                if(CaptureIndex==23) Family.Reset();
+            }
+            if(CaptureIndex==24) A.begin(Cfg);
+        }
+        if((CaptureIndex>=7 && CaptureIndex<=10) || CaptureIndex==14)
+        {
+            if(!A.ready()) {StopCapture(TEXT("Advisor usage invalid"));return;}
+            if((CaptureIndex==8 || CaptureIndex==14) && Example)
+            {
+                A.pending=Example;
+                A.change(Flow::Busy);
+                if(CaptureIndex==14) Example.Reset();
+            }
+            else A.begin(Cfg);
+        }
+        if(CaptureIndex==11 || CaptureIndex==12) {SettingsOpen=true; InfoOpen=CaptureIndex==12;}
+    }
+    if(CaptureGroup==9)
+    {
+        AppView=6;
+        const int Offers=Session.upgradeCount();
+        for(UpgradeChoice=0;UpgradeChoice<Offers;++UpgradeChoice)
+        {
+            const auto Trial=Session.upgradeOffer(UpgradeChoice);
+            if(Trial.pair() && Trial.unit==(Session.cfg.unit==2?2:solar::solarbankMaxUnit) && Trial.dock==0) break;
+        }
+        if(UpgradeChoice==Offers) {StopCapture(TEXT("Power Dock offer not found"));return;}
+        UpgradeConfirm=CaptureIndex==1;
+        if(CaptureIndex>=2)
+        {
+            using Phase=solar::UpgradePhase;
+            const Phase Targets[]={Phase::Unpack,Phase::Place,Phase::Reconnect,Phase::Done};
+            const Phase Handover[]={Phase::Delivery,Phase::Unpack,Phase::Unpack,Phase::Place,
+                Phase::Reconnect,Phase::Reconnect,Phase::Reconnect,Phase::Test,Phase::Done};
+            const Phase Target=CaptureIndex>=13?Handover[CaptureIndex-13]:Targets[FMath::Min(CaptureIndex-2,3)];
+            if(!Session.orderUpgrade(UpgradeChoice,&Life)) {StopCapture(TEXT("Dock checkout failed"));return;}
+            for(int I=0;Session.upgrade.phase!=Target;++I)
+                if(I>=16 || !Session.nextUpgrade(Life)) {StopCapture(TEXT("Dock installation failed"));return;}
+            if((CaptureIndex==4 || CaptureIndex==18 || CaptureIndex==19) && !Session.nextUpgrade(Life))
+            {StopCapture(TEXT("Dock link failed"));return;}
+            UpgradeT=(CaptureIndex==14 || CaptureIndex==17 || CaptureIndex==18)?0.:CaptureIndex==13?.9:.82;
+            if(CaptureIndex==17 || CaptureIndex==18)
+            {
+                double PlugX=0.,PlugY=0.;
+                if(!solarupgrade::plugPoint(*this,PlugX,PlugY) || !solarupgrade::plugHit(*this,PlugX,PlugY) ||
+                   solarupgrade::plugHit(*this,PlugX+50.,PlugY))
+                {StopCapture(TEXT("Loose plug not reachable"));return;}
+                UE_LOG(LogTemp,Display,TEXT("SolarCapture handover plug=%d x=%.2f y=%.2f"),Session.upgrade.links+1,PlugX,PlugY);
+            }
+            if(CaptureIndex==5 && !Session.cfg.maxDocked())
+            {StopCapture(TEXT("Dock commissioning failed"));return;}
+            if(CaptureIndex>=6 && CaptureIndex<=12)
+            {
+                if(!Session.nextUpgrade(Life)) {StopCapture(TEXT("Dock operation failed"));return;}
+                AppView=solarphone::liveView;
+                PhoneUI.open();
+                PhoneUI.select(1);
+                if(!PhoneUI.canCompare(Session,&Life)) {StopCapture(TEXT("Dock replay unavailable"));return;}
+                auto& Draft=PhoneUI.power;
+                Draft.open(Session.cfg);
+                Draft.dock=CaptureIndex!=9;
+                if(CaptureIndex==7 || CaptureIndex==8)
+                {
+                    Draft.held=0;
+                    Draft.point(Session.cfg,solarphone::powerTrack(0).x);
+                    Draft.held=1;
+                    Draft.point(Session.cfg,solarphone::powerTrack(1).center());
+                    Draft.held=-1;
+                }
+                if((CaptureIndex>=8 && CaptureIndex<=10) || CaptureIndex==12)
+                {
+                    Draft.apply(Session,&Life);
+                    PhoneUI.compareGrid=true;
+                    PhoneUI.gridRow=2;
+                }
+            }
+        }
+    }
+    else if(CheckHouse)
+    {
+        if(CaptureIndex<=8) AppView=6;
+        if(CaptureIndex==4) UpgradeGuide=true;
+        if(CaptureIndex==5 || CaptureIndex==6)
+        {
+            UpgradeChoice=solar::moveOfferIndex;
+            UpgradePlan=solar::movePanelScreen;
+            UpgradePanelSlot=0;
+            if(!Session.switchInstalled(0,solar::Site::Balcony))
+            { StopCapture(TEXT("Cannot move panel to balcony")); return; }
+            if(CaptureIndex==6)
+            {
+                UpgradeConfirm=UpgradeComparing=true;
+                if(TestBench.openUpgrade(Session,Life,AppView,UpgradeChoice,-1)) OpenTestBench();
+            }
+        }
+        if(CaptureIndex==7) Session.upgrade.swapCatalog=true;
+        if(CaptureIndex>=8 && CaptureIndex<=10)
+        {
+            AuxiliaryChoice={2,1,3,1};
+            const auto Draft=solar::auxiliary::plan(Session,AuxiliaryChoice,&Life);
+            if(!Draft.ready() || (CaptureIndex!=8 && !solar::auxiliary::install(Session,Life,Draft.order)))
+            { StopCapture(TEXT("Cannot prepare second inverter")); return; }
+            AuxiliaryOpen=CaptureIndex==8;
+        }
+    }
     CaptureWithHud=!Study && (Film || View==solar::photo::View::Plan || Shot>=4);
     PlanningFace=CaptureWithHud?Session.cfg.workFace():solar::Face::Auto;
     Rebuild();
@@ -532,6 +955,72 @@ void ASolarPawn::SetCaptureFrame()
     }
 
 
+    if(CaptureGroup==9 && (CaptureIndex<=5 || CaptureIndex>=13))
+    {
+        ASolarSet::UpgradeCamera(*this,Eye,Look);
+        CaptureFov=CaptureIndex>=13?52.f:65.f;
+        if(CaptureIndex==5 || CaptureIndex==21)
+        {
+            const auto& House=Session.cfg;
+            const auto Site=House.unitAt(0.,House.stationOffset(1)*.5,35.);
+            const FVector Aim(Site.x,Site.y,Site.z);
+            Eye=Aim+FVector(-221.,-36.,75.);
+            Look=(Aim-Eye).Rotation();
+            CaptureWithHud=false;
+        }
+    }
+    if(CaptureGroup==7 && CaptureIndex>=9)
+    {
+        CaptureWithHud=false;
+        const auto& Building=Session.cfg;
+        const double FrontX=Building.house().front;
+        const auto PointAt=[&](FVector Camera,FVector Target,float Fov)
+        {
+            Eye=Camera;
+            Look=(Target-Camera).Rotation();
+            CaptureFov=Fov;
+        };
+        if(CaptureIndex==9) PointAt({FrontX-1450.,-650.,960.},{FrontX+150.,0.,425.},54.f);
+        if(CaptureIndex==10) PointAt({FrontX-500.,-530.,520.},{FrontX-90.,0.,330.},51.f);
+        if(CaptureIndex==11) PointAt({FrontX-990.,-524.,355.},{FrontX,-301.,302.},61.f);
+        if(CaptureIndex==17) PointAt({FrontX-990.,-524.,355.},{FrontX,-301.,302.},61.f);
+        if(CaptureIndex==18) PointAt({FrontX-510.,-644.,202.},{FrontX,-422.,166.},53.f);
+        if(CaptureIndex==19) PointAt({FrontX-704.,-756.,933.},{FrontX+108.,-156.,640.},60.f);
+        if(CaptureIndex==12) PointAt({-1750.,-160.,300.},{-2215.,-58.,295.},48.f);
+        if(CaptureIndex==13 || CaptureIndex==14)
+        {
+            Session.ac.slide=CaptureIndex==13?0.:1.;
+            WorkerHands->SetActorHiddenInGame(false);
+            WorkerHands->ACConnection(Session);
+            const solar::ACFrame LensAC(WorkView);
+            Eye={LensAC.eye.x,LensAC.eye.y,LensAC.eye.z};
+            Look=FVector(LensAC.forward.x,LensAC.forward.y,LensAC.forward.z).Rotation();
+            CaptureFov=float(solar::acview::fov);
+        }
+        if(CaptureIndex==15 || CaptureIndex==16)
+        {
+            extern bool SolarPaintPortrait(ASolarSet&,int,int,int);
+            const bool Thin=CaptureIndex==16;
+            const FVector Pivot(-438.,62.,150.);
+            Installed->SetActorLocationAndRotation(Pivot,FRotator::ZeroRotator);
+            Installed->SetActorHiddenInGame(false);
+            if(!SolarPaintPortrait(*Installed.Get(),3,Thin?3:1,0))
+            { StopCapture(TEXT("Cannot inspect module plug")); return; }
+            const FVector Target=Pivot+(Thin?FVector(-1.28,-41.,21.):FVector(.42,-36.,7.));
+            PointAt(Target+FVector(Thin?-36.:36.,-11.,5.),Target,38.f);
+        }
+    }
+    if(CaptureGroup==10 && ((CaptureIndex>=2 && CaptureIndex<8) || CaptureIndex==11 || CaptureIndex>=15)) CaptureFov=64.f;
+    if(CaptureGroup==12 && CaptureIndex>=15 && CaptureIndex<=17) CaptureFov=65.f;
+    if(CaptureGroup==12 && CaptureIndex>=10 && CaptureIndex<=12)
+    {
+        const bool GardenShot=CaptureIndex==10;
+        const double WallX=Session.cfg.house().front;
+        Eye=GardenShot?FVector(-2020.,0.,494.):FVector(WallX-670.,-55.,157.);
+        Look=((GardenShot?FVector(-850.,0.,292.):FVector(WallX,0.,150.))-Eye).Rotation();
+        CaptureFov=GardenShot?73.f:65.f;
+        CaptureWithHud=false;
+    }
     if(Study) StudyFrame();
     SetActorLocationAndRotation(Eye,Look);
     CaptureFile.Reset();
@@ -723,6 +1212,56 @@ void ASolarPawn::TickCapture()
         StopCapture(TEXT("Timed out waiting for rendering."));
         return;
     }
+    if(CaptureGroup==8 && CaptureIndex!=19 && solaradvice::ui.view==solaradvice::Screen::Busy)
+    {
+        auto& A=solaradvice::ui;
+        if(!A.poll()) return;
+        UE_LOG(LogTemp,Display,TEXT("SolarCapture offers=%d best=%d load=%.3f"),int(A.pending->result.options.size()),A.selection,A.pending->result.loadKWh);
+        if(CaptureIndex==8)
+        {
+            const auto& Options=A.pending->result.options;
+            for(int I=0;I<int(Options.size());++I)
+                if(Options[I].build.storage()>0. && !Options[I].uncertain)
+                { A.selection=I; A.overview=false; A.change(solaradvice::Screen::Months); break; }
+        }
+        if(CaptureIndex==21 && A.pending->result.pickCount) A.choosePick(0);
+        if(CaptureIndex==22 && A.pending->result.pickCount)
+        {
+            const auto& Options=A.pending->result.options;
+            const auto& Last=Options[A.pending->result.picks[A.pending->result.pickCount-1]];
+            A.panelFilter=Last.build.count;
+            A.capacityFilter=int(std::lround(Last.build.storage()));
+            A.yearFilter=FMath::CeilToInt(Last.years);
+            A.filter();
+            if(!A.pending->result.pickCount) {StopCapture(TEXT("Missing filtered offer"));return;}
+        }
+        if(CaptureIndex==23 || CaptureIndex==9)
+        {
+            A.capacityFilter=0;
+            A.filter();
+            if(!A.pending->result.pickCount) {StopCapture(TEXT("Missing PV-only offer"));return;}
+        }
+        if(CaptureIndex==14)
+        {
+            A.overview=false;
+            const auto& Options=A.pending->result.options;
+            for(int I=0;I<int(Options.size());++I)
+                if(Options[I].priorCents>=0 && Options[I].build.count==4 && Options[I].build.panel==0)
+                { A.selection=I; break; }
+        }
+        StableFrames=0;
+    }
+    if(CaptureGroup==7 && CaptureIndex>=6 && CaptureIndex<=8 && Now-CaptureStart<16.) return;
+    if(CaptureGroup==9 && CaptureIndex<=1 && Now-CaptureStart<12.) return;
+    if(CaptureGroup==9 && CaptureIndex>=6 && CaptureIndex<=12 && PhoneUI.compareGrid)
+    {
+        const auto* Year=solarreturns::GridYear(*this);
+        if(!Year) return;
+        if(!Year->valid || Year->count!=3) {StopCapture(TEXT("Dock year failed"));return;}
+        if(Year->rows[2].gridChargeKWh<=0.) {StopCapture(TEXT("No smart charging in Dock reference year"));return;}
+        if(StableFrames==0) UE_LOG(LogTemp,Display,TEXT("SolarCapture tariff %d charge=%.2f cost=%.2f saving=%.2f"),
+            CaptureIndex,Year->rows[2].gridChargeKWh,Year->rows[2].costEuro,Year->rows[2].savedEuro);
+    }
     const auto* Client=GetWorld()->GetGameViewport();
     if(!Client || !Client->Viewport || !GetController() || Client->Viewport->GetSizeXY().X<=0 ||
        Client->Viewport->GetSizeXY().Y<=0 || FScreenshotRequest::IsScreenshotRequested()) return;
@@ -745,7 +1284,8 @@ void ASolarPawn::TickCapture()
         ReadySince=Now;
         StableFrames=16;
     }
-    const bool Catalogue=CaptureGroup==3 || CaptureGroup==4 || CaptureGroup==5;
+    const bool Catalogue=CaptureGroup==3 || CaptureGroup==4 || CaptureGroup==5 ||
+        (CaptureGroup>=10 && !(CaptureGroup==10 && CaptureIndex==8)) || (CaptureGroup==8 && CaptureIndex>=15);
     if(Cut && (Now-ReadySince<(Catalogue?1.:3.) || StableFrames<(Catalogue?32:80))) return;
     const FString Name=Study?FString::Printf(TEXT("werk-%04d.png"),CaptureIndex):Film?FString::Printf(TEXT("truck-%04d.png"),CaptureIndex):CaptureLabel+TEXT(".png");
     CaptureFile=FPaths::Combine(CaptureFolder,Name);

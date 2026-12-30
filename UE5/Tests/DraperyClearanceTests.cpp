@@ -1,5 +1,5 @@
-// Curtain panels behind the recessed windows: SolarDrapery.h against the
-// layers of the opening. Depths as in FSolarPainter::FurnishOpening.
+// Curtain panels behind recessed and flat windows. Depths as in
+// FSolarPainter::FurnishOpening and FSolarPainter::Window.
 //   clang++ -std=c++20 -O0 -ISource/Solarwerk Tests/DraperyClearanceTests.cpp
 #include "SolarDrapery.h"
 #include <cassert>
@@ -7,8 +7,51 @@
 #include <cstdio>
 #include <initializer_list>
 
+static void flatWindows()
+{
+    namespace d=solar::drapery;
+    assert(d::FlatThickness>=2. && d::FlatBacking>0.);
+    assert(d::FlatDepth-d::FlatThickness*.5>d::FlatBacking);
+    assert(d::FlatDepth+d::FlatThickness*.5<d::SashGlass);
+    int hung=0,open=0;
+    // Side rooms, gables, dormers, detached and semi-detached houses.
+    for(double w:{96.,103.,121.,131.,143.,144.,147.})
+        for(double h:{88.,110.,112.,141.,152.,164.,230.})
+            for(bool bar:{false,true})
+                for(bool close:{false,true})
+                    for(int room=0;room<200;++room)
+                        for(double side:{-1.,1.})
+                        {
+                            const double clearH=h-15.,clearW=w-15.;
+                            const double top=bar || h>216.?h*.253-4.2:clearH*.5;
+                            const auto p=d::hangFlat(clearW,clearH,top,room,side,close);
+                            assert((p.strips==0)==(close && room%5==1));
+                            if(!p.strips) { ++open; continue; }
+                            ++hung;
+                            const int folds=2+(room+(side>0.?room/3:1))%(w<130.?3:5);
+                            assert(p.strips==(close?2*folds:1));
+                            assert(std::abs(p.strips*p.width-folds*5.2)<1.e-9);
+                            assert(p.width>=2. && p.height>=2.);
+                            assert(p.lift-p.height*.5>=-clearH*.5+d::Edge-1.e-9);
+                            assert(p.lift+p.height*.5<=top-d::Edge+1.e-9);
+                            double last=clearW*.5-d::Edge;
+                            for(int j=0;j<p.strips;++j)
+                            {
+                                const double c=side*(p.centre+j*p.step);
+                                assert(c+p.width*.5<=last+1.e-9);
+                                last=c-p.width*.5;
+                                assert(last>=d::Post-1.e-9);
+                            }
+                        }
+    assert(!d::hangFlat(12.,60.,30.,2,1.,false).strips);
+    assert(!d::hangFlat(80.,60.,-29.,2,1.,true).strips);
+    std::printf("Flat windows: %d panels hung, %d drawn back; %.2f cm to glass, %.2f cm to backing\n",
+                hung,open,d::SashGlass-d::FlatDepth-d::FlatThickness*.5,d::FlatDepth-d::FlatThickness*.5-d::FlatBacking);
+}
+
 int main()
 {
+    flatWindows();
     namespace d=solar::drapery;
     // The layers stand in this order, each with room for the folds.
     assert(d::GlassBack>d::FrameBack && d::FrameBack>d::Depth && d::Depth>d::LedgeDepth && d::LedgeDepth>d::SilhouetteFront);

@@ -43,7 +43,7 @@
         }
     };
     FWallJoinery* Joinery=nullptr;
-    static constexpr double WindowSetback=17.,RoomBack=46.,SashGlass=3.05;
+    static constexpr double WindowSetback=17.,RoomBack=46.,SashGlass=solar::drapery::SashGlass;
 
     // Window leaves, seals, aluminium sills and compact roll shutters. The
     // façade dimensions also define the openings excluded by the planner.
@@ -110,22 +110,28 @@
         const bool Fanlight=Transom || H>216.;
         const double Cross=H*.253,Lower=Cross-4.2,Upper=Cross+4.2;
         const double PaneWidth=(ClearW-10.)*.5;
+        // Neighbours have solid walls. Fit a single clear sheet over the
+        // lower opening and move the coloured backing behind the cloth.
+        // A missing lens leaves the original opaque pane, with no cloth
+        // attached to the outside of it.
+        const double PaneTop=Fanlight?Lower:ClearH*.5;
+        const auto Left=solar::drapery::hangFlat(ClearW,ClearH,PaneTop,Room,-1.,Close);
+        const auto Right=solar::drapery::hangFlat(ClearW,ClearH,PaneTop,Room,1.,Close);
+        const bool Glazed=!Recessed && (Left.strips || Right.strips) && FitWindowGlass(
+            FVector(X+(EndWall?0.:Sign*SashGlass),Y+(EndWall?Sign*SashGlass:0.),Z+(PaneTop-ClearH*.5)*.5),
+            FVector(PaneTop+ClearH*.5,ClearW,1.),FRotator(-90.,Facing,0.).Quaternion());
         Solid(5.14,0.,0.,10.,ClearH,Rubber);
         for(double Side:{-1.,1.})
         {
             const double V=Side*(PaneWidth*.5+5.);
-            auto Pane=[&](double Bottom,double Top)
-            {
-                if(!Recessed) Solid(SashGlass,V,(Top+Bottom)*.5,PaneWidth,Top-Bottom,GlassTone);
-            };
+            if(!Recessed) Solid(Glazed?solar::drapery::FlatBacking:SashGlass,V,(PaneTop-ClearH*.5)*.5,
+                                PaneWidth,PaneTop+ClearH*.5,GlassTone);
             if(Fanlight)
             {
-                Pane(-ClearH*.5,Lower);
-                Pane(Upper,ClearH*.5);
+                if(!Recessed) Solid(SashGlass,V,(ClearH*.5+Upper)*.5,PaneWidth,ClearH*.5-Upper,GlassTone);
                 Solid(5.31,V,Cross,PaneWidth,8.4,Rubber);
                 Block(5.97,V,Cross,1.56,PaneWidth-.4,5.3,Frame);
             }
-            else Pane(-ClearH*.5,ClearH*.5);
         }
         Block(5.6,0.,0.,2.55,7.8,H-9.,Frame);
         if(Close)
@@ -148,25 +154,16 @@
                 Fold(10.57,Side*(W*.5-3.06),0.,.88,.9,H-4.5,Frame,0.,-Handed*42.);
                 Fold(6.75,Side*3.76,0.,.72,.8,H-10.,Frame,0.,Handed*42.);
             }
-            // The one-piece wall on neighbouring houses only needs a
-            // distant hint of the cloth. Recessed rooms use a curved mesh.
-            const int Folds=2+(Room+(Side>0.?Room/3:1))%(W<130.?3:5);
-            const bool Linen=Room%3!=0;
-            const double Drop=Fanlight?Lower+ClearH*.5-.16:ClearH;
-            const double Hem=(Drop-ClearH)*.5;
-            // Some rooms have the curtains completely drawn back. Alternate
-            // the two fabric normals in the reveal instead of printing stripes.
-            const int Drawn=Recessed || (Close && Room%5==1)?0:Folds;
-            for(int J=0;J<Drawn;++J)
+            if(Glazed)
             {
-                const double V=Side*(W*.5-9.9-J*5.2);
-                if(Close)
+                const auto& Cloth=Side<0.?Left:Right;
+                const bool Linen=Room%3!=0;
+                for(int J=0;J<Cloth.strips;++J)
                 {
-                    const double Twist=Side*Sign*(EndWall?-1.:1.)*(J%2?14.:17.);
-                    Fold(5.26,V+Side*1.3,Hem,.32,2.74,Drop,Linen?0x777e7a:0x40525d,0.,Twist);
-                    Fold(5.26,V-Side*1.3,Hem,.32,2.74,Drop,Linen?0x9d9e91:0x5b6b70,0.,-Twist);
+                    const int Tone=J%2?(Linen?0x9d9e91:0x5b6b70):(Linen?0x777e7a:0x40525d);
+                    Block(solar::drapery::FlatDepth,Cloth.centre+J*Cloth.step,Cloth.lift,
+                          solar::drapery::FlatThickness,Cloth.width,Cloth.height,Tone);
                 }
-                else Block(4.9,V,Hem,.55,5.2,Drop,Linen?0x777e7a:0x40525d);
             }
             if(Close && !Recessed && !EndWall && Side>0.)
             {
@@ -227,8 +224,8 @@
         using namespace solarpaint;
         if(B.upperFloor())
         {
-            for(double Y:{-277.,12.,279.,468.}) Window(Home.front,Y,438.,138.,158.,false,false,false,false,true,&Exterior);
-            for(double Y:{-349.,-77.,246.}) Window(Home.back,Y,446.,147.,163.,true,false,false,false,true,&Exterior);
+            for(int I=0;I<=Home.frontWindows();++I) Window(Home.front,Home.frontBay(I),438.,138.,158.,false,false,false,false,true,&Exterior);
+            for(double Y:{Home.rearBay(),-77.,246.}) Window(Home.back,Y,446.,147.,163.,true,false,false,false,true,&Exterior);
             const bool BeamFacade=B.design.material==5;
             const bool Siding=Joinery && !B.design.material && !B.design.facade;
             auto Course=[&](double A,double C)
@@ -242,9 +239,9 @@
                     Box(8.83,(A+C)*.5,292.7,.64,C-A,2.77,Zinc);
                 }
             };
-            Course(-ShellWidth*.5-2.,Siding?373.:ShellWidth*.5+2.);
-            if(Siding) Course(563.,ShellWidth*.5+2.);
-            for(double Y:{-277.,279.})
+            Course(-ShellWidth*.5-2.,Siding?Home.doorY()-95.:ShellWidth*.5+2.);
+            if(Siding) Course(Home.doorY()+95.,ShellWidth*.5+2.);
+            for(double Y:{Home.leftBay(),Home.rightBay()})
             {
                 // Keep the outside lip fixed and stop the trough in front
                 // of the folded sill. Only the two brackets reach the wall.
@@ -277,5 +274,5 @@
                 }
             }
         }
-        for(double Y:{-277.,12.,279.}) Window(Home.front,Y,154.,163.,181.,false,false,false,true,true,&Exterior);
+        for(int I=0;I<Home.frontWindows();++I) Window(Home.front,Home.frontBay(I),154.,163.,181.,false,false,false,true,true,&Exterior);
     }

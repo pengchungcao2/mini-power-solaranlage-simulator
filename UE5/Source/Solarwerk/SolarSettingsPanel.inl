@@ -30,8 +30,9 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     Round(248,70,944,724,30,rgb(0x1e3c5a,.14f));
     Round(248,64,944,722,28,rgb(0xffffff,.97f));
     Box(285,161,869,1,Edge);
-    DrawFace(285,93,Local(P.LanguageOpen?TEXT("Sprache auswählen"):P.InfoOpen?TEXT("Spielhinweise"):TEXT("Einstellungen")),
-        44,Snow,P.LanguageOpen?656:365,false,3);
+    const bool ContractOpen=solar::contract::editor.visible;
+    DrawFace(285,93,Local(ContractOpen?TEXT("Stromtarif"):P.LanguageOpen?TEXT("Sprache auswählen"):P.InfoOpen?TEXT("Spielhinweise"):TEXT("Einstellungen")),
+        44,Snow,P.LanguageOpen || ContractOpen?656:365,false,3);
     Round(957,109,48,26,7,rgb(0x16242e,.50f));
     Round(958.3f,110.3f,45.4f,23.4f,5.7f,rgb(0xffffff));
     DrawFace(981,114,TEXT("Esc"),15,Snow,40,true,1);
@@ -52,6 +53,7 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
         FaceTracking=0;
     };
     for(int D:{-1,1}) Line(ExitButton.center()-8,ExitButton.mid()-D*8,ExitButton.center()+8,ExitButton.mid()+D*8,2.4f,Snow);
+    #include "SolarContractPanel.inl"
     if(P.LanguageOpen)
     {
         for(int I=0;I<solartext::count;++I)
@@ -85,7 +87,7 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
         Note(517,TEXT("Geschäftsführer Yun Zhou   ·   Amtsgericht München HRB 229456   ·   USt-IdNr. DE310927020"));
         Note(546,TEXT("info@miniminipower.com   ·   +49 89 940056911"));
         Note(589,TEXT("Hinweise zu Lizenzen und Quellen stehen in NOTICES.txt und QUELLEN.txt."));
-        Label(285,done.y+15,TEXT("Solaranlage Simulator 2027   ·   1.008   ·   F2"),19,Soft,560);
+        Label(285,done.y+15,TEXT("Solaranlage Simulator 2027   ·   1.010   ·   F2"),19,Soft,560);
         Chip(done.x,done.y,done.w,done.h,TEXT("Verstanden"),true,false);
         return;
     }
@@ -157,8 +159,9 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     Option(picture(1),TEXT("Miniatur"),S.look==1);
     Label(picture(1).x+picture(1).w+16,631,TEXT("Kräftige Farben wie im Modellbau"),17,Soft,370);
     Option(reset,TEXT("Standardwerte"),P.SettingsRow==7);
-    LanguageChip(languageButton,S.language,P.SettingsRow==8);
-    Chip(done.x,done.y,done.w,done.h,TEXT("Fertig"),true,P.SettingsRow==9);
+    LanguageChip(solarcontractui::language,S.language,P.SettingsRow==8);
+    Option(solarcontractui::button,TEXT("Stromtarif"),P.SettingsRow==9);
+    Chip(done.x,done.y,done.w,done.h,TEXT("Fertig"),true,P.SettingsRow==10);
     // What the calculation takes into account. Blue is on.
     Caps(285,735,TEXT("Berechnung"),15.5f,106);
     Option(model(0),TEXT("Smart-Tarif"),solar::TestBench::smartTariffOn);

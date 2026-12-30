@@ -1,6 +1,7 @@
 // Native audit. CheckProductOverlaps.ps1 extracts the actual installed
 // geometry code. This adapter captures its primitives before batching.
 #include "ProductOverlapCases.h"
+#include "SolarConnector.h"
 #include "SolarTrialAC.h"
 #include <algorithm>
 #include <array>
@@ -16,6 +17,18 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+// The game clips duplicate finished cable runs before painting them.
+// Provide the small UE container surface used by FreshLeadRun so this
+// recorder exercises that exact path rather than omitting the cables.
+using int32=int;
+template<int> struct TInlineAllocator {};
+template<class K,class V> struct TPair { K Key; V Value; };
+template<class T,class Alloc=void> struct TArray : std::vector<T>
+{
+    int Num() const { return static_cast<int>(this->size()); }
+    template<class... Args> void Emplace(Args... args) { this->push_back(T{args...}); }
+    void RemoveAtSwap(int i) { (*this)[i]=this->back(); this->pop_back(); }
+};
 constexpr double UE_PI=3.14159265358979323846;
 struct FVector {
     double X=0,Y=0,Z=0;
@@ -71,6 +84,8 @@ const FQuat FQuat::Identity{};
 using FRotationMatrix=FQuat;
 namespace FCStringAnsi {int Strcmp(const char* x,const char* y){return std::strcmp(x,y);}}
 namespace FMath {
+double Min(double x,double y){return std::min(x,y);}
+double Max(double x,double y){return std::max(x,y);}
 double Atan(double x){return std::atan(x);}
 double Sqrt(double x){return std::sqrt(x);}
 template<typename T> T Lerp(T a,T b,double t){return a+(b-a)*t;}
@@ -190,7 +205,6 @@ struct Recorder {
         if(delta.Size()>=.01) Part((a+b)*.5,{d,d,delta.Size()},tone,FQuat::FromZ(delta),round?1:0);
     }
     void Ellipsoid(FVector p,FVector s,int tone){Part(p,s,tone,{},2);}
-    void UpgradePeer(const solar::Game&,FQuat,double,bool){throw std::runtime_error("paired upgrade outside fixture");}
     template<typename... T> void ReplacementGlove(T...){throw std::runtime_error("moving hands outside fixture");}
 #include "ProductGeometry.inl"
     void surroundings(const solar::Build& b){
@@ -490,9 +504,49 @@ void controls(){
     b.type=0;b.c={2.2,2.2,0.};b.q=FQuat(FVector::UpVector,.25*UE_PI);
     if(penetration(a,b).depth>0.)throw std::runtime_error("disjoint oriented solids");
 }
+void maxDockClearance(solar::Game& g)
+{
+    using namespace solar;
+    for(auto face:{Face::Ground,Face::Facade,Face::Roof,Face::Rear})
+    for(double side:{-1.,1.})
+    {
+        auto& b=g.cfg;
+        b=Build{Site::Tile,1,4,4};
+        b.resetPose();
+        b.peer=solarbankMaxUnit;
+        b.dock=0;
+        if(face==Face::Ground)b.mount={face,-250.,side*96.};
+        else if(face==Face::Facade)b.mount={face,298.,side*425.};
+        else {
+            const auto range=b.limits(face);
+            b.mount={face,(range.lo+range.hi)*.5,side*379.};
+        }
+        Recorder r;
+        r.Equipment(g,true);
+        // All three enclosures must be present. Their widths include
+        // the collars, covers and any other lateral projections.
+        std::map<std::string,std::pair<double,double>> width;
+        for(const auto& part:r.solids) {
+            if(part.group!="unit0" && part.group!="unit1" && part.group!="power-dock") continue;
+            auto& [lo,hi]=width.try_emplace(part.group,part.c.Y,part.c.Y).first->second;
+            const auto half=part.extents().Y;
+            lo=std::min(lo,part.c.Y-half);
+            hi=std::max(hi,part.c.Y+half);
+        }
+        if(width.size()!=3) throw std::runtime_error("missing 4 Pro, Power Dock or AE111 geometry");
+        const auto& hub=width.at("power-dock");
+        for(const auto key:{"unit0","unit1"}) {
+            const auto& body=width.at(key);
+            if(std::max(hub.first-body.second,body.first-hub.second)<4.2)
+                throw std::runtime_error("Power Dock too close to cabinet outlet");
+        }
+    }
+    std::cout<<"4 Pro + Power Dock + MAX: 8 mounted assemblies clear"<<std::endl;
+}
 int main(){
     controls();
     auto g=std::make_unique<solar::Game>();
+    maxDockClearance(*g);
     constexpr auto head="product,unit,map0,lab,ac,pack,packs,house,mount,";
     footClearance<<head<<"arm_part,obstacle,aabb_gap_lower_mm,status\n"<<std::fixed<<std::setprecision(5);
     trialClearance<<head<<"subject,obstacle,aabb_gap_lower_mm,separation_lower_mm,status,cab_lo_x_cm,cab_lo_y_cm,cab_lo_z_cm,"

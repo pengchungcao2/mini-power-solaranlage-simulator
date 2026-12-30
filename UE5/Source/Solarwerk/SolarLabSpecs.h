@@ -66,10 +66,10 @@ constexpr bool warranted(const Fact* f)
 // Capacity fade of a storage unit, research/spec/storage-aging-filled.md:
 // percent of the nominal capacity a year and per 100 equivalent full cycles.
 // The worse of the two counts, they do not add up. Equipment outside the
-// table takes the mean of the nine brands with written terms.
+// table takes separate brand means for calendar and cycle fade.
 struct Fade
 {
-    double year=3.069,cycles=.581;
+    double year=3.069,cycles=.574;
 };
 constexpr Fade fade(const Fact* f)
 {
@@ -231,7 +231,7 @@ template<class B> inline Sheet sheet(const B& b,int testW,int maxW,double tripIn
     set(9,maxW,maxW>0);
     if(model && model->euroEfficiency>0.) set(10,model->euroEfficiency);
     else if(b.map0()) set(10,mapSeries::model[b.map0Index()].efficiency);
-    set(11,spec.backupLimitW,spec.backupLimitW>0.);
+    set(11,b.hiBatteryX()?b.hb4020ACW:spec.backupLimitW,spec.backupLimitW>0.);
     const double wh=spec.storageWh;
     if(wh>0.)
     {
@@ -243,7 +243,7 @@ template<class B> inline Sheet sheet(const B& b,int testW,int maxW,double tripIn
         const auto* f=fact(storageId(b));
         set(14,f?f->floorPct:-1.,f && f->floorPct>=0.f);
         set(15,f?f->gridSharePct:-1.,f && f->gridSharePct>0.f);
-        set(16,sys.outW,sys.outW>0.);
+        set(16,b.hiBatteryX()?spec.batteryLimitW:sys.outW,sys.outW>0.);
         const double direct=spec.dcChargeW>0.?spec.dcChargeW:spec.acChargeW>0.?spec.acChargeW:0.;
         set(17,direct,direct>0.);
         set(18,unit.chargeW,unit.supported);

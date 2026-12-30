@@ -2,6 +2,7 @@
 
 #include "SolarModel.h"
 #include "SolarGridCharging.h"
+#include "SolarPowerSetting.h"
 
 // The phone is a controller for the existing installation. No duplicate
 // copy of any setting, meter, service ticket or household clock lives here.
@@ -23,6 +24,10 @@ constexpr Area adjust(int dir) { return {dir<0?95.f:455.f,468,51,48}; }
 constexpr Area slider{154,468,293,48},pause{423,467,83,44},action{95,551,411,59};
 constexpr Area history{110,550,381,69};
 constexpr Area savings{305,545,201,79};
+constexpr Area powerButton{364,148,132,34},powerCard{95,145,411,479};
+constexpr Area powerTrack(int i) { return {126,236.f+109*i,349,48}; }
+constexpr Area powerDock{110,422,381,44},powerReset{110,501,381,43},
+    powerCancel{110,555,179,52},powerApply{300,555,191,52};
 constexpr int windowDays(int period) { return period==1?7:period==2?30:0; }
 constexpr float dayCenter(int i,int days) { return history.x+history.w*(1.f-(i+.5f)/days); }
 
@@ -79,7 +84,7 @@ inline bool canBackup(const solar::Game& g,const solar::Life& l)
 }
 inline bool canAdjust(const solar::Game& g,const solar::Life& l)
 {
-    return l.active && !l.outage() && !l.pendingConnection() && !l.isolated && g.cfg.storage()>0.;
+    return l.active && !l.outage() && !l.pendingConnection() && !l.isolated && g.cfg.totalStorage()>0.;
 }
 // The completed year and its award have already settled. Start the new
 // household clock in the player's chosen preview mode, without touching
@@ -87,9 +92,59 @@ inline bool canAdjust(const solar::Game& g,const solar::Life& l)
 inline void startClock(solar::Game& g,solar::Life& l)
 {
     if(!g.finished() || l.active) return;
-    if(g.cfg.storage()>0.) g.settledPolicy=g.meter.policy;
+    if(g.cfg.totalStorage()>0.) g.settledPolicy=g.meter.policy;
     l.begin(g.cfg,g.settledPolicy,2027,1,1,9.);
 }
+
+// Draft edits stay on the phone until Apply. The right end follows the
+// hardware after a swap, without turning its current rating into a cap.
+struct Power
+{
+    bool visible=false,dock=false;
+    int focus=0,held=-1,limit[2]{};
+    static int maximum(const solar::Build& b,int i)
+    {
+        return int(std::floor(i?b.storageDischargeW():b.storageChargeW()));
+    }
+    static int minimum(int top) { return std::min(solar::powercontrol::minimumW,top); }
+    int value(int i,int top) const { return limit[i]?std::min(limit[i],top):top; }
+    void open(const solar::Build& b)
+    {
+        *this={};
+        visible=true;
+        dock=b.powerDock() && solar::powercontrol::tariffDock();
+        if(solar::powercontrol::input()) limit[0]=int(solar::powercontrol::charge(maximum(b,0)));
+        if(solar::powercontrol::output()) limit[1]=int(solar::powercontrol::discharge(maximum(b,1)));
+    }
+    void defaults() { limit[0]=limit[1]=0; dock=false; focus=0; held=-1; }
+    void step(const solar::Build& b,int dir,int increment)
+    {
+        if(focus==2) { if(b.powerDock()) dock=dir>0; return; }
+        const int top=maximum(b,focus);
+        const int next=std::clamp(value(focus,top)+dir*increment,minimum(top),top);
+        limit[focus]=next==top?0:next;
+    }
+    void point(const solar::Build& b,float x)
+    {
+        if(held<0) return;
+        const auto track=powerTrack(held);
+        const int top=maximum(b,held),low=minimum(top);
+        const float u=std::clamp((x-track.x)/track.w,0.f,1.f);
+        const int next=low+int(std::lround((top-low)*double(u)));
+        limit[held]=next==top?0:next;
+    }
+    void apply(solar::Game& g,solar::Life* l)
+    {
+        const auto before=solar::powercontrol::revision();
+        solar::powercontrol::set(limit[0],limit[1],dock && g.cfg.powerDock());
+        if(before!=solar::powercontrol::revision())
+        {
+            if(l) l->applyEnvironment(g.cfg);
+            else g.review.display(g.cfg,g.meter);
+        }
+        *this={};
+    }
+};
 
 enum class Destination { Stay, Close, Service, Start, Sun };
 struct State
@@ -100,6 +155,7 @@ struct State
     bool compareGrid=false,editEnd=false;
     int gridRow=0;
     solar::gridcharge::Window interval{};
+    Power power;
     Trend trend;
     void open()
     {
@@ -120,6 +176,7 @@ struct State
     void select(int p)
     {
         page=std::clamp(p,0,2);
+        power={};
         drag=scrub=compareGrid=false;
         trend.close();
     }
@@ -127,7 +184,7 @@ struct State
     // Changing it must never re-award or subtract coins for the settled year.
     bool setMode(solar::Game& g,solar::Life* l,int index,int target=-1)
     {
-        if(!g.finished() || g.cfg.storage()<=0. || index<0 || index>2) return false;
+        if(!g.finished() || g.cfg.totalStorage()<=0. || index<0 || index>2) return false;
         const auto next=solar::Policy(index);
         if(l)
         {
@@ -182,7 +239,7 @@ struct State
             for(int i=0;i<3;++i)
                 if(nav(i).hit(x,y)) { select(i); return Destination::Stay; }
             if(status.hit(x,y)) { select(2); return Destination::Stay; }
-            if(page==0 && policyHit && g.cfg.storage()>0.) { select(1); return Destination::Stay; }
+            if(page==0 && policyHit && g.cfg.totalStorage()>0.) { select(1); return Destination::Stay; }
             if(page==1)
             {
                 if(compareGrid)

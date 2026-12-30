@@ -50,8 +50,18 @@ void tables()
     // MS-A2: ten years or 6000 cycles to 70 %.
     const auto* ms=ls::fact("msa2");
     assert(ls::warranted(ms) && near(ls::health(ls::fade(ms),1.,3000.).share,.85));
-    // Outside the table: the mean of the brands with terms. Never below zero.
-    assert(!ls::fact("no-such-unit") && near(ls::fade(nullptr).year,3.069) && near(ls::fade(nullptr).cycles,.581));
+    // Manufacturer cycle endpoints calibrate the model only. No warranty floor.
+    for(const char* id:{"stream5000","streamac5000","streamultra","streamultrax","streamacpro","sf2400acplus"})
+    {
+        const auto* f=ls::fact(id);
+        assert(f && !ls::warranted(f));
+        const bool large=f->nominalWh==5024.f;
+        assert(f->specCycles==(large?10000.f:6000.f) && f->specFloorPct==(large?60.f:70.f));
+        assert(near(ls::health(ls::fade(f),0.,f->specCycles).share,large?.60:.70));
+        assert(near(ls::fade(f).year,3.069));
+    }
+    // Outside the table: the mean of each available set of brands. Never below zero.
+    assert(!ls::fact("no-such-unit") && near(ls::fade(nullptr).year,3.069) && near(ls::fade(nullptr).cycles,.574));
     assert(ls::health(ls::fade(nullptr),50.,0.).share==0. && ls::health(ls::fade(nullptr),-1.,-5.).share==1.);
     // Standby: the row of SolarStandby.h, the same figures the year charges.
     const auto idle=ls::standby(anker);
@@ -126,6 +136,45 @@ void sheets()
     assert(ls::best(all,2,0)==0);      // both have four inputs
     assert(ls::best(all,3,32)==(1<<2)); // SunEnergyXT fades a little slower
 }
+void hiBattery()
+{
+    using namespace solar;
+    Build b{Site::Flat,1,5,4};
+    b.resetPose();
+    b.pack=4;
+    auto bench=std::make_unique<TestBench>();
+    auto home=std::make_unique<Life>();
+    constexpr int charge[]={2000,4000,6000,6500};
+    for(int n=0;n<=3;++n)
+    {
+        b.packs=n;
+        const int output=n?2500:2000;
+        assert(b.pvLimitW()==4000. && b.installedACW()==800. && b.acLimitW()==800.);
+        assert(solarphone::Power::maximum(b,0)==charge[n] && solarphone::Power::maximum(b,1)==output);
+        const auto spec=b.spec();
+        assert(spec.batteryLimitW==output && spec.backupLimitW==output);
+        assert(spec.dcInputW==4000. && spec.dcChargeW==std::min(charge[n],4000));
+        assert(gridcharge::device(b).chargeW==output);
+        home->begin(b,Policy::Self,2027,6,1,13.);
+        assert(home->gridBatteryW()==800. && home->ratedBackupW()==output);
+        bench->open(b,Policy::Self,*home,false,0,2,0,1);
+        assert(bench->acMaximum(0)==2500 && !bench->requestAC(0,2600));
+        const auto chart=ls::sheet(b,800,bench->acMaximum(0));
+        assert(chart.cells[0].a==4 && chart.cells[1].a==4000. && chart.cells[2].a==1000.);
+        assert(chart.cells[8].a==800 && chart.cells[9].a==2500 && chart.cells[11].a==2500);
+        assert(chart.cells[16].a==output && chart.cells[17].a==spec.dcChargeW && chart.cells[18].a==output);
+        assert(bench->requestAC(0,2500) && bench->setup(0).acLimitW()==800.);
+        assert(bench->signAC(0,2500) && bench->setup(0).acLimitW()==2500.);
+        assert(bench->live(0).gridBatteryW()==output && home->gridBatteryW()==800. && b.acLimitW()==800.);
+        assert(bench->requestAC(0,800) && !bench->signedAC(0));
+        std::printf("HB-4020-X + %d: stack %d/%d W, PV %.0f W, grid charge %d W, plug 800 W, signed trial 2500 W.\n",
+            n,charge[n],output,spec.dcChargeW,output);
+    }
+    b.pack=3; // A mismatched pack does not raise either battery limit.
+    assert(b.storageChargeW()==2000. && b.storageDischargeW()==2000.);
+    b.unit=6; // HB-4020-AC is a different product with a paired microinverter.
+    assert(!b.hiBatteryX() && b.acLimitW()==800.);
+}
 void years()
 {
     // Three columns: SunEnergyXT with ageing, the same without, a bare inverter.
@@ -178,6 +227,7 @@ int main()
 {
     tables();
     sheets();
+    hiBattery();
     years();
     std::puts("PASS: data sheet lines, storage fade, standby and module degradation");
 }

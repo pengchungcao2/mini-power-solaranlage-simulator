@@ -46,6 +46,35 @@ RoomDevice fan(Face floor)
     a.end=0; a.endMinute=45;
     return a;
 }
+// A new plan must retain the exact approved placements on commissioning,
+// including at the enlarged free-play limits for each building type.
+void linkedRooms()
+{
+    int total=0;
+    for(Site site:{Site::Garden,Site::Tile,Site::Flat,Site::Fence,Site::Wall,Site::Balcony})
+    for(int model=0;model<=int(site==Site::Tile || site==Site::Flat);++model)
+    {
+        Build b{site,0,2,2};
+        b.housePlanned=true;
+        b.houseLarge=(b.roof() && model==0) || b.site==Site::Garden;
+        for(int w:{b.minWidthStep(),0,b.widthLimit()})
+        for(int z:{b.minDepthStep(),0,b.depthLimit()})
+        {
+            b.widthStep=w;
+            b.depthStep=z;
+            b.design={};
+            assert(b.dimensionsOK() && b.design.init(b) && b.design.valid(b));
+            if(b.style()!=4) assert(b.roomsFollowHouse());
+            Life live;
+            live.begin(b,self,2027,6,1,12.);
+            checkItems(live,b.design);
+            for(int i=0;i<live.items();++i)
+                assert(roomFits(b,live.apps,live.items(),i,live.apps[i]));
+            ++total;
+        }
+    }
+    std::printf("HouseLife: %d layouts retain collision-free furniture from planning to operation.\n",total);
+}
 void previewAndMeter()
 {
     for(const int style:{0,1,2,4})
@@ -234,6 +263,7 @@ int main()
     // The reference figures below describe conversion alone. The storage's
     // own draw has its own test, StandbyTests.
     solar::storagecycle::setOwnDrawEnabled(false);
+    linkedRooms();
     previewAndMeter();
     moveAndRestart();
     compare();

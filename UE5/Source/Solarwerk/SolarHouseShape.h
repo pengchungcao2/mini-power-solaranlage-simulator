@@ -36,7 +36,8 @@ struct ShellDrag
     double scale=1.,cosine=1.;
     Along along=Along::None;
     int first=0,count=0;          // steps of the pulled value ...
-    double reach[32]{};           // ... and the half width or run each gives
+    static constexpr int reaches=128;
+    double reach[reaches]{};      // ... and the half width or run each gives
     // Knob pull: pointer and value at the start, eaves-to-ridge run and rise.
     float startX=0.f,startY=0.f;
     int base=0;
@@ -48,7 +49,7 @@ struct ShellDrag
     void cancel() { grip=Grip::None; knob=-1; check=Check::OK; probe=-1; }
     long long key() const
     {
-        return ((((width+64LL)*128+(depth+64))*128+(height+64))*64+pitch)*512+heading;
+        return ((((width+64LL)*256+(depth+128))*128+(height+64))*64+pitch)*512+heading;
     }
 };
 }

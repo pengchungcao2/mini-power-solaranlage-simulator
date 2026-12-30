@@ -10,7 +10,7 @@ CityReading runCity(int city){
     b.city=city;b.roofAngle=30;b.headingDeg=0;b.resetPose();
     const auto spec=b.spec();
     assert(spec.count==4 && spec.watts==500 && spec.acLimitW==800. && spec.storageWh==5024.);
-    assert(spec.dcInputW==5000. && spec.dcChargeW==2512. && !spec.shadows.active());
+    assert(spec.dcInputW==5000. && spec.dcChargeW==2500. && !spec.shadows.active());
     for(int j=0;j<4;++j)assert(spec.inclination(j)==30 && spec.azimuth[j]==0);
     Life live;
     live.begin(b,Policy::Self,2027,1,1,0.);
@@ -31,11 +31,15 @@ CityReading runCity(int city){
     }
     assert(live.year==2028 && live.month==1 && live.day==1 && live.hour==0. && !live.incidents);
     const auto& t=live.total;
-    check(t.load,3200.);check(t.used+t.gridIn,3200.);check(t.unmet,0.);
+    // The meter includes the battery's own demand. Only the household's
+    // avoided grid purchases count towards its annual saving.
+    const double ownKWh=live.ownDrawWh*.001;
+    check(t.load,3200.+ownKWh);check(t.used+t.gridIn,3200.+ownKWh);check(t.unmet,0.);
     check(t.pv+t.discharge,t.used+t.charge+t.gridOut);
     check((live.acceptedWh-live.withdrawnWh)*.001,live.stored*.001);
     assert(live.acceptedWh<=t.charge*1000. && live.withdrawnWh>=t.discharge*1000.);
-    check(t.euro(),t.used*.3797);check(t.gridCost(),t.gridIn*.3797);
+    check(t.euro(),(t.used-ownKWh)*.3797);check(t.gridCost(),t.gridIn*.3797);
+    check(t.euro()+t.gridCost(),3200.*.3797);
     double before=0.,after=0.,extra=0.,err=0.;
     for(int m=0;m<12;++m){
         energy::MonthShape shape(spec,m);

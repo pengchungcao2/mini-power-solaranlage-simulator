@@ -8,7 +8,7 @@ void ASolarHUD::AccessGuide(const ASolarPawn& PlayerView)
     if(!PC || PlayerView.Inspect || G.ladderSet) return;
     const bool Pickup=G.step==solar::Step::Guard;
     const double Height=G.cfg.platform();
-    constexpr double Y=solar::ladderY;
+    const double Y=G.cfg.ladderSide();
     auto Project=[&](FVector Point,FVector2D& Screen)
     {
         return PC->ProjectWorldLocationToScreen(Point,Screen) &&

@@ -41,7 +41,7 @@ inline int equipmentCents(const Build& b)
 {
     // A wallet unlock is not a euro price for the simulated installation.
     if(b.labModel() || b.unit<0 || b.unit>=deviceCount) return -1;
-    int amount=devicePrice(b)+(b.unit==6?devicePrices[1]:0);
+    int amount=devicePrice(b)+(b.unit==6?devicePrices[1]:0)+meterprice::initial(b).extra;
     if(b.hasACStore()) amount+=acStores[b.acStore].cents;
     if(b.paired()) amount+=interconnects[b.dock].cents;
     for(int s=0;s<b.stationCount();++s)
@@ -106,6 +106,8 @@ class Cache
             return false;
         if((exact || !l.running) && (a.days!=l.days || a.hour!=l.hour || a.stored!=l.stored || a.ev.stored!=l.ev.stored))
             return false;
+        if(exact || !l.running)
+            for(int i=0;i<3;++i) if(a.auxStored(i)!=l.auxStored(i)) return false;
         for(int i=0;i<l.installed;++i)
             if(applianceKey(l.apps[i])!=applianceKey(a.apps[i])) return false;
         return true;
@@ -249,6 +251,12 @@ public:
            g.balanceCents!=g.receipt.remaining()-g.upgrade.spentCents) return {};
         capture(g.cfg,mode,&l);
         return report(g.receipt,g.upgrade.spentCents,l.total,project(g.cfg));
+    }
+    Delta auxiliary(const Game& g,Policy mode,const Life& l,const Build& next,int cents)
+    {
+        if(!next.hasAuxiliary() && !g.cfg.hasAuxiliary()) return {};
+        if(!g.cfg.totalStorage() && next.totalStorage()>0.) mode=Policy::Self;
+        return compare(g,mode,l,next,cents);
     }
     Delta upgrade(const Game& g,Policy mode,const Life& l,const UpgradeOffer& q)
     {

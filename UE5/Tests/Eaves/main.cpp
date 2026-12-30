@@ -326,6 +326,28 @@ int main(int argc,char** argv)
             // Parts of the second half of a pair belong to another owner.
             if(B.homeStyle==2) for(auto& r:P.R) if(r.c.Y>B.twinY()*.5+ (std::strcmp(r.tag,"setting")?0.:1e9)) r.owner=1;
             analyse(name,P.R,&H,0.);
+            if(B.canAddBalcony())
+            {
+                // Setting paints the house first. The retrofit may not
+                // pierce the troughs or the folded band under the windows.
+                B.balconyUnit=0;
+                const auto first=P.R.size();
+                P.ApartmentBalcony(B,false);
+                for(size_t i=first;i<P.R.size();++i)
+                {
+                    auto& rail=P.R[i];
+                    finish(rail);
+                    if(rail.hi.Z<=B.balconyDeck()) continue;
+                    for(size_t j=0;j<first;++j)
+                    {
+                        const auto& w=P.R[j];
+                        if(std::strcmp(w.tag,"roofwin") || w.lo.X>=rail.hi.X || w.hi.X<=rail.lo.X ||
+                           w.lo.Y>=rail.hi.Y || w.hi.Y<=rail.lo.Y || w.lo.Z>=rail.hi.Z || w.hi.Z<=rail.lo.Z) continue;
+                        std::fprintf(stderr,"%s balcony rail intersects window detail\n",name);
+                        return 1;
+                    }
+                }
+            }
         }
     }
     // ---- the neighbours' houses, as placed by Neighbourhood()

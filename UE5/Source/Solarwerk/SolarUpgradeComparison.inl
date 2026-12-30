@@ -1,7 +1,6 @@
 // Both columns use the asynchronous, same-household forecast already used by
 // checkout. Opening this view freezes the simulation and never orders a part.
 #include "SolarBranchText.inl"
-#include "SolarLabControls.h"
 void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
 {
     using namespace solarui;
@@ -21,7 +20,9 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     {
         Q.Offer=G.upgradeOffer(Pawn.UpgradeChoice);
         const auto& O=Q.Offer;
-        if(O.addPanel())
+        if(O.movesPanel())
+            Project=Local(TEXT("Modul versetzen"))+TEXT("   ·   ")+Local(Sites[int(O.site)]);
+        else if(O.addPanel())
             Project=FString::Printf(TEXT("%d × %s   ·   %s   ·   +%d Wp"),O.quantity,Modules[O.panel],
                                     Sites[int(O.site)],O.watts*O.quantity);
         else if(O.addAC())
@@ -181,7 +182,8 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
     }
     const bool MoreStorage=!Optimizer && Q.Offer.afterWh>Q.Offer.beforeWh && G.settledPolicy!=solar::Policy::Direct;
     const int Reserve=G.settledPolicy==solar::Policy::Reserve?L.reservePercent:10;
-    Label(46,724,MoreStorage?
+    Label(46,724,Q.Offer.replacesStorage() && L.backupStored()>Q.Offer.afterWh?
+        FString(TEXT("Die Startladung ist auf die neue Kapazität begrenzt. Haushalt und Wetter bleiben gleich.")):MoreStorage?
         FString::Printf(TEXT("Startladung in Wh, Haushalt und Wetter bleiben gleich. %d %% Reserve entsprechen %.0f Wh vorher und %.0f Wh nachher."),
             Reserve,Q.Offer.beforeWh*(Reserve*.01),Q.Offer.afterWh*(Reserve*.01)):
         FString(TEXT("Beide Varianten starten mit derselben Energiemenge in Wh und nutzen denselben Haushalt und Wetterverlauf.")),18,Soft,1341);

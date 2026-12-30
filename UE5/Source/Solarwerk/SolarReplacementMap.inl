@@ -137,7 +137,8 @@ if(Ready)
     right(265,TEXT("DC je Pol"),Num(DC*.01,2)+TEXT(" m"),Snow);
     right(294,TEXT("AC zum Anschluss"),ACRoute(SwapLead),Snow);
     right(323,TEXT("Gerät mit Zähler"),Euros(Price.priceCents-Price.cableCents),Snow);
-    right(352,TEXT("Altgerät   ·   50 %"),Euros(-Price.creditCents),Mint);
+    if(Price.creditCents) right(352,TEXT("Altgerät   ·   50 %"),Euros(-Price.creditCents),Mint);
+    else Label(1040,352,TEXT("Ohne Anrechnung des Altgeräts"),18,Soft,352);
     right(381,FString::Printf(TEXT("Neue DC-Paare   ·   %d"),Price.newRuns),Euros(Price.cableCents-ACCharge),Snow);
     right(410,ACCharge?TEXT("AC 15 m zusätzlich"):TEXT("AC-Leitung"),ACCharge?Euros(ACCharge):ACSummary(SwapLead),Snow);
     Box(1040,438,352,1,Edge);

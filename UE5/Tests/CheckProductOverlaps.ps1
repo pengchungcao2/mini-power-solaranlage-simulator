@@ -58,10 +58,12 @@ $device=ReadPainterSource 'SolarDevices.inl'
 $max=ReadPainterSource 'SolarMaxArt.inl'
 $ac=ExtractPainterBlock (ReadPainterSource 'SolarACStorage.inl') '// The AC branch' '// Show indoor work'
 $upgrade=ReadPainterSource 'SolarUpgradeScene.inl'
+$upgrade=AddPartScope $upgrade 'const bool AE=Dock==0;' 'Scope hub(*this,"power-dock");'
+$upgrade=AddPartScope $upgrade 'const int Dock=B.dock;' 'Scope dockSupport(*this,"dock-support");'
 $lead=ReadPainterSource 'SolarACScene.inl'
 $device=AddPartScope $device 'const int Id=Sample?' 'Scope body(*this,"unit"+std::to_string(MountedStation));'
-$device=AddPartScope $device 'auto Point=[&](double X,double Y,double Z){return P(B.unitAt(X,Y,Z));};' 'role="rack";'
-$device=AddPartScope $device 'SolarMaxUnit(Bottom,Rot,false,' 'role="unit0";'
+$device=AddPartScope $device 'auto Point=[&](double X,double Y,double Z){return P(DockedMax?' 'role="rack";'
+$device=AddPartScope $device 'SolarMaxUnit(Bottom,Rot,false,' 'role="unit"+std::to_string(MountedStation);'
 $device=AddPartScope $device 'const double RailTop=Plinth-' 'role="rack";'
 $device=AddPartScope $device 'UpgradeModule(At(UpgradePackX' '{Scope pack(*this,"pack"+std::to_string(I+1));'
 $device=AddPartScope $device 'Shift=Lift;' '}'
@@ -100,9 +102,9 @@ $ac=AddPartScope $ac 'if(Plug<0.)return;' 'role="cable-ac";'
 $ac=AddPartScope $ac 'if(B.solarbankMaxACStore()) ACStoreSupport(' 'role="rack-ac";'
 $header= @(
   ((ExtractPainterBlock $art 'void ClayPan(' 'if(Key<0)return;').Replace('int32 ','int ')+'}'),
-  (ExtractPainterBlock $upgrade 'static double UpgradeEase(' 'static double UpgradeHeight('),
+  (ExtractPainterBlock $upgrade 'static double UpgradeEase(' 'static FVector UpgradeGround('),
   (ExtractPainterBlock $upgrade 'void UpgradeLead(' '// The same port geometry'),
-  (ExtractPainterBlock $upgrade 'static int UpgradeBand(' 'void UpgradeDock('),
+  (ExtractPainterBlock $upgrade 'static FVector UpgradePort(' 'void UpgradeSkid('),
   (ExtractPainterBlock $art 'void JacketBeam(' '#include "SolarDevices.inl"'),
   $device,$ac,$lead.Substring($lead.IndexOf('void ACEquipmentLead('))
 )

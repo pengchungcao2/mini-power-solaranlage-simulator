@@ -12,6 +12,34 @@ namespace
 using namespace solar;
 using Text=std::string;
 int documents=0;
+Text readQuote(const Text& pdf)
+{
+    const auto start=pdf.find("%MPQUOTE1:")+10;
+    const auto size=pdf.find('\n',start)-start;
+    assert(start<32 && size<=16000 && size%4==0);
+    constexpr std::string_view table="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    Text body;
+    unsigned buffer=0,bits=0;
+    for(auto at=start;at<start+size && pdf[at]!='=';++at)
+    {
+        const auto digit=table.find(pdf[at]);
+        assert(digit<table.size());
+        buffer=(buffer<<6)|unsigned(digit);
+        bits+=6;
+        if(bits>=8)
+        {
+            bits-=8;
+            body+=char((buffer>>bits)&255);
+        }
+    }
+    assert(body.size()<=12000 && pdf.find(report::paper::quoteComment(body))!=Text::npos);
+    return body;
+}
+void blocked(const Text& body)
+{
+    assert(body.find("\nMPBLOCK1|")!=Text::npos && body.find("MPITEM1|")==Text::npos &&
+           body.find("MPEND1|")==Text::npos);
+}
 void contains(const Text& pdf,const Text& label)
 {
     double width=0.;
@@ -141,6 +169,67 @@ struct Fixture
         assert(g.balanceCents==funds-order.dueCents && g.upgrade.history.size()==history+1);
     }
 };
+void mappedInitial()
+{
+    Game g;
+    Life h;
+    g.cfg={Site::Balcony,0,0,2};
+    g.budgetCents=g.balanceCents=baseBudget;
+    g.plan(true);
+    assert(g.reviewOrder());
+    const auto sheet=report::materials(g,h);
+    check(sheet,"materials-mapped-initial.pdf",g.receipt.total,g);
+    const auto body=readQuote(sheet);
+    assert(body.starts_with("SOLARWERK / Erstinstallation\n"));
+    assert(body.find("Stäubli")!=Text::npos && body.find("€")!=Text::npos);
+    assert(body.ends_with("MPITEM1|51530527113563|2|27101\nMPITEM1|53638485508443|2|55103\n"
+        "MPITEM1|51372966871387|1|11016\nMPITEM1|47116850954587|1|51202\n"
+        "MPITEM1|47265970389339|4|31002\nMPEND1|5|10\n"));
+    assert(body==readQuote(report::materials(g,h,-1,-1,1)));
+    g.receipt.size--;
+    blocked(readQuote(report::materials(g,h)));
+    assert(!g.paid && g.balanceCents==baseBudget);
+    // Even when only the trailer would cross the cap, no item or end
+    // marker may survive. The UTF-8 amount and entire line stay intact.
+    const Text prefix="SOLARWERK / Erstinstallation\nSumme der geplanten Anlage: 42,00 €\n";
+    const Text tail="MPITEM1|51372966871387|1|11016\nMPEND1|1|1\n";
+    const auto full=prefix+Text(12000-prefix.size()-tail.size()-1,'x')+'\n';
+    assert(report::paper::quoteBody(full,tail)==full+tail);
+    const auto cut=report::paper::quoteBody(full+"ä\n",tail);
+    assert(cut==prefix+"Weitere Positionen siehe PDF.\nMPBLOCK1|TRUNCATED\n");
+}
+void mappedPanels()
+{
+    Game g;
+    Life h;
+    g.cfg={Site::Balcony,0,2,1};
+    g.budgetCents=g.balanceCents=baseBudget;
+    g.plan(true);
+    assert(g.reviewOrder());
+    // The recommended Gen 1 sensor isn't approved for automatic export.
+    // Its separate price must survive in the PDF, without a partial cart.
+    assert(g.selectMeter(meterchoice::Id::Solix) && g.receipt.groups[2]==83290);
+    const auto solo=readQuote(report::materials(g,h));
+    assert(solo.find("769,00 €")!=Text::npos && solo.find("63,90 €")!=Text::npos);
+    blocked(solo);
+    assert(g.approveOrder());
+    g.stage=Stage::Work;
+    g.step=Step::Finish;
+    h.begin(g.cfg,g.settledPolicy,2027,3,1,7.25);
+    h.running=false;
+    h.setInvestment(g.receipt.total,0);
+    assert(g.beginUpgrade() && g.setPanelSite(Site::Balcony) && g.setPanelQuantity(1));
+    const auto index=g.upgradeCount()-1;
+    const auto q=g.upgradeOffer(index);
+    assert(q.addPanel() && q.cableCents==3490+2*mc4Pair);
+    const auto pdf=report::materials(g,h,index);
+    check(pdf,"materials-mapped-panels.pdf",q.dueCents,g,g.receipt.total,&q);
+    const auto body=readQuote(pdf);
+    assert(body.substr(body.find("MPITEM1|"))=="MPITEM1|51530527113563|1|27101\n"
+        "MPITEM1|53638485508443|1|55103\nMPITEM1|47116850921819|1|51201\n"
+        "MPITEM1|47265970389339|2|31002\nMPEND1|4|5\n");
+    assert(g.upgradeOffer(index)==q && g.upgrade.history.empty());
+}
 void unavailableLead()
 {
     Game g;
@@ -168,6 +257,7 @@ void unavailableLead()
     for(int i=0;i<g.receipt.size;++i)
         assert(g.receipt.rows[i].kind!=Supply::AC && g.receipt.rows[i].kind!=Supply::BatteryAC);
     const auto pdf=report::materials(g,h);
+    blocked(readQuote(pdf));
     assert(pdf.starts_with("%PDF-1.4") && pdf.ends_with("%%EOF\n"));
     checkLeads(pdf,g);
     contains(pdf,report::paper::num(included.total*.01)+" €");
@@ -179,10 +269,25 @@ void hardware()
     Fixture f(0,2);
     auto& g=f.g;
     int ac=-1;
-    for(int i=0;i<g.upgradeCount();++i) if(g.upgradeOffer(i).addAC() && g.acStoreFits(i,&f.h)) { ac=i; break; }
+    for(int i=0;i<g.upgradeCount();++i) if(g.upgradeOffer(i).addAC() && g.acStoreFits(i,&f.h))
+    {
+        if(ac<0) ac=i;
+        const auto q=g.upgradeOffer(i);
+        if(q.acStore==1 || q.acStore==2)
+        {
+            const auto body=readQuote(report::materials(g,f.h,i));
+            assert(body.find(acStores[q.acStore].name)!=Text::npos);
+            assert(body.find("12210")==Text::npos && body.find("12003")==Text::npos);
+            blocked(body);
+        }
+    }
     f.quote(ac,"materials-ac.pdf","AC-Speicher",false);
     f.quote(f.find(2),"materials-swap.pdf","Gerätetausch");
-    f.quote(f.find(2,1),"materials-battery.pdf","Zusatzakku");
+    const auto pack=f.find(2,1);
+    const auto body=readQuote(report::materials(g,f.h,pack));
+    assert(body.starts_with("SOLARWERK / Erweiterung\n") && body.find("Bestand im Spiel")!=Text::npos);
+    assert(body.substr(body.find("MPITEM1|"))=="MPITEM1|50392702779739|1|10012\nMPEND1|1|1\n");
+    f.quote(pack,"materials-battery.pdf","Zusatzakku");
     f.quote(f.find(4,-1,0,1),"materials-pair.pdf","Weiteres Hauptgerät");
     f.quote(f.find(4,2,-1,1),"materials-peer.pdf","Zusatzakku");
     assert(g.panelLimit() && g.setPanelQuantity(1));
@@ -199,6 +304,13 @@ void hardware()
     const auto first=longList.find("%MPQUOTE1:")+10;
     const auto bytes=longList.find('\n',first)-first;
     assert(bytes>14000 && bytes<=16000 && bytes%4==0);
+    const auto truncated=readQuote(longList);
+    blocked(truncated);
+    assert(truncated.ends_with("\nWeitere Positionen siehe PDF.\nMPBLOCK1|TRUNCATED\n"));
+    assert(truncated.find("Nur die geplante Erweiterung")<truncated.find("Bestand im Spiel"));
+    std::ofstream out("materials-truncated.pdf",std::ios::binary);
+    out.write(longList.data(),std::streamsize(longList.size()));
+    assert(out);
 }
 void branchPrices(int initial)
 {
@@ -299,6 +411,22 @@ void huawei()
     std::printf("MAP0 list variants verified %d/20.\n",sets);
 }
 }
+static void meterKit()
+{
+    Game g;
+    Life h;
+    g.cfg={Site::Balcony,0,4,1};
+    g.budgetCents=g.balanceCents=baseBudget;
+    g.plan(true);
+    assert(g.reviewOrder() && g.receipt.groups[2]==149890);
+    const auto kit=readQuote(report::materials(g,h));
+    assert(kit.find("1.498,90 €")!=Text::npos && kit.find("73,90 €")==Text::npos);
+    blocked(kit);
+    assert(g.selectMeter(meterchoice::Id::ShellyPro) && g.receipt.groups[2]==146900+10290);
+    const auto separate=readQuote(report::materials(g,h));
+    assert(separate.find("1.469,00 €")!=Text::npos && separate.find("102,90 €")!=Text::npos);
+    assert(separate.find("1.498,90 €")==Text::npos);
+}
 int main()
 {
     // These checks follow the installation's exact trace: no ageing of storage or modules.
@@ -306,12 +434,15 @@ int main()
     assert(report::paper::quoteComment("A")=="%MPQUOTE1:QQ==\n");
     assert(report::paper::quoteComment("AB")=="%MPQUOTE1:QUI=\n");
     assert(report::paper::quoteComment("€")=="%MPQUOTE1:4oKs\n");
+    mappedInitial();
+    mappedPanels();
+    meterKit();
     unavailableLead();
     hardware();
     branchPrices(4);
     branchPrices(6);
     optimizer();
     huawei();
-    assert(documents==12);
-    std::printf("Material lists verified %d/12, including pending and purchased upgrades, neutral exports and rejected states.\n",documents);
+    assert(documents==14);
+    std::printf("Material lists verified %d/14, plus truncated import. Pending upgrades exclude stock.\n",documents);
 }

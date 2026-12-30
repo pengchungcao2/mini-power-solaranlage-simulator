@@ -68,20 +68,19 @@ void ReturnMicro(const solar::Build& B,FVector Base)
 // The housings are the coupler halves of the device leads (MC4Half in
 // SolarMicro.inl), so the part on the pallet is the part that is plugged
 // later: same cap nut, seal seam, polarity mark, arms and latch windows,
-// same matt swatches. 1.2 times their size is what the two rows of the
-// card hold side by side without touching.
+// same matt swatches. Fit the longer KST4 to the existing card.
 void LooseMC4(bool Plug,bool Fine)
 {
     using namespace solarpaint;
-    constexpr double Floor=.08,Scale=1.2,Gland=.4;
+    constexpr double Floor=.08,Scale=.86,Gland=.4;
     const double Row=Plug?1.15:-1.15;
     // The widest ring of either half rests a hair above the card.
-    const double AxisZ=Floor+1.67*.5*Scale+.012;
+    const double AxisZ=Floor+solar::connector::diameter*.5*Scale+.012;
     // KST4 is the wide shroud, KBT4 the nose between the two spring arms.
-    const bool Male=!Plug;
-    const FVector Face(Gland-HMSLength(Male)*Scale,Row,AxisZ);
+    const bool NoseHousing=!Plug;
+    const FVector Face(Gland-solar::connector::shoulder(NoseHousing)*Scale,Row,AxisZ);
     // Arms and windows lie flat, the moulded mark faces up.
-    MC4Half(Face,-FVector::ForwardVector,FVector::RightVector,Male,false,Scale,0,0,Male?1:-1);
+    MC4Half(Face,-FVector::ForwardVector,FVector::RightVector,NoseHousing,false,Scale,0,0,NoseHousing?1:-1,true);
 
     // Loose tin-plated copper contacts. The small pin and the larger
     // socket sleeve each have a retention collar and an open crimp barrel.
@@ -700,49 +699,56 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
             if(!Pair.Value.IsEmpty()) Set.ParkedPrefix.Add(Pair.Key,Pair.Value.Num());
     }
     };
-    Chassis();
-    const FQuat Gate(FVector::ForwardVector,-Pitch);
-    auto Deck=[&](double A,double D,double C,double W,double L,double H,int Tone){
-        Part(V(0,-5,Floor)+Gate.RotateVector(FVector(A,-D,C)),FVector(W,L,H),Tone,Gate);
-    };
-    for(int I=0;I<22;I++){
-        Deck(0,(I+.5)*11.,-2.8,238.,10.88,5.6,I==21?Gold:Zinc);
-        Deck(0,(I+.5)*11.,-5.66,225.,.7,.4,Iron);
+    // On handover the camera cuts to the owner's inspection view. Keep the
+    // pallet at exactly its last transform, without the lorry, jack or crew.
+    const bool Delivered=T>=1.;
+    if(Delivered)
+    {
+        Set.ParkedFloor=-1.;
+        Set.ParkedPrefix.Reset();
     }
-    for(int S:{-1,1}){
-        Deck(115.*S,121.,-2.6,6.,242.,5.7,Gold);
-        Deck(102.*S,121.,-5.65,5.,236.,.14,White);
-        for(int I=0;I<9;I++)Deck(102.*S,14.+I*26.,-5.78,4.,13.,.14,Red);
-    }
-    // Keep an already prepared load in the moving truck. Clearing the
-    // interior on departure discarded its render proxies, then rebuilt
-    // every batch together on the first frame of the tailgate animation.
-    // With no pre-roll (cold start or upgrade), retain the original reveal.
     const bool Cargo=T>=.222 || (Stream && Set.WorkModels.Contains(70));
-    const double Extension=Ease(T,.315,.407);
-    if(Extension>.001 || (Stream && Cargo)){
-        // The sliding section emerges from under the platform. Keep its
-        // ribs at a constant pitch, clipping just the last hidden rib.
-        const double Reach=112.*Extension;
-        for(int I=0;I<16;I++){
-            const double End=Reach-7.*I;
-            if(End<=.07){
-                if(!Stream) break;
-                // Park each hidden rib inside an existing steel section.
-                // A fixed instance count avoids clearing and rebuilding the
-                // whole gold/zinc batches sixteen times during extension.
-                const auto Inside=V(0.,-5.,Floor)+Gate.RotateVector(FVector(0.,-236.5,-2.8));
-                Part(Inside,FVector(.1),Zinc,Gate);
-                for(int S:{-1,1}) Part(Inside+FVector(S*111.,0.,0.),FVector(.1),Gold,Gate);
-                continue;
-            }
-            const double L=FMath::Min(End,7.),D=End-L*.5;
-            const double Fall=solartruck::PalletJack::RibFall(D,Drop);
-            Cb(0.,-247.-D,Floor-2.9-.5*Fall,237.,L-.06,5.8-Fall,Zinc);
-            for(int S:{-1,1}) Cb(S*115.,-247.-D,Floor-Fall,6.,L-.06,.45,Gold);
+    if(!Delivered)
+    {
+        Chassis();
+        const FQuat Gate(FVector::ForwardVector,-Pitch);
+        auto Deck=[&](double A,double D,double C,double W,double L,double H,int Tone){
+            Part(V(0,-5,Floor)+Gate.RotateVector(FVector(A,-D,C)),FVector(W,L,H),Tone,Gate);
+        };
+        for(int I=0;I<22;I++){
+            Deck(0,(I+.5)*11.,-2.8,238.,10.88,5.6,I==21?Gold:Zinc);
+            Deck(0,(I+.5)*11.,-5.66,225.,.7,.4,Iron);
         }
-        if(Extension>.001) Cb(0.,-247.-Reach,Floor-.2-5.5*Drop,237.,3.,.4,Gold);
-        else Part(V(0.,-5.,Floor)+Gate.RotateVector(FVector(0.,-236.5,-2.8)),FVector(.1),Gold,Gate);
+        for(int S:{-1,1}){
+            Deck(115.*S,121.,-2.6,6.,242.,5.7,Gold);
+            Deck(102.*S,121.,-5.65,5.,236.,.14,White);
+            for(int I=0;I<9;I++)Deck(102.*S,14.+I*26.,-5.78,4.,13.,.14,Red);
+        }
+        const double Extension=Ease(T,.315,.407);
+        if(Extension>.001 || (Stream && Cargo)){
+            // The sliding section emerges from under the platform. Keep its
+            // ribs at a constant pitch, clipping just the last hidden rib.
+            const double Reach=112.*Extension;
+            for(int I=0;I<16;I++){
+                const double End=Reach-7.*I;
+                if(End<=.07){
+                    if(!Stream) break;
+                    // Park each hidden rib inside an existing steel section.
+                    // A fixed instance count avoids clearing and rebuilding the
+                    // whole gold/zinc batches sixteen times during extension.
+                    const auto Inside=V(0.,-5.,Floor)+Gate.RotateVector(FVector(0.,-236.5,-2.8));
+                    Part(Inside,FVector(.1),Zinc,Gate);
+                    for(int S:{-1,1}) Part(Inside+FVector(S*111.,0.,0.),FVector(.1),Gold,Gate);
+                    continue;
+                }
+                const double L=FMath::Min(End,7.),D=End-L*.5;
+                const double Fall=solartruck::PalletJack::RibFall(D,Drop);
+                Cb(0.,-247.-D,Floor-2.9-.5*Fall,237.,L-.06,5.8-Fall,Zinc);
+                for(int S:{-1,1}) Cb(S*115.,-247.-D,Floor-Fall,6.,L-.06,.45,Gold);
+            }
+            if(Extension>.001) Cb(0.,-247.-Reach,Floor-.2-5.5*Drop,237.,3.,.4,Gold);
+            else Part(V(0.,-5.,Floor)+Gate.RotateVector(FVector(0.,-236.5,-2.8)),FVector(.1),Gold,Gate);
+        }
     }
     // Smooth wheel contact across the street, pavement and yard. No extra loading ramp.
     auto Ground=[&](const FVector& Point){
@@ -982,6 +988,7 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
         }
     }
     }
+    if(Delivered) return;
     // Long forks, tandem load rollers, steering wheels and a pump beneath the tiller.
     const auto Pivot=Track.Center+F*Yoke+Up*HingeH;
     auto JackAt=[&](double A,double D,double C){return Pivot+R*A+F*D+Up*C;};

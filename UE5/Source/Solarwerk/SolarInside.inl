@@ -93,33 +93,30 @@
             // Fixed kitchen. Removing a machine reveals a spare cabinet door.
             for(int I:{2,5}) if(!Occupied(I))
             {
-                Block(599.6,solar::controls[I].y,48.,3.1,59.3,75.,DoorTone);
+                Block(599.6,solar::controls[I].y,48.,2.8,59.3,75.,DoorTone);
                 Handle(598.,solar::controls[I].y,81.,32.);
             }
             Block(635.,-185.,5.,52.,300.,10.,Dark);
             Block(632.,-185.,48.,62.,300.,76.,DoorTone);
-            Block(630.,-185.,88.,68.,301.,4.,Oak);
+            Block(630.,-185.,88.,68.,299.8,4.,Oak);
             for(double Y:{-305.,-185.,-125.})
             {
                 const int N=Y==-185.?1:3;
                 for(int I=0;I<N;++I)
                 {
                     const double Span=76./N;
-                    Block(599.6,Y,10.+(I+.5)*Span,3.1,59.3,Span-.65,DoorTone);
+                    Block(599.6,Y,10.+(I+.5)*Span,2.8,59.3,Span-.65,DoorTone);
                     Handle(598.,Y,10.+(I+1.)*Span-5.,32.);
                 }
             }
-            // One plain splash panel. Sixty separate tiles were the busiest
-            // thing in the room.
-            Block(664.,-185.,123.,2.5,300.,65.,Sand);
-            for(double Y:{-305.,-245.,-65.})
+            // Stop the kitchen at the divider cut, keeping the bedroom in
+            // view. Only the splashback and lit shelf are below this plane.
+            Block(663.5,-185.,105.,3.,299.,30.,Sand);
+            for(double Y:{-305.,-245.})
             {
-                Block(647.,Y,182.,34.,59.5,58.,DoorTone);
-                Handle(630.,Y,159.,31.);
-                Block(633.,Y,152.,5.,53.,2.,Life.powered(4) && Life.apps[4].floor==Floor?Warm:Iron);
+                Block(654.,Y,122.,22.,59.5,4.,Oak);
+                Block(648.,Y,119.,5.,53.,2.,Life.powered(4) && Life.apps[4].floor==Floor?Warm:Iron);
             }
-            Block(641.,HY,148.,43.,59.,8.,Iron);
-            for(int K=-4;K<=4;++K) Block(619.,HY+5.*K,148.,1.2,2.,4.,Graphite);
             Block(625.,-185.,90.65,46.,50.,1.3,Alloy);
             Block(625.,-185.,91.4,38.,43.,.6,Iron);
             Block(625.,-185.,91.8,32.,36.,.34,Dark);
@@ -131,8 +128,8 @@
             // Laundry alcove with a front-loading washer and a slatted basket.
             Block(354.,-327.,76.,12.,156.,152.,Shell);
             Block(354.,-327.,153.,13.,156.,2.,Oak);
-            Block(298.,-252.,45.,116.,10.,90.,Shell);
-            Block(298.,-252.,91.,116.,10.,2.,Oak);
+            Block(294.,-252.,45.,108.,10.,90.,Shell);
+            Block(294.,-252.,91.,108.,10.,2.,Oak);
             Block(308.,-294.,42.,58.,61.,84.,DoorTone);
             Handle(279.,-294.,72.,36.);
             Block(308.,-324.,86.5,74.,134.,3.,Oak);
@@ -212,13 +209,17 @@
 
             // A stitched rug, a three-seat sofa with scattered cushions, and a
             // low oval table. The rug stays below the storage unit's rubber feet.
-            Block(255.,206.,.15,302.,294.,.3,Linen);
+            Block(255.,206.,.15,302.,250.,.3,Linen);
             for(double S:{-1.,1.})
             {
                 // One woven border. The fringe of 68 tufts is gone.
-                Block(255.+S*137.,206.,.323,2.1,278.,.039,Oat);
-                Block(255.,206.+S*137.,.345,278.,2.1,.04,Oat);
-                for(double X:{91.,165.}) Block(X,206.+S*102.,8.,8.,7.,16.,Timber);
+                Block(255.+S*137.,206.,.323,2.1,238.,.039,Oat);
+                Block(255.,206.+S*117.,.345,278.,2.1,.04,Oat);
+                for(double X:{91.,165.})
+                {
+                    const double Bottom=X>104.?.3:0.;
+                    Block(X,206.+S*102.,(16.+Bottom)*.5,8.,7.,16.-Bottom,Timber);
+                }
                 Block(128.,206.+S*109.,39.,99.,17.,50.,Cloth);
                 Beam(At(79.,206.+S*109.,64.),At(177.,206.+S*109.,64.),17.,Cloth,true);
             }
@@ -307,20 +308,17 @@
             }
             else
             {
-                Beam(Centre,Centre+Normal*.7,8.,Iron,true);
-                for(int S:{-1,1})
-                {
-                    const auto Pin=Centre+Rot.RotateVector(FVector(.7,S*1.6,0.));
-                    Beam(Pin,Pin+Normal*.35,1.3,Graphite,true);
-                }
+                // Use the installation insert on both the wall and floor.
+                // Its local X points into the box. Node remains the metered point.
+                const auto Mouth=Centre+Normal*1.25;
+                const auto InsertPose=Rot*FQuat(FVector::UpVector,UE_PI);
+                ACInsert(Mouth,InsertPose,false);
                 if(Linked)
                 {
-                    const auto Exit=Centre+Normal*8.;
-                    Beam(Centre,Exit,5.6,Graphite,true);
-                    Beam(Centre+Normal*2.,Centre+Normal*3.,5.9,Mint,true);
+                    const auto Exit=ACPlug(Mouth,InsertPose,0.,false);
                     const auto Bend=Exit+Rot.RotateVector(FVector(.2,0.,-9.));
                     Beam(Exit,Bend,1.15,Graphite,true);
-                    Beam(Bend,Bend-Normal*11.,1.15,Graphite,true);
+                    Beam(Bend,Node+Rot.RotateVector(FVector(-.5,0.,-9.)),1.15,Graphite,true);
                 }
             }
         }

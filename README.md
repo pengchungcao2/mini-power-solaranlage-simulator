@@ -1,6 +1,6 @@
 # Mini Power · Solaranlage Simulator 2027
 
-**版本 1.008**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
+**版本 1.010**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
 
 这是 Mini Power 的光伏安装与家庭储能模拟游戏。玩家可以按自己的住宅规划光伏系统，动手安装，再用相同的天气和用电条件比较不同设备组合，了解哪些投入可能省电、什么时候可能回本。项目含 Windows 三维版和可离线打开的网页版。
 
@@ -22,7 +22,9 @@
 
 ## 获取游戏
 
-在 Releases 选择对应版本。下载 Windows 压缩包后完整解压，运行 `Windows/Solarwerk.exe`。只想使用网页版可单独下载 HTML 后在现代桌面浏览器打开。源码压缩包不含已编译的 Windows 程序。切换版本前备份 `Windows/Solarwerk/Saved/SaveGames`，网页版在原浏览器导出存档。
+[1.010](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases/tag/1.010) 仅发布 Windows x64 版，附件为 `Mini-Power-1.010-Windows.zip` 和 `SHA256SUMS.txt`。下载 Windows 压缩包后完整解压，运行 `Windows/Solarwerk.exe`。如需离线网页版，请使用 [1.008](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases/tag/1.008) 的 HTML。源码压缩包不含已编译的 Windows 程序。切换版本前备份 `Windows/Solarwerk/Saved/SaveGames`，网页版在原浏览器导出存档。
+
+1.010 的附件可在下载目录执行 `Get-FileHash .\Mini-Power-1.010-Windows.zip -Algorithm SHA256`，与 `SHA256SUMS.txt` 中的值核对。包含离线 HTML 的整套备份核验脚本适用于此前的双平台发布包。
 
 游戏界面提供德语、英语、丹麦语、西班牙语、法语、匈牙利语、意大利语、荷兰语、波兰语、葡萄牙语（葡萄牙）、罗马尼亚语和乌克兰语。产品名称、型号及玩家输入保留原文。Windows 从主页或 F10 切换，网页版从主页或设置切换。技术报告和询价 PDF 仍使用德语。
 

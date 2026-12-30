@@ -197,6 +197,7 @@ struct TestBench
         if(b.solarbankMaxACStore()) return b.nep()?int(b.installedACW()):maxACDedicatedW;
         if(const auto* model=b.labModel();model && model->coupling!=1) return model->ac;
         if(b.singleE2700()) return Build::e2700MaxACW;
+        if(b.hiBatteryX()) return Build::hb4020ACW;
         switch(b.unit)
         {
             case 1: return 1600;
@@ -498,6 +499,7 @@ public:
             baseline.reservePercent=source.reservePercent;
             baseline.autoEvents=source.autoEvents;
             baseline.stored=source.stored;
+            baseline.joint=source.joint;
             baseline.ev.configure(source.ev.cfg);
             baseline.ev.initialized=source.ev.initialized;
             baseline.ev.today.start=baseline.ev.total.start=baseline.ev.stored=source.ev.stored;
@@ -823,7 +825,7 @@ public:
     }
     bool policy(int col,int dir=1)
     {
-        if(!valid(col) || upgradeView() || !dir || !setup(col).storage()) return false;
+        if(!valid(col) || upgradeView() || !dir || !setup(col).totalStorage()) return false;
         auto& t=trials[col];
         t.mode=Policy((int(t.mode)+3+(dir>0?1:-1))%3);
         replay();
@@ -853,7 +855,7 @@ private:
     {
         Wear w;
         const double years=std::max(0.,hours)/8760.;
-        const double wh=t.system.storage();
+        const double wh=t.system.totalStorage();
         const auto& sum=t.home.total;
         if(wh>0.) w.cycles=(sum.charge+sum.discharge)*1000./(2.*wh);
         if(wh>0.) w.storage=labspecs::health(labspecs::fade(labspecs::fact(labspecs::storageId(t.system))),years,w.cycles);
@@ -999,15 +1001,16 @@ private:
             out.unit=t.system.unit;
             out.stations=t.system.stationCount();
             for(int s=0;s<out.stations;++s) out.extraPacks+=batteryPacks(i,s);
-            out.wh=int(t.system.storage());
-            out.ac=int(t.system.acLimitW());
+            out.wh=int(t.system.totalStorage());
+            out.ac=int(t.system.householdLimitW());
             out.policy=t.mode;
             out.aging=t.aging;
             t.home.capacityShare=t.home.moduleShare=1.;
             if((practiceMode || t.system.hasACStore() || storagecycle::forBuild(t.system).count) && out.wh) out.cycle=measuredCycle(t.system);
             // Do not fill an added battery or keep more than would fit.
-            out.startWh=t.home.stored=std::clamp(t.home.stored,0.,double(out.wh));
+            t.home.stored=std::clamp(t.home.stored,0.,double(out.wh));
             t.home.advance(t.system,t.mode,0.);
+            out.startWh=t.home.stored;
             t.home.batteryLeg=out.cycle.oneWay();
         }
     }

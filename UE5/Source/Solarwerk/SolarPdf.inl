@@ -171,6 +171,17 @@ struct Page
             decimal(x)+" "+decimal(842.-y)+" Tm ("+label+") Tj ET\n";
     }
 };
+// A 12,000-byte UTF-8 budget also fits the importer’s 12,000 UTF-16 code
+// units and 65,536 Base64 characters. Never send a partial list as a cart.
+inline Text quoteBody(Text rows,std::string_view cart)
+{
+    constexpr std::size_t limit=12000;
+    constexpr std::string_view omitted="Weitere Positionen siehe PDF.\nMPBLOCK1|TRUNCATED\n";
+    if(rows.size()+cart.size()<=limit) return rows.append(cart);
+    const auto end=rows.rfind('\n',limit-omitted.size()-1);
+    rows.resize(end==Text::npos?0:end+1);
+    return rows.append(omitted);
+}
 // The optional material list is plain UTF-8, independent of the WinAnsi
 // text drawn on the page. Store it as a single inert ASCII comment.
 inline Text quoteComment(std::string_view input)

@@ -591,6 +591,42 @@ inline bool refit(const Build& b,HouseDesign& plan,Face only=Face::Auto)
             return false;
     return plan.valid(b);
 }
+
+// Only the freshly furnished template has this kitchen. Scaling its centres
+// separately can push the narrow drawer unit into the aisle. Try the entire
+// run against the cross wall, then just in front of the doorway clearance.
+// Keep the already valid individual placement if either end is obstructed.
+inline void alignNewKitchen(const Build& b,HouseDesign& plan)
+{
+    const Face floor=livingFloor(b);
+    const auto wall=std::find_if(plan.walls.begin(),plan.walls.end(),[&](const Partition& w)
+    { return w.floor==floor && !w.alongX; });
+    if(wall==plan.walls.end()) return;
+    constexpr int row[]={0,drawerKind,2,sinkKind,5};
+    constexpr double gap=2.5;
+    double span=-gap;
+    for(int kind:row) span+=catalogue[kind].width+gap;
+    const double limit=-Partition::width*.5-gap-span;
+    const double doorClearance=wall->start()+wall->door+Partition::opening*.5+gap;
+    if(limit < -plan.half()+gap) return;
+    auto trial=plan;
+    for(double clearance:{wall->dx(),Partition::opening*.5})
+    {
+        const double back=wall->x-clearance-gap;
+        double edge=std::min(limit,std::max(-35.-span,doorClearance));
+        for(int kind:row)
+        {
+            const auto part=std::find_if(trial.apps.begin(),trial.apps.end(),[&](const RoomDevice& a)
+            { return a.floor==floor && a.kind==kind; });
+            if(part==trial.apps.end()) return;
+            part->turn=0;
+            part->x=back-part->dx();
+            part->y=edge+part->dy();
+            edge+=part->model().width+gap;
+        }
+        if(trial.valid(b)) { plan.apps=std::move(trial.apps); return; }
+    }
+}
 }
 
 inline bool HouseDesign::outletOK(const Build& b,Face floor,double x,double y) const
@@ -652,6 +688,7 @@ inline bool HouseDesign::resize(const Build& b,int width,int depth)
     if(custom && !apartment::fitPartitions(b,next,*this)) return false;
     for(auto& a:next.apps) apartment::transform(a,sx,sy);
     if(!apartment::refit(b,next)) return false;
+    if(!custom) apartment::alignNewKitchen(b,next);
     *this=std::move(next);
     return true;
 }
@@ -684,6 +721,7 @@ inline bool HouseDesign::restore(const Build& b)
         apartment::furnish(next,floor,floor==livingFloor(b));
     }
     if(!apartment::refit(b,next)) return false;
+    apartment::alignNewKitchen(b,next);
     *this=std::move(next);
     return true;
 }

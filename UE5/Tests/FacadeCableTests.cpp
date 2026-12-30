@@ -6,6 +6,25 @@
 namespace {
 using namespace solar;
 int layouts=0,lines=0,sharedLeads=0,waypoints=0;
+int wallSpans=0;
+
+// The front wall includes the eight-centimetre belt. Testing only the
+// plaster plane misses a shifted corner at either end of this fold.
+void checkDrop(const Build& b,const Wire& w)
+{
+    const auto h=b.house();
+    auto attached=[&](V p){
+        const double depth=h.front-p.x;
+        return depth>=2.99 && depth<=11.01 && p.z<h.edgeZ-28.9;
+    };
+    for(int k=1;k<w.size;++k)
+    {
+        const auto a=w.points[k-1],z=w.points[k];
+        if(!attached(a) || !attached(z)) continue;
+        assert(std::abs(a.y-z.y)<1.e-6 || std::abs(a.z-z.z)<1.e-6);
+        ++wallSpans;
+    }
+}
 
 // Use the wall frame of SolarDevices.inl. Inflate the structural envelope
 // for the jacket and the small diagonal offset of the two conductors.
@@ -45,6 +64,8 @@ void check(const Build& b,int i)
     const auto socket=visible.points[visible.size-1];
     routing::clearSidePosts(b,visible,i,lift);
     assert(visible.valid && (visible.points[visible.size-1]-socket).size()<1.e-7);
+    checkDrop(b,paid);
+    checkDrop(b,visible);
     bool foundPin=false;
     for(int k=1;k<visible.size;++k)
     {
@@ -128,6 +149,40 @@ int main()
         ++layouts;
     }
     assert(layouts==132 && lines==528 && sharedLeads==216 && waypoints==264);
+    // In the installed scene a rack correction used to add two sloping
+    // spans at the posts, even when the planner showed a level turn.
+    for(int id:{3,5,6,16,Sun500::id,Flow2400::id})
+    for(double z:{147.,238.}) for(bool via:{false,true})
+    {
+        Build b{Site::Tile,0,id,4};
+        b.homeStyle=0;
+        b.resetPose();
+        b.mount={Face::Facade,z,-480.};
+        for(int p=0;p<storagePackCount;++p)
+            if(stackLimit(id,p)>=2){ b.pack=p; b.packs=2; break; }
+        assert(b.packs==2 && b.layoutOK());
+        double sum=0.;
+        for(int i=0;i<b.count;++i)
+        {
+            if(via) assert(b.insertBend(i,{Face::Facade,133.,-402.})==0);
+            auto line=b.route(i);
+            assert(line.valid);
+            for(int j=1;j<line.size;++j) sum+=(line.points[j]-line.points[j-1]).size();
+            checkDrop(b,line);
+            const double rise=packPitch(b.pack)*b.packs;
+            if(routing::solix(b))line.size-=3;
+            else
+            {
+                for(int j=line.size-2;j<line.size;++j)line.points[j].z+=rise;
+                if(b.microPV())--line.size;
+            }
+            routing::clearSidePosts(b,line,i,rise);
+            checkDrop(b,line);
+        }
+        assert(std::abs(sum-b.wireLength())<1.e-6);
+    }
+    assert(wallSpans>0);
+    std::printf("PASS %d orthogonal wall spans, including upgraded racks and two-storey trim\n",wallSpans);
     std::printf("PASS %d layouts, %d runs including %d shared, %d waypoints, unchanged lengths\n",
         layouts,lines,sharedLeads,waypoints);
 }

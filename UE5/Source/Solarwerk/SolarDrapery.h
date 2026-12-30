@@ -1,7 +1,7 @@
 #pragma once
 
-// Where a curtain panel hangs behind a recessed window. Plain arithmetic,
-// shared by the painter (SolarJoinery.inl) and DraperyClearanceTests, so the
+// Where a curtain panel hangs behind a window. Plain arithmetic, shared by
+// SolarJoinery.inl, SolarWindows.inl and DraperyClearanceTests, so the
 // clearances that keep cloth out of glass, frame, lining and the things on
 // the sill are checked without the engine.
 //
@@ -31,6 +31,36 @@ inline constexpr double Gap=2.;                // to a pot or jug
 inline constexpr double Least=.07;             // a narrower panel is drawn back altogether
 inline constexpr double PlantRadius=11.;       // pot with its leaves
 inline constexpr double JugRadius=5.;
+
+// On uncut walls the whole bay fits between the masonry and the clear sheet.
+// Keep the room's dusk tint behind the cloth, with air on both sides.
+inline constexpr double FlatBacking=.45, FlatThickness=2.;
+inline constexpr double SashGlass=3.05;
+inline constexpr double FlatDepth=(FlatBacking+SashGlass)*.5;
+
+struct FlatPanel
+{
+    int strips=0;
+    double width=0.,height=0.,lift=0.,centre=0.,step=0.;
+};
+
+// w and h are the clear dimensions. The lower pane stops at top, below
+// the crossbar when present. Keep the same rooms open and fold counts as
+// the old flat windows, sharing the lining and centre-post limits above.
+constexpr FlatPanel hangFlat(double w,double h,double top,int room,double side,bool close)
+{
+    if(close && room%5==1) return {};
+    const int folds=2+(room+(side>0.?room/3:1))%(w<115.?3:5);
+    const double outer=w*.5-Edge;
+    const double freeWidth=outer-Post;
+    const double span=folds*5.2<freeWidth?folds*5.2:freeWidth;
+    const double height=top+h*.5-2.*Edge;
+    // At a distance the adjoining strips are all the same shade.
+    const int strips=close?2*folds:1;
+    const double width=span/strips;
+    if(width<2. || height<2.) return {};
+    return {strips,width,height,(top-h*.5)*.5,side*(outer-width*.5),-side*width};
+}
 
 struct Panel
 {

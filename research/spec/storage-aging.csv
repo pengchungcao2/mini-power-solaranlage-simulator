@@ -7,12 +7,12 @@ sb3pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 3 E2700 Pro (A17C5),plug_in,268
 sb4pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 4 E5000 Pro (AE103),plug_in,5024,terms,10,,,,,,,,,,,,,10000,,,,,,pending,AN|AN4,德国新机，自交付日起 120 个月。宣传循环数，未承诺同点 SOH。
 sbmax,catalog,Anker SOLIX,Anker SOLIX Solarbank Max (AE111),plug_in,7000,terms,10,,,,,,,,,,,,,,,,,,,pending,AN,德国新机，自交付日起 120 个月。
 sbmaxac,catalog,Anker SOLIX,Anker SOLIX Solarbank Max AC (A17E2),plug_in,7000,terms,10,,,,,,,,,,,,,10000,,,,,,pending,AN|ANM,德国新机，自交付日起 120 个月。页面最高 30 MWh 为寿命宣传。
-stream5000,catalog,EcoFlow,EcoFlow STREAM 5000,plug_in,5024,spec,10,,,,,,,,,,,,,10000,,,,,,pending,EC5,产品对照表，未见指定容量下限。
-streamac5000,catalog,EcoFlow,EcoFlow STREAM AC 5000,plug_in,5024,spec,10,,,,,,,,,,,,,10000,,,,,,pending,EC5,产品对照表，未见指定容量下限。
+stream5000,catalog,EcoFlow,EcoFlow STREAM 5000,plug_in,5024,spec,10,,,,,,,,,,,,,10000,60,,,,,pending,EC5|EC5-DE,厂家标称电芯满充满放 10000 次后可保留超过 60% 容量。
+streamac5000,catalog,EcoFlow,EcoFlow STREAM AC 5000,plug_in,5024,spec,10,,,,,,,,,,,,,10000,60,,,,,pending,EC5|EC5-DE,厂家标称电芯满充满放 10000 次后可保留超过 60% 容量。
 sf800plus,catalog,Zendure,Zendure SolarFlow 800 Plus (ZDSF800PLS),plug_in,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
 sf1600acplus,catalog,Zendure,Zendure SolarFlow 1600 AC+,plug_in,1920,spec,10,,,,,,,,,,,,,,,,,,,pending,ZD16,1600 AC+ 采用产品页，不套 1600 AC。
 sf2400ac,catalog,Zendure,Zendure SolarFlow 2400 AC + 1 × AB3000X,plug_in,2880,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
-sf2400acplus,catalog,Zendure,Zendure SolarFlow 2400 AC+ (ZDSF2400AC+),plug_in,2400,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+sf2400acplus,catalog,Zendure,Zendure SolarFlow 2400 AC+ (ZDSF2400AC+),plug_in,2400,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,ZD|ZD-ACPLUS,EU 和瑞士新机，套装按所列主机和电池型号分别核对。官方对比文章给出超过 6000 次深度循环后容量低于 70% 的边界。
 sf2400pro,catalog,Zendure,Zendure SolarFlow 2400 Pro (ZDSF2400P),plug_in,2400,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
 sf3000mixacplus,catalog,Zendure,Zendure SolarFlow 3000 Mix AC+ (ZDA2601),plug_in,8038.4,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
 sf4000mixacplus,catalog,Zendure,Zendure SolarFlow 4000 Mix AC+ (ZDA2502),plug_in,8038.4,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
@@ -20,9 +20,9 @@ sf4000mixpro,catalog,Zendure,Zendure SolarFlow 4000 Mix Pro (ZDA2501),plug_in,80
 hb4020x,catalog,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),plug_in,4020,spec,10,,,,,,,,,,,,,8000,70,,,,,pending,HM4,数据表寿命 ≥8000 次至 70% SOH，未列保修期末容量。
 hb4020ac,catalog,Hoymiles,Hoymiles HiBattery 4020 AC (HB-4020-AC),plug_in,4020,spec,10,,,,,,,,,,,,,8000,70,,,,,pending,HM4A,数据表寿命 ≥8000 次至 70% SOH，未列保修期末容量。
 hb1920ac,catalog,Hoymiles,Hoymiles HiBattery 1920 AC (HB-1920-AC-SV),plug_in,1920,spec,10,,,,,,,,,,,,,6000,,,,,,pending,HM19,规格页寿命 ≥6000，未见对应 SOH。
-streamacpro,catalog,EcoFlow,EcoFlow STREAM AC Pro,plug_in,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,EC,德国官网 STREAM 系列新机，原购买人。
-streamultra,catalog,EcoFlow,EcoFlow STREAM Ultra,plug_in,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,EC,德国官网 STREAM 系列新机，原购买人。
-streamultrax,catalog,EcoFlow,EcoFlow STREAM Ultra X,plug_in,3840,terms,10,,,,,,,,,,,,,6000,,,,,,pending,EC|EC5,德国官网 STREAM 系列新机，原购买人。产品对照表 6000 次。
+streamacpro,catalog,EcoFlow,EcoFlow STREAM AC Pro,plug_in,1920,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,EC|EC-ACP-DE,德国官网 STREAM 系列新机，原购买人。厂家规格 6000 次至 70%。
+streamultra,catalog,EcoFlow,EcoFlow STREAM Ultra,plug_in,1920,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,EC|EC-U,德国官网 STREAM 系列新机，原购买人。厂家规格 6000 次至 70%。
+streamultrax,catalog,EcoFlow,EcoFlow STREAM Ultra X,plug_in,3840,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,EC|EC5|EC-UX,德国官网 STREAM 系列新机，原购买人。厂家规格 6000 次至 70%。
 sf800,catalog,Zendure,Zendure SolarFlow 800 + 1 × AB2000X,plug_in,1920,terms,12,,,,,,,,,,,,,,,,,,,pending,ZD,仅 SolarFlow 800 本体，配套电池另计。
 sf800pro,catalog,Zendure,Zendure SolarFlow 800 Pro (ZDSF800P),plug_in,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
 sf800pro2,catalog,Zendure,Zendure SolarFlow 800 Pro 2 (ZDA2503),plug_in,1920,pending,,,,,,,,,,,,,,,,,,,,pending,ZD82,产品页列电池 AB2000L，未将 800 Pro 条款当成 Pro 2。

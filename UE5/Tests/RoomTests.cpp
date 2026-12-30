@@ -204,9 +204,24 @@ void moveAndAdd()
         const auto n=current.items();
         assert(current.previewDevice(plan,n,6,Face::EG));
         auto& desk=current.room.preview;
+        // The aligned kitchen now leaves this point clear in both
+        // orientations. rotatePreview reports a slide, not a turn.
         desk.x=540.; desk.y=-359.;
+        assert(current.fits(plan) && !current.rotatePreview(plan));
+        assert(desk.turn==1 && current.fits(plan) && desk.x==540. && desk.y==-359.);
+
+        // Place the narrow side 10 cm from the actual refrigerator. The
+        // wide side must collide there before the preview can slide clear.
+        const auto& fridge=current.apps[0];
+        desk.turn=0;
+        const double start=fridge.x-fridge.dx()-desk.dx()-10.;
+        desk.x=start; desk.y=fridge.y;
+        auto turned=desk;
+        turned.turn=1;
+        assert(!roomFits(plan,current.apps,n,n,turned));
         assert(current.fits(plan) && current.rotatePreview(plan));
-        assert(desk.turn==1 && current.fits(plan) && std::abs(desk.x-540.)<=30.);
+        assert(desk.turn==1 && current.fits(plan) && desk.x<start && desk.y==fridge.y);
+        assert(std::abs(desk.x-start)<=30. && desk.x+desk.dx()+2.<=fridge.x-fridge.dx());
         assert(current.items()==n && current.placeDevice(plan) && current.items()==n+1);
     }
     Build b{Site::Garden,0,2,4};

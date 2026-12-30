@@ -13,9 +13,10 @@ constexpr Rect period(int I) { return {28.f+86.f*I,66,82,39}; }
 constexpr Rect play{416,63,121,45},speed{546,63,157,45},finish{712,63,135,45},reset{856,63,168,45};
 constexpr Rect start{25,118,157,33};
 constexpr Rect jumpButton(int I) { return {25.f+80.f*I,158,76,34}; }
-constexpr Rect system{523,158,89,34},device{617,158,91,34},stats{713,158,88,34},home{806,158,150,34};
+constexpr Rect system{508,158,85,34},device{598,158,79,34},topPlan{682,158,85,34},
+               blueprint{772,158,78,34},stats{855,158,67,34},home{927,158,126,34};
 constexpr Rect origin{1225,158,190,34};
-constexpr Rect household{967,158,242,34};
+constexpr Rect household{1059,158,161,34};
 constexpr Rect loadPrev{1170,14,54,46},loadNext{1361,14,54,46};
 constexpr Rect loadReset{732,739,253,48},loadCancel{1003,739,183,48},loadApply{1200,739,215,48};
 constexpr Rect loadPage(int I){ return {25.f+56.f*I,739,49,48}; }

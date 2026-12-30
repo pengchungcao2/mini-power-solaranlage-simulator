@@ -24,17 +24,17 @@ static void arithmetic(const solar::Build& b,solar::Face face)
 {
     const ShellPlan plan(b,face);
     ++faces;
-    for(Grip g:{Grip::Left,Grip::Right,Grip::Top,Grip::Bottom,Grip::Pitch,Grip::Heading})
+    for(Grip grip:{Grip::Left,Grip::Right,Grip::Top,Grip::Bottom,Grip::Pitch,Grip::Heading})
     {
-        const auto mark=plan.mark(g,b.roofAngle),grab=plan.grab(g,b.roofAngle);
-        if(!plan.offers(g)) { assert(plan.at(mark.midX(),mark.midY(),b.roofAngle)!=g); continue; }
+        const auto mark=plan.mark(grip,b.roofAngle),grab=plan.grab(grip,b.roofAngle);
+        if(!plan.offers(grip)) { assert(plan.at(mark.midX(),mark.midY(),b.roofAngle)!=grip); continue; }
         // Inside the plan card, clear of the tool column on the left.
-        assert(grab.x>=512.f && grab.x+grab.w<=1404.f && grab.y>=(g==Grip::Heading?108.f:150.f) && grab.y+grab.h<=660.f);
-        assert(plan.at(mark.midX(),mark.midY(),b.roofAngle)==g);
+        assert(grab.x>=512.f && grab.x+grab.w<=1404.f && grab.y>=(grip==Grip::Heading?108.f:150.f) && grab.y+grab.h<=660.f);
+        assert(plan.at(mark.midX(),mark.midY(),b.roofAngle)==grip);
         ShellDrag s;
-        plan.begin(s,b,g);
+        plan.begin(s,b,grip);
         assert(s.active() && !s.solid() && !solar::shellChanged(b,s));
-        if(g==Grip::Heading)
+        if(grip==Grip::Heading)
         {
             // The bead on the dial is where north is drawn; pointing there sets it.
             for(int heading:{0,5,90,185,355,37})
@@ -55,7 +55,7 @@ static void arithmetic(const solar::Build& b,solar::Face face)
             assert(s.heading==37);
             continue;
         }
-        if(g==Grip::Pitch)
+        if(grip==Grip::Pitch)
         {
             for(int angle=ShellPlan::minPitch;angle<=ShellPlan::maxPitch;angle+=ShellPlan::pitchStep)
             {
@@ -70,13 +70,13 @@ static void arithmetic(const solar::Build& b,solar::Face face)
             ShellPlan::pull(s,0.f,809.f); assert(s.pitch==ShellPlan::minPitch);
             continue;
         }
-        const bool wide=g==Grip::Left || g==Grip::Right;
-        assert(s.count>=2 && s.count<=32);
+        const bool wide=grip==Grip::Left || grip==Grip::Right;
+        assert(s.count>=2 && s.count<=ShellDrag::reaches);
         const double half=(s.from.hi-s.from.lo)*s.scale/(2.*s.cosine);
         for(int i=0;i<s.count;++i)
         {
-            const float px=float(ShellPlan::centreX+(g==Grip::Left?-1.:1.)*s.reach[i]*s.scale);
-            const float py=float(g==Grip::Top?ShellPlan::centreY+half-s.reach[i]*s.scale/s.cosine:
+            const float px=float(ShellPlan::centreX+(grip==Grip::Left?-1.:1.)*s.reach[i]*s.scale);
+            const float py=float(grip==Grip::Top?ShellPlan::centreY+half-s.reach[i]*s.scale/s.cosine:
                 ShellPlan::centreY-half+s.reach[i]*s.scale/s.cosine);
             ShellPlan::pull(s,wide?px:ShellPlan::centreX,wide?ShellPlan::centreY:py);
             const int got=wide?s.width:s.along==ShellDrag::Along::Depth?s.depth:s.height;
@@ -87,14 +87,14 @@ static void arithmetic(const solar::Build& b,solar::Face face)
             {
                 assert(same(ghost.tall,s.reach[got-s.first]/s.cosine));
                 // The edge opposite the handle does not move.
-                assert(std::abs((g==Grip::Top?ghost.bottom:ghost.top)-(ShellPlan::centreY+(g==Grip::Top?half:-half)))<.01);
+                assert(std::abs((grip==Grip::Top?ghost.bottom:ghost.top)-(ShellPlan::centreY+(grip==Grip::Top?half:-half)))<.01);
             }
             ++pulls;
         }
         // One step of the house is 10 cm on each side or 20 cm of depth.
         if(wide && s.count>1) assert(same(s.reach[1]-s.reach[0],solar::Build::sizeStep*.5));
         // Far outside the frame the proposal stays within the offered steps.
-        ShellPlan::pull(s,wide?(g==Grip::Left?-4000.f:4000.f):ShellPlan::centreX,wide?ShellPlan::centreY:(g==Grip::Top?-4000.f:4000.f));
+        ShellPlan::pull(s,wide?(grip==Grip::Left?-4000.f:4000.f):ShellPlan::centreX,wide?ShellPlan::centreY:(grip==Grip::Top?-4000.f:4000.f));
         const int far=wide?s.width:s.along==ShellDrag::Along::Depth?s.depth:s.height;
         assert(far>=s.first && far<s.first+s.count);
         solar::Build trial;
@@ -135,7 +135,7 @@ static void knobs(const solar::Build& b)
             ShellKnob::pull(s,b,800.f+float(30.*cm*.01),400.f-float(12.*cm*.01));
             const int now=k<2?s.width:k==2?s.depth:s.height,was=k<2?b.widthStep:k==2?b.depthStep:b.heightStep;
             const int lo=k<2?b.minWidthStep():k==2?b.minDepthStep():ShellPlan::minHeight;
-            const int hi=k<2?solar::Build::maxWidthStep:k==2?solar::Build::maxDepthStep:ShellPlan::maxHeight;
+            const int hi=k<2?b.widthLimit():k==2?b.depthLimit():ShellPlan::maxHeight;
             assert(now==std::clamp(was+steps,lo,hi));
             solar::Build trial;
             solar::HouseEditor editor;
@@ -166,17 +166,17 @@ static void throughThePointer(int style)
     const auto face=e.face;
     {
         const ShellPlan plan(b,face);
-        for(Grip g:{Grip::Left,Grip::Right,Grip::Top,Grip::Bottom,Grip::Pitch,Grip::Heading}) if(plan.offers(g))
+        for(Grip grip:{Grip::Left,Grip::Right,Grip::Top,Grip::Bottom,Grip::Pitch,Grip::Heading}) if(plan.offers(grip))
         {
             // Pointing at a handle shows its readout and changes nothing.
-            const auto mark=plan.mark(g,b.roofAngle);
+            const auto mark=plan.mark(grip,b.roofAngle);
             const auto history=e.tools.past.size();
             input(mark.midX(),mark.midY(),EKeys::None);
             assert(!e.shell.active() && e.tools.past.size()==history);
-            assert(ui.shows(g==Grip::Heading?L"Ausrichtung":g==Grip::Pitch?L"Dachneigung":g==Grip::Left || g==Grip::Right?L"Hausbreite":
+            assert(ui.shows(grip==Grip::Heading?L"Ausrichtung":grip==Grip::Pitch?L"Dachneigung":grip==Grip::Left || grip==Grip::Right?L"Hausbreite":
                 plan.along==ShellDrag::Along::Depth?L"Haustiefe":L"Traufhöhe"));
             // A press and release without travel is not an edit.
-            if(g!=Grip::Pitch)
+            if(grip!=Grip::Pitch)
             {
                 drag(mark.midX(),mark.midY(),mark.midX(),mark.midY());
                 assert(!e.shell.active() && e.tools.past.size()==history);
@@ -213,7 +213,7 @@ static void throughThePointer(int style)
         p.NoticeTime=0.f;
         drag(handle.midX(),handle.midY(),0.f,handle.midY());
         assert(!e.shell.active() && e.valid(b));
-        assert(b.widthStep==solar::Build::maxWidthStep || (b.widthStep==was && p.NoticeTime>0.f));
+        assert(b.widthStep==b.widthLimit() || (b.widthStep==was && p.NoticeTime>0.f));
         if(b.widthStep!=was) hit(hp::undo);
         assert(b.widthStep==was);
         ++pulls;
@@ -316,6 +316,33 @@ static void throughThePointer(int style)
     }
     hit(hp::tab(0));
 }
+
+static void heldDimensions()
+{
+    begin(0);
+    auto& b=editorBuild;
+    const auto area=solarfront::homeDepth;
+    const auto x=area.center()-70.f,y=area.mid();
+    Pointer mouse{EKeys::LeftMouseButton,true};
+    p.config(&mouse,x,y);
+    assert(b.depthStep==-1);
+    mouse.key=EKeys::None;
+    mouse.time=.3f; p.config(&mouse,x,y); assert(b.depthStep==-1);
+    mouse.time=.45f; p.config(&mouse,x,y); assert(b.depthStep==-2);
+    mouse.time=2.f; p.config(&mouse,x,y); assert(b.depthStep==-7);
+    mouse.time=3.f; p.config(&mouse,x+140.f,y);
+    mouse.time=4.f; p.config(&mouse,x,y);
+    assert(b.depthStep==-7 && e.tools.past.size()==1);
+    hit(hp::undo);
+    assert(b.depthStep==0);
+    mouse={EKeys::LeftMouseButton,true,0.f,true};
+    p.config(&mouse,x,y);
+    assert(b.depthStep==-5);
+    mouse={EKeys::None,false};
+    p.config(&mouse,x,y);
+    hit(hp::undo);
+    assert(b.depthStep==0);
+}
 }
 
 int main()
@@ -327,7 +354,7 @@ int main()
         b.assignJob(site);
         solar::HouseEditor editor;
         editor.begin(b);
-        for(int width:{b.minWidthStep(),0,solar::Build::maxWidthStep}) for(int depth:{b.minDepthStep(),0,solar::Build::maxDepthStep})
+        for(int width:{b.minWidthStep(),0,b.widthLimit()}) for(int depth:{b.minDepthStep(),0,b.depthLimit()})
         {
             auto sized=b;
             if(!sized.resizeHouse(width,depth)) continue;
@@ -342,5 +369,6 @@ int main()
         }
     }
     for(int style:{0,1,2,4}) throughThePointer(style);
+    heldDimensions();
     std::printf("House shape OK: %d faces, %d pulls on plan edges, pitch rail and 3D knobs, limits, blocked edge, undo and redo\n",faces,pulls);
 }

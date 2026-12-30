@@ -1,26 +1,15 @@
 // The STREAM cabinet takes just the two common plugs.
-void YPlug(FVector End,FVector Axis,int Polarity,int Status)
-{
-    using namespace solarpaint;
-    const int Band=Polarity>0?0xc63829:0x151719;
-    Beam(End-Axis*.48,End+Axis*.42,1.05,Alloy,true);
-    Beam(End,End+Axis*3.13,1.54,Graphite,true);
-    Beam(End+Axis*.24,End+Axis*.84,1.82,Status,true);
-    // Cap nut with twelve flutes, as on the other couplers.
-    const auto Q=FRotationMatrix::MakeFromZX(Axis,std::abs(Axis.Z)<.9?FVector::UpVector:FVector::ForwardVector).ToQuat();
-    Beam(End+Axis*1.2,End+Axis*2.7,1.64,0x202328,true);
-    for(int F=0;F<3;++F)
-        Part(End+Axis*1.95,FVector(1.255,1.255,1.26),0x34373a,Q*FQuat(FVector::UpVector,F*UE_PI/6.));
-    Beam(End+Axis*2.83,End+Axis*3.31,1.65,Band,true);
-    Beam(End+Axis*3.29,End+Axis*3.74,1.03,Rubber,true);
-}
 void YOutlet(FVector Socket,FVector Axis,FVector Side,double Seat,int Status)
 {
     using namespace solarpaint;
     for(int Polarity:{-1,1}){
         const auto Base=Socket+Side*(1.55*Polarity);
         const auto End=Base+Axis*(8.4*(1.-Seat));
-        YPlug(End,Axis,Polarity,Status);
+        // The socket lip is 0.24 cm below the tool datum. Each moving
+        // gland still ends at +3.74 cm, even with opposite housings.
+        const bool Nose=Polarity<0;
+        const double Scale=(3.74+.24)/HMSLength(Nose);
+        MC4Half(End-Axis*.24,-Axis,Side,Nose,false,Scale,Status,Polarity>0?0xc63829:0x151719,Polarity,false,Seat>=1.);
         const int Ink=Polarity>0?0xa03223:Rubber;
         Beam(End+Axis*3.67,Socket+Axis*16.69+YOffset(Polarity),.75,Ink,true);
         Beam(Base-Axis*.67,Base-Axis*.24,2.04,Status,true);
