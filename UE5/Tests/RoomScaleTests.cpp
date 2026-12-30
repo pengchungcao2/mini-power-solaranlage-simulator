@@ -173,6 +173,71 @@ void kitchen()
     assert(d.restore(b) && d.valid(b));
 }
 
+void clearances()
+{
+    int pairs=0;
+    Build b{Site::Tile,0,2,2};
+    auto& d=b.design;
+    d.custom=true;
+    for(int width:{600,887,1800})
+    {
+        d.roomWidth=width;
+        d.roomDepth=width==600?550:width==887?733:2400;
+        for(Face floor:{ground,upper})
+        for(int i=0;i<roomKinds;++i) for(int turn=0;turn<4;++turn)
+        {
+            RoomDevice a(i,floor);
+            a.turn=turn;
+            const auto stair=apartment::stairs(d);
+            a.x=stair.right+a.dx();
+            a.y=stair.lo-a.dy();
+            assert(roomFits(b,nullptr,0,0,a));
+            a.x-=.1;
+            a.y+=.1;
+            assert(!roomFits(b,nullptr,0,0,a));
+            a.x=d.rear()-a.dx();
+            a.y=0.;
+            assert(roomFits(b,nullptr,0,0,a));
+            a.x+=.1;
+            assert(!roomFits(b,nullptr,0,0,a));
+
+            // A wall's opening must stay clear on both sides of the leaf.
+            a.y=-130.;
+            d.walls.push_back({floor,330.,a.y,240.,false,120.});
+            for(double sign:{-1.,1.})
+            {
+                a.x=330.+sign*(Partition::opening*.5+a.dx()+2.);
+                assert(roomFits(b,nullptr,0,0,a));
+                a.x-=sign*.1;
+                assert(!roomFits(b,nullptr,0,0,a));
+            }
+            d.walls.clear();
+
+            // At the minimum room size place every ordered pair on each
+            // axis with the exact two centimetre gap, then encroach.
+            if(width!=600) continue;
+            for(int j=0;j<roomKinds;++j) for(int spin=0;spin<4;++spin)
+            for(bool alongX:{false,true})
+            {
+                RoomDevice other(j,floor);
+                other.turn=spin;
+                a.x=alongX?144.+a.dx():435.;
+                a.y=alongX?0.:-d.half()+5.+a.dy();
+                other.x=alongX?a.x+a.dx()+other.dx()+2.:a.x;
+                other.y=alongX?a.y:a.y+a.dy()+other.dy()+2.;
+                assert(roomFits(b,nullptr,0,0,a));
+                assert(roomFits(b,&a,1,1,other));
+                (alongX?other.x:other.y)-=.25;
+                assert(!roomFits(b,&a,1,1,other));
+                other.floor=floor==ground?upper:ground;
+                assert(roomFits(b,&a,1,1,other));
+                ++pairs;
+            }
+        }
+    }
+    std::printf("Checked %d rotated item pairs, two axes, both storeys and three room sizes for doors, walls and stairs.\n",pairs);
+}
+
 void transactions()
 {
     Build b{Site::Garden,0,2,2};
@@ -225,6 +290,7 @@ void transactions()
 int main()
 {
     kitchen();
+    clearances();
     shells();
     customSizes();
     transactions();

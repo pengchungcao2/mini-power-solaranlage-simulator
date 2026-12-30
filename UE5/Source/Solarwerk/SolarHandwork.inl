@@ -537,17 +537,28 @@
             const FVector Normal=PanelPose.GetUnitAxis(EAxis::Z);
             const FVector Center=PanelPose.GetLocation();
             const double Face=FVector::DotProduct(Eye-Center,Normal)<0.?-1.:1.;
-            const double Edge=G.step==Step::Align && FVector::DotProduct(Eye-Center,U)<0.?-1.:1.;
             const double Span=std::min(.28*B.panelWidth(G.index),30.);
             const double Limit=B.panelWidth(G.index)*.5-Span-7.;
-            const double Offset=G.step==Step::Carry?-5.:
-                std::clamp(FVector::DotProduct(Eye-Center,V),-Limit,Limit);
+            const double Offset=G.step==Step::Receive?
+                std::clamp(FVector::DotProduct(Eye-Center,V),-Limit,Limit):-5.;
+            const bool Releasing=G.step==Step::Align;
+            const auto Release=solarmotion::releasePanel(Phase);
+            if(Releasing && Release.pull>=1.) return;
             const double Sign=FVector::DotProduct(V,Right)<0.?-1.:1.;
             for(double Side:{-1.,1.})
             {
-                const FVector C=Center+U*(Edge*.5*B.panelHeight(G.index))+V*(Offset+Sign*Side*Span);
+                const FVector C=Center+U*(.5*B.panelHeight(G.index))+V*(Offset+Sign*Side*Span);
+                if(Releasing)
+                {
+                    // Start with the loaded hand pose. Pull the palms towards
+                    // the body and below the view without reaching for the far rim.
+                    const FVector Rest=Eye+Ahead*25.+Right*(Side*35.)-Up*52.;
+                    const FVector Palm=FMath::Lerp(C+U*(5.2*Release.clear),Rest,Release.pull);
+                    Hand(Palm,-Normal*Face,U,Side,Hold::Edge,B.flex()?.125:1.5,0.,Release.open);
+                    continue;
+                }
                 const double Distance=(C-Eye).Size();
-                // The lift and the alignment camera may still be metres away.
+                // The lift may still be metres away.
                 // Reach out only when a real edge is within arm's length.
                 if(G.step!=Step::Carry && (Distance>88. || FVector::DotProduct(C-Eye,Ahead)<12.)) continue;
                 // Phase is time since pickup. Lead slightly with the left hand,
@@ -559,7 +570,7 @@
                 const double Open=Pickup?1.-Ease((Grasp.Close-.45)/.55):1.-Ease((T-.67)/.33);
                 const double Lift=13.5*Ease(T/.39)*(1.-Ease((T-.64)/.36));
                 const FVector Ready=Eye+Ahead*31.+Right*(Side*26.)-Up*34.;
-                Hand(FMath::Lerp(C,Ready,Reach)+U*(Edge*Lift),-Normal*Face,U*Edge,Side,
+                Hand(FMath::Lerp(C,Ready,Reach)+U*Lift,-Normal*Face,U,Side,
                      Hold::Edge,B.flex()?.125:1.5,0.,Open);
             }
         }

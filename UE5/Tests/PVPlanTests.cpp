@@ -50,6 +50,13 @@ void coverage()
         }
     }
     Trial trial;
+    trial.profile=&labModels[labIndex("streammicro")];
+    trial.count=1;
+    const auto oneInput=pvplan::plan(trial);
+    assert(oneInput.mode(0)==1 && pvdata::lookup(oneInput.id(0),oneInput.mode(0)).limits.pMax==430.);
+    trial.count=2;
+    const auto bothInputs=pvplan::plan(trial);
+    assert(bothInputs.mode(0)==0 && !pvdata::lookup(bothInputs.id(0),bothInputs.mode(0)).limits.pMax);
     for(const auto& model:labModels)
     {
         trial.profile=&model;

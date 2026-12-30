@@ -81,7 +81,7 @@ static void menus()
         for(int i=0;i<labModelCount;++i)
         {
             const auto& m=labModels[i];
-            const bool bought=i<hallFirst?(bits&3)!=0:(bits&4)!=0;
+            const bool bought=i>=labShopFirst || (i<hallFirst?(bits&3)!=0:(bits&4)!=0);
             const bool fits=m.coupling==1?base.microPV():panels<=m.inputs && panels*base.watts()<=m.pv;
             assert(seen[i]==(bought && fits));
         }
@@ -92,6 +92,12 @@ static void menus()
 
 static void products(int panels)
 {
+    static_assert(labIndex("sb2pro")==hallFirst && labIndex("hb1920ac")==labShopFirst && labIndex("missing")==-1);
+    static_assert(labModels[labIndex("sf1600acplus")].wh==1920+1920);
+    static_assert(labModels[labIndex("venusd")].wh==2560 && labModels[labIndex("venusd")].pv==4000);
+    static_assert(labModels[labIndex("sunm60g4")].ac==600 && labModels[labIndex("sunm100g4")].ac==1000);
+    static_assert(labModels[labIndex("streammicro")].euroEfficiency==93.2 &&
+                  labModels[labIndex("streammicro")].sunny==7.96 && labModels[labIndex("streammicro")].variable==6.05);
     static_assert(labModelCount>hallFirst && labModels[6].wh==2048 && labModels[6].pv==2600 &&
                   labModels[7].wh==2560 && labModels[7].pv==2400);
     static_assert(labModels[8].wh==2010 && labModels[8].pv==3000 &&
@@ -109,7 +115,14 @@ static void products(int panels)
     };
     open();
     const int ordinary=t->choices();
-    for(int n=0;n<ordinary;++n) {assert(!t->setup(1).labModel()); assert(t->cycle(1,1));}
+    int shop=0;
+    for(int n=0;n<ordinary;++n) {
+        if(const auto* model=t->setup(1).labModel()) {
+            assert(model>=labModels+labShopFirst);
+            ++shop;
+        }
+        assert(t->cycle(1,1));
+    }
     profile.coins=20000;
     assert(profile.purchase(Career::brandPass));
     open();
@@ -133,6 +146,26 @@ static void products(int panels)
         const int maximum=model.coupling==1?800:model.ac;
         const int initialAC=std::min(TestBench::acStandard,maximum);
         assert(b.acLimitW()==initialAC && b.storage()==model.wh && result.wh==model.wh);
+        assert(labIndex(model.key)==i);
+        const auto info=labspecs::sheet(b,initialAC,maximum);
+        assert(info.cells[8].a==initialAC && info.cells[9].a==maximum);
+        if(model.backupLimit)
+            assert(info.cells[11].a==model.backupLimit && b.spec().backupLimitW==model.backupLimit);
+        if(std::string_view(model.key)=="streammicro"){
+            assert(info.cells[0].a==2 && info.cells[1].a==1200 && info.cells[10].a==93.2);
+            assert(info.cells[2].known==(panels==1) && (panels!=1 || info.cells[2].a==430.));
+        }
+        if(std::string_view(model.key)=="venusd")
+            assert(info.cells[4].a==16 && info.cells[4].b==55 && info.cells[5].a==22 &&
+                   info.cells[6].a==32 && info.cells[7].a==40 && info.cells[18].a==2200);
+        if(std::string_view(model.key)=="sf800pro")
+            assert(info.cells[17].a==1440 && info.cells[18].a==1000 && !info.cells[4].known);
+        if(std::string_view(model.key)=="sb2plus")
+            assert(info.cells[0].a==2 && info.cells[16].a==1000 && !info.cells[18].known);
+        if(std::string_view(model.key)=="sf1600acplus")
+            assert(info.cells[12].a==3.84 && info.cells[16].a==1600 && info.cells[18].a==1600);
+        if(std::string_view(model.key)=="hb1920ac")
+            assert(info.cells[12].a==1.92 && info.cells[16].a==1000 && info.cells[18].a==1000);
         assert(!t->canBattery(1) && !t->setBattery(1,1,1));
         const auto calibration=b.spec().storage;
         const bool hasTest=model.roundTrip>0. && !calibration.count;
@@ -203,9 +236,9 @@ static void products(int panels)
             model.key,result.ac,result.wh,result.pv,result.charge,result.saved);
         ++checked;
     }
-    assert(t->choices()==ordinary+checked);
+    assert(t->choices()==ordinary-shop+checked);
     if(panels==1) assert(checked==labModelCount);
-    std::printf("PASS %d/%d eligible comparisons for %d panels\n",checked,t->choices()-ordinary,panels);
+    std::printf("PASS %d/%d eligible comparisons for %d panels\n",checked,t->choices()-ordinary+shop,panels);
     assert(t->restore(1) && !t->setup(1).labModel() && t->renderSource(1)==0);
 }
 

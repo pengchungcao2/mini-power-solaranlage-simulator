@@ -4,6 +4,8 @@
 
 ## 结论
 
+2026-12-30 补录 SB2-DS。[Anker 的 A17C1 和 A17C3 规格书第 3、7 页](https://www.e-tec.at/xstorage/1/Produktdatenbl%C3%A4tter/Anker-solix-solarbank-2-E1600-Pro_A17C1_A17C3-datasheeet-DE.pdf#page=7)均列 6,000 次循环至 70%。这两台试验机按每 100 次下降 0.5 个百分点估算。未据此推断质保承诺或现场表现。其余机型沿用 12 月 29 日的估算样本。
+
 - 没有找到任何一款店内在售或游戏常用插电式储能（Anker SOLIX、Zendure、Marstek、EcoFlow STREAM、Hoymiles、SunEnergyXT）的独立长期 SOH 实测。`basis = measured` 的行数是 0。
 - 唯一的型号级现场读数仍是原表已有的 Pylontech US3000C 论坛个案：2 年、319 次循环、BMS 读数 97%，4 台并联，单次读数。它写在 `observed` 列，没有用来推算别的型号。
 - 能追溯到条款的有 24 个 ID（`warranty`）；29 个 ID 用同品牌有条款型号的均值（`fallback_brand`）；67 个 ID 用全表品牌均值的平均（`fallback_chemistry`）。

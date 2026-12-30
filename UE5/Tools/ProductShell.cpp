@@ -4,6 +4,7 @@
 #include "SolarTestBench.h"
 #include "SolarJackets.h"
 #include "SolarTrialAC.h"
+#include "SolarConnector.h"
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -50,6 +51,7 @@ struct FQuat {
     }
     FVector RotateVector(FVector v) const {return x*v.X+y*v.Y+z*v.Z;}
     FQuat operator*(const FQuat& b) const {return {RotateVector(b.x),RotateVector(b.y),RotateVector(b.z)};}
+    FVector GetAxisX() const {return x;}
     FVector GetAxisZ() const {return z;}
     static FQuat FindBetweenNormals(FVector a,FVector b){
         const auto axis=a.cross(b);
@@ -61,6 +63,11 @@ struct FQuat {
 const FQuat FQuat::Identity{};
 struct FRotationMatrix {
     FQuat q;
+    static FRotationMatrix MakeFromZX(FVector z,FVector x) {
+        z=z.GetSafeNormal();
+        const auto y=z.cross(x).GetSafeNormal();
+        return {{y.cross(z),y,z}};
+    }
     static FRotationMatrix MakeFromXZ(FVector x,FVector z) {
         x=x.GetSafeNormal();
         const auto y=z.cross(x).GetSafeNormal();

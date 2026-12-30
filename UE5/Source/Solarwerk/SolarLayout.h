@@ -942,6 +942,7 @@ struct Build
         {
             // Same generic 0.5 C charge model as other unmeasured packs.
             // The common production path already applies yieldFactor once.
+            values.backupLimitW=model->backupLimit;
             if(model->coupling==1)
             {
                 // An AC battery sees only the microinverter's AC surplus.

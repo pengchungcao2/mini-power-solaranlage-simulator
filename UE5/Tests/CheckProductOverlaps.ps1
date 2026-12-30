@@ -3,7 +3,7 @@
 In an x64 Developer PowerShell for VS, run
     & ./UE5/Tests/CheckProductOverlaps.ps1
 .DESCRIPTION
-Report-only inspection of installed home equipment. The native recorder
+Geometry regression for installed and moving equipment. The native recorder
 replays the game's actual pending Part/Beam calls and treats cubes as
 oriented boxes, cylinders as smooth elliptical cylinders and spheres as
 ellipsoids. It tests the devices, trial housings, AC stores, expansion
@@ -22,8 +22,13 @@ reproduce the polygon faceting of a particular engine LOD.
 
 The coverage file includes every attempted placement. "no-placement"
 means no position was returned by the regular Build::placeUnit test.
-This tests one completed static layout per available mount and fixture,
-not all drag positions, user floor plans, weather or animation states.
+The installed matrix covers one completed layout per available mount and
+fixture, not all drag positions, user floor plans or weather. The separate
+service matrix samples unpacking, isolation and placement of compatible
+packs and docked heads. The AC check follows the grid pin into each
+inlet. These exclude hands, transport and electrical commissioning.
+Overlap-faces reports coincident, differently painted box surfaces in the
+mount frame. This tests geometric risk, not the output of a GPU.
 The park is outside the two residential roof cases. The AC retrofit uses
 the HMS-800 as its common PV source. BP1600 has no compatible home unit
 in stackLimit and is not forced into an unsupported combination.
@@ -68,7 +73,7 @@ $device=AddPartScope $device 'const double RailTop=Plinth-' 'role="rack";'
 $device=AddPartScope $device 'UpgradeModule(At(UpgradePackX' '{Scope pack(*this,"pack"+std::to_string(I+1));'
 $device=AddPartScope $device 'Shift=Lift;' '}'
 $device=AddPartScope $device 'if(const auto* TrialModel=B.labModel()' 'role=TrialCabinet?std::string("trial-ac-")+B.labModel()->key:"unit"+std::to_string(MountedStation);'
-$lead=AddPartScope $lead 'const bool SidePort=FCStringAnsi::Strcmp(Model.key,"msa2")' 'Scope acWire(*this,"cable-ac-trial");'
+$lead=AddPartScope $lead 'const auto Grid=solar::labGridPort(Model);' 'Scope acWire(*this,"cable-ac-trial");'
 $device=AddPartScope $device 'for(double J:{-24.,24.})' 'Scope bankRack(*this,"rack-luna");'
 # The foot is part of the LUNA wall mount. Test it separately against
 # the inverter mount and the entire wiring run, including the BAT duct.
@@ -100,11 +105,31 @@ $ac=AddPartScope $ac 'ACStoreUnit(B.acStore,' 'role="ac-unit";'
 $ac=AddPartScope $ac 'ACStoreStand(B.acStore,' 'role="rack-ac";'
 $ac=AddPartScope $ac 'if(Plug<0.)return;' 'role="cable-ac";'
 $ac=AddPartScope $ac 'if(B.solarbankMaxACStore()) ACStoreSupport(' 'role="rack-ac";'
+# Replay the service floor from the renderer. The trade-in path and the
+# separate AC replacement scene are outside the pack/dock fixtures.
+$service=@(
+  (ExtractPainterBlock $upgrade 'const auto BoxAt=Ground+Up' 'if(Swap)'),
+  (ExtractPainterBlock $upgrade 'if(Stage==Phase::Place || (Stage==Phase::Isolate' 'if(Stage==Phase::Remove)'),
+  (ExtractPainterBlock $upgrade 'const auto Switch=Base+' '// From unpacking onwards')
+) -join "`n"
+$service=AddPartScope $service 'UpgradeIncoming(O,NewPos' 'actor="incoming";'
+$service=AddPartScope $service 'if(O.newDock())UpgradeDock(' 'actor="dock";'
+$service=AddPartScope $service 'Platform(Seat);' 'actor="platform";'
+$service=AddPartScope $service 'UpgradeStackPieces(B,S,Seat' 'actor="installed";'
+$service=AddPartScope $service 'Sample(B.stationUnit(S),Head' 'actor="head";'
+$service=AddPartScope $service 'UpgradeTrunk(Base-Up' 'actor="stand";'
+$service=AddPartScope $service 'if(Stage==Phase::Place ||' 'actor="fixed";'
+$service=AddPartScope $service 'const double Forks=UpgradeEase(Place' 'actor="mobile";'
+$service=AddPartScope $service 'const auto Switch=Base+' 'actor="isolator";'
+[IO.File]::WriteAllText("$Scratch/ProductService.inl",$service)
 $header= @(
   ((ExtractPainterBlock $art 'void ClayPan(' 'if(Key<0)return;').Replace('int32 ','int ')+'}'),
   (ExtractPainterBlock $upgrade 'static double UpgradeEase(' 'static FVector UpgradeGround('),
   (ExtractPainterBlock $upgrade 'void UpgradeLead(' '// The same port geometry'),
   (ExtractPainterBlock $upgrade 'static FVector UpgradePort(' 'void UpgradeSkid('),
+  (ExtractPainterBlock $upgrade 'void UpgradeSkid(' 'bool CourierGlove('),
+  (ExtractPainterBlock $upgrade 'static constexpr double UpgradeBayY=' 'static FVector ServicePort('),
+  (ExtractPainterBlock $upgrade 'static double UpgradeHalfWidth(' '// Match the replacement van'),
   (ExtractPainterBlock $art 'void JacketBeam(' '#include "SolarDevices.inl"'),
   $device,$ac,$lead.Substring($lead.IndexOf('void ACEquipmentLead('))
 )
@@ -116,6 +141,6 @@ try {
     & cl.exe /nologo /EHsc /std:c++20 /utf-8 /permissive- /bigobj /O2 /W3 "/I$Source" "/I$Scratch" "$PSScriptRoot/ProductOverlaps.cxx" /Fe:ProductOverlaps.exe
     if($LASTEXITCODE){throw 'Compile failed. Run in an x64 Developer PowerShell for Visual Studio.'}
     & ./ProductOverlaps.exe
-    if($LASTEXITCODE){throw 'Scene checks failed'}
-    Copy-Item ueberschneidung.csv,overlap-close.csv,overlap-coverage.csv,luna-clearance.csv,trial-ac-clearance.csv,overlap-kinds.csv -Destination $Out -Force
+    if($LASTEXITCODE){throw "Scene checks failed. See reports under $Scratch"}
+    Copy-Item ueberschneidung.csv,overlap-close.csv,overlap-coverage.csv,luna-clearance.csv,trial-ac-clearance.csv,overlap-kinds.csv,overlap-faces.csv,service-clearance.csv -Destination $Out -Force
 } finally { Pop-Location }

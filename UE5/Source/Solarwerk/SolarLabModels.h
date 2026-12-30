@@ -1,4 +1,5 @@
 #pragma once
+#include <string_view>
 
 // These are trial options, not purchase-line IDs. An installed or archived
 // Build never carries one of them. Keep the two catalogues independent.
@@ -17,6 +18,7 @@ struct LabModel
     double roundTrip=0.;
     const char* reference="";
     int chargeLimit=0,dischargeLimit=0; // W, zero keeps the generic model
+    int backupLimit=0; // continuous EPS rating only; never raises the mains limit
 };
 
 // Dimensions from the manufacturers' German/EMEA data sheets. Jackery's
@@ -45,6 +47,9 @@ inline constexpr LabModel labModels[]={
     // AC in to AC out is 78.1 % (Techtest, M-5.0 V2+) and stands in the data sheet.
     {"maxxicharge5v2","Maxxisun Maxxicharge 5.0 V2 + CCU V2",5222,2300,3,3000,36.2,49.3,40.4,0.,0.,0.,0,85.2,"EnergieMagazin DC-AC 800 W",0,2000},
     {"solmate3","EET SolMate 3",2560,800,0,0,45.,58.2,20.,0.,0.,0.,1,82.04,"AC-AC Klassenmittel"},
+    // See research/spec/lab-comparison-1011.md for variant, test method and sources.
+    {"sunm60g4","Deye SUN-M60G4-EU-Q0",0,600,2,840,28.05,19.,4.,96.,0.,0.},
+    {"sunm100g4","Deye SUN-M100G4-EU-Q0",0,1000,2,1400,28.05,19.,4.,96.,0.,0.},
     // Ruhmeshalle. Independent test points and their measurement boundaries
     // are recorded in the accompanying reference table. Zero means unknown.
     // A17C1 / A17C2, dimensioned views on p. 6 of each installation guide.
@@ -54,8 +59,40 @@ inline constexpr LabModel labModels[]={
     {"hallhyper2000","Zendure Hyper 2000 + AB2000",1920,1200,2,1800,35.,37.6,20.2,0.,0.,0.,0,79.23,"SMARTzone AC-AC 400 W"},
     {"pvhub1200","Zendure SolarFlow PVHub 1200 + AB1000",960,1200,2,800,36.3,48.25,20.,0.,0.,0.,2,0.,"",800},
     {"pvhub2000","Zendure SolarFlow Hub 2000 + AB2000",1920,1200,2,1800,36.3,59.4,20.,0.,0.,0.,2},
-    {"msa2","Hoymiles MS-A2",2240,800,0,0,45.5,45.7,22.,0.,0.,0.,1,88.91,"SMARTzone AC-AC 250 W"}
+    {"msa2","Hoymiles MS-A2",2240,800,0,0,45.5,45.7,22.,0.,0.,0.,1,88.91,"SMARTzone AC-AC 250 W"},
+    // For these batteries the existing keyed storage profiles carry conversion,
+    // standby and ageing data. Don't replace a DC path with an AC test result.
+    {"sb2plus","Anker SOLIX Solarbank 2 E1600 Plus",1600,800,2,1200,46.,24.9,25.4,0.,0.,0.,0,0.,"",800,1000,1000},
+    {"sf800pro","Zendure SolarFlow 800 Pro",1920,800,4,2640,33.86,35.8,22.6,0.,0.,0.,0,0.,"",1440,1440,1000},
+    {"venusa","MARSTEK VENUS A",2120,1200,4,2400,40.,16.8,28.5,0.,0.,0.,0,0.,"",0,1200,1200},
+    {"venuse3","MARSTEK VENUS E 3.0",5120,2500,0,0,48.,62.4,15.3,0.,0.,0.,1,0.,"",0,0,2500},
+    // Shop comparison presets. Capacity and enclosure include the named pack.
+    {"hb1920ac","Hoymiles HiBattery 1920 AC",1920,1000,0,0,46.,20.3,24.,0.,0.,0.,1,0.,"",0,0,800},
+    {"venusd","MARSTEK VENUS D + MST-E2.5ST-D",2560,2200,4,4000,48.,33.7,38.5,0.,0.,0.,0,0.,"",0,2200,2200},
+    {"sf1600acplus","Zendure SolarFlow 1600 AC+ + AB2000X",3840,1600,0,0,39.25,56.1,23.63,0.,0.,0.,1,0.,"",0,0,1600},
+    {"streammicro","EcoFlow STREAM 800",0,800,2,1200,25.2,18.,3.5,93.2,7.96,6.05}
 };
-inline constexpr int hallFirst=12;
 inline constexpr int labModelCount=int(sizeof(labModels)/sizeof(labModels[0]));
+constexpr int labIndex(std::string_view key)
+{
+    for(int i=0;i<labModelCount;++i)
+        if(key==labModels[i].key) return i;
+    return -1;
+}
+inline constexpr int hallFirst=labIndex("sb2pro");
+inline constexpr int labShopFirst=labIndex("hb1920ac");
+static_assert(0<hallFirst && hallFirst<labShopFirst && labShopFirst<labModelCount);
+
+// Connector centre relative to the stand. Shared by the enclosure and
+// the plug lead so that a change of stack height keeps both seated.
+struct LabGridPort { double x, side, height; };
+constexpr LabGridPort labGridPort(const LabModel& m)
+{
+    const std::string_view key=m.key;
+    if(key=="hb1920ac") return {7.4,1.,m.height-5.7};
+    if(key=="venuse3") return {-2.6,1.,m.height-7.9};
+    if(key=="sf1600acplus") return {4.7,-1.,m.height-5.};
+    if(key=="msa2") return {2.1,-1.,m.height-10.};
+    return {m.depth*.5,0.,11.1};
+}
 }

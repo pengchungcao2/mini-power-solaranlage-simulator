@@ -114,6 +114,10 @@ def ageing():
     def brand_mean(field):
         table = defaultdict(list)
         for item in work:
+            # Keep the original survey cohort for models without data.
+            # The later A17C1 / A17C3 sheet calibrates just these two trials.
+            if field == "cycle_fade" and "SB2-DS" in item["row"]["sources"].split("|"):
+                continue
             if item[field] is not None and not (field == "cycle_fade" and item["cycle_origin"] == "spec_no_eol"):
                 table[item["row"]["brand"]].append(item[field])
         return {brand: statistics.fmean(values) for brand, values in table.items()}, table
@@ -184,7 +188,7 @@ def ageing():
             "field_typical_pct_per_year": fmt(FIELD_TYPICAL, 1),
             "observed": observed,
             "sources": "|".join(ref for ref in refs if ref) or "",
-            "checked": CHECKED,
+            "checked": "2026-12-30" if "SB2-DS" in row["sources"].split("|") else CHECKED,
             "notes": " ".join(notes + ([row["conditions"]] if row["conditions"] else [])),
         })
     fields = list(out[0].keys())

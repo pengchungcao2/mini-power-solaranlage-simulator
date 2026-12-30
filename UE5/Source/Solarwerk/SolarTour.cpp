@@ -922,7 +922,7 @@ void ASolarPawn::TickTour(APlayerController* PC)
     const bool TrioIntro=!T.ParkTest && G.step==Step::Select && T.Frame==T.Age &&
         (ACExercise || FParse::Param(FCommandLine::Get(),TEXT("SolarTrio")));
     // Hold the original trio timeline between its equipment and speed checks.
-    constexpr int PassStart=188,PassSpan=82,PassGroups=(solar::labModelCount+2)/3;
+    constexpr int PassStart=224,PassSpan=144,PassGroups=(solar::labModelCount+2)/3;
     constexpr int PassEnd=PassStart+PassSpan*PassGroups;
     const int PassFrames=T.LabPassTest && G.step==Step::Select && T.Frame==T.Age?PassEnd+44:0;
     const int ACFrame=ACExercise && TrioIntro?T.Age-PassFrames-116:-1;
@@ -989,7 +989,9 @@ void ASolarPawn::TickTour(APlayerController* PC)
     if(Done && !T.Failed && (StudioTest || (T.ClockTest && FParse::Param(FCommandLine::Get(),TEXT("SolarClockReport")))))
     {
         ExportReport(true);
-        T.Failed=LatestReport.IsEmpty() || !IFileManager::Get().FileExists(*LatestReport);
+        T.Failed=LatestReport.IsEmpty() || IFileManager::Get().FileSize(*LatestReport)<=0 ||
+            IFileManager::Get().FileSize(*FPaths::ChangeExtension(LatestReport,TEXT("png")))<=0 ||
+            IFileManager::Get().FileSize(*FPaths::ChangeExtension(LatestReport,TEXT("csv")))<=0;
         UE_LOG(LogTemp,Display,TEXT("SolarClockReport day=%d pv=%.5f load=%.5f used=%.5f grid=%.5f saved=%.5f payback=%d minute=%d costCents=%d residual=%.12f"),
             Life.days,Life.total.pv,Life.total.load,Life.total.used,Life.total.gridIn,Life.total.euro(),
             Life.paybackDay,Life.paybackMinute,Life.paybackInvestmentCents,T.LargestResidual);
@@ -1092,7 +1094,7 @@ void ASolarPawn::TickTour(APlayerController* PC)
         ACFrame==108 || ACFrame==141 || ACFrame==173 || ACFrame==219);
     const int PassOffset=(T.Age-PassStart)%PassSpan;
     const bool PassProbe=T.Probe && PassFrames && (T.Age==40 || T.Age==59 || T.Age==120 ||
-        (T.Age>=PassStart && T.Age<PassEnd && (PassOffset==50 || PassOffset==71)));
+        (T.Age>=PassStart && T.Age<PassEnd && (PassOffset==112 || PassOffset==133)));
     const bool BranchTest=T.PointerTest && G.branchView() && FParse::Param(FCommandLine::Get(),TEXT("SolarBranchTest"));
     const bool HookShot=G.placingRoofHook() && T.Probe && T.Frame%6==1;
     if(HookShot)
@@ -1467,33 +1469,52 @@ void ASolarPawn::TickTour(APlayerController* PC)
         // A single 500 W module also fits the early 800 Wp DC buffers.
         Press(180,solartestui::less);
         Check(When(186),TestBench.panels()==1,TEXT("passes-small-array"));
-        auto Previous=[&](int At,int Col){ Press(At,solartestui::control(Col,-1,0)); };
+        Press(188,solartestui::models);
+        Check(When(193),LabPicker.open() && LabList.size==12,TEXT("passes-list"));
+        Press(196,solartestui::chosenModel(5));
+        Press(201,solartestui::swapGroup(2));
+        Press(206,solartestui::swapModel(0));
+        Check(When(211),LabPicker.open() && LabPicker.list.items[5]!=LabList.items[5],TEXT("passes-draft"));
+        Press(213,solartestui::swapCancel);
+        Check(When(220),!LabPicker.open() && TestBench.choice(0)==0,TEXT("passes-cancel"));
         if(T.Age>=PassStart && T.Age<PassEnd)
         {
-            // Visit every eligible model via the same arrow controls used
-            // by the player. A partial last row keeps three distinct units.
+            // Visit all compatible models through the player's twelve slots,
+            // including the second page and an already selected option.
             int Eligible[labModelCount]{},N=0;
             for(int I=labModelCount-1;I>=0;--I)
                 if(solar::TestBench::fitsLabModel(TestBench.originalSetup(),labModels[I])) Eligible[N++]=I;
             const int Group=(T.Age-PassStart)/PassSpan,Start=PassStart+Group*PassSpan;
             const int First=FMath::Min(3*Group,N-3);
-            if(!Group)
+            for(int Col=0;First>=0 && Col<3;++Col)
             {
-                Previous(Start,0); Previous(Start+5,1); Previous(Start+10,1);
-                Previous(Start+15,2); Previous(Start+20,2); Previous(Start+25,2);
-                Press(Start+36,solartestui::finish);
+                const int At=Start+Col*33;
+                Press(At,solartestui::chooseModel(Col));
+                if(T.Age<=At || T.Age>=At+33 || !LabPicker.open()) continue;
+                const int EligibleId=Eligible[First+Col];
+                int Index=0;
+                while(Index<TestBench.choices() && TestBench.option(Index)!=deviceCount+EligibleId) ++Index;
+                const int Existing=LabPicker.list.index(Index);
+                Press(At+5,solartestui::chosenModel(Existing>=0?Existing:Col+2));
+                if(Existing<0)
+                {
+                    Press(At+10,solartestui::swapGroup(ComparisonList::group(TestBench,Index)));
+                    const auto Choices=LabPicker.available(TestBench);
+                    for(int I=0;I<int(Choices.size());++I) if(Choices[I]==Index)
+                    {
+                        if(I>=ComparisonEditor::pageSize) Press(At+15,solartestui::swapNext);
+                        Press(At+20,solartestui::swapModel(I%ComparisonEditor::pageSize));
+                    }
+                }
+                Press(At+26,solartestui::swapApply);
             }
-            else
+            if(!Group) Press(Start+100,solartestui::finish);
+            Press(Start+117,solartestui::advanced);
+            if(!Group) Press(Start+124,solartestui::storageCase);
+            Press(Start+138,solartestui::advanced);
+            if(PassOffset==112 || PassOffset==133)
             {
-                const int Steps=First-FMath::Min(3*(Group-1),N-3);
-                for(int I=0;I<Steps*3;++I) Previous(Start+5*I,I%3);
-            }
-            Press(Start+55,solartestui::advanced);
-            if(!Group) Press(Start+62,solartestui::storageCase);
-            Press(Start+76,solartestui::advanced);
-            if(PassOffset==50 || PassOffset==71)
-            {
-                bool Matched=AppView==8 && LabDevice && LabAdvanced==(PassOffset==71) && TestBench.finished() && N>=3;
+                bool Matched=AppView==8 && LabDevice && LabAdvanced==(PassOffset==133) && TestBench.finished() && N>=3;
                 for(int Col=0;Col<3 && First>=0;++Col)
                 {
                     const auto& Model=labModels[Eligible[First+Col]];
@@ -1501,10 +1522,25 @@ void ASolarPawn::TickTour(APlayerController* PC)
                     Matched&=TestBench.setup(Col).labModel()==&Model && TestBench.renderSource(Col)==Col &&
                         Data.ac==(Model.coupling==1?800:FMath::Min(800,Model.ac)) && Data.wh==Model.wh &&
                         Data.pv>0. && (!Model.wh || Data.charge>0.);
-                    if(PassOffset==71 && Model.roundTrip>0.)
-                        Matched&=TestBench.practice() && FMath::Abs(Data.cycle.roundTrip-Model.roundTrip*.01)<1.e-8;
+                    if(PassOffset==133)
+                    {
+                        const auto Calibration=solar::storagecycle::forBuild(TestBench.setup(Col));
+                        if(Calibration.count)
+                            Matched&=TestBench.practice() && Data.cycle.calibrated &&
+                                FMath::Abs(Data.cycle.roundTrip-solar::storagecycle::roundTrip(Calibration,500.))<1.e-8;
+                        else if(Model.roundTrip>0.)
+                            Matched&=TestBench.practice() && FMath::Abs(Data.cycle.roundTrip-Model.roundTrip*.01)<1.e-8;
+                    }
+                    if(!Matched)
+                    {
+                        const auto* Actual=TestBench.setup(Col).labModel();
+                        UE_LOG(LogTemp,Warning,TEXT("Lab pass lane %d expected %s saw %s render=%d device=%d finished=%d advanced=%d practice=%d ac=%d Wh=%.1f pv=%.2f charge=%.2f cycle=%.4f"),
+                            Col,UTF8_TO_TCHAR(Model.key),Actual?UTF8_TO_TCHAR(Actual->key):TEXT("installed"),
+                            TestBench.renderSource(Col),int(LabDevice),int(TestBench.finished()),int(LabAdvanced),int(TestBench.practice()),
+                            int(Data.ac),double(Data.wh),double(Data.pv),double(Data.charge),double(Data.cycle.roundTrip));
+                    }
                 }
-                Check(A,Matched,PassOffset==50?TEXT("passes-models-3d"):TEXT("passes-models-energy"));
+                Check(A,Matched,PassOffset==112?TEXT("passes-models-3d"):TEXT("passes-models-energy"));
             }
         }
         Tap(When(PassEnd+9),EKeys::Escape);
@@ -1622,7 +1658,7 @@ void ASolarPawn::TickTour(APlayerController* PC)
             Check(54,Front==Page::Wallet && Profile.coins==0,TEXT("wallet"));
             Click(101,76,62);
             Check(115,Front==Page::Home,TEXT("title"));
-            Click(135,275,486);
+            Click(135,int(solarfront::entry(0).center()),int(solarfront::entry(0).mid()));
             Check(143,Front==Page::Location && !CareerMode,TEXT("free"));
             if(T.WeatherTest)
             {
@@ -1808,6 +1844,13 @@ void ASolarPawn::TickTour(APlayerController* PC)
                 Check(106,Shifted && B.unitOK(),TEXT("device-shift"));
             }
         }
+        // Cycling roof positions may leave the inverter beyond the 15 m AC
+        // lead. Take the same floor shortcut a player can use before checkout.
+        if(A==102 && !T.PlacementTest && !B.acLeadsFit(B.outletAnchor()))
+        {
+            const auto Ground=solarfront::unitLocation(1);
+            Click(102,int(Ground.center()),int(Ground.mid()));
+        }
         Click(116,283,449);
         Check(126,G.wiring,TEXT("wire"));
         Click(149,122,446);
@@ -1980,7 +2023,8 @@ void ASolarPawn::TickTour(APlayerController* PC)
             Click(388,407,78); Check(399,G.review.compare,TEXT("comparison"));
             Click(470,232,711); Check(488,G.phone && !G.review.compare,TEXT("return"));
             Click(551,270,506); Check(563,Life.active,TEXT("life"));
-            Click(586,1000,752); Click(604,1000,752);
+            for(const int Frame:{586,604})
+                Click(Frame,int(solarfront::rateLive.center()),int(solarfront::rateLive.mid()));
             Check(622,Life.rate==3,TEXT("speed"));
         }
         else { Tap(133,EKeys::S); Tap(168,EKeys::N); Tap(186,EKeys::N); }
@@ -2225,7 +2269,9 @@ void ASolarPawn::TickTour(APlayerController* PC)
                     if(!ReportWrite || Elapsed>=5.)
                     {
                         const bool Written=T.ReportStarted>0. && !ReportWrite && !LatestReport.IsEmpty() &&
-                            LatestReport!=T.PreviousReport && IFileManager::Get().FileSize(*LatestReport)>0;
+                            LatestReport!=T.PreviousReport && IFileManager::Get().FileSize(*LatestReport)>0 &&
+                            IFileManager::Get().FileSize(*FPaths::ChangeExtension(LatestReport,TEXT("png")))>0 &&
+                            IFileManager::Get().FileSize(*FPaths::ChangeExtension(LatestReport,TEXT("csv")))>0;
                         T.ReportChecked=true;
                         UE_LOG(LogTemp,Display,TEXT("SolarReport checkedMs=%.3f pending=%d"),Elapsed*1000.,int32(ReportWrite.IsValid()));
                         Check(A,Written,TEXT("report-on-disk"));

@@ -68,6 +68,14 @@ inline constexpr Row devices[]{
     {"sunm80g4", 0, 2, 1, {60, 20, 25, 55, 13, 19.5, 0}, 0, false, false, false, false},
     {"neo800mx", 0, 2, 1, {60, 16, 28, 60, 18, 23, 0}, 0, false, false, false, false},
     {"evt800b", 0, 2, 1, {60, 0, 22, 50, 14, 0, 0}, 0, false, false, false, false},
+    {"sunm60g4", 0, 2, 1, {60, 20, 25, 55, 13, 19.5, 0}, 0, false, false, false, false},
+    {"sunm100g4", 0, 2, 1, {60, 20, 25, 55, 13, 19.5, 0}, 0, false, false, false, false},
+    {"streammicro", 0, 2, 1, {60, 20, 16, 60, 16, 20, 0}, 0, false, false, false, false},
+    {"streammicro", 1, 2, 1, {60, 20, 16, 60, 16, 20, 430}, 0, false, false, false, false},
+    {"sb2plus", 0, 2, 1, {60, 0, 0, 0, 16, 0, 0}, 0, false, false, true, false},
+    {"sf800pro", 0, 4, 1, {55, 0, 0, 0, 18, 22.5, 660}, 0, true, true, false, false},
+    {"venusa", 0, 4, 1, {0, 0, 16, 60, 20, 0, 0}, 0, false, false, false, false},
+    {"venusd", 0, 4, 1, {60, 22, 16, 55, 32, 40, 0}, 0, false, false, true, false},
 };
 
 constexpr stringcheck::Module module(int panel)

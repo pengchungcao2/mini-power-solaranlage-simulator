@@ -121,6 +121,9 @@ bool ASolarPawn::StartCapture()
     else if(Chosen==TEXT("wohnraum")) { CaptureGroup=10; CaptureLimit=8; }
     else if(Chosen==TEXT("masse")) { CaptureGroup=10; CaptureIndex=8; CaptureLimit=14; }
     else if(Chosen==TEXT("doorways")) { CaptureGroup=10; CaptureIndex=14; CaptureLimit=19; }
+    else if(Chosen==TEXT("raumweit")) { CaptureGroup=10; CaptureIndex=19; CaptureLimit=22; }
+    else if(Chosen==TEXT("liste")) { CaptureGroup=12; CaptureIndex=27; CaptureLimit=35; }
+    else if(Chosen==TEXT("hub")) { CaptureGroup=9; CaptureIndex=22; CaptureLimit=28; }
     else if(Chosen==TEXT("wires")) { CaptureGroup=7; CaptureIndex=17; CaptureLimit=20; }
     else if(Chosen==TEXT("hb4020")) { CaptureGroup=12; CaptureIndex=24; CaptureLimit=27; }
     else if(Chosen==TEXT("ansichten")) { CaptureGroup=12; CaptureIndex=15; CaptureLimit=24; }
@@ -249,7 +252,8 @@ void ASolarPawn::SetCaptureFrame()
                 TEXT("07-3pro"),TEXT("08-limits"),TEXT("09-limited-year"),
                 TEXT("10-standard-year"),TEXT("11-dock-year"),TEXT("12-max"),TEXT("13-max-year"),
                 TEXT("01-delivery"),TEXT("02-received"),TEXT("03-unpack"),TEXT("04-place"),
-                TEXT("05-plug-one"),TEXT("06-plug-two"),TEXT("07-connect"),TEXT("08-test"),TEXT("09-done")};
+                TEXT("05-plug-one"),TEXT("06-plug-two"),TEXT("07-connect"),TEXT("08-test"),TEXT("09-done"),
+                TEXT("01-dock45"),TEXT("02-dock80"),TEXT("03-dock95"),TEXT("04-stack45"),TEXT("05-stack80"),TEXT("06-stack95")};
             solar::powercontrol::set(0,0,false);
             CaptureLabel=Steps[CaptureIndex];
             UpgradeGuide=AuxiliaryOpen=UpgradeComparing=UpgradeConfirm=false;
@@ -263,7 +267,8 @@ void ASolarPawn::SetCaptureFrame()
             const TCHAR* Rooms[]={TEXT("01-west"),TEXT("02-west-step"),TEXT("03-ground"),TEXT("04-above"),
                 TEXT("05-rear"),TEXT("06-upper"),TEXT("07-stairwell"),TEXT("08-plan"),
                 TEXT("01-default"),TEXT("02-small"),TEXT("03-large"),TEXT("04-editor-3d"),TEXT("05-editor-2d"),TEXT("06-editor-plan"),
-                TEXT("01-narrow"),TEXT("02-ground"),TEXT("03-upstairs"),TEXT("04-reverse"),TEXT("05-narrow-floor")};
+                TEXT("01-narrow"),TEXT("02-ground"),TEXT("03-upstairs"),TEXT("04-reverse"),TEXT("05-narrow-floor"),
+                TEXT("01-wide"),TEXT("02-upper"),TEXT("03-reverse")};
             ShotIndex=15;
             CaptureLabel=Rooms[CaptureIndex];
         }
@@ -279,7 +284,9 @@ void ASolarPawn::SetCaptureFrame()
                 TEXT("10-credit"),TEXT("11-beech-oak"),TEXT("12-noon"),TEXT("13-evening"),
                 TEXT("14-challenge"),TEXT("15-next"),TEXT("01-rooms-3d"),TEXT("02-rooms-2d"),TEXT("03-rooms-plan"),
                 TEXT("04-live-2d"),TEXT("05-live-plan"),TEXT("06-test-2d"),TEXT("06-test-plan"),
-                TEXT("06-room-2d"),TEXT("06-room-plan"),TEXT("01-equipment"),TEXT("02-battery"),TEXT("06-limit")};
+                TEXT("06-room-2d"),TEXT("06-room-plan"),TEXT("01-equipment"),TEXT("02-battery"),TEXT("06-limit"),
+                TEXT("06-01-locked"),TEXT("06-02-shop"),TEXT("06-03-rivals"),TEXT("06-04-hall"),
+                TEXT("06-05-applied"),TEXT("06-06-dtu"),TEXT("06-07-invalid"),TEXT("08-report")};
             ShotIndex=CaptureIndex>=10 && CaptureIndex<=12?solarcapture::Base+(CaptureIndex==12?36:33):14;
             if(CaptureIndex==24) ShotIndex=15;
             CaptureLabel=Scenes[CaptureIndex];
@@ -362,8 +369,8 @@ void ASolarPawn::SetCaptureFrame()
             G.cfg.city=0;
         }
         G.cfg.emptyLot=false;
-        if(CaptureGroup==9) G.cfg.unit=(CaptureIndex>=6 && CaptureIndex<=10)?2:4;
-        if(CaptureGroup==12 && CaptureIndex>=25) G.cfg.unit=5;
+        if(CaptureGroup==9) G.cfg.unit=((CaptureIndex>=6 && CaptureIndex<=10) || CaptureIndex>=25)?2:4;
+        if(CaptureGroup==12 && (CaptureIndex==25 || CaptureIndex==26)) G.cfg.unit=5;
         if(WireCheck && CaptureIndex==18) G.cfg.unit=6;
         G.plan(!CareerMode);
         if(CheckHouse)
@@ -486,6 +493,8 @@ void ASolarPawn::SetCaptureFrame()
         if(Expand) AppView=6;
         if(CompareLab)
         {
+            if(CaptureGroup==12 && CaptureIndex>=28)
+                Profile.tools=(1<<solar::Career::brandPass)|(1<<solar::Career::hallPass);
             OpenTestBench();
             if(!TestBench.cycle(1,1) || !TestBench.cycle(2,-1))
             { StopCapture(TEXT("Three comparison setups unavailable")); return; }
@@ -526,6 +535,47 @@ void ASolarPawn::SetCaptureFrame()
             Life.layoutDirty=true;
         }
         if(CaptureIndex==18 || CaptureIndex==19) SetYardView(CaptureIndex==18?2:4);
+        if(CaptureIndex>=27 && CaptureIndex<=31)
+        {
+            LabPicker.show(TestBench,LabList,2);
+            if(!LabPicker.open()) {StopCapture(TEXT("Empty comparison list"));return;}
+            LabPicker.filter=CaptureIndex==27?1:FMath::Min(CaptureIndex-28,2);
+            if(CaptureIndex==31)
+            {
+                const auto Options=LabPicker.available(TestBench);
+                if(Options.empty() || !LabPicker.list.replace(TestBench,LabPicker.slot,Options.front()) ||
+                   !LabPicker.apply(TestBench,LabList)) {StopCapture(TEXT("Cannot replace model"));return;}
+                const auto Expected=LabList;
+                if(!SaveLabList()) { StopCapture(TEXT("Comparison save failed"));return; }
+                LabList={};
+                LoadLabList();
+                if(LabList.size!=Expected.size || LabList.items!=Expected.items)
+                { StopCapture(TEXT("Comparison reload differs"));return; }
+                UE_LOG(LogTemp,Display,TEXT("SolarCapture shortlist reload OK count=%d"),LabList.size);
+                LabDirty=7;
+            }
+        }
+        if(CaptureIndex==32 || CaptureIndex==33)
+        {
+            for(int I=1;I<TestBench.choices();++I)
+                if(TestBench.option(I)==1) { TestBench.choose(0,I); break; }
+            LabMeter.Visible=true;
+            if(!LabMeter.CheckExamples()) {StopCapture(TEXT("OpenDTU fixtures failed"));return;}
+            if(CaptureIndex==33) LabMeter.Result->State=FSolarDTU::EState::Stale;
+        }
+        if(CaptureIndex==34)
+        {
+            Life.advance(Session.cfg,Session.settledPolicy,40.*24.,solar::daily::project(Session,true));
+            ExportReport(true);
+            const FString FirstReport=LatestReport;
+            ExportReport(true);
+            if(FirstReport.IsEmpty() || LatestReport==FirstReport)
+            {StopCapture(TEXT("Repeated report export failed"));return;}
+            for(const auto& ReportPath:{FirstReport,LatestReport})
+                for(const TCHAR* Extension:{TEXT("pdf"),TEXT("csv"),TEXT("png")})
+                    if(IFileManager::Get().FileSize(*FPaths::ChangeExtension(ReportPath,Extension))<=0)
+                    {StopCapture(TEXT("Incomplete report export"));return;}
+        }
         if(CaptureIndex==24) { Front=Page::Equipment; Row=6; Session.cfg.unit=5; }
         if(CaptureIndex==25)
         {
@@ -575,6 +625,12 @@ void ASolarPawn::SetCaptureFrame()
         Dwelling.count=4;
         Dwelling.unit=1;
         Row=4;
+        if(CaptureIndex>=19)
+        {
+            solar::HouseEditor::selectHouse(Dwelling);
+            if(!Dwelling.resizeHouse(Dwelling.widthLimit(),Dwelling.depthLimit()))
+            { StopCapture(TEXT("Large house rejected"));return; }
+        }
         if(CaptureIndex==14 || CaptureIndex==18)
         {
             solar::HouseEditor::selectHouse(Dwelling);
@@ -618,6 +674,14 @@ void ASolarPawn::SetCaptureFrame()
                 Studio.floor=CaptureIndex==16;
                 Studio.tools.yaw=CaptureIndex==17?202.:22.;
                 StudioTilt=CaptureIndex==17?20.:0.;
+                if(CaptureIndex>=19)
+                {
+                    Studio.page=3;
+                    Studio.floor=CaptureIndex==20;
+                    Studio.tools.zoom=.75;
+                    Studio.tools.yaw=CaptureIndex==21?145.:-35.;
+                    StudioTilt=-15.;
+                }
             }
             StudioRoomDirty=true;
         }
@@ -711,7 +775,8 @@ void ASolarPawn::SetCaptureFrame()
         for(UpgradeChoice=0;UpgradeChoice<Offers;++UpgradeChoice)
         {
             const auto Trial=Session.upgradeOffer(UpgradeChoice);
-            if(Trial.pair() && Trial.unit==(Session.cfg.unit==2?2:solar::solarbankMaxUnit) && Trial.dock==0) break;
+            if(CaptureIndex>=25?Trial.expansion() && !Trial.extendAC():
+                Trial.pair() && Trial.unit==(Session.cfg.unit==2?2:solar::solarbankMaxUnit) && Trial.dock==0) break;
         }
         if(UpgradeChoice==Offers) {StopCapture(TEXT("Power Dock offer not found"));return;}
         UpgradeConfirm=CaptureIndex==1;
@@ -721,13 +786,18 @@ void ASolarPawn::SetCaptureFrame()
             const Phase Targets[]={Phase::Unpack,Phase::Place,Phase::Reconnect,Phase::Done};
             const Phase Handover[]={Phase::Delivery,Phase::Unpack,Phase::Unpack,Phase::Place,
                 Phase::Reconnect,Phase::Reconnect,Phase::Reconnect,Phase::Test,Phase::Done};
-            const Phase Target=CaptureIndex>=13?Handover[CaptureIndex-13]:Targets[FMath::Min(CaptureIndex-2,3)];
+            const Phase Target=CaptureIndex>=22?Phase::Place:CaptureIndex>=13?Handover[CaptureIndex-13]:Targets[FMath::Min(CaptureIndex-2,3)];
             if(!Session.orderUpgrade(UpgradeChoice,&Life)) {StopCapture(TEXT("Dock checkout failed"));return;}
             for(int I=0;Session.upgrade.phase!=Target;++I)
                 if(I>=16 || !Session.nextUpgrade(Life)) {StopCapture(TEXT("Dock installation failed"));return;}
             if((CaptureIndex==4 || CaptureIndex==18 || CaptureIndex==19) && !Session.nextUpgrade(Life))
             {StopCapture(TEXT("Dock link failed"));return;}
             UpgradeT=(CaptureIndex==14 || CaptureIndex==17 || CaptureIndex==18)?0.:CaptureIndex==13?.9:.82;
+            if(CaptureIndex>=22)
+            {
+                constexpr double Stops[]={.45,.80,.95};
+                UpgradeT=Stops[(CaptureIndex-22)%3];
+            }
             if(CaptureIndex==17 || CaptureIndex==18)
             {
                 double PlugX=0.,PlugY=0.;

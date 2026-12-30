@@ -3,6 +3,8 @@
 #include "SolarGridCharging.h"
 #include "SolarModel.h"
 #include "SolarShopStatus.h"
+#include "SolarUsageIntervals.h"
+#include "SolarEconomics.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -16,7 +18,7 @@ namespace solar::recommend
 {
 struct Month
 {
-    double chargeKWh=0.,dischargeKWh=0.,clippedFullKWh=0.;
+    double chargeKWh=0.,dischargeKWh=0.,clippedFullKWh=0.,generationKWh=0.;
     int days=0,fullDays=0,idleDays=0;
 };
 struct Option
@@ -81,21 +83,21 @@ inline bool knownLimits(const pvplan::Plan& plan)
 
 inline double payback(int cents,double annual)
 {
-    if(cents<=0 || annual<=0.) return -1.;
-    const double years=cents*.01/annual;
-    return std::isfinite(years)?years:-1.;
+    return economics::payback(cents*.01,annual);
 }
 
 // Use the tariff replay's solar-only path. One usable stock starts empty
 // above the unit's reserve and crosses every midnight, including month ends.
-// Inputs are 365 consecutive 24-hour profiles from Jan 1, in local clock time.
-inline void annual(Option& option,const std::vector<double>& loads,double price)
+// PV is the mean power of the model hour. Keep the actual order and
+// duration of the household loads inside it, including both autumn 02:00s.
+inline void annual(Option& option,const usage::Timeline& loads,double price)
 {
     const auto spec=option.build.spec();
     const gridcharge::detail::System system(spec,{});
     gridcharge::detail::Store store;
     gridcharge::Result row;
     int t=0;
+    auto reading=loads.begin();
     for(int m=0;m<12;++m)
     {
         const energy::MonthShape shape(spec,m);
@@ -107,13 +109,16 @@ inline void annual(Option& option,const std::vector<double>& loads,double price)
             const auto full=[&](){return system.cap>0. && store.level()>=.99*system.cap;};
             bool filled=full(),idle=true;
             for(int h=0;h<24;++h,++t)
+            for(;reading!=loads.end() && reading->hour==t;++reading)
             {
                 const auto& pv=profile.h[h];
-                const gridcharge::detail::Slot slot{h,price,loads[t],pv.pv,
+                gridcharge::detail::Slot slot{h,price,reading->watts,pv.pv,
                     spec.dcChargeW>0.?pv.captureW:0.,profile.celsius[h]};
+                slot.hours=reading->minutes/60.;
                 const auto flow=gridcharge::detail::step(system,store,slot,0.,false);
                 gridcharge::detail::book(row,system,slot,flow,0.);
                 option.standbyKWh+=flow.own*.001;
+                month.generationKWh+=flow.solar*.001;
                 month.chargeKWh+=flow.pvCharge*.001;
                 month.dischargeKWh+=flow.output*.001;
                 if(flow.pvCharge>0. || flow.output>0.) idle=false;
@@ -122,7 +127,7 @@ inline void annual(Option& option,const std::vector<double>& loads,double price)
                     filled=true;
                     // Excess above the AC limit, excluding any DC recovered
                     // by the charger. Export is metered separately.
-                    month.clippedFullKWh+=std::max(0.,slot.extra-flow.pvCharge)*.001;
+                    month.clippedFullKWh+=std::max(0.,slot.extra*slot.hours-flow.pvCharge)*.001;
                 }
             }
             ++month.days;
@@ -139,6 +144,26 @@ inline void annual(Option& option,const std::vector<double>& loads,double price)
     option.storedKWh=store.level()*.001;
     option.lossKWh=std::max(0.,row.lossKWh-option.standbyKWh);
     option.cycles=row.cycles;
+}
+
+inline bool missingPrice(const Build& b,shopstatus::Status stock)
+{
+    const auto state=b.acLead(b.outletAnchor()).state;
+    return stock==shopstatus::Status::PriceOpen ||
+        state==aclead::State::Unavailable || state==aclead::State::Pending;
+}
+
+// Use one calculation for the ranked options, the selected equipment
+// and edits made before checkout. A standing charge belongs on both
+// bills, never in the difference used to rank otherwise equal quotes.
+inline bool evaluate(Option& p,const usage::Timeline& loads,double price,double fixedAnnual,int horizon,double feed)
+{
+    annual(p,loads,price);
+    p.bill=p.gridKWh*price+fixedAnnual-p.exportKWh*feed;
+    p.saved=p.usedKWh*price+p.exportKWh*feed;
+    p.net=p.saved*horizon-p.costCents*.01;
+    if(!p.missingCost) p.years=payback(p.costCents,p.saved);
+    return std::isfinite(p.net) && std::isfinite(p.bill);
 }
 
 // Keep module, electronics, wiring and mounting prices tied to each real
@@ -241,11 +266,12 @@ inline void shortlist(Result& result)
 // Monetary inputs in EUR except the budget and values named *Cents.
 // Fixed first-year projection over horizon years, no grid charging, no
 // discounting or degradation. Feed-in credit is applied once at the meter.
-inline Result run(const Build& house,const std::vector<double>& hourlyWh,double price,double fixedAnnual,
-                  int budgetCents,int horizon=10,double feed=0.,std::atomic<int>* progress=nullptr)
+inline Result run(const Build& house,const usage::Timeline& loads,double price,double fixedAnnual,
+                  int budgetCents,int horizon=10,double feed=0.,std::atomic<int>* progress=nullptr,
+                  const std::atomic<bool>* cancelled=nullptr)
 {
     if(progress) progress->store(0,std::memory_order_relaxed);
-    if(hourlyWh.size()!=8760 || budgetCents<0 || horizon<=0 ||
+    if(budgetCents<0 || horizon<=0 ||
        !std::isfinite(price) || !std::isfinite(fixedAnnual) || !std::isfinite(feed) ||
        price<0. || fixedAnnual<0. || feed<0. || house.site<Site::Fence || house.site>=Site::Park ||
        house.city<0 || house.city>=weather::cityCount || !house.dimensionsOK() ||
@@ -253,11 +279,8 @@ inline Result run(const Build& house,const std::vector<double>& hourlyWh,double 
        house.hasAuxiliary() || house.hasACStore() || house.packs || house.peerPacks || house.thirdPacks)
         return {};
     Result result;
-    for(double wh:hourlyWh)
-    {
-        if(!std::isfinite(wh) || wh<0.) return {};
-        result.loadKWh+=wh*.001;
-    }
+    result.loadKWh=usage::demandKWh(loads);
+    if(result.loadKWh<0.) return {};
     result.baselineBill=result.loadKWh*price+fixedAnnual;
     if(!std::isfinite(result.baselineBill)) return {};
 
@@ -280,6 +303,7 @@ inline Result run(const Build& house,const std::vector<double>& hourlyWh,double 
             const int first=int(result.options.size());
             for(int unit:units)
             {
+                if(cancelled && cancelled->load(std::memory_order_relaxed)) return {};
                 report();
                 ++checked;
                 auto& b=game->cfg;
@@ -300,23 +324,16 @@ inline Result run(const Build& house,const std::vector<double>& hourlyWh,double 
                 if(!game->siteAvailable() || b.acLimitW()>800.) continue;
                 game->plan(true);
                 if(!game->reviewOrder()) continue;
-                const auto lead=b.acLead(b.outletAnchor());
                 auto& p=result.options.emplace_back();
                 p.build=b;
                 p.costCents=game->receipt.total;
                 p.affordable=game->receipt.affordable();
                 p.stock=shopstatus::order(b);
-                p.missingCost=p.stock==shopstatus::Status::PriceOpen ||
-                    lead.state==aclead::State::Unavailable || lead.state==aclead::State::Pending;
+                p.missingCost=detail::missingPrice(b,p.stock);
                 const auto plan=pvplan::plan(b);
                 p.partialInput=plan.unknown();
                 p.uncertain=p.stock!=shopstatus::Status::Listed || p.missingCost || !detail::knownLimits(plan);
-                detail::annual(p,hourlyWh,price);
-                p.bill=p.gridKWh*price+fixedAnnual-p.exportKWh*feed;
-                p.saved=result.baselineBill-p.bill;
-                p.net=p.saved*horizon-p.costCents*.01;
-                if(!std::isfinite(p.net)) return {};
-                if(!p.missingCost) p.years=detail::payback(p.costCents,p.saved);
+                if(!detail::evaluate(p,loads,price,fixedAnnual,horizon,feed)) return {};
             }
             detail::compare(result.options,first,horizon);
         }
@@ -327,5 +344,44 @@ inline Result run(const Build& house,const std::vector<double>& hourlyWh,double 
     result.valid=true;
     if(progress) progress->store(100,std::memory_order_relaxed);
     return result;
+}
+
+// Compatibility for callers supplying a fixed 24-hour-per-day series.
+inline Result run(const Build& house,const std::vector<double>& hourlyWh,double price,double fixedAnnual,
+                  int budgetCents,int horizon=10,double feed=0.,std::atomic<int>* progress=nullptr)
+{
+    if(progress) progress->store(0,std::memory_order_relaxed);
+    if(hourlyWh.size()!=8760) return {};
+    usage::Timeline loads;
+    loads.reserve(8760);
+    for(int h=0;h<8760;++h) loads.push_back({h,60,hourlyWh[h]});
+    return run(house,loads,price,fixedAnnual,budgetCents,horizon,feed,progress);
+}
+
+inline economics::Report plan(const Build& b,const Order& q,const usage::Timeline& loads,
+                              double price,double fixedAnnual,double feed)
+{
+    economics::Report r;
+    if(!q.valid() || q.unit!=b.unit || q.panel!=b.panel || q.rows[0].kind!=Supply::Panel || q.rows[0].amount!=b.count ||
+       b.unit<0 || b.unit>=deviceCount || b.panel<0 || b.panel>=panelCount || b.city<0 || b.city>=weather::cityCount ||
+       b.park() || b.hasAuxiliary() || b.hasACStore() || detail::missingPrice(b,shopstatus::order(b)) ||
+       !std::isfinite(price) || !std::isfinite(fixedAnnual) || !std::isfinite(feed) ||
+       price<0. || fixedAnnual<0. || feed<0.) return r;
+    r.annualLoad=usage::demandKWh(loads);
+    if(r.annualLoad<0.) return {};
+    Option p;
+    p.build=b;
+    p.costCents=q.total;
+    if(!detail::evaluate(p,loads,price,fixedAnnual,10,feed)) return {};
+    r.initial=r.invested=r.remaining=q.total*.01;
+    r.balance=q.remaining()*.01;
+    r.net=-r.invested;
+    r.years=r.left=p.years;
+    r.generated=p.pvKWh;
+    r.annual=p.saved;
+    r.annualUsed=p.usedKWh;
+    for(int i=0;i<12;++i) r.monthlyPV[i]=p.monthly[i].generationKWh;
+    r.valid=true;
+    return r;
 }
 }

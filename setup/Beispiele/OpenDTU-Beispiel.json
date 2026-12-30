@@ -1,0 +1,9 @@
+{
+  "inverters": [
+    {"name":"Mini Power Demo","poll_enabled":true,"reachable":true,"data_age":9}
+  ],
+  "total": {
+    "Power":{"v":615.5,"u":"W","d":1},
+    "YieldDay":{"v":3204,"u":"Wh","d":0}
+  }
+}

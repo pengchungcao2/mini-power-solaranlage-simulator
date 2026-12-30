@@ -1,5 +1,6 @@
 #include "SolarRuntime.h"
 #include "SolarArchive.h"
+#include "SolarAdvisor.h"
 #include "SolarFront.h"
 #include "Async/Async.h"
 #include "GameFramework/PlayerController.h"
@@ -302,6 +303,7 @@ void ASolarPawn::AcceptArchive()
     }
     const bool Main=Pending.Main,AdjustedAC=Pending.AdjustedAC;
     Session=MoveTemp(Pending.Game);
+    solaradvice::ui={}; // A saved game never inherits a private meter trace.
     Life=MoveTemp(Pending.Household);
     Award=Pending.Award;
     ArchiveRecovery.Reset();

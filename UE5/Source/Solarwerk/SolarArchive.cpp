@@ -1213,7 +1213,20 @@ bool replaceAndRotate(const Path& temp,const Path& dest,const Path& backup,
 #ifdef _WIN32
     const auto attributes=GetFileAttributesW(dest.c_str());
     if(attributes==INVALID_FILE_ATTRIBUTES || (attributes&FILE_ATTRIBUTE_READONLY)) return false;
-    const bool swapped=ReplaceFileW(dest.c_str(),temp.c_str(),pending.c_str(),0,nullptr,nullptr)!=0;
+    // A short-lived reader can allow verification but still deny DELETE.
+    // Retry only an unchanged rotation under our existing slot lock. A
+    // partially completed rename belongs to the recovery path below.
+    bool swapped=false;
+    for(unsigned attempt=0;;++attempt)
+    {
+        swapped=ReplaceFileW(dest.c_str(),temp.c_str(),pending.c_str(),0,nullptr,nullptr)!=0;
+        if(swapped) break;
+        const auto failure=GetLastError();
+        if(attempt==4 || (failure!=ERROR_SHARING_VIOLATION && failure!=ERROR_LOCK_VIOLATION)) break;
+        ::Sleep(2u<<attempt);
+        if(!matchesFile(pending,nullptr) || !matchesFile(temp,&next) ||
+           !matchesFile(backup,recovery) || !matchesFile(dest,&previous)) break;
+    }
 #else
     std::error_code error;
     fs::create_hard_link(dest,pending,error);

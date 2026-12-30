@@ -5,12 +5,12 @@
             const double BaseZ=Custom?0.:.32;
             for(double S:{-1.,1.}) for(double T:{-1.,1.})
                 Block(88.*S,69.*T,(18.+BaseZ)*.5,8.,8.,18.-BaseZ,Timber);
-            Block(0.,0.,21.,205.,159.,23.,Timber);
+            Block(-4.,0.,21.,197.,159.,23.,Timber);
             Block(99.,0.,53.,9.,159.,99.,Oak);
             for(int K=0;K<11;++K) Block(93.,-70.+14.*K,67.,6.,12.8,63.,Forest);
             Block(-3.,0.,39.,196.,154.,19.,White);
             Block(-32.,0.,49.,140.,157.,12.,Upper?0xa9bbc0:Sage);
-            Block(30.,0.,55.,24.,157.,6.,Linen);
+            Block(30.,0.,55.,24.,156.,6.,Linen);
             for(double S:{-1.,1.})
             {
                 Part(At(65.,39.*S,56.),FVector(44.,72.,18.),Porcelain,
@@ -18,8 +18,8 @@
                 Part(At(46.,39.*S,61.),FVector(19.,48.,19.),S>0.?Clay:Oat,
                      Turn*FRotator(-3.,S*5.,0.).Quaternion(),2);
             }
-            Block(-65.,0.,56.,51.,157.,3.,Upper?Forest:Teal);
-            for(int K=0;K<6;++K) Block(-84.+K*7.,0.,57.7,1.4,157.,.45,Linen);
+            Block(-65.,0.,56.,51.,156.,3.,Upper?Forest:Teal);
+            for(int K=0;K<6;++K) Block(-84.+K*7.,0.,57.7,1.4,155.,.45,Linen);
         };
         auto Wardrobe=[&]()
         {

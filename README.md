@@ -1,8 +1,10 @@
 # Mini Power · Solaranlage Simulator 2027
 
-**版本 1.010**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
+**版本 1.011**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
 
 这是 Mini Power 的光伏安装与家庭储能模拟游戏。玩家可以按自己的住宅规划光伏系统，动手安装，再用相同的天气和用电条件比较不同设备组合，了解哪些投入可能省电、什么时候可能回本。项目含 Windows 三维版和可离线打开的网页版。
+
+[新增机型的测量来源](research/spec/lab-comparison-1011.md) · [德国住宅用电数据复核（德语）](research/spec/load-validation-1011.md)
 
 ## 用一套房子试几种方案
 
@@ -12,7 +14,15 @@
 4. 比较增配一块板、优化器或附加电池前后的发电量、自用量、用电开支和预计回本时间。也可以解锁历史机型和大型光伏园区。
 5. 有实际需求时，导出德语材料清单，自行打开 [Mini Power 询价页](https://miniminipower.com/pages/angebotsanfrage#solarwerk) 或准备邮件。跳转不会自动发送存档或下单。
 
-所有金额和电量均为游戏模拟。发电模型应用一次 0.945 校准系数。站点、遮挡、用电时段和设备参数都会影响结果。涉及电气接入时须由专业人员核实。游戏中的确认流程没有现实签字或审批效力。
+游戏中的收益和发电量为模拟值。单独标注的电表及 OpenDTU 读数来自用户选择的数据源。发电模型应用一次 0.945 校准系数。站点、遮挡、用电时段和设备参数都会影响结果。涉及电气接入时须由专业人员核实。游戏中的确认流程没有现实签字或审批效力。
+
+### Windows 版怎样用自己的数据比较
+
+- 在推荐页输入年用电量、逐个选家电，或导入[一整年的家庭用电记录](setup/Beispiele/Mini-Power-Lastprofil-DE.txt)。支持 1、5、10、15、20、30 和 60 分钟间隔。用每段 Wh、kWh 或明确标注的平均 W。只有电网购电量时，无法分离已有光伏的自用电。
+- 推荐和从推荐打开的规划预览使用同一份用电曲线和合同参数。进入运行模式后按屋内家电和日程结算。读档不会恢复导入的私人数据。
+- 自由比较页点 A、B、C 的机型名。左选位置，右选机型，点「Übernehmen」。每套配置默认最多列 12 款符合板数、输入和解锁条件的设备，含原机。可用游戏币解锁「Weitere Marken」和「Ruhmeshalle」。[新增机型、实测来源与假设](research/spec/lab-comparison-1011.md)。
+- 点「OpenDTU」可选[示例 JSON](setup/Beispiele/OpenDTU-Beispiel.json)或输入可信家庭网络内的私有 IPv4 地址，手动请求一次 [OpenDTU 状态接口](https://github.com/tbnobody/OpenDTU-docs/blob/master/docs/firmware/web_api.md)。无扫描、无写入、无登录。只在天气和时刻相近时对照相同安装的交流输出。含储能的交流净功率还受充放电影响。
+- 在运行总览按 **R**，到 `Windows/Solarwerk/Saved/Berichte` 取 PDF、CSV 和 PNG。PNG 便于分享，省略地点和作息。报告和表格含更多明细，分享前请自行核对。
 
 ### Solarbank Max 与 Max AC
 
@@ -22,9 +32,9 @@
 
 ## 获取游戏
 
-[1.010](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases/tag/1.010) 仅发布 Windows x64 版，附件为 `Mini-Power-1.010-Windows.zip` 和 `SHA256SUMS.txt`。下载 Windows 压缩包后完整解压，运行 `Windows/Solarwerk.exe`。如需离线网页版，请使用 [1.008](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases/tag/1.008) 的 HTML。源码压缩包不含已编译的 Windows 程序。切换版本前备份 `Windows/Solarwerk/Saved/SaveGames`，网页版在原浏览器导出存档。
+[1.011](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases/tag/1.011) 仅发布 Windows x64 版，附件为 `Mini-Power-1.011-Windows.zip` 和 `SHA256SUMS.txt`。下载 Windows 压缩包后完整解压，运行 `Windows/Solarwerk.exe`。如需离线网页版，请使用 [1.008](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases/tag/1.008) 的 HTML。源码压缩包不含已编译的 Windows 程序。切换版本前备份 `Windows/Solarwerk/Saved/SaveGames`，网页版在原浏览器导出存档。
 
-1.010 的附件可在下载目录执行 `Get-FileHash .\Mini-Power-1.010-Windows.zip -Algorithm SHA256`，与 `SHA256SUMS.txt` 中的值核对。包含离线 HTML 的整套备份核验脚本适用于此前的双平台发布包。
+1.011 的附件可在下载目录执行 `Get-FileHash .\Mini-Power-1.011-Windows.zip -Algorithm SHA256`，与 `SHA256SUMS.txt` 中的值核对。包含离线 HTML 的整套备份核验脚本适用于此前的双平台发布包。
 
 游戏界面提供德语、英语、丹麦语、西班牙语、法语、匈牙利语、意大利语、荷兰语、波兰语、葡萄牙语（葡萄牙）、罗马尼亚语和乌克兰语。产品名称、型号及玩家输入保留原文。Windows 从主页或 F10 切换，网页版从主页或设置切换。技术报告和询价 PDF 仍使用德语。
 

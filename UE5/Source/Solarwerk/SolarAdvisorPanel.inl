@@ -168,7 +168,7 @@ if(A.view==Flow::Usage || A.view==Flow::Edit)
     }
     if(A.useCsv || A.profile.valid)
         Reading(906,641,440,TEXT("Jährliche Stromkosten"),Currency(A.annualCost()),true);
-    Label(288,703,A.useCsv?TEXT("Deine Eingaben gelten für diesen Vergleich."):
+    Label(288,703,A.useCsv?TEXT("In der Planung gelten deine Messwerte. Im Betrieb zählen die Geräte im Haus."):
         TEXT("Gerät für Watt anklicken. ± 15 Min., Strg ± 1 Min., Shift ± 1 Std."),18,Soft,732);
     if(A.ready()) ButtonA(adv::next,TEXT("Berechnen"),true);
     return;
@@ -195,6 +195,7 @@ if(A.view==Flow::File)
     TitleA(Local(TEXT("Messwerte prüfen")));
     const auto& F=A.preview;
     Label(94,166,TEXT("Haushaltsverbrauch, kein Netzbezug. Die Datei bleibt auf deinem PC."),21,Soft,1236);
+    Label(94,563,TEXT("Beispiel für die mittlere Leistung in Watt   ·   timestamp_utc,household_load_mean_W"),18,Soft,1236);
     if(!F.valid)
     {
         Label(94,259,UTF8_TO_TCHAR(F.error),24,Warn,1200);

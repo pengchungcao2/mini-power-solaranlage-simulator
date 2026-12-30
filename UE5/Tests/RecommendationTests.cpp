@@ -323,7 +323,7 @@ void advisorSamples()
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
         });
-        const auto result=recommend::run(b,demand.wh,.3797,0.,budget,10,0.,&progress);
+        const auto result=recommend::run(b,demand.intervals,.3797,0.,budget,10,0.,&progress);
         done.store(true);
         watcher.join();
         assert(progress.load()==100);
@@ -331,7 +331,83 @@ void advisorSamples()
         assert(result.valid && result.best==0);
         near(result.loadKWh,fromDevices?1084.87:4000.);
         plans(result,budget);
+        bool plain=false,stored=false;
+        for(int i:result.ranked)
+        {
+            const auto& choice=result.options.at(i);
+            bool& verified=choice.build.storage()>0.?stored:plain;
+            if(verified) continue;
+            const auto q=quote(choice.build,budget);
+            auto stale=q;
+            ++stale.rows[0].amount;
+            assert(!recommend::plan(choice.build,stale,demand.intervals,.3797,0.,0.).valid);
+            const auto preview=recommend::plan(choice.build,q,demand.intervals,.3797,0.,0.);
+            assert(preview.valid);
+            near(preview.annualLoad,result.loadKWh);
+            near(preview.generated,choice.pvKWh);
+            near(preview.annual,choice.saved);
+            near(preview.invested,choice.costCents*.01);
+            near(preview.annualUsed,choice.usedKWh);
+            near(preview.years,choice.years);
+            double generation=0.;
+            for(double value:preview.monthlyPV) generation+=value;
+            near(generation,preview.generated);
+            const auto tariff=recommend::plan(choice.build,q,demand.intervals,.3797,480.,.08);
+            near(tariff.annual,choice.saved+.08*choice.exportKWh);
+            near(tariff.years,choice.costCents*.01/tariff.annual);
+            verified=true;
+        }
+        assert(plain && stored);
     }
+}
+
+void intervals()
+{
+    using namespace gridcharge::detail;
+    auto b=home(Site::Tile);
+    const auto spec=b.spec();
+    const System system(spec,{});
+    Store store;
+    Slot load{12,.35,2400.,800.,0.,20.};
+    load.hours=5./60.;
+    const auto peak=step(system,store,load,0.,false);
+    near(peak.solar,800./12.);
+    near(peak.bought,1600./12.);
+    near(peak.sold,0.);
+    load.load=0.;
+    load.hours=55./60.;
+    const auto idle=step(system,store,load,0.,false);
+    near(idle.sold,800.*11./12.);
+    near(idle.bought,0.);
+    near(peak.solar+idle.solar+peak.bought-idle.sold,200.);
+    b.unit=2;
+    const auto storage=b.spec();
+    const System battery(storage,{});
+    Slot power{12,.35,0.,800.,0.,20.};
+    power.hours=.25;
+    const auto charge=step(battery,store,power,0.,false);
+    assert(charge.pvCharge>0. && charge.pvCharge<=200.);
+    near(charge.pvCharge+charge.sold+charge.own-charge.bought,200.);
+    near(store.level(),charge.added);
+    power.solar=0.;
+    power.load=2400.;
+    power.hours=1./60.;
+    const auto discharge=step(battery,store,power,0.,false);
+    assert(discharge.output>0. && discharge.output<=battery.busW/60.+1.e-8);
+    near(discharge.output+discharge.bought-discharge.own,40.);
+    near(store.level(),charge.added-discharge.taken);
+
+    auto invalid=usage::calculate({}).intervals;
+    std::atomic<bool> cancelled{true};
+    std::atomic<int> progress{0};
+    const auto aborted=recommend::run(b,invalid,.35,120.,300000,10,0.,&progress,&cancelled);
+    assert(!aborted.valid && aborted.options.empty() && progress.load()<100);
+    invalid.front().minutes=61;
+    assert(!recommend::run(b,invalid,.35,120.,300000).valid);
+    invalid.front().minutes=60;
+    invalid[1].hour=4;
+    assert(!recommend::run(b,invalid,.35,120.,300000).valid);
+    std::puts("PASS: direct PV and battery energy at 1/5/15 minutes, malformed timelines rejected.");
 }
 
 // P0-03-B is a separate arithmetic fixture using the supplied frozen
@@ -444,6 +520,7 @@ void constraints()
 
 int main()
 {
+    intervals();
     availability();
     ranking();
     advisorSamples();

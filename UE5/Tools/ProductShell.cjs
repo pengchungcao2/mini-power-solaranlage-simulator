@@ -18,7 +18,7 @@ const columns='gehaeuse_breite_mm,gehaeuse_tiefe_mm,gehaeuse_hoehe_mm';
 // A scoped mark also applies to the nested blocks/corners of a rounded Case.
 // Each number is a source line at the reviewed revision, never a dimension.
 const shell={
-  Art:'1737 1754 1763 1769-1784 1788', // panels, before junctions and pigtails
+  Art:'1742 1757 1764 1775-1788 1795', // panels, before junctions and pigtails
   Devices:[
     '168-192 199-200 208-217', // STREAM door, shoulder, console, heat sink
     '247-254 297-310 327-329 345-346 348-351 356 363-370 374', // expansion cases
@@ -32,10 +32,11 @@ const shell={
   HitG3:'7-19 35-37',
   SideStorage:'10-18 35 75-80 85',
   LabCabinets:[
-    '42-43 46 54-62 85-93 102 141 146-147 179 199', // including both Maxxisun halves
-    '207-220 231-237 265 287-290 305-307 341-342' // SB generation 1/2, AB packs, controller
+    '48-49 51 57 83 87-90 115-116 126-127', // VENUS, SolarFlow incl. AB2000X, HiBattery 1920
+    '140-141 144 152-160 183-191 200 243 248-249 281 301', // including both Maxxisun halves
+    '309-322 333-339 367 389-392 407-409 443-444' // SB generation 1/2, AB packs, controller
   ].join(' '),
-  TrialMicro:'9 27-30 33 70-78 82-89 102-104 107-108', // Deye has a separate external relay
+  TrialMicro:'9 30-31 42-45 48 85-93 97-104 117-119 122-123', // Deye has a separate external relay
   ACStorage:'48-50 55 64-68 78 86-89 100 109 122 131',
   ParkArt:'127 135-143 172-180 192-199 211-222 225 229-232 237-244 247'
 };
@@ -44,18 +45,21 @@ const files=new Map();
 // different Block and its outer bounds happen to be unchanged. Numeric
 // dimensions and colours may change without reclassifying the part.
 const reviewed={
-  Art:'1f42f24e79a06eda', Devices:'7ab08d4bed9bbbbc', MaxArt:'575ad3a9c6ee700b',
-  HitG3:'a69f8e3d6df1874a', SideStorage:'20721799817964de', LabCabinets:'60e4017fa37c5bea',
-  TrialMicro:'aa69e5b0f7f5f987', ACStorage:'97e5209316dfae01', ParkArt:'0b6b164b4067f870'
+  Art:'5465e164c0e67152', Devices:'93ea81c2271e4e06', MaxArt:'575ad3a9c6ee700b',
+  HitG3:'a69f8e3d6df1874a', SideStorage:'20721799817964de', LabCabinets:'4bdb7d4598b58f58',
+  TrialMicro:'e34b99183ef03fad', ACStorage:'97e5209316dfae01', ParkArt:'0b6b164b4067f870'
 };
 const call=/\b(?:Plate|Case|Cap|Shell|Block|Beam|Disk|Part|Box|PressedSheet)\(/g;
 function read(name) {
   if(files.has(name))return files.get(name);
   const filename='Solar'+name+(name==='Art'?'.cpp':'.inl');
   const lines=fs.readFileSync(path.join(src,filename),'utf8').split(/\r?\n/);
-  const landmarks=name==='Art'?[[38,'namespace solarpaint'],[827,'void Box(double'],[1725,'void Panel(const solar::Build&']]:
+  const landmarks=name==='Art'?[[38,'namespace solarpaint'],[52,'FVector P(solar::V A)'],
+      [827,'void Box(double'],[1725,'void Panel(const solar::Build&']]:
     name==='Devices'?[[154,'static FVector StreamSocket'],[462,'void DeviceBody('],[651,'const double Span=Hybrid',-1],
-      [769,'if(const auto* TrialModel='],[808,'#include "SolarLabCabinets.inl"']]:[];
+      [769,'if(const auto* TrialModel='],[808,'#include "SolarLabCabinets.inl"'],[1031,'auto BottomFan='],
+      [1223,'Cap(-9.45,0.,33.'],[1250,'Block(-3.78,0.,10.55'],[1427,'constexpr double StripWidth='],
+      [1432,'Plane(Base,A,Y,StripWidth']]:[];
   const shifts=landmarks.map(([ref,anchor,delta=0])=>{
     const index=lines.findIndex(line=>line.trim().startsWith(anchor));
     assert(index>=0,'Missing anchor '+anchor);
@@ -101,9 +105,9 @@ function generate(){
     'struct FSolarPainter: FSolarPainterBase {',
     'explicit FSolarPainter(ASolarSet& s):FSolarPainterBase{s}{}',
     'using FSolixPort=solar::routing::SolixPort;',
-    part('Art',827,842),part('Art',1725,1847),'std::abort();',part('Art',1849,1873),
+    part('Art',827,842),part('Art',1725,1850),'std::abort();',part('Art',1852,1876),
     'if(Routed)std::abort();',part('Art',1897,1909),
-    part('Micro',4,41),part('Devices',3,21),part('Devices',154,450),
+    part('Micro',4,122),part('Devices',3,21),part('Devices',154,450),
     part('MaxArt',6,15),part('MaxArt',65),part('ACStorage',3,147),
     part('Devices',462,651),'if(G)std::abort();',part('Devices',769,1922),
     part('ParkArt',117,262),'};',

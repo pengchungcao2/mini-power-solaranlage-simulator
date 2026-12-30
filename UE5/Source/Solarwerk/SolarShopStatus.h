@@ -1,7 +1,7 @@
 #pragma once
 #include "SolarModel.h"
 
-// Mini Power DE storefront, 2026-12-29. A dated availability check, not a
+// Mini Power DE storefront, 2026-12-30. A dated availability check, not a
 // live inventory feed or a replacement for the game's order price tables.
 // Only exact variants are matched. Same-SKU kits, other meter revisions and
 // other power limits do not establish availability of this configuration.
@@ -82,6 +82,14 @@ static_assert(std::size(modules)==panelCount && std::size(packs)==storagePackCou
 
 constexpr Variant trial(std::string_view key)
 {
+    if(key=="hb1920ac") return listed("11002","51372959072603");
+    if(key=="venusd") return listed("14205","51685926043995"); // D + one 2.56 kWh pack
+    if(key=="sf1600acplus") return listed("12200","52042610639195"); // with one AB2000X
+    if(key=="streammicro") return listed("15007","54308760191323"); // 800 W with 5 m AC lead
+    if(key=="venusa") return soldOut("14003","51479446520155"); // stand-alone unit
+    if(key=="venuse3") return soldOut("14013","51260781396315");
+    if(key=="sf800pro") return soldOut("12008","50688253493595");
+    if(key=="sb2plus") return soldOut("10024","48775046037851");
     if(key=="sb2pro") return soldOut("10002","50620790014299");
     if(key=="sb2ac") return listed("10001","50398982668635");
     if(key=="sb1") return soldOut("10020","48759613882715");
@@ -91,6 +99,16 @@ constexpr Variant trial(std::string_view key)
     if(key=="streamacpro") return {"15004","52088131354971",Status::Archived};
     // The historical Hyper + AB2000 cannot use an AB2000X bundle price.
     return {nullptr,nullptr,Status::PriceOpen};
+}
+
+// Device-only comparison prices in cents. These are not installed quotes.
+constexpr int trialPrice(std::string_view key)
+{
+    if(key=="hb1920ac") return 53900;
+    if(key=="venusd") return 119800;
+    if(key=="sf1600acplus") return 91900;
+    if(key=="streammicro") return 7498;
+    return -1;
 }
 
 constexpr Variant meter(meterchoice::Id id)

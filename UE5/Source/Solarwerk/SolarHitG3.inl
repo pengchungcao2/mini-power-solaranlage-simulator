@@ -15,8 +15,8 @@
     Block(-24.16,Mid,30.17,4.54,53.31,.16,Steel);
     Cap(-26.54,Mid,48.76,.32,40.31,36.98,4.2,0xf0f1ee);
     Block(-26.54,Mid,32.36,.32,40.3,4.18,0xf0f1ee);
-    Cap(-26.54,Mid,20.12,.32,40.3,19.94,3.8,0xd7dada);
-    Block(-26.54,Mid,28.,.32,40.29,4.18,0xd7dada);
+    Cap(-26.54,Mid,20.02,.32,40.3,19.94,3.8,0xd7dada);
+    Block(-26.54,Mid,27.90,.32,40.29,4.18,0xd7dada);
     Mark("HOYMILES",Front,Mid,61.82,1.14,0.,Frame);
     // G3 section 4.2: state above PV/AC, then meter/battery.
     Disk(-26.69,Mid,43.04,.055,11.12,Steel);

@@ -3,10 +3,10 @@
 {
     const double FrontX=15.-TD;
     const double CX=Deye?3.425:0.,CoverW=TW-2.*CX;
-    const double CoverH=Deye?TH:Neo?20.9:EZ?17.7:16.3;
+    const double CoverH=Deye?TH:Neo?20.9:EZ?17.7:Stream800?TH-2.:16.3;
     const double Shoulder=44.+CoverH*.5;
     const double Relief=Deye?1.58:Neo?.84:.68;
-    Cap(15.-(TD-Relief)*.5,CX,44.,TD-Relief,CoverW,CoverH,.87,Deye?0x919599:Carbon);
+    Cap(15.-(TD-Relief)*.5,CX,44.,TD-Relief,CoverW,CoverH,.87,Deye?0x919599:Stream800?Silver:Carbon);
     auto Eye=[&](double Y,double Z,double Size){
         Disk(FrontX+.06,Y,Z,.12,Size,Seal);
         Disk(FrontX-.05,Y,Z,.053,Size*.49,Light);
@@ -18,8 +18,23 @@
         Block(14.62,Y,Shoulder+H-.44,.72,W*.58,.88,Tone);
         Block(14.62,Y,Shoulder+.34,.72,W*.58,.68,Tone);
     };
-    if(Deye){
-        // SUN-M80G4-EU-Q0. The relay is a separate black housing. The
+    if(Stream800){
+        // EF-PS-800. Bare aluminium cooling fins surround the centre badge.
+        for(double K:{-1.,1.}){
+            Ear(K*7.4,4.2,TH-CoverH,Alloy);
+            for(double L:{-1.,1.}) Pin(FrontX+Relief,K*11.83,44.+L*7.14,.57);
+        }
+        for(int J=-13;J<=13;++J){
+            const double Z=44.+J*.54;
+            if(J>=-3 && J<=3){
+                for(double K:{-1.,1.}) Block(FrontX+.35,K*9.21,Z,.7,5.27,.18,Alloy);
+            }else Block(FrontX+.35,0.,Z,.7,22.64,.18,Alloy);
+        }
+        Cap(FrontX+.49,0.,44.,.52,12.82,3.54,.45,Silver);
+        Mark("ECOFLOW",FrontX+.16,0.,44.,1.36,0.,Steel);
+        Block(15.05,0.,44.,.12,12.8,7.6,Pearl);
+    }else if(Deye){
+        // SUN-M60/80/100G4-EU-Q0. The relay is a separate black housing. The
         // main casting is aluminium throughout, with uninterrupted fins.
         for(double K:{-1.,1.})Block(14.63,CX+K*1.64,Shoulder+1.93,.7,2.27,4.36,Iron);
         Block(14.63,CX,Shoulder+.86,.7,1.32,2.1,Iron);

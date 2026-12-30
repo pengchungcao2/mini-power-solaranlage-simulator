@@ -26,7 +26,7 @@ void table()
         for(const auto& other:standby::draws) assert(&other==&d || other.id!=d.id);
         ++n;
     }
-    assert(n==135);
+    assert(n==138);
     // Every storage with a cycle record, every installable device and every
     // expansion pack has its row.
     for(const auto& r:sc::records) assert(standby::find(r.id));
@@ -38,6 +38,12 @@ void table()
     near(standby::find("hb1920ac")->awakeW,4.39);
     near(standby::find("hb1920ac")->restW,2.84);
     near(standby::find("hms800")->awakeW,.05);
+    near(standby::find("streammicro")->restW,.06);
+    for(const char* id:{"sunm60g4","sunm100g4"}){
+        assert(standby::find(id)->source()==standby::Basis::BrandMean);
+        near(standby::find(id)->restW,standby::find("sunm80g4")->restW);
+    }
+    assert(standby::trialExpansion("sf1600acplus")==standby::find("ab2000x"));
     near(standby::find("sun2000map0")->awakeW,5.5);
     assert(standby::find("sf800plus")->source()==standby::Basis::Reading);
     assert(standby::find("conowcbe2000pro")->source()==standby::Basis::DataSheet);
@@ -161,5 +167,5 @@ int main()
     profiles();
     live();
     annual();
-    std::puts("Standby: 135 rows, small-load leg, profiles, live ledger and planning year OK.");
+    std::puts("Standby: 138 rows, small-load leg, profiles, live ledger and planning year OK.");
 }

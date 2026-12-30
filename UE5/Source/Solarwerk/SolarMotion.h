@@ -191,6 +191,22 @@ inline ViewOffset climb(double rung)
     return {-.65*p[2],.55*p[0],.26*p[1]};
 }
 
+// The fingers are still behind the near rim when alignment begins.
+// Clear that rim before the panel turns, then lower the empty hands.
+struct PanelRelease
+{
+    double open,clear,pull,travel;
+};
+inline PanelRelease releasePanel(double seconds)
+{
+    auto blend=[](double t){
+        const double u=std::clamp(t,0.,1.);
+        return u*u*(3.-2.*u);
+    };
+    return {blend(seconds/.055),blend(seconds/.080),blend((seconds-.045)/.19),
+            std::clamp((seconds-.080)/.38,0.,1.)};
+}
+
 struct Pickup { double Approach, Close; };
 inline Pickup pickup(bool right,double t)
 {

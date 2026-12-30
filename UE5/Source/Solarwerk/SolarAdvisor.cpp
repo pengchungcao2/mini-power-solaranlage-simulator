@@ -18,13 +18,15 @@ void State::begin(const solar::Build& house)
     change(Screen::Busy);
     revision=solar::contract::revision();
     powerRevision=solar::powercontrol::revision();
+    thermal=solar::storagecycle::temperatureEnabled();
     pending=MakeShared<Job,ESPMode::ThreadSafe>();
+    pending->loads=std::make_shared<const solar::usage::Timeline>(useCsv?csv.intervals:profile.intervals);
     const double price=solar::contract::price(),base=solar::contract::fixedAnnual(),feed=solar::contract::feedIn();
     // No reference to the pawn, viewport, mutable tariff or save in the worker.
-    AsyncThread([work=pending,plan=house,wh=useCsv?csv.hourlyWh:profile.wh,
-                                      price,base,feed]()
+    AsyncThread([work=pending,plan=house,price,base,feed]()
     {
-        work->result=solar::recommend::run(plan,wh,price,base,solar::baseBudget,10,feed,&work->progress);
+        work->result=solar::recommend::run(plan,*work->loads,price,base,solar::baseBudget,10,feed,
+                                            &work->progress,&work->cancelled);
         work->done.store(true,std::memory_order_release);
     },8*1024*1024,TPri_Normal);
 }

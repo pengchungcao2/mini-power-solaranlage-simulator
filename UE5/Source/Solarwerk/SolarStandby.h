@@ -75,6 +75,12 @@ constexpr std::string_view packId(int pack)
 }
 constexpr const Draw* forUnit(int unit) { return find(unitId(unit)); }
 constexpr const Draw* forPack(int pack) { return find(packId(pack)); }
+// The AC+ laboratory preset is the bundle with one external battery.
+// The bare controller's measured standby excludes the extra BMS.
+constexpr const Draw* trialExpansion(std::string_view key)
+{
+    return key=="sf1600acplus"?find("ab2000x"):nullptr;
+}
 
 // The lowest output of the cycle tests. Below it the fixed share grows.
 inline constexpr double testFloorW=200.;

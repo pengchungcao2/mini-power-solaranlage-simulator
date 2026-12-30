@@ -43,6 +43,13 @@ void ASolarPawn::ChooseSurroundings(int32 Kind)
     LastCover=-1;
 }
 
+// Automated runs never use the player's picture preference. Keep the same
+// explicit Miniatur override for replay and preset screenshots.
+static int32 SolarProbePicture()
+{
+    return FParse::Param(FCommandLine::Get(),TEXT("SolarMiniatur")) ? 1 : 0;
+}
+
 bool ASolarPawn::LoadPreferences()
 {
     using solarsettings::Preferences;
@@ -90,8 +97,8 @@ bool ASolarPawn::LoadPreferences()
         }
     }
     Settings=Found?Read:Preferences{};
-    // Replays and captures keep the default picture.
-    solarlook::ChoosePicture(Tour.IsValid() || CaptureIndex>=0?0:Settings.look);
+    solarlook::ChoosePicture(Tour.IsValid() || CaptureIndex>=0 ? SolarProbePicture() : Settings.look);
+    if(Tour.IsValid()) UE_LOG(LogTemp,Display,TEXT("SolarTour picture=%d"),int(solarlook::Picture));
     SolarApplyResolution(Settings,Tour.IsValid() || CaptureIndex>=0);
     SavedPreferences=Settings;
     RadioPlaying=Settings.startRadio(Tour.IsValid() || CaptureIndex>=0,FParse::Param(FCommandLine::Get(),TEXT("nosound")));
@@ -362,7 +369,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         ApplyRendering(TEXT("settings"));
     if(Settings.look!=Before.look)
     {
-        solarlook::ChoosePicture(Tour.IsValid() || CaptureIndex>=0?0:Settings.look);
+        solarlook::ChoosePicture(Tour.IsValid() || CaptureIndex>=0 ? SolarProbePicture() : Settings.look);
         // Every set repaints its batches: flat paint for Miniatur, the
         // photographed finishes for Wohnlicht.
         for(TActorIterator<ASolarSet> EachSet(GetWorld());EachSet;++EachSet) EachSet->ApplyPicture();

@@ -631,11 +631,14 @@ void Book::outlook()
     const char* labels[]={"Sonne","Ertrag","Verbrauch","Eigenstrom","Netzbezug","Abgabe","Aus Akku","Gespart"};
     for(int k=0;k<8;++k) p.amount(right[k],y+16,labels[k],53,white,true,9);
     y+=24;
-    struct Period { Text title; double values[8]; };
-    auto period=[](const Text& title,double sun,const Life::Totals& a,const Life::Totals& v) -> Period {
-        return {title,{sun,v.pv-a.pv,v.load-a.load,v.used-a.used,v.gridIn-a.gridIn,v.gridOut-a.gridOut,
-            v.discharge-a.discharge,v.euro()-a.euro()}}; };
-    std::vector<Period> months;
+    auto period=[&](const Text& title,const Text& from,double radiation,const Life::Totals& a) -> Forecast::Period
+    {
+        const auto& v=sim->total;
+        return {title,from,timestamp(*sim),radiation,v.gridCost()-a.gridCost(),
+                {v.pv-a.pv,v.load-a.load,v.used-a.used,v.gridIn-a.gridIn,v.gridOut-a.gridOut,
+                 v.charge-a.charge,v.discharge-a.discharge,v.unmet-a.unmet,v.euro()-a.euro()}};
+    };
+    auto& months=forecast.months;
     const auto spec=b.spec();
     // Keep an identical clock and weather history without DC charging.
     // The increase in PV is the captured excess. Ordinary battery charging
@@ -649,23 +652,27 @@ void Book::outlook()
             24.*(Life::monthLength(sim->year,sim->month)-sim->day+1)-sim->hour;
         if(hours<1.e-9) break;
         const auto title=pad(sim->month)+"/"+to_string(sim->year);
+        const auto from=timestamp(*sim);
         const auto before=sim->total;
         const double prior=sun.horizontal;
         sun.add(spec,*sim,hours);
         sim->advance(b,g.settledPolicy,hours);
         if(withoutDC) withoutDC->advance(b,Policy::Direct,hours);
-        months.push_back(period(title,sun.horizontal-prior,before,sim->total));
-        peak=std::max({peak,months.back().values[1],months.back().values[2]});
+        months.push_back(period(title,from,sun.horizontal-prior,before));
+        peak=std::max({peak,months.back().energy.pv,months.back().energy.load});
     }
-    auto row=[&](const Period& span,bool sum)
+    forecast.annual=period("Jahr",timestamp(l),sun.horizontal,{});
+    auto row=[&](const Forecast::Period& span,bool sum)
     {
+        const auto& e=span.energy;
+        const double values[]={span.sun,e.pv,e.load,e.used,e.gridIn,e.gridOut,e.discharge,e.savings};
         if(sum || (y-157)%44==0) p.box(38,y,519,22,sum?ink:fog);
         p.text(45,y+15,span.title,9.5,53,sum?white:ink,true);
-        for(int k=0;k<8;++k) p.amount(right[k],y+15,num(span.values[k]),51,sum?k==7?gold:white:k==7?green:ink,k==7||sum,9.5);
+        for(int k=0;k<8;++k) p.amount(right[k],y+15,num(values[k]),51,sum?k==7?gold:white:k==7?green:ink,k==7||sum,9.5);
         y+=22;
     };
     for(const auto& item:months) row(item,false);
-    row(period("Jahr",sun.horizontal,{},sim->total),true);
+    row(forecast.annual,true);
     p.text(38,496,"Ertrag und Verbrauch",13,240,ink,true);
     p.box(342,489,8,8,green); p.text(356,496,"PV-Ertrag",9,81,slate);
     p.box(441,489,8,8,blue); p.text(455,496,"Verbrauch",9,89,slate);
@@ -677,7 +684,7 @@ void Book::outlook()
         const double x=38.+(.5+index++)*pitch;
         for(int j=0;j<2;++j)
         {
-            const double h=peak>0.?item.values[j+1]*89./peak:0.;
+            const double h=peak>0.?(j?item.energy.load:item.energy.pv)*89./peak:0.;
             p.box(x+(j?1.:-11.),602.-h,10,h,j?blue:green);
         }
         p.caption(x,618,item.title.substr(0,2),9,ink);

@@ -16,6 +16,7 @@ constexpr Rect jumpButton(int I) { return {25.f+80.f*I,158,76,34}; }
 constexpr Rect system{508,158,85,34},device{598,158,79,34},topPlan{682,158,85,34},
                blueprint{772,158,78,34},stats{855,158,67,34},home{927,158,126,34};
 constexpr Rect origin{1225,158,190,34};
+constexpr Rect dtuGet{750,212,210,56},dtuFile{980,212,284,56},dtuBack{1064,666,200,53};
 constexpr Rect household{1059,158,161,34};
 constexpr Rect loadPrev{1170,14,54,46},loadNext{1361,14,54,46};
 constexpr Rect loadReset{732,739,253,48},loadCancel{1003,739,183,48},loadApply{1200,739,215,48};
@@ -47,6 +48,13 @@ constexpr Rect control(int Col,int Dir,int Row)
 {
     return {left(Col)+(Dir<0?129.f:405.f),465.f+44*Row,38,37};
 }
+constexpr Rect models{1053,6,190,40};
+constexpr Rect chooseModel(int Col){return {left(Col)+168,465,236,37};}
+constexpr Rect chosenModel(int I){return {49,135.f+47*I,614,41};}
+constexpr Rect swapGroup(int I){return {707.f+230*I,91,222,42};}
+constexpr Rect swapModel(int I){return {707,151.f+64*I,682,57};}
+constexpr Rect swapBack{707,669,51,39},swapNext{1338,669,51,39};
+constexpr Rect swapReset{49,738,260,48},swapCancel{864,738,220,48},swapApply{1105,738,284,48};
 constexpr Rect station(int Col){return {left(Col)+12,509,110,37};}
 constexpr Rect packType(int Col,int Pack)
 { return {left(Col)+172.f+(Pack-1)*116.f,509,111,37}; }

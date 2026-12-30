@@ -5,6 +5,7 @@
 #include "SolarUsageCsv.h"
 #include "SolarRecommendation.h"
 #include <atomic>
+#include <memory>
 
 // Volatile, like the configuration dialog. Neither customer measurements
 // nor drafts are serialized with a house, quote or game preferences.
@@ -44,8 +45,9 @@ constexpr Rect resultPages{1082,80,264,46};
 constexpr int rows=6,kinds=15;
 struct Job
 {
-    std::atomic<bool> done{false};
+    std::atomic<bool> done{false},cancelled{false};
     std::atomic<int> progress{0};
+    std::shared_ptr<const solar::usage::Timeline> loads;
     solar::recommend::Result result;
 };
 struct State
@@ -56,6 +58,7 @@ struct State
     int cursorPick=0,panelFilter=0,capacityFilter=-1,yearFilter=0;
     unsigned revision=0,powerRevision=0;
     bool useCsv=false,byDevices=false,anotherTime=false,suggested=false;
+    bool applied=false,thermal=solar::storagecycle::temperatureEnabled();
     FString digits;
     solar::usage::Schedule schedule;
     solar::usage::Entry draft;
@@ -64,11 +67,23 @@ struct State
     TSharedPtr<Job,ESPMode::ThreadSafe> pending;
     void change(Screen to)
     {
+        // A one-minute year can take several seconds per search. Returning
+        // to edit the inputs or restarting releases the old worker promptly.
+        if(view==Screen::Busy && pending && to!=Screen::Results)
+            pending->cancelled.store(true,std::memory_order_relaxed);
+        applied=false;
         if(to==Screen::Usage && !suggested) { schedule.suggest(); suggested=true; }
         view=to; focus=-1; digits.Reset();
     }
     bool deviceTotal() const {return byDevices || schedule.annualKWh==0.;}
     void refresh() {profile=solar::usage::calculate(schedule,deviceTotal());}
+    std::shared_ptr<const solar::usage::Timeline> planLoads(const solar::Build& b) const
+    {
+        if(!applied || !pending || b.park() || b.hasAuxiliary() || b.hasACStore() ||
+           selection<0 || selection>=int(pending->result.options.size()) ||
+           pending->result.options[selection].build.city!=b.city) return {};
+        return pending->loads;
+    }
     double demand() const {return useCsv?csv.totalKWh:profile.totalKWh;}
     double annualCost() const {return demand()*solar::contract::price()+solar::contract::fixedAnnual();}
     void source(bool devices)
@@ -91,16 +106,16 @@ struct State
     }
     void open(int)
     {
+        change(Screen::Mode); focus=0;
         pending.Reset();
         panelFilter=0;
         capacityFilter=-1;
         yearFilter=0;
-        change(Screen::Mode); focus=0;
         refresh();
     }
     int entries() const {return int(schedule.items.size());}
     // Keep the original result and its stable indices. Changing a filter
-    // only revisits quotes, never the 8,760 hourly samples.
+    // only revisits quotes, never the meter readings.
     bool matches(const solar::recommend::Option& option) const
     {
         return solar::recommend::detail::matches(option,capacityFilter,panelFilter,yearFilter);

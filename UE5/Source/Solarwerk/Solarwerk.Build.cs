@@ -8,6 +8,8 @@ public class Solarwerk : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         // The two large climate tables are defined once in separate C++ files.
         bUseUnity = false;
+        if (Target.Platform == UnrealTargetPlatform.Win64)
+            PublicSystemLibraries.Add("winhttp.lib");
         // Use the engine's static Win64 codec when installed. Keep its header
         // directory off the global include path: it also contains assert.h.
         string FlacRoot = Path.Combine(Target.UEThirdPartySourceDirectory, "libFLAC");
@@ -26,6 +28,7 @@ public class Solarwerk : ModuleRules
         // Stage just one loose copy of each track. Source projects and
         // builds without the codec keep using the original WAVs.
         string Content = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "Content"));
+        RuntimeDependencies.Add("$(ProjectDir)/Content/Brand/MiniPower.png", StagedFileType.NonUFS);
         if (Directory.Exists(Content))
         {
             if (WithFlac)

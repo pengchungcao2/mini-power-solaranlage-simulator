@@ -15,6 +15,8 @@
 #include "SolarStartTime.h"
 #include "SolarTestBench.h"
 #include "SolarLabSchedule.h"
+#include "SolarComparisonList.h"
+#include "SolarDTU.h"
 #include "SolarArchive.h"
 #include "SolarPhoneControls.h"
 #include "SolarExposure.h"
@@ -318,6 +320,11 @@ public:
     FString ArchivePath(int I) const;
     solar::TestBench TestBench;
     solartestui::Schedule LabLoads;
+    solar::ComparisonList LabList;
+    solar::ComparisonEditor LabPicker;
+    FSolarDTU LabMeter;
+    void LoadLabList();
+    bool SaveLabList();
     int ACLane=-1, ACDraft=800, ACStage=0;
     FString ACReceipt;
     void OpenACLimit(int Col);
@@ -592,6 +599,8 @@ private:
     void ArrayMap(const solar::Build& B,bool Technical,float X,float Y,float W,float H,float Zoom=1.f,
                   float PanX=0.f,float PanY=0.f,float Interior=0.f,float FocusX=0.f,float FocusY=0.f);
     void FloorView(const solar::Build& B,const solar::Life* L,solar::Face Floor,bool Technical,float X,float Y,float W,float H);
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> ShopMark;
+    void BrandMark(float X,float Y,float Scale);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> FlowDay;
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> FlowNight;
     void Box(float X, float Y, float W, float H, const FLinearColor& Color);

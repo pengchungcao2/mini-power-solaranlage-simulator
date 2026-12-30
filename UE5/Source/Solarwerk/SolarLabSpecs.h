@@ -214,7 +214,7 @@ template<class B> inline Sheet sheet(const B& b,int testW,int maxW,double tripIn
     // PV side: the generated input table, never the module count in use.
     {
         const auto id=inverterId(b);
-        const auto row=pvdata::lookup(id);
+        const auto row=pvdata::lookup(id,pvplan::connectedMode(id,b.count));
         const auto& in=row.limits;
         const int trackers=row.count>0?row.count:model && model->inputs>0?model->inputs:0;
         set(0,trackers,trackers>0);
@@ -243,7 +243,10 @@ template<class B> inline Sheet sheet(const B& b,int testW,int maxW,double tripIn
         const auto* f=fact(storageId(b));
         set(14,f?f->floorPct:-1.,f && f->floorPct>=0.f);
         set(15,f?f->gridSharePct:-1.,f && f->gridSharePct>0.f);
-        set(16,b.hiBatteryX()?spec.batteryLimitW:sys.outW,sys.outW>0.);
+        // A plug or test limit is shown on line 8. The hardware limit on
+        // line 16 stays independent of that setting and of the EPS port.
+        const bool rated=b.hiBatteryX() || (model && (model->dischargeLimit>0 || model->coupling==1));
+        set(16,rated?spec.batteryLimitW:sys.outW,sys.outW>0.);
         const double direct=spec.dcChargeW>0.?spec.dcChargeW:spec.acChargeW>0.?spec.acChargeW:0.;
         set(17,direct,direct>0.);
         set(18,unit.chargeW,unit.supported);
@@ -325,9 +328,11 @@ template<class B> inline Sheet sheet(const B& b,int testW,int maxW,double tripIn
         }
         if(const auto idle=standby(f);idle.known)
         {
-            set(44,idle.gridW);
-            set(45,idle.batteryW);
-            set(46,idle.batteryW*24.*100./wh);
+            const auto* pack=model?solar::standby::trialExpansion(model->key):nullptr;
+            const double battery=idle.batteryW+(pack?pack->batteryW():0.);
+            set(44,idle.gridW+(pack?pack->gridW():0.));
+            set(45,battery);
+            set(46,battery*24.*100./wh);
         }
     }
     if(b.count>0)

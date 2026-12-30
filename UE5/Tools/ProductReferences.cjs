@@ -56,10 +56,11 @@ function quoted(keys, file, anchor, factor, order='whd') {
 }
 const data='代码中的外壳参考值';
 for(const {type,id,key} of items) {
-  if(type===4 && ![10,15,16,17].includes(id)){
+  if(type===4 && !['maxxiccuv2','maxxicharge5v2','hallhyper2000','pvhub1200','pvhub2000','ab1000','ab2000'].includes(key)){
     const row=models[id].trim();
     assert(row.startsWith('{"'+key+'",'),key+' trial ID changed');
-    put(key,whd(row.split(',').slice(6,9).map(parseFloat),10),'试验台厂家资料表',ue('LabModels.h'),row);
+    const stacked=['venusd','sf1600acplus'].includes(key);
+    put(key,whd(row.split(',').slice(6,9).map(parseFloat),10),stacked?'组合件外廓估算':'试验台厂家资料表',ue('LabModels.h'),row);
     note(key,ue('LabModels.h'),'Dimensions from the manufacturers');
   }
   if(['sb3pro','sb4pro','bp1600','bp2700','bp5000','hb4020x','hb4020s','ab3000x','ab3000l',
@@ -123,6 +124,7 @@ note('hp2000ultra',advanced,'HomePower 2000 Ultra, EU manual');
 note('avocadoorbitm',advanced,'Orbit-M, Fox ESS/Priwatt manual');
 note('neo800mx',advanced,'Growatt NEO 800M-X EU, German');
 note('sunm80g4',advanced,'Deye Q0 variant',3);
+note('sunm60g4 sunm100g4 sb2plus sf800pro venusa venuse3 hb1920ac venusd sf1600acplus streammicro',ue('LabModels.h'),'See research/spec/lab-comparison-1011.md');
 note('solakonone',advanced,'Solakon ONE WF2000M');
 note('maxxicharge5v2 maxxiccuv2',advanced,'M-5.0 and CCU V2',3);
 note('solmate3',advanced,'EET SolMate 3, 2026 manual',3);

@@ -30,7 +30,7 @@ void SolarMaxSupport(FVector Bottom,FQuat Q,bool AC,int Packs,bool Wall=false,
     for(double S:{-1.,1.}){
         const double Y=S*postY;
         Block((Front+postBack)*.5,Y,(Top-FootHeight)*.5,postBack-Front,3.8,Top+FootHeight,Rail);
-        Block(19.2,Y,.17-FootHeight,3.6,5.2,.34,Steel);
+        Block(19.2,Y,.17-FootHeight,3.4,5.2,.34,Steel);
         if(!Wall){
             // A gusset at each foot ties the uprights into the level tray.
             Beam(At(17.92,Y,.33-FootHeight),At(Front,Y,6.2),.73,Steel);
@@ -208,18 +208,21 @@ void SolarMaxUnit(FVector Bottom,FQuat Q,bool AC,bool On,int Packs=0,bool Connec
         Pin(X,Y,Y+2.6,Z,3.14,RubberTrim);
         Pin(X,Y+1.7,Y+2.2,Z,3.26,SideTone);
         Pin(X,Y+2.6,Y+3.3,Z,2.,Seal);
-        const auto Bend=At(19.8,37.,Z-3.);
-        const auto Drop=At(19.8,31.5,Z-11.);
-        UpgradeLead(At(X,Y+3.3,Z),At(X,Y+8.,Z),At(19.8,43.,Z),Bend,1.14,Jacket);
-        UpgradeLead(Bend,At(19.8,33.,Z-5.),At(19.8,31.5,Z-7.),Drop,1.14,Jacket);
-        const auto Foot=Bottom+Q.RotateVector({19.8,31.5,0.});
+        // PV8 crosses behind the right cheek at X=20.5 on tall wall
+        // stacks. Turn into the channel beside the post before descending.
+        constexpr double JacketX=18.5;
+        const auto Bend=At(JacketX,37.,Z-3.);
+        const auto Drop=At(JacketX,31.5,Z-11.);
+        UpgradeLead(At(X,Y+3.3,Z),At(X,Y+8.,Z),At(JacketX,43.,Z),Bend,1.14,Jacket);
+        UpgradeLead(Bend,At(JacketX,33.,Z-5.),At(JacketX,31.5,Z-7.),Drop,1.14,Jacket);
+        const auto Foot=Bottom+Q.RotateVector({JacketX,31.5,0.});
         const auto Up=Q.GetAxisZ();
         Beam(Drop,Foot+Up*.65,1.14,Jacket,true);
         Beam(Foot,Foot+Up*.75,2.1,Seal,true);
         for(int I=0;I<=Packs;++I){
             const double Level=5.-I*solar::maxbank::pitch;
-            Pin(20.64,28.4,31.5,Level,.72,0x969da4);
-            Beam(At(19.8,31.5,Level-.56),At(19.8,31.5,Level+.56),1.82,RubberTrim,true);
+            Beam(At(20.64,28.4,Level),At(JacketX,31.5,Level),.72,0x969da4,true);
+            Beam(At(JacketX,31.5,Level-.56),At(JacketX,31.5,Level+.56),1.82,RubberTrim,true);
         }
     }
     for(double Z:{24.3,17.4}){

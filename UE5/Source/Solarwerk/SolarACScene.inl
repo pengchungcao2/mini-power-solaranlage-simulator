@@ -337,15 +337,15 @@ void ACEquipmentLead(const solar::Build& B)
 void TrialACLead(const solar::Build& B,const solar::LabModel& Model,double Plinth,double Offset)
 {
     using namespace solarpaint;
-    const bool SidePort=FCStringAnsi::Strcmp(Model.key,"msa2")==0;
+    const auto Grid=solar::labGridPort(Model);
     const bool Wall=B.unitAnchor().face==solar::Face::Facade;
     auto At=[&](double X,double Y,double Z){return P(B.unitAt(X,Offset+Y,Z));};
-    const double Height=Plinth+(SidePort?Model.height-10.:11.1);
-    const auto Port=SidePort?At(2.1,-Model.width*.5-1.42,Height):At(Model.depth*.5+1.12,12.6,Height);
-    const auto Axis=At(SidePort?0.:1.,SidePort?-1.:0.,0.)-At(0.,0.,0.);
+    const double Height=Plinth+Grid.height;
+    const auto Port=Grid.side?At(Grid.x,Grid.side*(Model.width*.5+1.42),Height):At(Grid.x+1.12,12.6,Height);
+    const auto Axis=At(Grid.side?0.:1.,Grid.side,0.)-At(0.,0.,0.);
     const auto Exit=Port+Axis*3.1;
     Beam(Port,Exit,2.4,Graphite,true);
-    const double Track=SidePort?-24.:10.5,Foot=Wall?5.:2.;
+    const double Track=Grid.side?Grid.side*std::max(24.,Model.width*.5+1.25):10.5,Foot=Wall?5.:2.;
     const auto Down=At(21.75,Track,Height-7.);
     UpgradeLead(Exit,Exit+Axis*4.,At(21.75,Track,Height),Down,1.08,Graphite);
     const auto Base=At(21.75,Track,Foot);
