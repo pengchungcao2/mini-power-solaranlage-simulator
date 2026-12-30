@@ -54,13 +54,13 @@
         {
             // One hook per module on a shared length. A single isolated
             // module instead has two hooks under each of its shorter rails.
-            const double Row=(Piece.slot?1.:-1.)*.25*B.height();
+            const double Row=(Piece.slot?1.:-1.)*.25*B.panelHeight(Piece.panel);
             for(int PanelIndex:{Piece.panel,Piece.partner})
             {
                 if(PanelIndex<0) continue;
                 for(int Side:{-1,1})
                 {
-                    if(Side>0 && B.rowSize(PanelIndex)>1) continue;
+                    if(Side>0 && B.sharedHooks(PanelIndex)) continue;
                     Guide(P(B.local(PanelIndex,Row,B.hookPosition(PanelIndex,Side),-5.64)));
                 }
             }

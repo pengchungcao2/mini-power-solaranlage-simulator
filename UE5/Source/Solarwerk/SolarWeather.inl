@@ -1,5 +1,5 @@
 // Presentation only. No path from this layer to the PV model, clock or dispatch.
-void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast)
+void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast,float Sunset)
 {
     if(!Sun && DrySurface.IsEmpty()) return;
     const float Cloud=solar::render::Sky(Rain,Flakes,Overcast).cloud;
@@ -16,13 +16,15 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
             Atmosphere->SetAerialPespectiveViewDistanceScale(1.65f+1.5f*Veil);
         }
     }
-    const int32 Target=FMath::RoundToInt(Rain*24.f)+32*FMath::RoundToInt(Snow*24.f)+1024*FMath::RoundToInt(Cloud*24.f);
+    const int32 Target=FMath::RoundToInt(Rain*24.f)+32*FMath::RoundToInt(Snow*24.f)+1024*FMath::RoundToInt(Cloud*24.f) +
+        32768*FMath::RoundToInt(4095.f*Sunset);
     if(Target==SurfaceKey) return;
     SurfaceKey=Target;
     if(Dome)
         if(auto* Sky=Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0)))
             Sky->SetScalarParameterValue(TEXT("WeatherCover"),Cloud);
-    if(auto* Mist=Sun?FindComponentByClass<UExponentialHeightFogComponent>():nullptr)
+    // TimeOfDay already composed weather and the sunrise layer during review.
+    if(auto* Mist=Sun && !WasReview?FindComponentByClass<UExponentialHeightFogComponent>():nullptr)
     {
         Mist->SetFogDensity((.019f+Cloud*.106f)*solarlook::Scene.FogGain);
         Mist->SetFogHeightFalloff(.28f-.17f*Cloud);
@@ -39,7 +41,9 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
         const TCHAR* Kind=solarpaint::Finish(Ref.Key&0xffffff);
         // Vertex-painted land and masked foliage respond differently from plaster.
         // Leave darker trees and visible tyre tracks against the bright meadow.
-        if(Shape==90 || Shape==3 || Shape>=61)
+        // Tree crowns: 61 and above, and the newer trees on 31 to 39 and 59.
+        const bool Leafy=Shape>=61 || (Shape>=31 && Shape<=39) || Shape==59;
+        if(Shape==90 || Shape==3 || Leafy)
         {
             if(Shape==90)
             {
@@ -53,18 +57,22 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
             FLinearColor Tone=Ref.Value*FMath::Lerp(FLinearColor::White,Shift,Snow)*(1.f-.19f*Rain);
             Tone.A=1.f;
             MID->SetVectorParameterValue(TEXT("Color"),Tone);
-            if(Shape>=61) MID->SetScalarParameterValue(TEXT("Breeze"),1.f+Rain*.79f+Flakes*.22f);
+            if(Leafy) MID->SetScalarParameterValue(TEXT("Breeze"),1.f+Rain*.79f+Flakes*.22f);
             continue;
         }
         const bool Field=FCString::Strcmp(Kind,TEXT("M_Meadow"))==0;
         const bool Clay=FCString::Strcmp(Kind,TEXT("M_Clay"))==0;
         const bool Wood=FCString::Strcmp(Kind,TEXT("M_Timber"))==0;
         FLinearColor Color=Ref.Value;
+        // The clay scan is red. Its daylight compensation for slate
+        // overcorrects the blue channel in indirect sunset light only.
+        if(Clay && (Ref.Key&0xffffff)==solarpaint::Slate && Sunset>0.f && Ref.Value.A>.8f)
+            Color*=FMath::Lerp(FLinearColor::White,FLinearColor(1.36f,.72f,.27f),Sunset);
         Color.A=1.f;
         Color=Color*(1.f-(Field?.21f:.49f)*Rain);
         const FLinearColor IceTint=Field?FLinearColor(1.61f,1.93f,3.8f):
                                    Clay?FLinearColor(1.44f,3.63f,6.12f):FLinearColor(.88f,.95f,1.08f);
-        Color=FMath::Lerp(Color,IceTint,Snow*(Wood?.08f:Clay?(Ref.Value.R>.66f?1.f:.89f):.89f));
+        Color=FMath::Lerp(Color,IceTint,Snow*(Wood?.08f:Clay?(Ref.Value.R>.66f?1.f:.96f):.89f));
         Color.A=1.f;
         MID->SetVectorParameterValue(TEXT("Color"),Color);
         MID->SetScalarParameterValue(TEXT("Roughness"),FMath::Lerp(Ref.Value.A,Field?.64f:.26f,Rain));
@@ -120,7 +128,7 @@ void ASolarSet::FallingWater(const solar::Build& B,double Time,FVector Camera,fl
             {
                 const double T=std::fmod(Time*.7+Stream.FRand(),1.);
                 const double S=.83*Rain*std::sin(T*solar::rad*180.);
-                const FVector Offset((.44-.88*Stream.FRand()-.04*T)*B.height(),(.48-.96*Stream.FRand())*B.width(),B.flex()?.26:1.55);
+                const FVector Offset((.44-.88*Stream.FRand()-.04*T)*B.panelHeight(K),(.48-.96*Stream.FRand())*B.panelWidth(K),B.flex()?.26:1.55);
                 Draw.Part(C+Q.RotateVector(Offset),FVector(2.5*S,S,.38*S),0x6a8498,Q,2);
             }
         }

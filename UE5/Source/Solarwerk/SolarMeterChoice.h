@@ -17,7 +17,8 @@ struct Entry { Id id; const char* name; unsigned systems; };
 // German models only. A shared manufacturer or connector does not imply
 // support. The LUNA kit has a fixed item on its delivery note.
 constexpr unsigned a3=1,a4=2,z8=4,z24=8,hi=16,ultra=32,stream=64,hit=128,mb0=256,luna=512,sxt=1024,map0=2048,sbMax=4096;
-// AE111 and A17E2 share their meter list. EcoTracker IR is only announced.
+// The simulation keeps the same choices for AE111 and A17E2. A shared
+// profile does not establish support for both physical devices.
 constexpr unsigned anker=a3|a4|sbMax,zendure=z8|z24,ecoflow=ultra|stream;
 inline constexpr Entry choices[]={
     {Id::Solix2,"Anker SOLIX Smart Meter Gen 2",anker},
@@ -49,7 +50,7 @@ inline constexpr Entry choices[]={
     {Id::Dhsu,"Huawei DHSU1079-CT",map0}
 };
 constexpr int count=int(sizeof(choices)/sizeof(choices[0]));
-// Only the compatibility lists coincide. The AC appliance keeps its own
+// Only the in-game choice lists coincide. The AC appliance keeps its own
 // identity, rating and price, separate from the installed microinverter.
 constexpr int profile(int unit,int acStore)
 {
@@ -58,7 +59,7 @@ constexpr int profile(int unit,int acStore)
         case 0:return 16; // STREAM AC 5000
         case 1:return 3;  // SolarFlow 2400 AC with AB3000X
         case 2:return 23; // SolarFlow 2400 AC+
-        case 3:return solarbankMaxUnit; // Solarbank Max AC has the same meter list as the Max
+        case 3:return solarbankMaxUnit; // Solarbank Max AC
         default:return unit;
     }
 }
@@ -82,6 +83,13 @@ constexpr unsigned family(int unit)
         default:return 0;
     }
 }
+constexpr bool standardShelly(Id id) { return id==Id::Shelly || id==Id::ShellyPro; }
+// Model suffixes have separate IDs, never a prefix match. The Anker app
+// requires a standard meter, a suitable firmware release and Shelly Cloud.
+// https://www.ankersolix.com/de/blogs/balkonkraftwerk/verbinde-deinen-shelly-zahler-mit-der-anker-app
+// EcoFlow lists the two SPEM variants separately from its co-branded LAN meter.
+// https://de.ecoflow.com/pages/ecoflow-installation-terms-conditions (B, 2)
+// https://uk.ecoflow.com/products/stream-series-solar-battery-storage?view=bkw-stream-5000
 constexpr Match compatibility(int unit,int dock,Id id)
 {
     const unsigned system=family(unit);
@@ -90,8 +98,9 @@ constexpr Match compatibility(int unit,int dock,Id id)
         return unit==2?Match::Incompatible:Match::Unverified;
     for(auto& row:choices) if(row.id==id && (row.systems&system))
     {
-        if((system==a3 && id==Id::TrackerIR) ||
-           (system==stream && (id==Id::Shelly || id==Id::ShellyPro || id==Id::Tibber)))
+        if(((system&anker) && standardShelly(id)) ||
+           (system==a3 && id==Id::TrackerIR) ||
+           (system==stream && (standardShelly(id) || id==Id::Tibber)))
             return Match::Conditional;
         return Match::Compatible;
     }
@@ -127,11 +136,13 @@ constexpr bool reader(Id id)
 }
 constexpr const char* note(int unit,int dock,Id id)
 {
-    if((family(unit)&anker) && (id==Id::Shelly || id==Id::ShellyPro)) return "Nur 3EM / Pro 3EM ohne Zusätze. Shelly Cloud nötig.";
-    if(unit==2 && dock==0) return "Power Dock und EcoTracker IR sind nicht kompatibel.";
-    if(unit==4 && dock==0) return "EcoTracker IR am Power Dock nicht bestätigt.";
+    if((family(unit)&anker) && standardShelly(id)) return "Nur Standardmodelle. Shelly Cloud und Kontoverknüpfung nötig.";
+    if(unit==2 && dock==0 && id==Id::TrackerIR) return "EcoTracker IR: kein Power Dock";
+    if(unit==4 && dock==0 && id==Id::TrackerIR) return "EcoTracker IR am Dock ungeprüft";
+    if(compatibility(unit,dock,id)==Match::Incompatible) return "Nicht kompatibel";
+    if(compatibility(unit,dock,id)==Match::Unverified) return "Zu prüfen";
     if(unit==2 && id==Id::TrackerIR) return "Nur mit App-Modus Eigenverbrauch. Kein Power Dock.";
-    if(unit==4 && id==Id::TrackerIR) return "EcoTracker IR am Power Dock nicht bestätigt.";
+    if(unit==4 && id==Id::TrackerIR) return "EcoTracker IR am Dock ungeprüft";
     if(unit==16 && compatibility(unit,dock,id)==Match::Conditional) return "Fernzugriff erforderlich. Keine lokale Steuerung.";
     if(unit==21) return "Der Huawei-Speicher wird mit DTSU666-H geliefert.";
     if(unit==20) return "DTSU71 und DHSU1079-CT: Firmware prüfen.";
@@ -140,7 +151,62 @@ constexpr const char* note(int unit,int dock,Id id)
     if(id==Id::ZenD0 || id==Id::ZenP1 || id==Id::TrackerP1)
         return "D0 und P1 sind nicht austauschbar. Anschluss prüfen.";
     if(reader(id)) return "Passende Schnittstelle am Hauszähler erforderlich.";
-    if(family(unit)==sxt) return "bitShake: genaue Geräteversion nicht bestätigt.";
     return "Nur passende Zähler. Weitere Modelle nicht bestätigt.";
+}
+
+// These are display hints, not new order records. Pairing is limited to
+// reading the household meter. It grants no write access to another device.
+constexpr const char* status(Match match)
+{
+    switch(match)
+    {
+        case Match::Compatible:return "Kompatibel";
+        case Match::Conditional:return "Bedingt kompatibel";
+        case Match::Incompatible:return "Nicht kompatibel";
+        default:return "Zu prüfen";
+    }
+}
+// A legacy game option may still be selected for simulation. Manufacturer
+// evidence belongs to the exact model. A17E2's FAQ confirms the standard
+// Shelly meters, but does not confirm the same pair on the AE111.
+// https://www.ankersolix.com/de/balkonkraftwerk-mit-speicher/solarbank-max-a17e2
+constexpr Match evidence(int unit,int acStore,int dock,Id id)
+{
+    const int model=profile(unit,acStore);
+    if(model==solarbankMaxUnit && acStore<0 && standardShelly(id)) return Match::Unverified;
+    return compatibility(model,dock,id);
+}
+// https://www.zendure.de/products/zendure-solarflow-2400-ac-plus
+// https://www.zendure.de/products/zendure-solarflow-800-pro-2
+constexpr const char* source(int unit,int acStore,int dock,Id id)
+{
+    const int model=profile(unit,acStore);
+    if(evidence(unit,acStore,dock,id)!=Match::Unverified)
+    {
+        if((family(model)&anker) && standardShelly(id)) return "Anker SOLIX DE · Shelly und Anker-App";
+        if(model==16) return "EcoFlow · STREAM 5000 / STREAM AC 5000 · FAQ";
+        if(acStore==2) return "Zendure DE · SolarFlow 2400 AC+";
+        if(model==3 && acStore<0) return "Zendure DE · SolarFlow 800 Pro 2";
+    }
+    return "Simulation der Kopplung, keine echte App-Verbindung.";
+}
+constexpr const char* path(int unit,int dock,Id id)
+{
+    if(!allowed(unit,dock,id)) return "Zu prüfen";
+    if((family(unit)&anker) && standardShelly(id)) return "Aktuelle Anker-App und Firmware für Drittanbieter-Zähler nötig.";
+    if(unit==16 && id==Id::ShellyPro) return "Nur SPEM-003CEBEU120 oder SPEM-003CEBEU.";
+    if(unit==16 && (id==Id::Shelly || id==Id::Tibber)) return "Messwerte nur online.";
+    if(unit==16) return "Messwerte über das Heimnetz.";
+    return "Cloud und Firmware prüfen.";
+}
+// Show the near names side by side even when switching skips a forbidden
+// or unverified item. Huawei and HIT use their own meter families.
+constexpr Id related(int unit,int index)
+{
+    constexpr Id shelly[]={Id::ShellyPro,Id::Shelly400,Id::Shelly63,Id::TrackerIR};
+    constexpr Id serial[]={Id::Dtsu,Id::Yds,Id::Dtsu71,Id::Dhsu};
+    if(index<0 || index>=4) return Id::Legacy;
+    if(family(unit)==hit && index==0) return Id::HitKit;
+    return family(unit)&(hit|mb0|luna|map0)?serial[index]:shelly[index];
 }
 }

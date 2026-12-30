@@ -7,6 +7,8 @@
 
 工具入口只在本机单独生成。普通玩家包没有面板、F12 监听或通信通道。请勿把整份开发目录当作普通发行包。谁持有单独生成的私用版文件，谁就可以调节该副本。
 
+Windows 面板可以读取同版本的完整 19、21 或 22 项预设。旧版缺少的 `ShadowGamma`、`ShadowLocal`、`HighlightLocal` 各补为中性值 1。旧版的 `SunGain=0.72` 和 `SunWidth=1.60` 原样保留，直到手动调节。A、B 必须采用同一套字段。读取不会改写文件，手动保存时写出完整 22 项。
+
 ## Windows 本机构建
 
 在完成常规 Win64 Development 构建后，使用相同版本的 x64 VS 2022 开发环境和 Windows SDK。将 .NET Framework 4.8 的 64 位编译器加入本次会话的 PATH。下列三个变量分别表示临时开发输出目录、与源码相同的短路径 UE 工程和 Unreal Engine 安装根目录。

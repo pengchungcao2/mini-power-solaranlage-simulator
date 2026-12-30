@@ -207,7 +207,9 @@ void surfaces()
                     const routing::Strip strip(b);
                     for(double u:{area.lo,area.hi})
                     {
-                        const Anchor boundary{f,u,83.};
+                        // Keep this surface round trip outside the 12 cm
+                        // window margin (the centre bay ends at 83.5).
+                        const Anchor boundary{f,u,84.};
                         b.lines[0].via[0]=boundary;
                         assert((strip.point(strip.pin(boundary))-b.bendPoint(0,0)).size()<eps);
                     }
@@ -346,7 +348,11 @@ void unfolding()
     wire=Wire{};
     wire.add(sheet.point(right));
     assert(sheet.connect(wire,right,lawn) && wire.size>=7);
-    assert(std::abs(wire.cm-right.distance(lawn))<eps);
+    // The descent is plumb all the way from the front eave. Only the
+    // remaining section on the lawn may take the diagonal to the stand.
+    const auto foot=sheet.pin({Face::Facade,3.,right.y});
+    assert((wire.points[wire.size-2]-sheet.point(foot)).size()<eps);
+    assert(std::abs(wire.cm-right.distance(foot)-foot.distance(lawn))<eps);
     const auto faceLeft=sheet.pin({Face::Facade,143.,-139.});
     const auto faceRight=sheet.pin({Face::Facade,143.,146.});
     wire=Wire{};

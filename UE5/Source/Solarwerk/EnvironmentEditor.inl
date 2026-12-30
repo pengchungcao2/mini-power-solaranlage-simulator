@@ -5,6 +5,16 @@ inline const TCHAR* Name(solar::Item Kind)
 {
     return Kind==solar::Item::Maple?TEXT("Laubbaum"):Kind==solar::Item::Fir?TEXT("Tanne"):TEXT("Nachbarhaus");
 }
+// Name of the tree kind (solar::Decor::kind). Kind 0 keeps the old labels.
+inline const TCHAR* KindName(const solar::Decor& D)
+{
+    static const TCHAR* Leaf[]={TEXT("Laubbaum"),TEXT("Birke"),TEXT("Spitzahorn"),TEXT("Kirsche"),TEXT("Linde"),TEXT("Apfelbaum"),
+                                TEXT("Rotbuche"),TEXT("Stieleiche")};
+    static_assert(sizeof(Leaf)/sizeof(Leaf[0])==solar::Decor::kinds(solar::Item::Maple));
+    if(D.item==solar::Item::Maple) return Leaf[D.kind()];
+    if(D.item==solar::Item::Fir) return D.kind()==1?TEXT("Kiefer"):TEXT("Tanne");
+    return Name(D.item);
+}
 inline int Pick(const solar::Build& Draft,const FVector& Origin,const FVector& Ray,double& Height)
 {
     // Test the whole object from the roof/crown down to the ground. A thin
@@ -37,6 +47,83 @@ inline int Pick(const solar::Build& Draft,const FVector& Origin,const FVector& R
 }
 }
 
+// Both scene editors keep the camera and the ground anchor fixed during a
+// resize. Releasing either half of the chord never turns it into a move.
+bool ASolarPawn::ScaleTreeInput(APlayerController* PC,float X,float Y,bool Cursor,bool View,bool DraftMode)
+{
+    using namespace solarfront;
+    using Mode=solar::TreeScale::Mode;
+    using Result=solar::TreeScale::Result;
+    auto& G=Session;
+    auto& Size=TreeSizing;
+    auto Held=[&](FKey Key){ return PC->IsInputKeyDown(Key); };
+    auto Press=[&](FKey Key){ return PC->WasInputKeyJustPressed(Key); };
+    if((Held(EKeys::LeftControl) || Held(EKeys::RightControl)) && Press(EKeys::Z))
+    {
+        Size.stop();
+        if(!DraftMode) return false;
+        if(Size.undoDraft(G)) { EnvGrip=0; EnvNote.Reset(); Surroundings->Additions(G); }
+        return true;
+    }
+    if(Size.active() && (Size.live!=DraftMode || !Held(TreeSizeKey) ||
+       (Size.mode==Mode::Drag && (!Held(EKeys::L) || !Cursor)))) Size.stop();
+    if(!Size.active())
+    {
+        const auto& B=DraftMode?G.environment.draft:G.cfg;
+        const int K=DraftMode?G.environment.selected:G.prop;
+        if(K<0 || K>=B.items || !B.decor[K].tree()) return false;
+        const bool Click=Cursor && Press(EKeys::LeftMouseButton);
+        Mode Action=Mode::None;
+        int Sign=0;
+        if(Click && View && Held(EKeys::L))
+        {
+            Action=Mode::Drag;
+            TreeSizeKey=EKeys::LeftMouseButton;
+        }
+        else if(Click && DraftMode)
+        {
+            for(int Dir:{-1,1})
+            {
+                if(envSize(Dir).hit(X,Y)) { Action=Mode::Crown; Sign=Dir; }
+                if(envHeight(Dir).hit(X,Y)) { Action=Mode::Height; Sign=Dir; }
+            }
+            TreeSizeKey=EKeys::LeftMouseButton;
+        }
+        else if(!Click)
+        {
+            auto Match=[&](FKey Key,Mode Axis,int Dir)
+            {
+                if(Press(Key)) { Action=Axis; Sign=Dir; TreeSizeKey=Key; }
+            };
+            Match(EKeys::Add,Mode::Both,1); Match(EKeys::Subtract,Mode::Both,-1);
+            Match(EKeys::Equals,Mode::Both,1); Match(EKeys::Hyphen,Mode::Both,-1);
+            if(DraftMode)
+            {
+                Match(EKeys::R,Mode::Crown,1); Match(EKeys::Q,Mode::Crown,-1);
+                Match(EKeys::PageUp,Mode::Height,1); Match(EKeys::PageDown,Mode::Height,-1);
+            }
+        }
+        if(Action==Mode::None || !Size.begin(G,DraftMode,Action,Y,Sign)) return false;
+        EnvGrip=0;
+        Dragging=Nudging=false;
+        EnvNote.Reset();
+    }
+    const auto Feedback=Size.update(G,Y,GetWorld()->GetDeltaSeconds());
+    if(Feedback==Result::Changed)
+    {
+        EnvNote.Reset();
+        Surroundings->Additions(G);
+    }
+    else if(DraftMode && Feedback==Result::Blocked) EnvNote=TEXT("Stamm braucht Platz. Baum versetzen.");
+    else if(DraftMode && Feedback==Result::Limit)
+    {
+        const auto& D=G.environment.draft.decor[Size.index];
+        EnvNote=Size.mode==Mode::Height?FString::Printf(TEXT("Höhengrenze bei %.1f m erreicht."),D.height()*.01):
+            FString::Printf(TEXT("Größengrenze bei %d %% erreicht."),D.scalePct);
+    }
+    return true;
+}
+
 void ASolarPawn::EditEnvironment(APlayerController* PC)
 {
     using namespace solarfront;
@@ -53,6 +140,7 @@ void ASolarPawn::EditEnvironment(APlayerController* PC)
     const bool Apply=Press(EKeys::Enter) || On(envApply);
     if(Apply || Press(EKeys::Escape) || Press(EKeys::BackSpace) || On(envCancel))
     {
+        TreeSizing.stop();
         EnvGrip=0;
         if(Apply)
         {
@@ -70,6 +158,7 @@ void ASolarPawn::EditEnvironment(APlayerController* PC)
         if(OK) { EnvNote.Reset(); Surroundings->Additions(G); }
         else EnvNote=Error;
     };
+    if(ScaleTreeInput(PC,X,Y,Cursor,Cursor && envViewport.hit(X,Y),true)) return;
     auto ResetView=[&]()
     {
         EnvYaw=-90.; EnvPitch=64.; EnvZoom=1.; EnvGrip=0; EnvCenter=FVector2D::ZeroVector;
@@ -82,6 +171,13 @@ void ASolarPawn::EditEnvironment(APlayerController* PC)
         }
         if(Reach>4000.) EnvZoom=FMath::Clamp((Reach+500.)/2550.,1.,4.8);
     };
+    // Scenery of the neighbourhood. It is not part of the draft: it changes
+    // no shadow and no yield and is kept with the preferences.
+    for(int I=0;I<2;++I) if(On(envScenery(I)))
+    {
+        ChooseSurroundings(SurroundingsKind()==I+1?0:I+1);
+        return;
+    }
     if(On(envReset) || Press(EKeys::Home)) { ResetView(); return; }
     if(On(envTop) || Press(EKeys::V)) { EnvPitch=EnvPitch>89.?64.:89.9; EnvGrip=0; return; }
     const bool InView=Cursor && envViewport.hit(X,Y);
@@ -92,6 +188,7 @@ void ASolarPawn::EditEnvironment(APlayerController* PC)
     for(int I=0;I<3;++I) if(On(envAdd(I)) || Press(Keys[I]))
     {
         const bool OK=G.addEnvironment(static_cast<solar::Item>(I));
+        if(OK) TreeSizing.undoIndex=-1;
         if(OK) ResetView();
         Refresh(OK,TEXT("Kein freier Platz für dieses Objekt."));
         return;
@@ -127,8 +224,16 @@ void ASolarPawn::EditEnvironment(APlayerController* PC)
         }
         if(On(envRemove) || Press(EKeys::Delete))
         {
+            TreeSizing.undoIndex=-1;
             EnvGrip=0;
             Refresh(G.removeEnvironment(),TEXT("Dieses Objekt bleibt bestehen."));
+            return;
+        }
+        // Change the crown profile in place.
+        const int Kind=D.tree()?int(On(envKind(1)) || Press(EKeys::K))-int(On(envKind(-1))):0;
+        if(Kind)
+        {
+            Refresh(G.kindEnvironment(Kind),TEXT(""));
             return;
         }
         const int Size=int(On(envSize(1)) || Press(EKeys::R))-int(On(envSize(-1)) || Press(EKeys::Q));
@@ -237,7 +342,7 @@ void ASolarHUD::EnvironmentPanel(const ASolarPawn& Pawn)
     Label(331,44,FString::Printf(TEXT("Bisher   %.0f W"),L.pv),22,Snow,214);
     const double Preview=OK?G.environmentPreview(L):0.;
     Label(558,44,OK?FString::Printf(TEXT("Vorschau   %.0f W"),Preview):FString(TEXT("Vorschau   –")),22,Mint,248);
-    if(OK) Label(827,44,FString::Printf(TEXT("%+.0f W"),Preview-L.pv),22,Preview+.5<L.pv?Gold:Mint,151);
+    if(OK) Label(827,44,FString::Printf(TEXT("%+.0f W"),Preview-L.pv),22,Preview+.5<L.pv?Mint:Mint,151);
     Box(1018,25,393,758,Ink);
     Typeface(1038,42,TEXT("Umgebung"),31,Snow,350,false,1);
     Label(1039,89,TEXT("Objekt hinzufügen"),17,Soft,352);
@@ -251,7 +356,7 @@ void ASolarHUD::EnvironmentPanel(const ASolarPawn& Pawn)
     if(Pick)
     {
         const auto& D=B.decor[Env.selected];
-        Label(1214,218,FString::Printf(TEXT("%s   %d / %d"),solarenvui::Name(D.item),Pick,Count),20,Snow,240,true);
+        Label(1214,218,FString::Printf(TEXT("%s   %d / %d"),*Local(solarenvui::KindName(D)),Pick,Count),20,Snow,240,true);
         Label(1039,277,FString::Printf(TEXT("%s   ·   %d–%d %%"),D.tree()?TEXT("Kronendurchmesser"):
             TEXT("Breite × Tiefe"),solar::Decor::minScale,D.maxScale()),17,Soft,346);
         Key(envSize(-1),TEXT("−"),false,D.scalePct>solar::Decor::minScale);
@@ -262,8 +367,19 @@ void ASolarHUD::EnvironmentPanel(const ASolarPawn& Pawn)
         Key(envHeight(-1),TEXT("−"),false,D.height()>D.minHeight());
         Key(envHeight(1),TEXT("+"),false,D.height()<D.maxHeight());
         Label(1214,401,Num(D.height()*.01,1)+TEXT(" m"),21,Snow,236,true);
-        Label(1039,454,D.tree()?TEXT("Position auf dem Grundstück"):TEXT("Position   ·   bis ±100 m"),17,Soft,350);
-        Label(1039,482,FString::Printf(TEXT("X   %s m          Y   %s m"),*Num(D.at.u*.01,2),*Num(D.at.v*.01,2)),20,Snow,348);
+        if(D.tree())
+        {
+            // One line for the place, the row below changes the kind of tree.
+            Label(1039,452,FString::Printf(TEXT("X   %s m          Y   %s m"),*Num(D.at.u*.01,2),*Num(D.at.v*.01,2)),18,Soft,348);
+            Key(envKind(-1),TEXT("‹"));
+            Key(envKind(1),TEXT("›"));
+            Label(1214,493,solarenvui::KindName(D),21,Snow,236,true);
+        }
+        else
+        {
+            Label(1039,454,TEXT("Position   ·   bis ±100 m"),17,Soft,350);
+            Label(1039,482,FString::Printf(TEXT("X   %s m          Y   %s m"),*Num(D.at.u*.01,2),*Num(D.at.v*.01,2)),20,Snow,348);
+        }
         Key(envFocus,TEXT("Zentrieren  ·  F"));
         Key(envRemove,TEXT("Entfernen"));
     }
@@ -274,10 +390,14 @@ void ASolarHUD::EnvironmentPanel(const ASolarPawn& Pawn)
         Label(1214,370,TEXT("Dann mit der Maus verschieben."),18,Soft,349,true);
     }
     Box(1039,601,351,1,Edge);
-    Label(1039,623,!OK?FString(TEXT("Eigenes Haus und Anlage freihalten.")):
+    {
+        const TCHAR* Sceneries[]={TEXT("Lindenallee"),TEXT("Streuobstwiese")};
+        for(int I=0;I<2;++I) Key(envScenery(I),Sceneries[I],false,Pawn.SurroundingsKind()==I+1);
+    }
+    Label(1039,653,!OK?FString(TEXT("Eigenes Haus und Anlage freihalten.")):
         !Pawn.EnvNote.IsEmpty()?Pawn.EnvNote:Pick?FString(TEXT("Pfeiltasten   ·   25 cm verschieben")):
-        FString(TEXT("1 – 3   ·   Objekt hinzufügen")),18,!OK || !Pawn.EnvNote.IsEmpty()?Gold:Mint,351);
-    Label(1039,657,Pick?TEXT("Umschalt   ·   5 cm   /   Tab   ·   Wechsel"):TEXT("Tab   ·   Nächstes Objekt wählen"),16,Soft,351);
+        FString(TEXT("1 – 3   ·   Objekt hinzufügen")),17,!OK || !Pawn.EnvNote.IsEmpty()?Mint:Mint,351);
+    Label(1039,679,Pick?TEXT("Umschalt   ·   5 cm   /   Tab   ·   Wechsel"):TEXT("Tab   ·   Nächstes Objekt wählen"),16,Soft,351);
     Key(envCancel,TEXT("Abbrechen"));
     if(OK) Key(envApply,TEXT("Übernehmen"),true);
     else Label(envApply.center(),723,TEXT("Übernehmen"),20,Soft,175,true);
@@ -285,6 +405,8 @@ void ASolarHUD::EnvironmentPanel(const ASolarPawn& Pawn)
     Key(envTop,Pawn.EnvPitch>89.?TEXT("Schrägsicht"):TEXT("Draufsicht"));
     Key(envReset,TEXT("Gesamtansicht"));
     Key(envZoom(-1),TEXT("−")); Key(envZoom(1),TEXT("+"));
-    Label(500,718,TEXT("Links ziehen   ·   Objekt bewegen      Rechts   ·   Drehen"),17,Snow,480);
+    const bool TreePicked=Pick && B.decor[Env.selected].tree();
+    Label(500,718,TreePicked?TEXT("L + links ziehen   ·   Baum skalieren"):
+        TEXT("Links ziehen   ·   Objekt bewegen      Rechts   ·   Drehen"),17,Snow,480);
     Label(500,745,TEXT("Mittlere Maustaste   ·   Ansicht verschieben     Rad   ·   Zoom"),16,Soft,480);
 }

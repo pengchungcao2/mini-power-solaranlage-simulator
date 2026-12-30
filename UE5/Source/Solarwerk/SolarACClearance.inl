@@ -46,7 +46,7 @@ inline bool solar::Build::acStorePositionOK() const
 {
     using namespace acrack;
     if(!hasACStore()) return !acStoreOffset;
-    if(!acceptsACStore(unit,acStore) || count<1 || count>energy::maxPanels || items<0 || items>capacity ||
+    if((sharedStore!=acStore && !acceptsACStore(unit,acStore)) || count<1 || count>energy::maxPanels || items<0 || items>capacity ||
        acStoreOffset< -slots*acrack::pitch || acStoreOffset>slots*acrack::pitch || acStoreOffset%acrack::pitch || !acStoreOffset) return false;
     if(dualHMS() && std::abs(acStoreOffset-stationOffset(1))<98.) return false;
     const auto at=acStoreAnchor();

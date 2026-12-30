@@ -1,5 +1,47 @@
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
+#include "GameFramework/GameUserSettings.h"
+
+// Window size chosen in the settings. Replays, captures and an explicit
+// -SolarKeepWindow keep the size they were started with.
+static void SolarApplyResolution(const solarsettings::Preferences& S,bool Automated)
+{
+    using namespace solarsettings;
+    static const bool Fixed=FParse::Param(FCommandLine::Get(),TEXT("SolarKeepWindow")) ||
+        FCString::Stristr(FCommandLine::Get(),TEXT("-SolarCapture")) || FCString::Stristr(FCommandLine::Get(),TEXT("-SolarTour"));
+    if(Automated || Fixed || !GEngine || S.resolution<=0 || S.resolution>=int32(UE_ARRAY_COUNT(Resolutions)) || !windowFits(S.resolution)) return;
+    if(auto* User=GEngine->GetGameUserSettings())
+    {
+        User->SetScreenResolution(FIntPoint(Resolutions[S.resolution].w,Resolutions[S.resolution].h));
+        User->SetFullscreenMode(EWindowMode::Windowed);
+        User->ApplyResolutionSettings(false);
+        UE_LOG(LogTemp,Display,TEXT("SolarSettings window %d x %d"),Resolutions[S.resolution].w,Resolutions[S.resolution].h);
+    }
+}
+
+// Scenery picked in the game, an optional key of the preferences file. A
+// -SolarUmgebung= start parameter wins for its session and is not stored
+// unless the player picks another scenery in that session.
+static int32 SolarStoredSurroundings=-1;
+static bool SolarSurroundingsPicked=false;
+static bool SolarSurroundingsForced()
+{
+    FString Name;
+    return FParse::Value(FCommandLine::Get(),TEXT("-SolarUmgebung="),Name);
+}
+int32 ASolarPawn::SurroundingsKind() const { return solarlook::Scene.Surroundings; }
+void ASolarPawn::ChooseSurroundings(int32 Kind)
+{
+    Kind=FMath::Clamp(Kind,0,2);
+    if(Kind==solarlook::Scene.Surroundings) return;
+    solarlook::Scene.Surroundings=Kind;
+    SolarSurroundingsPicked=true;
+    SavePreferences();
+    // The exterior stamp carries the scenery, so this rebuilds the village.
+    // The snow layer is laid again on the next tick, as after an edit.
+    if(Yard) Yard->Environment(Session.cfg);
+    LastCover=-1;
+}
 
 bool ASolarPawn::LoadPreferences()
 {
@@ -23,8 +65,36 @@ bool ASolarPawn::LoadPreferences()
     FString Code;
     if(Found && FParse::Value(*Data,TEXT("Language="),Code))
         Read.language=solartext::index(TCHAR_TO_UTF8(*Code));
+    // Older files stored the volume only. Missing switches retain the
+    // default, including when a volume slider is set to zero.
+    int32 RadioEnabled=1;
+    if(Found && FParse::Value(*Data,TEXT("RadioEnabled="),RadioEnabled))
+        Read.radioEnabled=RadioEnabled==1;
+    // Optional since 1.009. Older files keep the start-up window.
+    int32 Window=0;
+    if(Found && FParse::Value(*Data,TEXT("Resolution="),Window) && Window>=0 && Window<int32(UE_ARRAY_COUNT(solarsettings::Resolutions)))
+        Read.resolution=Window;
+    // Optional. Without the key the picture style is Wohnlicht.
+    int32 LookRead=0;
+    if(Found && FParse::Value(*Data,TEXT("Look="),LookRead) && LookRead>=0 && LookRead<=1)
+        Read.look=LookRead;
+    // Optional since 1.009. Without the key the start-up scenery stays.
+    int32 Scenery=-1;
+    if(Found && FParse::Value(*Data,TEXT("Surroundings="),Scenery) && Scenery>=0 && Scenery<=2)
+    {
+        SolarStoredSurroundings=Scenery;
+        if(!SolarSurroundingsForced() && !SolarSurroundingsPicked && solarlook::Scene.Surroundings!=Scenery)
+        {
+            solarlook::Scene.Surroundings=Scenery;
+            if(Yard) Yard->Environment(Session.cfg);
+        }
+    }
     Settings=Found?Read:Preferences{};
+    // Replays and captures keep the default picture.
+    solarlook::ChoosePicture(Tour.IsValid() || CaptureIndex>=0?0:Settings.look);
+    SolarApplyResolution(Settings,Tour.IsValid() || CaptureIndex>=0);
     SavedPreferences=Settings;
+    RadioPlaying=Settings.startRadio(Tour.IsValid() || CaptureIndex>=0,FParse::Param(FCommandLine::Get(),TEXT("nosound")));
     ApplyAudioSettings();
     ApplyRendering(TEXT("preferences"));
     return Found;
@@ -41,15 +111,19 @@ bool ASolarPawn::SavePreferences()
         Written.quality=SavedPreferences.quality;
         Written.scale=SavedPreferences.scale;
     }
-    if(Written==SavedPreferences && !SettingsWriteFailed) return true;
-    const FString Data=FString::Printf(TEXT("[Solarwerk]\nVersion=1\nMainVolume=%d\nEffectVolume=%d\nRadioVolume=%d\nQuality=%d\nRenderScale=%d\nLanguage=%s\n"),
-        Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale,
-        UTF8_TO_TCHAR(solartext::codes[Written.language]));
+    const int32 Scenery=SolarSurroundingsForced() && !SolarSurroundingsPicked?SolarStoredSurroundings:solarlook::Scene.Surroundings;
+    // A file without the key and the village as built are the same state.
+    const bool SameScenery=Scenery==SolarStoredSurroundings || (Scenery<=0 && SolarStoredSurroundings<=0);
+    if(Written==SavedPreferences && !SettingsWriteFailed && SameScenery) return true;
+    const FString Data=FString::Printf(TEXT("[Solarwerk]\nVersion=1\nMainVolume=%d\nEffectVolume=%d\nRadioVolume=%d\nQuality=%d\nRenderScale=%d\nResolution=%d\nLook=%d\nLanguage=%s\nRadioEnabled=%d\n"),
+        Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale,Written.resolution,Written.look,
+        UTF8_TO_TCHAR(solartext::codes[Written.language]),int32(Written.radioEnabled));
     auto& Files=IFileManager::Get();
     const FString Temporary=PreferencesFile+TEXT(".tmp");
     const FString Directory=FPaths::GetPath(PreferencesFile);
     SettingsWriteFailed=!((Files.DirectoryExists(*Directory) || Files.MakeDirectory(*Directory,true)) &&
-        FFileHelper::SaveStringToFile(Data,*Temporary,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) &&
+        FFileHelper::SaveStringToFile(Scenery>=0?Data+FString::Printf(TEXT("Surroundings=%d\n"),Scenery):Data,
+            *Temporary,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) &&
         Files.Move(*PreferencesFile,*Temporary,true));
     if(SettingsWriteFailed)
     {
@@ -57,6 +131,7 @@ bool ASolarPawn::SavePreferences()
         return false;
     }
     SavedPreferences=Written;
+    if(Scenery>=0) SolarStoredSurroundings=Scenery;
     UE_LOG(LogTemp,Display,TEXT("SolarSettings saved qa=%d main=%d effects=%d radio=%d quality=%d scale=%d"),
         int32(Tour.IsValid()),Written.mainVolume,Written.effectVolume,Written.radioVolume,Written.quality,Written.scale);
     return true;
@@ -77,7 +152,11 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     auto Press=[&](FKey K){return PC->WasInputKeyJustPressed(K);};
     const bool Key=Press(EKeys::F10) && !PC->IsInputKeyDown(EKeys::LeftAlt) && !PC->IsInputKeyDown(EKeys::RightAlt);
     const bool Shift=PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
-    const bool Mouse=Press(EKeys::LeftMouseButton),Held=PC->IsInputKeyDown(EKeys::LeftMouseButton);
+    // While the window takes its new size the same press can be reported
+    // again under a different mapping. Ignore the pointer for a moment.
+    static double PointerQuiet=0.;
+    const bool Mouse=Press(EKeys::LeftMouseButton) && FPlatformTime::Seconds()>=PointerQuiet;
+    const bool Held=PC->IsInputKeyDown(EKeys::LeftMouseButton);
     if(SettingsGuard)
     {
         SettingsGuard=Held || PC->IsInputKeyDown(EKeys::Enter) || PC->IsInputKeyDown(EKeys::SpaceBar);
@@ -86,6 +165,10 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     float X=0.f,Y=0.f;
     const bool Cursor=(Mouse || SettingsDrag>=0) && solarrun::Pointer(PC,X,Y);
     auto Hit=[&](const solarfront::Rect& R){ return Mouse && Cursor && R.hit(X,Y); };
+#if UE_BUILD_DEVELOPMENT
+    if(Mouse && SettingsOpen) UE_LOG(LogTemp,Display,TEXT("SolarSettings click %.1f %.1f cursor=%d dock=%d"),X,Y,int32(Cursor),solarfront::dockPlan.count);
+#endif
+    #include "SolarContractInput.inl"
     if(!SettingsOpen)
     {
         const auto& G=Session;
@@ -97,9 +180,9 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
             !G.acView() && !G.cablePending() && !G.meterPending() && !G.linkView() && !G.detail &&
             !G.delivering() && !PlanHelp && ArrayReveal<=0. && !ParkDashboard() && AppView==0 &&
             (Life.active || (G.stage==solar::Stage::Work && !G.finished()));
-        const bool ShowInfo=Home && !RadioList && (Hit(homeInfo) || Press(EKeys::F2));
-        const bool ShowLanguages=Home && !RadioList && Hit(homeLanguage);
-        if(!Key && !ShowInfo && !ShowLanguages && !((Home || (Top && Paused)) && Hit(solarfront::graphics)) &&
+        const bool ShowInfo=Home && !RadioList && (Hit(homeInfoRect()) || Press(EKeys::F2));
+        const bool ShowLanguages=Home && !RadioList && Hit(homeLanguageRect());
+        if(!Key && !ShowInfo && !ShowLanguages && !((Home || (Top && Paused)) && Hit(Home && !Paused?solarfront::homeGraphics():solarfront::graphics)) &&
            !(Press(EKeys::Escape) && (Bare || (Home && !RadioList)))) return false;
         if(Key && Shift)
         {
@@ -140,11 +223,17 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         LanguageOpen=false;
         if(!LanguageDirect && !Key) return true;
     }
-    else if(!InfoOpen && (Hit(languageButton) || (Accept && SettingsRow==7)))
+    else if(!InfoOpen && (Hit(solarcontractui::button) || (Accept && SettingsRow==9)))
+    {
+        solar::contract::open();
+        SettingsRow=9; SettingsDrag=-1;
+        return true;
+    }
+    else if(!InfoOpen && (Hit(solarcontractui::language) || (Accept && SettingsRow==8)))
     {
         LanguageOpen=true;
         LanguageFocus=Settings.language;
-        SettingsRow=7; SettingsDrag=-1;
+        SettingsRow=8; SettingsDrag=-1;
         return true;
     }
     const bool ExitInfo=Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || Press(EKeys::F2) || Accept;
@@ -159,8 +248,8 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         InfoOpen=true; InfoDirect=false; SettingsDrag=-1;
         return true;
     }
-    const bool Reset=Hit(reset) || (Accept && SettingsRow==6);
-    if(LanguageDirect || InfoDirect || Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || (Accept && SettingsRow==8))
+    const bool Reset=Hit(reset) || (Accept && SettingsRow==7);
+    if(LanguageDirect || InfoDirect || Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || (Accept && SettingsRow==10))
     {
         const bool Stored=SavePreferences();
         if(!Stored){ Notice=TEXT("Einstellungen nur für diese Sitzung aktiv."); NoticeTime=3.5f; }
@@ -172,14 +261,51 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         }
         return true;
     }
+    // Bind the existing 826 x 17 footer text and T only on the main settings
+    // sheet. A session switch never edits a save or the preferences schema.
+    if(SettingsDrag<0 && !ReportWrite)
+    {
+        bool* const ModelSwitch[3]={&solar::TestBench::smartTariffOn,&solar::TestBench::storageAgingOn,&solar::TestBench::moduleAgingOn};
+        for(int ModelSlot=0;ModelSlot<3;++ModelSlot)
+            if(Hit(model(ModelSlot)))
+            {
+                *ModelSwitch[ModelSlot]=!*ModelSwitch[ModelSlot];
+                // Results in hand were computed with the other setting.
+                ++ForecastRevision;
+                if(AppView==8) TestBench.refreshStorageTemperature();
+                return true;
+            }
+    }
+    const bool ToggleBattery=SettingsDrag<0 && (Press(EKeys::T) ||
+        Hit(model(3)));
+    if((ToggleBattery || Reset) && !ReportWrite)
+    {
+        const bool ThermalOn=solar::storagecycle::temperatureEnabled();
+        const bool NextThermal=Reset || !ThermalOn;
+        if(NextThermal!=ThermalOn)
+        {
+            // Do not install an uncommitted layout while an editor is open.
+            const bool RefreshHome=Life.currentBuild(Session.cfg);
+            solar::storagecycle::setTemperatureEnabled(NextThermal);
+            // Invalidates pending investment/phone results even for an
+            // unchanged Build. ArraySpec already keys its own thermal state.
+            ++ForecastRevision;
+            if(RefreshHome) Life.applyEnvironment(Session.cfg);
+            if(!Life.active && Session.finished() && !Session.cfg.park())
+                Session.review.display(Session.cfg,Session.meter);
+            if(AppView==8) TestBench.refreshStorageTemperature();
+        }
+    }
+    if(ToggleBattery && !Reset) return true;
     const auto Before=Settings;
     const int Vertical=int(Press(EKeys::Down))-int(Press(EKeys::Up))+(Press(EKeys::Tab)?(Shift?-1:1):0);
-    if(Vertical) SettingsRow=(SettingsRow+Vertical+9)%9;
+    if(Vertical) SettingsRow=(SettingsRow+Vertical+11)%11;
     const int Side=int(Press(EKeys::Right))-int(Press(EKeys::Left));
     if(Reset)
     {
         Settings=Preferences{};
         Settings.language=Before.language;
+        Settings.radioEnabled=Before.radioEnabled;
         SettingsEcoOverride=false;
         SettingsDrag=-1;
     }
@@ -218,12 +344,38 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         for(int I=0;I<6;++I)
             if(Hit(scale(I))){SettingsRow=5; Settings.scale=I; SettingsEcoOverride=false;}
         if(SettingsRow==5 && Side){Settings.scale=(Settings.scale+Side+6)%6; SettingsEcoOverride=false;}
-        if(SettingsRow>=6 && Side) SettingsRow=6+(SettingsRow-6+Side+3)%3;
+        for(int I=0;I<6;++I)
+            if(Hit(resolution(I)) && windowFits(I)){SettingsRow=6; Settings.resolution=I;}
+        if(SettingsRow==6 && Side)
+            for(int Step=0;Step<6;++Step)
+            {
+                Settings.resolution=(Settings.resolution+Side+6)%6;
+                if(windowFits(Settings.resolution)) break;
+            }
+        if(SettingsRow>=7 && Side) SettingsRow=7+(SettingsRow-7+Side+4)%4;
+        for(int I=0;I<2;++I)
+            if(Hit(picture(I))) Settings.look=I;
     }
     if(Settings.mainVolume!=Before.mainVolume || Settings.effectVolume!=Before.effectVolume || Settings.radioVolume!=Before.radioVolume)
         ApplyAudioSettings();
     if(Settings.quality!=Before.quality || Settings.scale!=Before.scale)
         ApplyRendering(TEXT("settings"));
+    if(Settings.look!=Before.look)
+    {
+        solarlook::ChoosePicture(Tour.IsValid() || CaptureIndex>=0?0:Settings.look);
+        // Every set repaints its batches: flat paint for Miniatur, the
+        // photographed finishes for Wohnlicht.
+        for(TActorIterator<ASolarSet> EachSet(GetWorld());EachSet;++EachSet) EachSet->ApplyPicture();
+        // The comparison views are captured again with the new picture.
+        LabLight=-999;
+        LabDirty=7;
+    }
+    if(Settings.resolution!=Before.resolution)
+    {
+        PointerQuiet=FPlatformTime::Seconds()+.45;
+        SettingsDrag=-1;
+        SolarApplyResolution(Settings,Tour.IsValid() || CaptureIndex>=0);
+    }
     // Drag continuously without a disk write per pixel.
     if(SettingsDrag<0 && (!(Before==Settings) || PC->WasInputKeyJustReleased(EKeys::LeftMouseButton))) SavePreferences();
     return true;

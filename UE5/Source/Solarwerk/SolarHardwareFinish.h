@@ -19,18 +19,22 @@ struct Finish
 // are bounded for all swatches in their groups. Preserve the small tint
 // differences between faces, seams and ribs when working in linear light.
 // https://dev.epicgames.com/documentation/en-us/unreal-engine/physically-based-materials-in-unreal-engine
-inline constexpr Finish aluminum{.31f,true,.31f,.65f};
-inline constexpr Finish castAlloy{.43f,true,.36f,.56f};
-inline constexpr Finish galvanized{.405f,true,.28f,.47f};
-inline constexpr Finish brass{.295f,true,1.42f};
-inline constexpr Finish lightPaint{.355f,false,.89f};
-inline constexpr Finish satinPaint{.385f,false,.98f};
-inline constexpr Finish powderCoat{.445f,false,.98f,.005f};
-inline constexpr Finish polymer{.505f,false,.97f,.008f};
+// 2026-12-29: every coat is a step rougher, so direct sun gives a broad
+// sheen instead of a hard glint. Anodised and cast metal .37 to .49, enamel
+// and satin paint .47 to .49, powder coat .56, moulded plastic .60. White
+// enamel is also slightly darker to keep detail in full sun.
+inline constexpr Finish aluminum{.37f,true,.31f,.65f};
+inline constexpr Finish castAlloy{.49f,true,.36f,.56f};
+inline constexpr Finish galvanized{.46f,true,.28f,.47f};
+inline constexpr Finish brass{.34f,true,1.42f};
+inline constexpr Finish lightPaint{.47f,false,.86f};
+inline constexpr Finish satinPaint{.49f,false,.98f};
+inline constexpr Finish powderCoat{.56f,false,.98f,.005f};
+inline constexpr Finish polymer{.60f,false,.97f,.008f};
 inline constexpr Finish jacket{.675f,false,.97f,.011f};
 inline constexpr Finish gasket{.75f,false,.98f,.007f};
-inline constexpr Finish lens{.155f,false};
-inline constexpr Finish display{.215f,false};
+inline constexpr Finish lens{.19f,false};
+inline constexpr Finish display{.25f,false};
 
 constexpr Finish surface(int tint)
 {

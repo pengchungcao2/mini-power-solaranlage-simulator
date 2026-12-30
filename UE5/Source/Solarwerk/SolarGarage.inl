@@ -15,6 +15,7 @@ static FGarageBay GarageBay(const solar::Build& B)
     const double Front=B.house().front;
     auto Free=[&](double X,double Y)
     {
+        if(B.gardenCut() && X-252.<B.gardenEdge()) return false;
         auto Overlap=[&](solar::V C,double HX,double HY)
         {
             return C.x+HX>X-252. && C.x-HX<X+258. && C.y+HY>Y-180. && C.y-HY<Y+131.;
@@ -68,6 +69,8 @@ static FVector GarageEye(const solar::Build& B)
 }
 
 enum EGarageFinish { EVPaint, EVGlass, EVTrim, EVBright, EVLens, EVRed, EVTire, EVFinishCount };
+// Body colour of the car, shared by the mesh, its caps and the stand-in.
+static constexpr int EVCoat=0x7e8c91;
 
 // Each patch shares its vertices and smooth normals up to the panel edge.
 // Use a common section for all the boundaries, including the glazing.
@@ -274,8 +277,12 @@ UStaticMesh* GarageBody()
     TArray<FStaticMaterial> Slots;
     struct FFinish { int32 Ink; float Rough, Metal; };
     const FFinish Palette[EVFinishCount]={
-        {0x669da9,.235f,.49f},{0x192f3e,.115f,.52f},{0x131b21,.32f,.16f},
-        {0xb7c7cf,.24f,.77f},{0xe9f9ff,.16f,.12f},{0xbe212d,.20f,.23f},{0x252a2f,.67f,0.f}
+        // Matt, low-saturation coat: a grey with a little blue, a third of
+        // the earlier metal share and twice its roughness, so the car is a
+        // quiet volume beside the house and no glossy toy. Trim in satin
+        // instead of chrome, glass without the blue cast, calmer lenses.
+        {EVCoat,.46f,.22f},{0x1b262d,.12f,.35f},{0x15191c,.42f,.10f},
+        {0x8e979c,.38f,.55f},{0xdfe6e8,.22f,.08f},{0x9c2a30,.26f,.15f},{0x23272a,.72f,0.f}
     };
     for(int I=0;I<EVFinishCount;++I)
     {
@@ -467,7 +474,7 @@ void Garage(const solar::Build& B,bool AtHome,bool Plugged,bool Charging)
         Rod({158.,-120.,66.},{158.,-116.,74.},4.6,Rubber);
         Rod({158.,-116.,73.},{158.,-108.,84.},7.,White);
         Rod({158.,-110.,84.},{158.,-95.,84.},8.,White);
-        Rod({158.,-97.,84.},{158.,-90.,84.},7.,Rubber);
+        Rod({158.,-97.,84.},{158.,-90.6,84.},7.,Rubber);
     }
     else
     {
@@ -499,16 +506,16 @@ void Garage(const solar::Build& B,bool AtHome,bool Plugged,bool Charging)
     {
         // Same wheelbase, socket and silhouette when runtime mesh creation
         // is unavailable. The charger state remains fully functional.
-        Block({0.,0.,55.},{397.,167.,60.},0x669da9);
-        Orb({0.,0.,58.},{430.,181.,77.},0x669da9);
+        Block({0.,0.,55.},{397.,167.,60.},EVCoat);
+        Orb({0.,0.,58.},{430.,181.,77.},EVCoat);
         Orb({20.,0.,91.},{316.,164.,117.},Glass);
-        Block({23.,0.,145.},{155.,119.,6.},0x669da9);
+        Block({23.,0.,145.},{155.,119.,6.},EVCoat);
         for(double S:{-1.,1.})
         {
-            Block({S*202.,0.,47.},{17.,129.,42.},0x669da9);
+            Block({S*202.,0.,47.},{17.,129.,42.},EVCoat);
             Block({S*209.,0.,62.},{6.,118.,6.},S<0.?White:0xbe212d);
-            Rod({-131.,73.*S,83.},{-54.,58.*S,144.},5.,0x669da9);
-            Rod({172.,73.*S,81.},{101.,58.*S,144.},7.,0x669da9);
+            Rod({-131.,73.*S,83.},{-54.,58.*S,144.},5.,EVCoat);
+            Rod({172.,73.*S,81.},{101.,58.*S,144.},7.,EVCoat);
         }
     }
     // Contact shadows, rocker mouldings and a closed underside.
@@ -520,16 +527,19 @@ void Garage(const solar::Build& B,bool AtHome,bool Plugged,bool Charging)
         Block({0.,86.4*S,19.},{183.,.8,1.3},Alloy);
         Rod({-98.,79.*S,94.},{-91.,95.*S,101.},4.1,Graphite);
         Orb({-91.,97.*S,102.},{14.,20.,9.},Graphite);
-        Orb({-92.,97.*S,104.},{13.6,19.8,6.6},0x669da9);
+        Orb({-92.,97.*S,104.},{13.6,19.8,6.6},EVCoat);
         Orb({-85.2,97.*S,102.},{2.,16.,6.6},Alloy);
         for(double Axle:{-137.,137.})
         {
             auto Wheel=[&](double Y,double R=0.,double Angle=0.)
             {
-                return FVector(Axle+R*std::cos(Angle),Y*S,34.+R*std::sin(Angle));
+                // Three centimetres further in than before: rim and hub
+                // end flush with the lip of the arch instead of standing
+                // out of the body like the wheels of a toy.
+                return FVector(Axle+R*std::cos(Angle),(Y-3.)*S,34.+R*std::sin(Angle));
             };
             Orb({Axle,78.*S,.12},{56.,29.,.5},0x35383a);
-            Rod(Wheel(62.),Wheel(88.8),68.,0x1d2125);
+            Rod(Wheel(65.),Wheel(88.8),68.,0x1d2125);
             Rod(Wheel(88.6),Wheel(89.6),64.5,0x24292c);
             Rod(Wheel(89.4),Wheel(90.),61.8,0x1d2125);
             Rod(Wheel(89.8),Wheel(90.5),48.6,Alloy);
@@ -553,12 +563,12 @@ void Garage(const solar::Build& B,bool AtHome,bool Plugged,bool Charging)
     if(Connected)
     {
         Rod({158.,-86.,84.},{158.,-91.,84.},16.,Rim);
-        Block({170.,-97.,84.},{1.6,17.,15.},0x669da9,FRotator(0.,-11.,0.).Quaternion());
+        Block({170.,-97.,84.},{1.6,17.,15.},EVCoat,FRotator(0.,-11.,0.).Quaternion());
         GarageLED(Bay.World({152.,-91.1,84.}),Q,Status,{1.,.72,4.});
     }
     else
     {
         Rod({158.,-85.,84.},{158.,-89.5,84.},14.6,Iron);
-        Rod({158.,-89.4,84.},{158.,-89.9,84.},13.8,0x669da9);
+        Rod({158.,-89.4,84.},{158.,-89.9,84.},13.8,EVCoat);
     }
 }

@@ -89,10 +89,17 @@ Game build(int count,int unit)
 void operate(Game g)
 {
     const int count=g.cfg.count;
-    for(int k=0;k<count;++k){
+    bool byHand=false;
+    while(g.links<count){
+        const int k=g.links;
         const int i=g.lead;
         assert(!g.linked(i) && g.links==k);
         if(g.branchView()){
+            // Only one Y pair is seated by hand. The crew seats all others.
+            assert(!byHand);
+            byHand=true;
+            int open=0;
+            for(int j=0;j<count;++j) open+=int(g.cfg.branchCount(g.leadPort(j))>1);
             const int pole=k%2?-1:1;
             assert(g.canMateBranch(i,pole) && !g.canMateBranch(i,0));
             assert(g.use(true,.01,true,pole)==Result::Ok);
@@ -102,7 +109,11 @@ void operate(Game g)
             assert(!g.canMateBranch((i+1)%count,-pole));
             assert(!g.canMateBranch(i,pole) && g.canMateBranch(i,-pole));
             assert(g.use(true,.01,true,-pole)==Result::Ok);
-        } else assert(g.use(true,.01,true)==Result::Ok);
+            assert(g.linked(i) && !g.branchPole && g.links==k+open);
+            for(int j=0;j<count;++j) assert(g.linked(j) || g.cfg.branchCount(g.leadPort(j))<2);
+            continue;
+        }
+        assert(g.use(true,.01,true)==Result::Ok);
         assert(g.linked(i) && !g.branchPole && g.links==k+1);
     }
     for(int c=0;c<4;++c){ assert(g.beginPlug());g.advancePlug(1.); }
@@ -229,9 +240,13 @@ int main()
     geometry(reassigned);
     g.paid=true;
     assert(g.use(true,.01,true)==Result::Ok && g.branchPole==1 && g.links==0);
-    assert(g.use(true,.01,true)==Result::Ok && !g.branchPole && g.links==1);
-    assert(g.use(true,.01,true,-1)==Result::Ok && g.branchPole==-1);
-    assert(g.crew()==7 && !g.branchPole && g.linkedMask==255);
+    // The crew may also take over between the two poles of the first pair.
+    { auto team=g; assert(team.crew()==8 && !team.branchPole && team.linkedMask==255); }
+    int branched=0;
+    for(int j=0;j<8;++j) branched+=int(g.cfg.branchCount(g.leadPort(j))>1);
+    assert(branched>1);
+    assert(g.use(true,.01,true)==Result::Ok && !g.branchPole && g.links==branched);
+    assert(g.crew()==8-branched && !g.branchPole && g.linkedMask==255);
     std::printf("23 layouts + reassignment, %d jacket pairs (%d across inputs), min %.3f cm, %d collisions; polarity gates and crew OK\n",combinations,neighbours,closest,problems);
     manualPorts();
     return problems?1:0;

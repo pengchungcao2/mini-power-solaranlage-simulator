@@ -1,0 +1,381 @@
+#pragma once
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <string_view>
+#include "SolarStandby.h"
+
+namespace solar::storagecycle
+{
+struct Record
+{
+    std::string_view id;
+    double ac, low, pv, delivered;
+};
+inline constexpr Record records[]={
+#include "SolarStorageData.inl"
+};
+constexpr const Record* find(std::string_view id)
+{
+    if(id=="hallhyper2000") id="hyper2000";
+    for(const auto& r:records) if(id==r.id) return &r;
+    return nullptr;
+}
+
+// Session setting. ArraySpec captures the choice so that switching it also
+// invalidates the annual cache, without adding anything to a save file.
+inline std::atomic<bool> useTemperature{true};
+inline void setTemperatureEnabled(bool on) { useTemperature.store(on); }
+inline bool temperatureEnabled() { return useTemperature.load(); }
+// Session switch for a before and after comparison. Captured by the profile
+// like the temperature choice, never written to a save.
+inline std::atomic<bool> useOwnDraw{true};
+inline void setOwnDrawEnabled(bool on) { useOwnDraw.store(on); }
+inline bool ownDrawEnabled() { return useOwnDraw.load(); }
+
+enum class Path { DirectPV, AC };
+struct Profile
+{
+    const Record* device[3]{};
+    double share[3]{};
+    int count=0,column=9;
+    Path path=Path::DirectPV;
+    bool thermal=false,indoor=false;
+    double roomC=20.;
+    // A lab unit can have cell data without a calibrated conversion record.
+    // LabModel::key has static storage. No profile is written to a save.
+    std::string_view thermalOnly{};
+    // Own consumption of everything installed, W. Awake while switched on
+    // without a flow, of which awakeGridW comes from the socket. Rest is
+    // the draw at the floor. See SolarStandby.h.
+    double awakeW=0.,awakeGridW=0.,restW=0.;
+    // On the mixed Power Dock only the 4 Pro is wired to the modules.
+    // Use the AE111's AC curve for its share of the common stock.
+    bool acPeer=false;
+    double chargeCeiling=1.e12,dischargeCeiling=1.e12;
+    struct DockHead
+    {
+        double wh=0.,acW=0.,dcW=0.,awake=0.;
+        bool operator==(const DockHead&) const = default;
+    } dock[3]{};
+    bool docked() const { return dock[0].wh>0.; }
+    double dockWh() const { return dock[0].wh+dock[1].wh+dock[2].wh; }
+    double nextDockEdge(double stored,double reserve=.1) const
+    {
+        double edge=reserve*dockWh();
+        for(int i=0;i<count;++i)
+        {
+            edge+=(1.-reserve)*dock[i].wh;
+            if(stored<edge-1.e-6) break;
+        }
+        return edge;
+    }
+    Path pathFor(int i) const { return i==1 && acPeer?Path::AC:path; }
+    double awakeBatteryW() const { return awakeW-awakeGridW; }
+    bool operator==(const Profile&) const = default;
+};
+constexpr const Record* installed(int unit)
+{
+    switch(unit)
+    {
+        case 2: return find("sb3pro");
+        case 3: return find("sf800pro2");
+        case 4: return find("sb4pro");
+        case 5: return find("hb4020x");
+        case 6: return find("hb4020ac");
+        case 7: return find("streamultra");
+        case 16: return find("stream5000");
+        case 22: return find("sxt500");
+        case 23: return find("sf2400pro");
+        case 24: return find("sxt500pro");
+        case 30: return find("sbmax");
+        default: return nullptr; // Includes high voltage / rack equipment.
+    }
+}
+// A profile without a cycle record still carries what the unit takes for itself.
+template<class B> inline Profile ownDraw(const B& b)
+{
+    Profile p;
+    if(!ownDrawEnabled()) return p;
+    const auto add=[&p](const standby::Draw* d,int units=1){
+        if(!d || units<=0) return;
+        p.awakeW+=units*d->awakeW;
+        p.awakeGridW+=units*d->gridW();
+        p.restW+=units*d->restW;
+    };
+    if(b.hasACStore())
+    {
+        constexpr std::string_view acIds[]={"streamac5000","sf2400ac","sf2400acplus","sbmaxac"};
+        if(b.acStore>=0 && b.acStore<int(sizeof(acIds)/sizeof(acIds[0]))) add(standby::find(acIds[b.acStore]));
+        if(b.packs>0) add(standby::forPack(b.pack),b.packs);
+    }
+    else if(const auto* model=b.labModel()) add(standby::find(model->key));
+    else for(int s=0;s<b.stationCount();++s)
+    {
+        if(b.stationWh(s)<=0) continue;
+        add(standby::forUnit(b.stationUnit(s)));
+        add(standby::forPack(b.stationPack(s)),b.stationPacks(s));
+    }
+    return p;
+}
+template<class B> inline Profile forBuild(const B& b)
+{
+    const auto wh=b.storage();
+    if(wh<=0) return {};
+    const Profile own=ownDraw(b);
+    Profile p=own;
+    if(b.hasACStore())
+    {
+        constexpr std::string_view acIds[]={"streamac5000","sf2400ac","sf2400acplus","sbmaxac"};
+        if(b.acStore<0 || b.acStore>=int(sizeof(acIds)/sizeof(acIds[0]))) return own;
+        p.device[0]=find(acIds[b.acStore]);
+        p.path=Path::AC;
+        p.count=1;
+        p.share[0]=1.;
+    }
+    else if(const auto* model=b.labModel())
+    {
+        p.path=model->coupling==1?Path::AC:Path::DirectPV;
+        p.device[0]=model->coupling==2?nullptr:find(model->key);
+        if(p.device[0])
+        {
+            p.count=1;
+            p.share[0]=1.;
+        }
+        else p.thermalOnly=model->key;
+    }
+    else
+    {
+        // The simulation already has one shared SOC. Expansion Wh follow
+        // their host. Split a multi-head load in proportion to installed Wh.
+        p.acPeer=b.maxDocked();
+        for(int s=0;s<b.stationCount();++s)
+        {
+            const int part=b.stationWh(s);
+            if(part<=0) continue;
+            const auto* r=installed(b.stationUnit(s));
+            if(!r || p.count>=3) return own;
+            if(b.powerDock())
+            {
+                auto& head=p.dock[p.count];
+                head.wh=part;
+                head.acW=b.dockStationW(s);
+                head.dcW=b.stationUnit(s)==4?2500.:b.stationUnit(s)==2?
+                    (b.stationPack(s)==1 && b.stationPacks(s)>0?3600.:1800.):0.;
+                if(own.awakeW>0.)
+                {
+                    if(const auto* d=standby::forUnit(b.stationUnit(s))) head.awake+=d->awakeW;
+                    if(const auto* d=standby::forPack(b.stationPack(s))) head.awake+=b.stationPacks(s)*d->awakeW;
+                }
+            }
+            if(!r->pv) p.path=Path::AC;
+            p.device[p.count]=r;
+            p.share[p.count++]=double(part)/wh;
+        }
+    }
+    if((!p.count || !p.device[0]) && p.thermalOnly.empty()) return own;
+    if(!b.hasACStore() && b.unit<12 && !b.packs && !b.paired())
+        p.column=b.unit==2?1:b.unit==4?5:(b.unit==5 || b.unit==6)?7:3;
+    using FaceType=decltype(b.unitAnchor().face);
+    const auto face=b.unitAnchor().face;
+    p.indoor=face==FaceType::EG || face==FaceType::OG;
+    p.thermal=temperatureEnabled();
+    return p;
+}
+
+inline double interpolate(double t,double a,double b,double low,double high)
+{
+    return low+(high-low)*std::clamp((t-a)/(b-a),0.,1.);
+}
+// Keep the entire measured low-load band (200..400 W), then transition
+// continuously to the normal-load value at 500 W. Some units improve at low load.
+inline double roundTrip(const Profile& p,double demandW)
+{
+    double result=0.;
+    for(int i=0;i<p.count;++i)
+    {
+        const auto& r=*p.device[i];
+        result+=p.share[i]*(p.pathFor(i)==Path::DirectPV && r.pv>0.?r.pv:
+            interpolate(demandW*p.share[i],400.,500.,r.low,r.ac));
+    }
+    return result;
+}
+
+struct Climate
+{
+    double chargeW,dischargeW;
+    double leg=1.,heatW=0.;
+};
+#include "SolarStorageTemperature.inl"
+
+struct Point
+{
+    double chargeW,dischargeW,inLeg,outLeg,floor;
+    double captureW=1.e12; // upper bound for recovery of surplus DC
+};
+// Own draw in a step without charge or discharge, W at the AC side. Above
+// the floor the unit stays awake, at the floor it rests. Units that feed
+// their electronics from the cells have to put that energy back later. It
+// is metered where it is paid for, so the stored energy keeps its exact
+// step boundaries and a run does not depend on how it is cut into steps.
+inline double idleW(const Profile& p,bool atFloor)
+{
+    return atFloor?p.restW:p.awakeW;
+}
+inline Point singlePath(const Profile& p,double outdoorC,double legacyLeg,
+    double inLimit,double outLimit,double surplusW,double demandW)
+{
+    Climate climate{inLimit,outLimit};
+    if(p.thermal)
+    {
+        const double t=p.indoor?p.roomC:outdoorC;
+        if(p.count) climate=limits(p,t,inLimit,outLimit);
+        else if(!p.thermalOnly.empty()) climate=singleClimate(p.thermalOnly,p.path,t,inLimit,outLimit);
+    }
+    const double input=std::max(0.,std::min(surplusW,climate.chargeW));
+    const double output=std::max(0.,std::min(demandW,climate.dischargeW));
+    // Without a cycle record the generic leg holds from a quarter of the
+    // discharge limit upwards. Below, the fixed draw takes a growing share.
+    if(!p.count) return {input,output,legacyLeg*climate.leg,
+        standby::smallLoadLeg(legacyLeg,p.awakeW,output,standby::rackFloorShare*outLimit)*climate.leg,0.};
+
+    double normal=0.,peak=0.,delivered=0.;
+    for(int i=0;i<p.count;++i)
+    {
+        const auto& r=*p.device[i];
+        const bool direct=p.pathFor(i)==Path::DirectPV && r.pv>0.;
+        normal+=p.share[i]*(direct?r.pv:r.ac);
+        peak+=p.share[i]*(direct?r.pv:std::max(r.ac,r.low));
+        delivered+=p.share[i]*r.delivered;
+    }
+    // Split the cycle only once. In the absence of independent leg tests
+    // use a symmetric split constrained by usable <= nominal and both
+    // legs <= 1, including the MS-A2 whose low-load result exceeds normal.
+    // The full-to-technical-floor AC yield is calibrated at normal load:
+    // (1-floor)*normalOut = delivered. Policy reserves overlap this floor.
+    const double normalOut=std::clamp(std::sqrt(normal),delivered,normal/peak);
+    const double inLeg=normal/normalOut;
+    // Below the lowest test point the fixed draw of the electronics takes a
+    // growing share of what leaves the cells.
+    const double outLeg=standby::smallLoadLeg(roundTrip(p,output)/inLeg,p.awakeW,output);
+    const double floor=1.-delivered/normalOut;
+    // Heater consumption belongs to the available charging supply. If there
+    // is not enough surplus to sustain it, defer charging, never import silently.
+    const bool charging=input>climate.heatW;
+    const double net=charging?1.-climate.heatW/input:1.;
+    return {charging?input:0.,output,inLeg*climate.leg*net,outLeg*climate.leg,floor};
+}
+// The existing save contains one stock. Approximate the split by filling
+// the heads in order. Discharge in proportion to the estimated cell Wh
+// above reserve. Reassign a shortfall only to heads with remaining power.
+// Sequential charging was observed with two 3 Pro units, not an AE111:
+// https://basic-tutorials.de/tests/technik-gadgets/anker-solix-powerdock/
+struct DockRequest
+{
+    double stored=-1.; // physical Wh, or -1 for a limit/efficiency query
+    double extra=0.;   // clipped DC: can never cross an AC interconnect
+    double hours=0.;   // zero for instantaneous power, positive for a replay slot
+    double cellBudget=1.e12,occupiedW=0.;
+    double reserve=.1;
+};
+inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
+    double inLimit,double outLimit,double surplusW,double demandW,DockRequest state={})
+{
+    demandW=std::min(demandW,p.dischargeCeiling);
+    if(!p.docked()) return singlePath(p,outdoorC,legacyLeg,inLimit,outLimit,std::min(surplusW,p.chargeCeiling),demandW);
+    Point result{0.,0.,1.,1.,0.,0.};
+    const double wanted=std::max(0.,std::min(demandW,outLimit));
+    const bool grid=p.path==Path::AC;
+    double clipped=grid?0.:std::max(0.,std::min(state.extra,surplusW));
+    double rest=std::max(0.,surplusW-clipped),budget=state.cellBudget,occupied=state.occupiedW;
+    // Reserve belongs to each battery. The new head's reserve must
+    // not consume any of the original head's usable DC charging space.
+    const double reserve=state.reserve*p.dockWh();
+    double stock[3]{},remaining[3]{},sent[3]{},cellIn=0.,cellOut=0.,base=reserve;
+    bool next=false;
+    Profile head[3];
+    for(int i=0;i<p.count;++i)
+    {
+        const auto& d=p.dock[i];
+        auto& one=head[i];
+        one.count=1;
+        one.device[0]=p.device[i];
+        one.share[0]=1.;
+        one.path=p.pathFor(i);
+        one.thermal=p.thermal;
+        one.indoor=p.indoor;
+        one.roomC=p.roomC;
+        one.awakeW=d.awake;
+        const double usable=d.wh*(1.-state.reserve);
+        const double stored=std::min(reserve,std::max(0.,state.stored))*p.share[i]+
+            std::clamp(state.stored-base,0.,usable);
+        base+=usable;
+        const double limit=one.path==Path::AC?d.acW:d.dcW;
+        // A head without modules sees the surplus AC left by the home
+        // and the local DC charger. No new inverter ceiling is assumed.
+        const bool remote=!grid && d.dcW==0.;
+        const double source=remote?std::min(rest,800.):rest+clipped;
+        const auto point=singlePath(one,outdoorC,legacyLeg,limit,d.acW,source+occupied,d.acW);
+        if(!next)
+        {
+            result.inLeg=point.inLeg;
+            result.outLeg=point.outLeg;
+            next=stored<d.wh-1.e-6;
+        }
+        result.floor+=p.share[i]*point.floor;
+        const double room=state.hours>0.?(d.wh-stored)/state.hours:1.e12;
+        const double free=std::max(0.,point.chargeW-occupied);
+        occupied=std::max(0.,occupied-point.chargeW);
+        const double input=std::max(0.,std::min({free,source,room/point.inLeg,budget/point.inLeg,
+            std::min(p.chargeCeiling,inLimit+(remote?800.:0.))-result.chargeW}));
+        if(input>0. && stored<d.wh-1.e-6)
+        {
+            const double dc=remote?0.:std::min(clipped,input);
+            clipped-=dc;
+            rest=std::max(0.,rest-(input-dc));
+            result.captureW+=dc;
+            result.chargeW+=input;
+            cellIn+=input*point.inLeg;
+            budget-=input*point.inLeg;
+        }
+        stock[i]=state.stored<0.?d.wh:std::max(0.,stored-std::max(state.reserve,point.floor)*d.wh);
+        if(stock[i]<1.e-6) stock[i]=0.;
+        remaining[i]=point.dischargeW;
+    }
+    for(int pass=0;pass<p.count && result.dischargeW<wanted;++pass)
+    {
+        double active=0.;
+        for(int i=0;i<p.count;++i) if(remaining[i]>0.) active+=stock[i];
+        if(active<=0.) break;
+        const double need=wanted-result.dischargeW;
+        for(int i=0;i<p.count;++i)
+        {
+            const double w=std::min(remaining[i],need*stock[i]/active);
+            remaining[i]-=w;
+            sent[i]+=w;
+            result.dischargeW+=w;
+        }
+    }
+    for(int i=0;i<p.count;++i) if(sent[i]>0.)
+    {
+        const auto outlet=singlePath(head[i],outdoorC,legacyLeg,0.,p.dock[i].acW,0.,sent[i]);
+        cellOut+=sent[i]/outlet.outLeg;
+    }
+    if(result.chargeW>0.) result.inLeg=cellIn/result.chargeW;
+    if(cellOut>0.) result.outLeg=result.dischargeW/cellOut;
+    return result;
+}
+// AC out per Wh taken from the cells at a steady output, 20 °C. For the
+// data sheet view: 50, 100, 200 and 800 W show how the fixed draw weighs.
+inline double outputLeg(const Profile& p,double outputW,double legacyLeg=.95)
+{
+    if(outputW<=0.) return 0.;
+    Profile calm=p;
+    calm.thermal=false;
+    return dispatch(calm,20.,legacyLeg,0.,outputW,0.,outputW).outLeg;
+}
+// Hours a year in each state are counted by the caller. This is the plain
+// arithmetic for a table: kWh a year for a draw in W over the given hours.
+constexpr double yearKWh(double watts,double hours=8760.) { return watts*hours*.001; }
+}

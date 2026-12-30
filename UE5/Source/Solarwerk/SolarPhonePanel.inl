@@ -2,6 +2,7 @@ namespace solarreturns
 {
 // SolarInvestment.inl owns the single asynchronous forecast worker.
 FString PhoneSavings(const ASolarPawn& Pawn);
+const solar::gridcharge::Comparison* GridYear(const ASolarPawn& Pawn);
 }
 
 namespace solarui
@@ -40,7 +41,7 @@ void ASolarHUD::FlowDiagram(const ASolarPawn& PlayerView,bool Offline)
     const auto& M=G.meter;
     const auto& L=PlayerView.Life;
     const bool Live=L.active;
-    const bool Battery=G.cfg.storage()>0.;
+    const bool Battery=G.cfg.totalStorage()>0.;
     const bool Night=Live?L.sun().up<=0.:G.finished()?G.review.sun().up<=0.:M.hour<5. || M.hour>=21.;
     if(!FlowDay) FlowDay=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Solarwerk/Surfaces/T_FlowDay.T_FlowDay"));
     if(!FlowNight) FlowNight=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Solarwerk/Surfaces/T_FlowNight.T_FlowNight"));
@@ -90,7 +91,7 @@ void ASolarHUD::FlowDiagram(const ASolarPawn& PlayerView,bool Offline)
         Typeface(X,Y,Caption,17,Show?Color:Grey,128,true,1);
         const auto Value=std::abs(Watt)>=10000.?Num(std::abs(Watt)*.001,2)+TEXT(" kW"):
             FString::Printf(TEXT("%.0f W"),std::abs(Watt));
-        Typeface(X,Y+21,Show?Value:FString(TEXT("–")),24,Ink,128,true,1);
+        Typeface(X,Y+21,Show?Value:FString(TEXT("–")),24,OnAccent,128,true,1);
     };
     Reading(163,152,TEXT("Solar"),Generation,Amber);
     Reading(439,152,Offline?TEXT("Netz"):Outage?TEXT("Netzausfall"):Net<-.5?TEXT("Einspeisung"):TEXT("Netzbezug"),Net,Blue,!Outage);
@@ -106,7 +107,7 @@ void ASolarHUD::FlowPlot(const ASolarPawn& PlayerView)
     const auto& R=G.review;
     const auto& Curve=R.curves[R.model];
     const auto Blue=rgb(0x5c4db0),Green=rgb(0x007759),Grey=rgb(0x466575);
-    Label(96,469,FString::Printf(TEXT("Mustertag  ·  %s"),Months[R.month]),17,Ink,175);
+    Label(96,469,FString::Printf(TEXT("Mustertag  ·  %s"),Months[R.month]),17,OnAccent,175);
     Label(306,469,TEXT("Solar"),16,Green,58);
     Label(400,469,TEXT("Haus"),16,Blue,76);
     Round(290,474,9,9,4.5f,Green);
@@ -135,7 +136,7 @@ void ASolarHUD::FlowPlot(const ASolarPawn& PlayerView)
         if(I%4==3 && I<95) Line(X+Pitch,Load,X+Pitch,Y(House((I+1)*.25)),1.9f,Blue);
     }
     const float X=Left+float(R.hour*4.)*Pitch;
-    Line(X,500,X,567,1.8f,Ink);
+    Line(X,500,X,567,1.8f,OnAccent);
     for(const bool PV:{true,false})
     {
         const float V=Y(PV?R.now[R.model]:G.meter.load);
@@ -150,6 +151,13 @@ void ASolarHUD::FlowPlot(const ASolarPawn& PlayerView)
 
 void ASolarHUD::Phone(const ASolarPawn& PlayerView)
 {
+    // Keep the light UI roles for the power sheet on the handset. The rest
+    // of the legacy phone temporarily switches the palette below.
+    const auto PowerCard=solarui::Ink,PowerText=solarui::Snow,PowerMuted=solarui::Soft,
+        PowerBack=solarui::Panel,PowerAccent=solarui::Mint,PowerSelected=solarui::Teal,
+        PowerFill=solarui::Gold,PowerOnFill=solarui::OnFill,PowerEdge=solarui::Edge;
+    // The phone has its own light screen colours, written against the 1.008 palette.
+    const solarui::FDarkSurface DarkSurface;
     using namespace solarui;
     const auto& G=PlayerView.Session;
     const auto& L=PlayerView.Life;
@@ -162,15 +170,19 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
     const bool Alert=Live?L.incident():Monitor;
     const bool Offline=Live?L.pendingConnection():Monitor && G.fault==solar::Fault::Offline;
     const bool Outage=Live && L.outage();
-    const bool Battery=B.storage()>0.;
+    const bool Battery=B.totalStorage()>0.;
     const bool Control=Battery && !Offline && !Outage && !(Live && L.isolated);
     const int Page=Full?UI.page:0;
+    const bool CanPower=Page==1 && Control;
+    const bool PowerOpen=CanPower && UI.power.visible;
     const int Mode=int(Live?G.settledPolicy:M.policy);
     const int Reserve=Live?L.reservePercent:80;
     const double Wh=Live?L.stored:M.stored;
-    const double SoC=Battery?std::clamp(Wh/B.storage(),0.,1.):0.;
+    const double SoC=Battery?std::clamp(Wh/B.totalStorage(),0.,1.):0.;
     const auto White=rgb(0xffffff),Muted=rgb(0x485f71),Green=rgb(0x006a55),Wash=rgb(0xe4edf2);
     const auto Deep=rgb(0x0c3044),Leaf=rgb(0xd0f4e7),Coral=rgb(0xa73519),Blush=rgb(0xffe6dc);
+    // Selected and primary states use the brand blue of the game interface.
+    const auto Pick=Mint,PickSoft=Teal;
     const auto Percent=Offline?FString(TEXT("–")):FString::Printf(TEXT("%.0f %%"),100.*SoC);
     auto Surface=[&](const auto& R,const FLinearColor& Color,bool Enabled=true,float Radius=13.f)
     {
@@ -186,9 +198,9 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
     auto Action=[&](const FString& Title,bool Warning=false)
     {
         const auto R=solarphone::action;
-        Surface(R,Warning?Coral:Deep);
+        Surface(R,Warning?Coral:Pick);
         Typeface(R.x+19,R.mid()-10,Title,20,White,R.w-62,false,1);
-        Arrow(R.x+R.w-24,R.mid(),8,Warning?White:Mint);
+        Arrow(R.x+R.w-24,R.mid(),8,White);
     };
     auto LevelBar=[&](float X,float Y,float Width,float Height,bool Mark)
     {
@@ -220,14 +232,16 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
     Typeface(104,46,FString::Printf(TEXT("%02d:%02d"),Minute/60,Minute%60),18,Deep,82,false,1);
     const auto Stamp=Live?FString::Printf(TEXT("%02d.%02d.%04d"),L.day,L.month,L.year):
         FString(G.finished()?TEXT("VORSCHAU"):TEXT("PRÜFUNG"));
-    Typeface(Live?452.f:438.f,47,Stamp,16,Muted,Live?111.f:141.f,true,1);
+    // Date beside the status icons, as on a real handset's top row.
+    Typeface(420,49,Stamp,13.5f,Muted,64,true,1);
+    HandsetStatus(516,56,13,Deep,rgb(0xf0f6f7),!Offline,.78f);
     if(Full)
     {
         Surface(solarfront::appBack,Wash,true,21);
         Arrow(solarfront::appBack.center(),solarfront::appBack.mid(),8,Deep,true);
     }
-    const TCHAR* Head=Page==2?TEXT("Geräte"):Page==1?TEXT("Speicher"):TEXT("Solar-App");
-    Typeface(Full?150.f:97.f,96,Head,27,Ink,195,false,1);
+    const TCHAR* Head=Page==2?TEXT("Geräte"):PowerOpen?TEXT("Leistung"):Page==1?TEXT("Speicher"):TEXT("Solar-App");
+    Typeface(Full?150.f:97.f,96,Head,27,OnAccent,195,false,1);
     const auto Top=solarphone::status;
     const auto Badge=Outage?TEXT("Ausfall"):Offline?TEXT("Offline"):Alert?TEXT("Meldung"):
         Live?TEXT("Online"):G.finished()?TEXT("Vorschau"):TEXT("Spiel");
@@ -238,12 +252,16 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
     auto Choice=[&](int I,const TCHAR* Value)
     {
         const auto R=solarfront::answer(I);
-        Surface(R,Deep);
-        Round(R.x+11,R.y+8,31,31,15.5f,Teal);
-        Typeface(R.x+26,R.mid()-9,FString::FromInt(I+1),17,Mint,25,true,1);
-        Label(R.x+56,R.mid()-10,Value,19,Snow,R.w-66);
+        Surface(R,PowerSelected);
+        Round(R.x+11,R.y+8,31,31,15.5f,PowerFill);
+        Typeface(R.x+26,R.mid()-9,FString::FromInt(I+1),17,PowerOnFill,25,true,1);
+        Label(R.x+56,R.mid()-10,Value,19,PowerText,R.w-66);
     };
-    if(Page==0)
+    if(PowerOpen)
+    {
+#include "SolarPhonePower.inl"
+    }
+    else if(Page==0)
     {
         FlowDiagram(PlayerView,Offline);
         const auto R=solarfront::policy;
@@ -259,7 +277,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
                 !L.backup?TEXT("Notstrom aus"):L.overloaded()?TEXT("Notstrom · Überlast"):
                 L.unmet>.5?TEXT("Notstrom reicht nicht"):TEXT("Notstrom aktiv");
             Label(253,420,FlowMode,18,Outage && L.unmet>.5?Coral:Ink,210);
-            if(Full || !Offline) Arrow(483,430,7,Ink);
+            if(Full || !Offline) Arrow(483,430,7,OnAccent);
         }
         else Label(301,420,Outage?TEXT("Kein Notstrom ohne Speicher"):TEXT("Direktversorgung ohne Speicher"),
             19,Outage?Coral:Muted,389,true);
@@ -277,7 +295,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
             {
                 const auto Period=solarphone::period(I);
                 const bool Chosen=UI.period==I;
-                Surface(Period,Chosen?Deep:Wash);
+                Surface(Period,Chosen?Pick:Wash);
                 Typeface(Period.center(),Period.mid()-9,RangeNames[I],17,Chosen?White:Muted,Period.w-8,true,1);
             }
             const auto Toggle=solarphone::pause;
@@ -387,6 +405,53 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
         }
         else FlowPlot(PlayerView);
     }
+    else if(Page==1 && UI.compareGrid && UI.canCompare(G,&L))
+    {
+        const auto* Year=solarreturns::GridYear(PlayerView);
+        const bool Ready=Year && Year->valid && Year->count==3;
+        const auto& Window=UI.interval;
+        Round(95,145,411,94,16,White);
+        Typeface(110,153,B.powerDock()?TEXT("Netzladen · aWATTar 2025"):TEXT("Netzladen · Spotmarkt 2025"),20,Deep,CanPower?243.f:380.f,false,1);
+        if(Ready)
+        {
+            const auto& Row=Year->rows[UI.gridRow];
+            Label(110,185,TEXT("Bezug ")+Num(Row.importKWh,1)+TEXT(" kWh   ·   Kosten ")+
+                Num(Row.costEuro,2)+TEXT(" €"),16,Muted,380);
+            Label(110,206,TEXT("Netz → Akku ")+Num(Row.gridChargeKWh,1)+TEXT(" kWh   ·   ")+
+                Num(Row.cycles,1)+TEXT(" Zyklen"),16,Muted,380);
+        }
+        else Label(110,184,Year?TEXT("Nicht verfügbar"):TEXT("Berechnung …"),18,Muted,380);
+        for(int I=0;I<3;++I)
+        {
+            const auto R=solarphone::mode(I);
+            const bool Chosen=I==UI.gridRow;
+            Surface(R,Chosen?Pick:White);
+            const auto Title=I==0?TEXT("Nur Solarstrom"):I==1?TEXT("Zeitfenster"):B.powerDock()?TEXT("Intelligent"):TEXT("Intelligent · abends");
+            Typeface(110,R.y+7,Title,18,Chosen?White:Deep,185,false,1);
+            if(!Ready) continue;
+            const auto& Row=Year->rows[I];
+            const auto Difference=!I?FString(TEXT("Basis")):Row.savedEuro<0.?Num(-Row.savedEuro,2)+TEXT(" € mehr"):
+                Num(Row.savedEuro,2)+TEXT(" € gespart");
+            Typeface(301,R.y+7,Difference,18,Chosen?White:Row.savedEuro<0.?Coral:Green,190,false,1);
+            const auto Change=I?TEXT("Δ Bezug ")+Num(Row.extraKWh,1)+TEXT(" kWh   ·   Δ Zyklen ")+
+                Num(Row.extraCycles,1):FString(TEXT("Kein Laden aus dem Netz"));
+            Label(110,R.y+33,Change,16,Chosen?PickSoft:Muted,380);
+        }
+        for(int Dir:{-1,1})
+        {
+            const auto Key=solarphone::adjust(Dir);
+            Surface(Key,White);
+            Typeface(Key.center(),Key.mid()-13,Dir<0?TEXT("−"):TEXT("+"),26,Green,40,true,1);
+        }
+        const auto Track=solarphone::slider;
+        Surface(Track,White);
+        const auto Schedule=FString::Printf(TEXT("%s   %02d:00 – %02d:00"),UI.editEnd?TEXT("Ende"):TEXT("Start"),
+            Window.from,Window.until);
+        Typeface(Track.center(),Track.mid()-10,Schedule,19,Deep,265,true,1);
+        Label(110,524,TEXT("Modellrechnung · keine Ertragsgarantie"),16,Muted,380);
+        Action(TEXT("Zurück zum Speicher"));
+        Label(110,614,B.powerDock()?TEXT("aWATTar HOURLY 2025 · Bruttopreise"):TEXT("Bundesnetzagentur | SMARD.de · CC BY 4.0"),14,Muted,380);
+    }
     else if(Page==1)
     {
         if(!Battery)
@@ -402,10 +467,10 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
         else
         {
             Round(95,145,411,94,16,White);
-            Typeface(110,153,Percent,29,Offline?Muted:Green,114,false,1);
+            Typeface(110,153,Percent,29,Offline?Muted:Green,CanPower?91.f:114.f,false,1);
             const auto Stored=Offline?FString(TEXT("Keine Live-Daten")):
-                Num(Wh*.001,2)+TEXT(" / ")+Num(B.storage()*.001,2)+TEXT(" kWh");
-            Typeface(236,161,Stored,18,Deep,253,false,1);
+                Num(Wh*.001,2)+TEXT(" / ")+Num(B.totalStorage()*.001,2)+TEXT(" kWh");
+            Typeface(CanPower?205.f:236.f,161,Stored,18,Deep,CanPower?151.f:253.f,false,1);
             LevelBar(111,190,378,9,true);
             const int Floor=Outage?10:Mode==1?Reserve:10;
             const auto* BackupHint=TEXT("Nur Geräte am Notstromanschluss · 3.500 W im Spiel");
@@ -418,17 +483,17 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
             {
                 const auto R=solarphone::mode(I);
                 const bool Chosen=I==Mode;
-                Surface(R,!Control?Wash:Chosen?Deep:White,Control);
+                Surface(R,!Control?Wash:Chosen?Pick:White,Control);
                 const auto Title=!Control?Muted:Chosen?White:Ink;
-                const auto Color=!Control?Muted:Chosen?Mint:Green;
+                const auto Color=!Control?Muted:Chosen?White:Green;
                 Round(R.x+15,R.mid()-10,20,20,10,Color);
-                Round(R.x+18,R.mid()-7,14,14,7,!Control?Wash:Chosen?Deep:White);
+                Round(R.x+18,R.mid()-7,14,14,7,!Control?Wash:Chosen?Pick:White);
                 if(Chosen) Round(R.x+21,R.mid()-4,8,8,4,Color);
                 Typeface(145,R.y+7,Policies[I],19,Title,348,false,1);
                 const auto Hint=I==0?FString(TEXT("Solarstrom nutzen, 10 % im Akku lassen")):
                     I==1?FString::Printf(TEXT("Entladegrenze %d %% · bei Netzausfall 10 %%"),Reserve):
                     FString(TEXT("Direkt ins Haus, ohne Laden und Entladen"));
-                Label(145,R.y+33,Hint,16,Chosen && Control?Mint:Muted,348);
+                Label(145,R.y+33,Hint,16,Chosen && Control?PickSoft:Muted,348);
             }
             if(Live && !Outage)
             {
@@ -476,10 +541,11 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
                     Typeface(195,551,Heading,17,Deep,184,true,1);
                     Typeface(195,573,Duration,22,TooHigh?Coral:Deep,184,true,1);
                     Label(195,601,Detail,16,Muted,184,true);
-                    Round(305,545,201,79,14,Leaf);
+                    const bool Compare=UI.canCompare(G,&L);
+                    Surface(solarphone::savings,Leaf,Compare,14);
                     Typeface(405,551,TEXT("Ersparnis pro Jahr"),17,Deep,184,true,1);
                     Typeface(405,573,solarreturns::PhoneSavings(PlayerView),22,Green,184,true,1);
-                    Label(405,601,TEXT("Schätzung der Simulation"),16,Muted,184,true);
+                    Label(405,601,Compare?TEXT("Netzladen vergleichen"):TEXT("Schätzung der Simulation"),16,Muted,184,true);
                 }
             }
             else if(Live)
@@ -512,10 +578,10 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
         Label(111,158,TEXT("ANLAGE"),15,Green,125);
         Label(258,158,solarcity::name(B.city),16,Muted,230);
         Typeface(111,185,Units[B.unit],20,Deep,380,false,1);
-        Label(111,220,FString::Printf(TEXT("%d %s   ·   %d Wp"),B.count,
-            B.count==1?TEXT("Modul"):TEXT("Module"),B.count*B.watts()),18,Muted,374);
-        Label(111,248,Battery?Num(B.storage()*.001,2)+TEXT(" kWh Speicher"):FString(TEXT("Ohne Speicher")),18,Muted,376);
-        Label(111,276,FString::Printf(TEXT("%.0f W   ·   AC-Grenze im Spiel"),B.acLimitW()),17,Muted,376);
+        Label(111,220,FString::Printf(TEXT("%d %s   ·   %d Wp"),B.count+B.balconyPanels,
+            B.count+B.balconyPanels==1?TEXT("Modul"):TEXT("Module"),B.householdWp()),18,Muted,374);
+        Label(111,248,Battery?Num(B.totalStorage()*.001,2)+TEXT(" kWh Speicher"):FString(TEXT("Ohne Speicher")),18,Muted,376);
+        Label(111,276,FString::Printf(TEXT("%.0f W   ·   AC-Grenze im Spiel"),B.householdLimitW()),17,Muted,376);
         FString Event=Live?TEXT("Keine Störung"):TEXT("Mustertag");
         FString Detail=Live?TEXT("Die Anlage arbeitet normal."):TEXT("Die Vorschau zeigt einen typischen Tag.");
         FString Extra=Live?FString::Printf(TEXT("Bisher %d %s"),L.incidents,
@@ -543,7 +609,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
             Event=ShadeFault?TEXT("Verschattung"):TEXT("Temperaturwarnung");
             Detail=ShadeFault?FString::Printf(TEXT("Modul %d liefert weniger Strom."),L.affected+1):
                 FString(TEXT("PV-Leistung ist reduziert."));
-            Extra=TEXT("Die Störung im Service prüfen.");
+            Extra=ShadeFault?TEXT("Im Service die Reinigung beauftragen."):TEXT("Die Störung im Service prüfen.");
         }
         else if(Live && (L.snow || L.hail))
         {
@@ -561,7 +627,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
         Label(111,436,Extra,18,Muted,379);
         Line(111,473,489,473,1,rgb(0xcfdad9));
         const auto Tail=Offline && !L.communication()?TEXT("Verbindung weiterhin gestört"):
-            Live?(L.autoEvents?TEXT("Ereignisse automatisch"):TEXT("Automatik aus")):TEXT("Simulation");
+            Live?(L.autoEvents?TEXT("Störungen · Ein"):TEXT("Störungen · Aus")):TEXT("Simulation");
         Label(111,488,Tail,16,Tone,379);
         Action(Live?TEXT("Service öffnen   ·   M"):TEXT("Sonnenlauf öffnen"),Alert);
     }
@@ -572,8 +638,8 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
         {
             const auto R=solarphone::nav(I);
             const bool Chosen=I==Page;
-            Surface(R,Chosen?Deep:Wash);
-            const auto Tint=Chosen?Mint:Muted;
+            Surface(R,Chosen?Pick:Wash);
+            const auto Tint=Chosen?White:Muted;
             const float X=R.x+14,Y=R.mid();
             if(I==0)
             {
@@ -583,7 +649,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
             {
                 Round(X,Y-7,18,14,3,Tint);
                 Round(X+18,Y-3,2,6,1,Tint);
-                Round(X+3,Y-4,9,8,1,Chosen?Deep:Wash);
+                Round(X+3,Y-4,9,8,1,Chosen?Pick:Wash);
             }
             else
             {
@@ -592,6 +658,13 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
             }
             Typeface(R.x+42,Y-9,Tabs[I],17,Chosen?White:Deep,83,false,1);
         }
+    }
+    if(CanPower && !PowerOpen)
+    {
+        const auto Key=solarphone::powerButton;
+        Round(Key.x,Key.y,Key.w,Key.h,12,PowerSelected);
+        Hover(Key.x,Key.y,Key.w,Key.h,12);
+        Typeface(Key.center(),Key.mid()-9,TEXT("Leistung · 4"),17,PowerAccent,Key.w-12,true,1);
     }
     const auto Bottom=solarfront::dismiss;
     Surface(Bottom,White);

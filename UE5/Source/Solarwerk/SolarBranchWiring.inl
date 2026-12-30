@@ -1,23 +1,15 @@
 // The STREAM cabinet takes just the two common plugs.
-void YPlug(FVector End,FVector Axis,int Polarity,int Status)
-{
-    using namespace solarpaint;
-    const int Band=Polarity>0?0xc63829:0x151719;
-    Beam(End-Axis*.48,End+Axis*.42,1.05,Alloy,true);
-    Beam(End,End+Axis*3.13,1.54,Graphite,true);
-    Beam(End+Axis*.24,End+Axis*.84,1.82,Status,true);
-    for(double Z:{1.23,1.8,2.37})
-        Beam(End+Axis*Z,End+Axis*(Z+.31),1.79,0x35383c,true);
-    Beam(End+Axis*2.83,End+Axis*3.31,1.65,Band,true);
-    Beam(End+Axis*3.29,End+Axis*3.74,1.03,Rubber,true);
-}
 void YOutlet(FVector Socket,FVector Axis,FVector Side,double Seat,int Status)
 {
     using namespace solarpaint;
     for(int Polarity:{-1,1}){
         const auto Base=Socket+Side*(1.55*Polarity);
         const auto End=Base+Axis*(8.4*(1.-Seat));
-        YPlug(End,Axis,Polarity,Status);
+        // The socket lip is 0.24 cm below the tool datum. Each moving
+        // gland still ends at +3.74 cm, even with opposite housings.
+        const bool Nose=Polarity<0;
+        const double Scale=(3.74+.24)/HMSLength(Nose);
+        MC4Half(End-Axis*.24,-Axis,Side,Nose,false,Scale,Status,Polarity>0?0xc63829:0x151719,Polarity,false,Seat>=1.);
         const int Ink=Polarity>0?0xa03223:Rubber;
         Beam(End+Axis*3.67,Socket+Axis*16.69+YOffset(Polarity),.75,Ink,true);
         Beam(Base-Axis*.67,Base-Axis*.24,2.04,Status,true);
@@ -39,7 +31,7 @@ void YAssembly(const solar::routing::BranchPair& Pair)
         YConnector(Root,Q,Pair.ways,Pole);
         const auto Coupling=Root-Axis*YCommonReach;
         const bool Male=Pole<0;
-        YHousing(Coupling,Q,1.,Male,1.);
+        YHousing(Coupling,Q,1.,Male,1.,0,Pole);
         const auto Tail=Coupling-Axis*HMSLength(Male);
         const auto Common=P(Pair.center)+YOffset(Pole)-Axis*YJacketJoin;
         SolixCurve(Tail,Tail-Axis*1.65,Common+Axis*.61,Common,.73,Pole>0?0xa03223:Rubber,5);
@@ -72,7 +64,7 @@ void YLeg(const solar::Build& B,const solar::routing::JacketClearance& Clearance
             }
             const auto Tip=P(Pair.inlet(Slot,Pole,Open));
             const bool Male=Pole>0;
-            YHousing(Tip,Q,-1.,Male,1.,Band);
+            YHousing(Tip,Q,-1.,Male,1.,Band,Pole);
             const auto Path=Pair.approach(Line.points[J-1],Slot,Pole,Open,HMSLength(Male));
             auto Last=A;
             Path.trace([&](solar::V Point){

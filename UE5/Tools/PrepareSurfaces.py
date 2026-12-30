@@ -6,6 +6,9 @@ import unreal as ue
 ROOT = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 SOURCES = ROOT / "SourceArt"
 PACKAGE = "/Game/Solarwerk/Surfaces"
+# Weathered outdoor surfaces get a large-scale stain layer. Rebuild them with
+# -SolarRefreshPatina after changing that recipe.
+PATINA = ("M_Clay", "M_Stucco", "M_Plaster", "M_Paving", "M_Brick")
 TOOLS = ue.AssetToolsHelpers.get_asset_tools()
 ASSETS = ue.EditorAssetLibrary
 MAT = ue.MaterialEditingLibrary
@@ -60,7 +63,8 @@ def surface(name, source=None, size=220., with_normal=False):
         name == "M_Work_bark" and '-SolarRefreshBark' in command) or (
         name == "M_Horizon" and '-SolarRefreshSky' in command) or (
         name == "M_Work_field" and '-SolarRefreshField' in command) or (
-        name in ("M_Pane", "M_Foliage") and '-SolarRefreshExterior' in command)
+        name in ("M_Pane", "M_Foliage") and '-SolarRefreshExterior' in command) or (
+        name in PATINA and '-SolarRefreshPatina' in command)
     if updating and not refresh:
         if clustered:
             mat = ASSETS.load_asset(key)
@@ -150,6 +154,8 @@ def surface(name, source=None, size=220., with_normal=False):
             "Lower": cloud_field("return float3(-Ray.y, Ray.x, 0.62*Ray.z);", .31),
             "Cover": param("WeatherCover", 0.),
             "SkyGain": param("SkyGain", 4250.),
+            "LowSunStyle": param("LowSunStyle", 0.),
+            "SolarWest": param("SolarWest", 0.),
         }
         sky = expr("Custom", description="Solarwerk daylight and layered clouds",
                    code=(Path(__file__).with_name("WeatherSky.ush")).read_text(encoding="utf-8-sig"),
@@ -409,6 +415,22 @@ return lerp(1.,(.52+.86*saturate(1.-1.48*dot(fromLamp,fromLamp)))*(.61+.39*borde
                 # monochrome mix keeps the flat roof and plinth neutral.
                 base = pair("Add", expr("Constant", r=.71),
                             mul(mask(base, "g"), expr("Constant", r=1.77)))
+            if name in PATINA:
+                # No roof, wall or terrace is one even colour. Read the same
+                # scan again at the scale of a facade, from above and from the
+                # side, and use it as a soft monochrome stain around one.
+                world = expr("WorldPosition")
+                wide = sample(texture, mul(mask(world, "rg"), expr("Constant", r=1./(size*7.3))),
+                              ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
+                tall = sample(texture, mul(mask(world, "gb"), expr("Constant", r=1./(size*4.1))),
+                              ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
+                mix = pair("Add", mul(mask(wide, "g"), expr("Constant", r=.6)),
+                           mul(mask(tall, "g"), expr("Constant", r=.4)))
+                # Pale render hides an even stain, so the two wall surfaces get more.
+                # The clay roof gets half: its tiles already differ one by one.
+                strength = 1.3 if name in ("M_Stucco", "M_Plaster") else .28 if name == "M_Clay" else .55
+                drift = mul(pair("Subtract", mix, expr("Constant", r=.5)), param("Patina", strength))
+                base = mul(base, pair("Add", expr("Constant", r=1.), drift))
             tint = mul(tint, base)
             if with_normal:
                 first, second, third = perturbations

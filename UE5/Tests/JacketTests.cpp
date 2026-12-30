@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdio>
 #include <vector>
+#include <string_view>
 
 using namespace solar;
 namespace {
@@ -395,7 +396,38 @@ void checkSpacing() {
     }
 }
 }
-int main(){
+// Upgrade regression matrix from the 1.008 tile survey. Keep unchanged
+// destinations too, since they exercise the original seating geometry.
+int manualTilePorts(){
+    Totals totals;
+    for(int count=9;count<=12;++count){
+        Game game;
+        auto& base=game.cfg;
+        base.assignJob(int(Site::Tile));
+        base.panel=0;
+        base.count=count;
+        base.unit=4;
+        base.configureStations();
+        game.plan(true);
+        assert(base.placeUnit(Face::EG));
+        base.optimize(false);
+        for(int panel=0;panel<count;++panel)for(int by=0;by<count;++by){
+            auto b=base;
+            b.switchPort(panel,by);
+            assert(b.layoutOK() && b.unitOK() && quote(b,baseBudget).valid());
+            const int hits=totals.withHits;
+            examine(totals,b);
+            if(totals.withHits!=hits)
+                std::printf("FAIL unit=4 n=%d switchPort(%d,%d)\n",count,panel,by);
+        }
+        totals.report(int(Site::Tile),count);
+        std::fflush(stdout);
+    }
+    return totals.tried!=446 || totals.accepted!=446 || totals.withHits || totals.gaps || totals.missing;
+}
+
+int main(int argc,char** argv){
+    if(argc==2 && std::string_view(argv[1])=="--manual-446") return manualTilePorts();
     checkSpacing();
     checkExtension();
     checkTileJunction();
@@ -466,5 +498,20 @@ int main(){
         assert(turns.accepted==(s==Site::Flat?97:96));
         failed+=turns.withHits;
     }
+    // Free play closes the side gap between parallel racks, so each rack
+    // has a neighbour's stones under its own low rim. No jacket may reach
+    // the laminate there, with the inverter on the ground or on the wall.
+    Totals compact{};
+    for(int unit:{0,1,2,4,6,17})for(int count:{2,3,4})for(Face face:{Face::EG,Face::Facade}){
+        Build b{Site::Flat,0,unit,count};
+        b.compactRows=true;
+        b.resetPose();
+        if(b.unit!=unit || b.count!=count || !b.placeUnit(face))continue;
+        for(int i=1;i<b.count;++i)assert(b.across(i)-b.across(i-1)<b.panelWidth(i)+3.);
+        examine(compact,b);
+    }
+    compact.report(int(Site::Flat),3);
+    assert(compact.accepted>=12);
+    failed+=compact.withHits+compact.gaps;
     return failed?1:0;
 }

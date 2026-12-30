@@ -33,15 +33,18 @@ void ASolarPawn::ACLimitInput(APlayerController* PC)
     using namespace solaracui;
     const auto Press=[&](FKey Key){ return PC->WasInputKeyJustPressed(Key); };
     float X=0,Y=0;
-    const bool Click=Press(EKeys::LeftMouseButton) && solarrun::Pointer(PC,X,Y);
+    const bool PointerValid=solarrun::Pointer(PC,X,Y);
+    const bool Click=Press(EKeys::LeftMouseButton) && PointerValid;
     const auto On=[&](solarfront::Rect R){ return Click && R.hit(X,Y); };
     const auto Dismiss=[&]() { TestBench.cancelAC(); ACLane=-1; ACStage=0; LabJumped=true; };
     if(Press(EKeys::Escape) || Press(EKeys::BackSpace) || On(cancel)) { Dismiss(); return; }
     const int MaxW=TestBench.acMaximum(ACLane);
     if(ACStage==0)
     {
-        if(On(down) || Press(EKeys::Left)) ACDraft=FMath::Max(solar::TestBench::acMinimum,((ACDraft-1)/100)*100);
-        else if(On(up) || Press(EKeys::Right)) ACDraft=FMath::Min(MaxW,(ACDraft/100+1)*100);
+        const int Dec=PointerValid && down.hit(X,Y)?RepeatStep(PC,-6300-ACLane,3):0;
+        const int Inc=PointerValid && up.hit(X,Y)?RepeatStep(PC,6300+ACLane,3):0;
+        if(Dec || Press(EKeys::Left)) ACDraft=FMath::Max(solar::TestBench::acMinimum,((ACDraft-1)/100-FMath::Max(0,Dec-1))*100);
+        else if(Inc || Press(EKeys::Right)) ACDraft=FMath::Min(MaxW,(ACDraft/100+FMath::Max(1,Inc))*100);
         else if(On(low)) ACDraft=FMath::Min(400,MaxW);
         else if(On(base)) ACDraft=FMath::Min(800,MaxW);
         else if(On(maximum)) ACDraft=MaxW;
@@ -92,7 +95,7 @@ void ASolarHUD::ACLimitPanel(const ASolarPawn& PlayerView)
     {
         Round(R.x,R.y,R.w,R.h,10,Active?Gold:Sub);
         Hover(R.x,R.y,R.w,R.h);
-        Typeface(R.center(),R.mid()-11,Title,20,Active?Ink:Snow,R.w-18,true,1);
+        Typeface(R.center(),R.mid()-11,Title,20,Active?OnAccent:Snow,R.w-18,true,1);
     };
     Box(0,0,1440,810,rgb(0x020e19,.81f));
     Round(371,150,698,488,20,Panel);
@@ -111,6 +114,8 @@ void ASolarHUD::ACLimitPanel(const ASolarPawn& PlayerView)
             TEXT("Die ursprüngliche Anlage bleibt unverändert."),19,Snow,624);
         if(Test.setup(Col).solarbankMaxACStore())
             Label(406,478,TEXT("Max AC   ·   Über 800 W nur am separaten Stromkreis."),18,Soft,624);
+        else if(Test.setup(Col).hiBatteryX())
+            Label(406,478,TEXT("Über 800 W nur mit Festanschluss und Freigabe von Hoymiles."),18,Soft,624);
         else if(Test.setup(Col).unit==16 && !Test.setup(Col).labModel())
             Label(406,478,TEXT("Spielregel   ·   3.000 W nur mit mindestens einem Zusatzakku."),18,Soft,624);
         else if(Test.signedAC(Col)) Label(406,478,TEXT("Für diese Variante liegt eine Spielfreigabe vor."),18,Soft,624);
@@ -124,7 +129,8 @@ void ASolarHUD::ACLimitPanel(const ASolarPawn& PlayerView)
         Label(406,405,Done?*PlayerView.ACReceipt:Stage==3?TEXT("Datei nicht gespeichert. Keine Freigabe."):
             TEXT("Bis zur Unterschrift bleibt das bisherige Limit aktiv."),19,Done?Mint:Amber,625);
         Label(406,446,TEXT("Nur Simulation. Kein Nachweis für eine echte Installation."),20,Snow,625);
-        Label(406,478,TEXT("Fachinstallation und Anmeldung sind separat zu klären."),18,Soft,625);
+        Label(406,478,Test.setup(Col).hiBatteryX()?TEXT("Über 800 W nur mit Festanschluss und Freigabe von Hoymiles."):
+            TEXT("Fachinstallation und Anmeldung sind separat zu klären."),18,Soft,625);
     }
     Key(cancel,Done?TEXT("Zurück"):TEXT("Abbrechen    Esc"));
     Key(accept,Done?TEXT("Fertig"):Stage==3?TEXT("Erneut versuchen"):Stage==1?

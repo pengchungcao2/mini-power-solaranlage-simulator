@@ -61,7 +61,7 @@ class JacketClearance {
     // Coordinates of the public-side face of the unrolled facade.
     // Deflect only the display jacket. Its anchors, bends and paid length
     // are kept in the same unfolded coordinates as older orders.
-    double facadeX=0.;
+    double facadeX=0.,leftBox=-277.,rightBox=279.;
     template<class Emit> void facadeSpan(V a,V b,Emit emit) const {
         const auto d=b-a;
         double cuts[18]={1.};
@@ -73,13 +73,13 @@ class JacketClearance {
         };
         // At the two flower boxes, drop below the lower L brackets
         // (z=328.5) before crossing their legs at y=centre +/- 53.
-        for(double y:{-277.,279.})
+        for(double y:{leftBox,rightBox})
             for(double offset:{-76.,-61.,61.,76.})cut(y+offset,a.y,d.y);
         for(double z:{269.,279.,298.,300.,308.,337.,354.,379.})cut(z,a.z,d.z);
         std::sort(cuts,cuts+k);
-        auto fit=[](V point){
+        auto fit=[this](V point){
             const auto ease=[](double t){return std::clamp(t,0.,1.);};
-            const double side=std::min(std::abs(point.y+277.),std::abs(point.y-279.));
+            const double side=std::min(std::abs(point.y-leftBox),std::abs(point.y-rightBox));
             const double apron=std::min(ease((point.z-300.)/37.),ease((379.-point.z)/25.));
             point.z-=29.*std::min(apron,ease((76.-side)/15.));
             // Belt course on both the rendered and half-timbered facade.
@@ -139,7 +139,8 @@ class JacketClearance {
 public:
     JacketClearance()=default;
     bool same(const JacketClearance& other) const {
-        if(count!=other.count || footCount!=other.footCount || seatCount!=other.seatCount || facadeX!=other.facadeX)return false;
+        if(count!=other.count || footCount!=other.footCount || seatCount!=other.seatCount ||
+           facadeX!=other.facadeX || leftBox!=other.leftBox || rightBox!=other.rightBox)return false;
         auto eq=[](V a,V b){ return a.x==b.x && a.y==b.y && a.z==b.z; };
         for(int i=0;i<count;++i){
             const auto& a=parts[i]; const auto& b=other.parts[i];
@@ -151,7 +152,12 @@ public:
         return true;
     }
     explicit JacketClearance(const Build& b,const HookBatches& batches={}) {
-        if(b.upperFloor())facadeX=b.house().front-3.;
+        if(b.upperFloor()){
+            const auto h=b.house();
+            facadeX=h.front-3.;
+            leftBox=h.leftBay();
+            rightBox=h.rightBay();
+        }
         for(int i=0;i<b.count && i<energy::maxPanels;++i){
             if(b.panelBallast(i)){
                 ballast=true;
@@ -159,10 +165,11 @@ public:
                 for(int j=0;j<4;++j){
                     const auto block=b.ballastBlock(i,j);
                     parts[count++]={block,u,v,{0.,0.,1.},13.75,11.50,true,false,j>=2};
-                    // Each stone is 20 cm inboard of its shoe. Cover the
-                    // angled strip and rear stop, leaving the heel clip free.
+                    // The front stone is 29 cm and the rear one 20 cm inboard
+                    // of its shoe. Cover the angled strip and rear stop,
+                    // leaving the heel clip free.
                     const double side=j<2?-1.:1.;
-                    feet[footCount++]={block+u*(side*(j<2?23.:24.2)),u,v,{0.,0.,1.},j<2?4.7:5.9,5.5};
+                    feet[footCount++]={block+u*(side*(j<2?32.:24.2)),u,v,{0.,0.,1.},j<2?4.7:5.9,5.5};
                 }
                 // Centre of the 34 cm low-edge strip, 8 cm above deck.
                 const V centre=b.center(i);
@@ -172,7 +179,7 @@ public:
             }else if(b.panelSite(i)==Site::Tile){
                 const double left=b.neighbor(i,-1)<0?4.:1.1,right=b.neighbor(i,1)<0?4.:1.1;
                 const int before=batches.end(i,b.count);
-                const bool shared=b.rowSize(i,before)>1;
+                const bool shared=b.sharedHooks(i,before);
                 for(int sign:{-1,1})
                     seats[seatCount++]={b.cableSeat(i,sign),b.upAxis(i),b.sideAxis(i),b.normal(i)};
                 for(double side:{-1.,1.}){
@@ -220,13 +227,29 @@ public:
                         const auto seat=roofhook::locate(b,i,row,b.hookPosition(i,side,end));
                         return std::abs(d.y-seat.trough)<=14.;
                     };
-                    if(blocked(-1) || (b.rowSize(i,end)==1 && blocked(1)))return false;
+                    if(blocked(-1) || (!b.sharedHooks(i,end) && blocked(1)))return false;
                 }
             }
         }
         return true;
     }
     bool freeSeat(V p,V turn) const {
+        // The inlet tails end up to 18 cm from the centre along the body
+        // and 8 cm to either side. Keep them out of the bypass around a
+        // rack upright, where the drawn jacket would stop short of its plug.
+        const V reach=turn-p;
+        const double length=reach.size();
+        if(length>1.e-6)
+            for(int i=0;i<footCount;++i){
+                const auto& f=feet[i];
+                if(f.n.z!=1. || std::abs(p.z-f.origin.z)>16.)continue;
+                const V axis=reach*(1./length);
+                V d=f.origin-p;
+                d.z=0.;
+                const double along=d.dot(axis);
+                const double keep=std::max(f.x,f.y);
+                if(std::abs(along)<21.+keep && (d-axis*along).size()<11.+keep)return false;
+            }
         for(int i=0;i<count;++i){
             const auto& r=parts[i];
             if(std::abs(p.z-r.origin.z)>6.5)continue;
@@ -268,7 +291,10 @@ public:
         span(a,b,[&](V from,V to){pairSpan(from,to,offset,pole,emit);});
     }
     template<class Emit> void span(V a,V b,Emit emit) const {
-        if(facadeX && std::abs(a.x-facadeX)<.01 && std::abs(b.x-facadeX)<.01 &&
+        // The surveyed strip already crosses the clear lane below a
+        // flower box. A second deflection bends that level span into a V.
+        if(facadeX && !(std::min(a.z,b.z)>=308. && std::max(a.z,b.z)<=324.) &&
+           std::abs(a.x-facadeX)<.01 && std::abs(b.x-facadeX)<.01 &&
            std::max(a.z,b.z)>269. && std::min(a.z,b.z)<379.){
             facadeSpan(a,b,emit);
             return;
@@ -411,8 +437,13 @@ private:
                 const double d=p.x+r.x;
                 const double margin=std::max(std::abs(p.x)-r.x,std::abs(p.y)-r.y);
                 const double blend=std::clamp((9.-margin)/7.7,0.,1.);
+                // A framed module leaves 1.4 cm for a 12.6 mm jacket between
+                // the flange line and its backsheet. A flexible panel has
+                // no frame: its sheet lies about as far above that line.
+                // With 2.8 cm the pair came up through the flexible sheet
+                // where it crossed a neighbour's stone.
                 const double limit=3.42+std::max(0.,d)*.364+
-                    std::clamp(std::min(r.y-std::abs(p.y)-4.8,(d-4.8)*.35),0.,2.8);
+                    std::clamp(std::min(r.y-std::abs(p.y)-4.8,(d-4.8)*.35),0.,1.4);
                 const double drop=std::max(0.,8.+p.z-limit)*blend;
                 result.z-=drop;
                 result=result+r.v*(std::min(drop,9.)*std::clamp((52.-std::abs(p.y))/9.,0.,1.));

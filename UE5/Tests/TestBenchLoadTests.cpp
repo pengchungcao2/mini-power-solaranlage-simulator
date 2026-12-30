@@ -39,6 +39,32 @@ void check(const TestBench& test,double demand)
         near(bars+c.unmet,demand);
     }
 }
+void independentBalcony()
+{
+    Build b{Site::Tile,1,2,4};
+    b.resetPose();
+    b.balconyUnit=3;
+    b.balconyPanels=2;
+    b.sharedStore=1;
+    Life home;
+    home.begin(b,Policy::Self,2027,6,15,4.);
+    home.autoEvents=false;
+    home.advance(b,Policy::Self,12.);
+    assert(home.stored>0.);
+    TestBench test;
+    test.open(b,Policy::Self,home,false,4);
+    assert(test.columns[0].ac==1600 && test.columns[0].wh==b.totalStorage());
+    near(test.columns[0].startWh,home.stored);
+    assert(test.restart(2027,1,1,0.));
+    for(int i=0;i<3;++i) near(test.live().auxStored(i),home.auxStored(i));
+    test.finish();
+    check(test,test.columns[0].demand);
+    assert(test.cycle(1,1));
+    const auto& variant=test.setup(1);
+    assert(variant.balconyUnit==b.balconyUnit && variant.sharedStore==b.sharedStore);
+    near(test.columns[1].wh,variant.totalStorage());
+    near(test.live(1).stored,test.columns[1].startWh+test.live(1).acceptedWh-test.live(1).withdrawnWh);
+}
 void catalogueLoads()
 {
     Build b{Site::Garden,0,0,2};
@@ -213,9 +239,16 @@ void reserveAndDemo()
 }
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
+
+    // The reference figures below describe conversion alone. The storage's
+    // own draw has its own test, StandbyTests.
+    solar::storagecycle::setOwnDrawEnabled(false);
     catalogueLoads();
     duplicatesAndYear();
     carAndTariff();
     reserveAndDemo();
-    std::puts("PASS: 4 shared load suites.");
+    independentBalcony();
+    std::puts("PASS: 5 shared load suites.");
 }

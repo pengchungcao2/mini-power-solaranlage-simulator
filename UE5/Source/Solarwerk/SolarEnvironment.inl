@@ -89,6 +89,21 @@ inline bool Game::resizeEnvironment(int sizeSteps,int heightSteps)
     return true;
 }
 
+// The measured size stays fixed. A change in the crown base can still
+// change the amount of direct light on the panels at this same hour.
+inline bool Game::kindEnvironment(int turn)
+{
+    auto& e=environment;
+    if(!e.editable() || !turn) return false;
+    auto& d=e.draft.decor[e.selected];
+    if(!d.tree()) return false;
+    const int count=Decor::kinds(d.item);
+    const int next=((d.kind()+turn)%count+count)%count;
+    if(d.item==Item::Maple && Decor::crownHalfHeight(next)!=Decor::crownHalfHeight(d.kind())) e.preview=-1.;
+    d.variant=d.variant%Decor::kindStep+next*Decor::kindStep;
+    return true;
+}
+
 inline bool Game::environmentOK() const
 {
     return environment.active && environment.draft.sceneOK();

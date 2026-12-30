@@ -14,13 +14,29 @@ static void balance(const TestBench& test)
         const auto& c=test.columns[col];
         const auto& s=test.live(col);
         const auto& b=test.setup(col);
+        assert(c.cycle.calibrated==bool(b.spec().storage.count));
+        if(c.cycle.calibrated)
+        {
+            assert(c.cycle.source==TestBench::StorageCycle::LabReference);
+            assert(std::string_view(c.cycle.reference)==(b.spec().storage.path==storagecycle::Path::AC?"AC":"PV"));
+        }
         assert(c.wh==b.storage() && c.ac==b.acLimitW() && c.unit==b.unit && c.stations==b.stationCount());
         assert(s.currentBuild(b) && s.stored>=0. && s.stored<=c.wh);
         assert(c.coverage()>=0. && c.coverage()<=100.001);
         assert(near(c.demand,c.used+c.imported+c.unmet));
         assert(near(c.pv+c.discharge,c.used+c.exported+c.charge));
-        const double leg=std::sqrt(c.cycle.roundTrip);
-        assert(near(c.startWh*.001+c.charge*leg-c.discharge/leg,s.stored*.001));
+        assert(near((c.startWh+s.acceptedWh-s.withdrawnWh)*.001,s.stored*.001));
+        assert(s.acceptedWh<=c.charge*1000.+1.e-7 && s.withdrawnWh+1.e-7>=c.discharge*1000.);
+        if(!b.spec().storage.count && !b.spec().storage.thermal)
+        {
+            const double leg=std::sqrt(c.cycle.roundTrip);
+            // The generic leg holds on the way in, and on the way out from a
+            // quarter of the discharge limit. Below that the awake draw of
+            // the unit takes a share, so the cells give at least this much.
+            assert(near(s.acceptedWh*.001,c.charge*leg));
+            if(b.spec().storage.awakeW>0.) assert(s.withdrawnWh*.001+1.e-9>=c.discharge/leg);
+            else assert(near(c.startWh*.001+c.charge*leg-c.discharge/leg,s.stored*.001));
+        }
         double self=0.,grid=0.;
         for(int i=0;i<test.slices();++i)
         {
@@ -521,12 +537,12 @@ static void storageCycles()
     using Cycle=TestBench::StorageCycle;
     struct Point { int unit,pack,packs; Cycle::Source source; double rate; };
     const Point points[]={
-        {2,-1,0,Cycle::Notebookcheck,.8023}, {4,-1,0,Cycle::Chip,.735},
-        {5,-1,0,Cycle::Smartzone,.8197}, {7,-1,0,Cycle::Chip,.739},
-        {16,-1,0,Cycle::Chip,.651}, {2,1,1,Cycle::P1Meter,.833},
-        {4,2,1,Cycle::Energienerds,.815}, {2,2,1,Cycle::Standard,.9025},
-        {4,1,1,Cycle::Standard,.9025}, {4,2,2,Cycle::Standard,.9025},
-        {16,5,1,Cycle::Standard,.9025}, {6,-1,0,Cycle::Standard,.9025},
+        {2,-1,0,Cycle::LabReference,.835}, {4,-1,0,Cycle::LabReference,.843},
+        {5,-1,0,Cycle::LabReference,.899}, {7,-1,0,Cycle::LabReference,.826},
+        {16,-1,0,Cycle::LabReference,.799}, {2,1,1,Cycle::LabReference,.835},
+        {4,2,1,Cycle::LabReference,.843}, {2,2,1,Cycle::LabReference,.835},
+        {4,1,1,Cycle::LabReference,.843}, {4,2,2,Cycle::LabReference,.843},
+        {16,5,1,Cycle::LabReference,.799}, {6,-1,0,Cycle::LabReference,.838},
         {21,-1,0,Cycle::Standard,.9025}
     };
     for(const auto& item:points)
@@ -536,6 +552,8 @@ static void storageCycles()
         setup.packs=item.packs;
         const auto cycle=TestBench::measuredCycle(setup);
         assert(cycle.source==item.source && near(cycle.roundTrip,item.rate));
+        assert(cycle.calibrated==(item.source==Cycle::LabReference));
+        if(cycle.calibrated) assert(std::string_view(cycle.reference)==(item.unit==6?"AC":"PV"));
     }
 
     TestBench test;
@@ -549,17 +567,16 @@ static void storageCycles()
     test.advance(49.125);
     test.toggle();
     const auto standard=test.columns[0];
-    assert(!test.practice() && near(standard.cycle.roundTrip,.9025));
+    assert(!test.practice() && near(standard.cycle.roundTrip,.835));
     followReference(test,home,0);
     test.togglePractice();
     assert(test.practice() && test.paused && test.elapsed==49.125);
     for(const auto& row:test.columns)
     {
-        assert(row.cycle.source==Cycle::Notebookcheck && near(row.cycle.roundTrip,.8023));
-        // A less efficient pack can accept more DC before reaching full.
-        // The household and available sunlight remain the same.
-        assert(row.pv+1.e-7>=standard.pv && near(row.demand,standard.demand) && row.startWh==standard.startWh);
-        assert(row.charge>0. && row.discharge>0. && row.discharge<standard.discharge);
+        assert(row.cycle.source==Cycle::LabReference && near(row.cycle.roundTrip,.835));
+        // A mapped device uses the same measured path with practice on and off.
+        assert(near(row.pv,standard.pv) && near(row.demand,standard.demand) && row.startWh==standard.startWh);
+        assert(row.charge>0. && row.discharge>0. && near(row.discharge,standard.discharge));
         assert(row.used==test.columns[0].used && row.saved==test.columns[0].saved);
     }
     balance(test);
@@ -573,10 +590,10 @@ static void storageCycles()
     test.finish();
     test.togglePractice();
     assert(test.practice() && test.finished() && test.paused);
-    assert(test.battery(0,1) && test.columns[0].cycle.source==Cycle::P1Meter);
-    assert(test.cycle(1,1) && test.setup(1).unit==4 && near(test.columns[1].cycle.roundTrip,.735));
+    assert(test.battery(0,1) && test.columns[0].cycle.source==Cycle::LabReference);
+    assert(test.cycle(1,1) && test.setup(1).unit==4 && near(test.columns[1].cycle.roundTrip,.843));
     assert(test.battery(2,1) && test.battery(2,1));
-    assert(test.columns[2].cycle.source==Cycle::Standard && near(test.columns[2].cycle.roundTrip,.9025));
+    assert(test.columns[2].cycle.source==Cycle::LabReference && near(test.columns[2].cycle.roundTrip,.835));
     followReference(test,home,2);
     balance(test);
     test.togglePractice();
@@ -594,7 +611,8 @@ static void storageCycles()
     test.finish();
     for(int col=0;col<3;++col)
     {
-        assert(test.columns[col].cycle.source==Cycle::Standard);
+        assert(test.columns[col].cycle.source==Cycle::LabReference);
+        assert(near(test.columns[col].cycle.roundTrip,(2688.*.835+5024.*.843)/(2688.+5024.)));
         followReference(test,home,col);
     }
     // A new session always starts in Standard, including the free demo.
@@ -604,8 +622,8 @@ static void storageCycles()
     assert(test.cycle(1,1) && test.cycle(2,1) && test.cycle(2,1));
     assert(test.restart(2027,6,5,9.) && test.period(1));
     test.finish();
-    assert(test.practice() && !test.columns[0].wh && near(test.columns[1].cycle.roundTrip,.8023)
-           && near(test.columns[2].cycle.roundTrip,.735));
+    assert(test.practice() && !test.columns[0].wh && near(test.columns[1].cycle.roundTrip,.835)
+           && near(test.columns[2].cycle.roundTrip,.843));
     balance(test);
 }
 
@@ -859,6 +877,8 @@ static void annual()
 
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     runningHousehold();
     mapComparison();
     equipment();

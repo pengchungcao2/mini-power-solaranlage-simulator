@@ -73,6 +73,18 @@ else
                 Message(TEXT("Alle Plätze in dieser Kategorie sind belegt."));
                 return;
             }
+            // In the cutaway the visible plus adds directly on this floor.
+            // The row still starts the existing drag onto the floor plan.
+            if(Editor.preview && X>=hp::object(I,Editor.furniture).x+338.f)
+            {
+                const bool Added=ChangeHouse([&]()
+                {
+                    Editor.addApp(Kind,FloorId,X,Y);
+                    return Editor.drop(B);
+                },TEXT("Kein Platz. Türen, Treppe und andere Objekte freihalten."));
+                PlacementFeedback(Added);
+                return;
+            }
             Editor.addApp(Kind,FloorId,X,Y);
             if(Editor.preview) { Editor.preview=false; RefreshHouseModel(); }
             return;
@@ -108,9 +120,9 @@ if(Rooms && Click && !Editor.drawing)
     }
 }
 if(Tapped(hp::fit) || Tapped(hp::overview)) { Editor.view={}; return; }
-if(Tapped(hp::minus) || Tapped(hp::plus))
+if(Stepped(hp::minus) || Stepped(hp::plus))
 {
-    CanvasMap.magnify(Editor.view,Tapped(hp::minus)?-1:1);
+    CanvasMap.magnify(Editor.view,Stepped(hp::minus)?-1:1);
     return;
 }
 if(Click && Editor.dimensions && Editor.selected>=0 && !Editor.drawing)
@@ -163,9 +175,17 @@ if(Rooms && Index<0)
     const int WidthStep=Change(hp::prop(0)),DepthStep=Change(hp::prop(1));
     if(!Match && !Standard && !WidthStep && !DepthStep) return;
     const int StepCm=Precise || !Editor.snap?1:10;
-    const int TargetWidth=Match?Plan.shellWidth(B):Standard?Plan.standardWidth:Plan.roomWidth+WidthStep*StepCm;
-    const int TargetDepth=Match?Plan.shellDepth(B):Standard?Plan.standardDepth:Plan.roomDepth+DepthStep*StepCm;
-    if(TargetWidth==Plan.roomWidth && TargetDepth==Plan.roomDepth && (!Match || B.roomsFollowHouse())) return;
+    const int TargetWidth=Match?Plan.shellWidth(B):Standard?Plan.standardWidth:
+        std::clamp(Plan.roomWidth+WidthStep*StepCm,600,1800);
+    const int TargetDepth=Match?Plan.shellDepth(B):Standard?Plan.standardDepth:
+        std::clamp(Plan.roomDepth+DepthStep*StepCm,550,2400);
+    if(TargetWidth==Plan.roomWidth && TargetDepth==Plan.roomDepth && (!Match || B.roomsFollowHouse()))
+    {
+        if(WidthStep || DepthStep)
+            Message(WidthStep?TEXT("Innenbreite von 6,00 bis 18,00 m möglich."):
+                TEXT("Innentiefe von 5,50 bis 24,00 m möglich."));
+        return;
+    }
     if(!Plan.allowed(TargetWidth,TargetDepth))
     {
         Message(!Plan.allowed(TargetWidth,Plan.roomDepth)?TEXT("Innenbreite von 6,00 bis 18,00 m möglich."):

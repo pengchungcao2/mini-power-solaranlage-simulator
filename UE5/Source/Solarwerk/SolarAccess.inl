@@ -49,7 +49,7 @@
             }
             if(!G.holdingLadder && !G.ladderSet) AccessLadder(B,Store,FQuat::Identity,0.);
             if(!G.ladderSet)
-                for(double Y:{solar::ladderY-30.,solar::ladderY+30.})
+                for(double Y:{B.ladderSide()-30.,B.ladderSide()+30.})
                 {
                     Box(-104.,Y,1.2,29.,20.,2.4,Dark);
                     Box(-104.,Y,2.7,23.,16.,.7,Mint);
@@ -57,7 +57,7 @@
         }
         if(G.step>=Step::Climb)
         {
-            const FVector Base(-104.,solar::ladderY,4.),End(4.,solar::ladderY,B.platform()+60.);
+            const FVector Base(-104.,B.ladderSide(),4.),End(4.,B.ladderSide(),B.platform()+60.);
             AccessLadder(B,(Base+End)*.5,FRotationMatrix::MakeFromXY(End-Base,FVector::RightVector).ToQuat(),1.);
         }
     }

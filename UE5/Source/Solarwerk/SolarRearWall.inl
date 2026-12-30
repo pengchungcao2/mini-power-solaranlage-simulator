@@ -1,6 +1,7 @@
                 // Openings match the rear elevation's bays. Leave the sill,
                 // handles and reveal inside the 15 cm perimeter so a cabinet
                 // against the wall cannot intersect a window.
+                constexpr double Skirt=7.8;
                 const double Extent=HalfWidth+15.;
                 double Edge=-Extent;
                 auto BayWindow=[&](double Y,double W,double Height)
@@ -8,8 +9,8 @@
                     const double X=Rear+7.5,Top=214.,Low=Top-Height;
                     const double Start=Y-W*.5,End=Y+W*.5;
                     const double Z=(Top+Low)*.5;
-                    Block(X,(Edge+Start)*.5,113.,15.,Start-Edge,226.,Shell);
-                    Block(X,Y,Low*.5,15.,W,Low,Shell);
+                    Block(X,(Edge+Start)*.5,(226.+Skirt)*.5,15.,Start-Edge,226.-Skirt,Shell);
+                    Block(X,Y,(Low+Skirt)*.5,15.,W,Low-Skirt,Shell);
                     Block(X,Y,(Top+226.)*.5,15.,W,226.-Top,Shell);
                     Edge=End;
                     Block(X,Y,Z,6.,W,Height,FrameTone);
@@ -44,9 +45,12 @@
                         Before+=Pane.Span;
                     }
                 };
-                if(B.roof()) Openings({{-349.,147.,163.},{-77.,147.,163.},{246.,Upper?147.:188.,163.}});
+                // The classic room used to overlay its windows on a solid
+                // wall, leaving blinds 6 cm inside the usable footprint.
+                if(!Custom) Openings({{-480.,142.,135.},{480.,142.,135.}});
+                else if(B.roof()) Openings({{-349.,147.,163.},{-77.,147.,163.},{246.,Upper?147.:188.,163.}});
                 else if(B.balcony()) Openings({{-305.,153.,158.},{0.,153.,158.},{305.,153.,158.}});
                 else if(B.wall()) Openings({{-366.,149.,157.},{-99.,149.,157.},{224.,149.,157.}});
                 else Openings({{-solar::Home::baySpacing,143.,152.},{0.,143.,152.},{solar::Home::baySpacing,143.,152.}});
-                Block(Rear+7.5,(Edge+Extent)*.5,113.,15.,Extent-Edge,226.,Shell);
-                Block(Rear+.73,0.,3.9,1.6,Width,7.8,White);
+                Block(Rear+7.5,(Edge+Extent)*.5,(226.+Skirt)*.5,15.,Extent-Edge,226.-Skirt,Shell);
+                Block(Rear+7.5,0.,Skirt*.5,15.,Width+30.,Skirt,White);

@@ -561,7 +561,7 @@ void ASolarHUD::ArchivePanel(const ASolarPawn& P)
     const bool Editing=Action==3;
     auto Btn=[&](solarfront::Rect R,const TCHAR* Caption,bool Main=false)
     { Chip(R.x,R.y,R.w,R.h,Caption,Main); };
-    Box(0,0,1440,810,rgb(0x071a28));
+    Box(0,0,1440,810,rgb(0xeef3f7));
     if(P.ArchiveRecovery)
     {
         const auto& Pending=*P.ArchiveRecovery;
@@ -615,13 +615,13 @@ void ASolarHUD::ArchivePanel(const ASolarPawn& P)
     Label(200,77,Active?FString::Printf(TEXT("In Betrieb   ·   %d Module   ·   %d Wp   ·   %02d.%02d.%04d   ·   Tag %d"),
         P.Session.cfg.count,P.Session.cfg.count*P.Session.cfg.watts(),L.day,L.month,L.year,L.days+1):
         FString(TEXT("Gespeicherte Anlagen auf diesem Computer")),19,Soft,1000);
-    Label(200,121,FString::Printf(TEXT("Platz %02d"),Selected+1),18,Gold,128);
+    Label(200,121,FString::Printf(TEXT("Platz %02d"),Selected+1),18,Mint,128);
     Label(322,121,P.SlotTime[Selected],18,Soft,898);
     if(Editing)
     {
         const auto R=archiveTitle;
         Box(R.x,R.y,R.w,R.h,P.SlotSelected?Teal:Sub);
-        Box(R.x,R.y+R.h-3,R.w,3,P.SlotInvalid?rgb(0xff9f73):Mint);
+        Box(R.x,R.y+R.h-3,R.w,3,P.SlotInvalid?rgb(0xc9501c):Mint);
         const auto Value=P.SlotSelected?P.SlotDraft:
             P.SlotDraft.Left(P.SlotCaret)+TEXT("|")+P.SlotDraft.Mid(P.SlotCaret);
         DrawFace(R.x+14,R.y+12,Value,22,Snow,R.w-103,false,1);
@@ -660,10 +660,12 @@ void ASolarHUD::ArchivePanel(const ASolarPawn& P)
     {
         const auto Row=archiveRow(I);
         const bool Current=I==Selected;
-        Box(Row.x,Row.y,Row.w,Row.h,Current?Teal:rgb(I%2?0x102c40:0x0d2536));
-        Label(213,Row.y+10,FString::Printf(TEXT("%02d"),I+1),18,Current?Gold:Soft,40);
+        // Light rows on the light page; the 1.008 palette keeps its dark pair.
+        const bool Night=Snow.R+Snow.G+Snow.B>1.5f;
+        Box(Row.x,Row.y,Row.w,Row.h,Current?Teal:Night?rgb(I%2?0x102c40:0x0d2536):rgb(I%2?0xffffff:0xf4f8fb));
+        Label(213,Row.y+10,FString::Printf(TEXT("%02d"),I+1),18,Current?Mint:Soft,40);
         DrawFace(260,Row.y+9,P.SlotExists[I]?P.SlotName[I]:FString(TEXT("–")),19,Snow,270,false,0);
-        Label(540,Row.y+11,P.SlotText[I],16,P.SlotBackup[I]?Gold:P.SlotExists[I]?Mint:Soft,229);
+        Label(540,Row.y+11,P.SlotText[I],16,P.SlotBackup[I]?Mint:P.SlotExists[I]?Mint:Soft,229);
         if(Editing) continue;
         if(Active) Btn(archiveWrite(I),Current && Action==1?TEXT("Ersetzen?"):TEXT("Speichern"),Current && Action==1);
         if(P.SlotExists[I])

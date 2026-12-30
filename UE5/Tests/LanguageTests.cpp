@@ -9,6 +9,93 @@
 int main()
 {
     using namespace solartext;
+    // Test the production lexicon and the separate HUD number formatter.
+    // Missing wire data, prohibited wiring and a poor annual yield are
+    // distinct results. Keep their live limits, prices and shortcuts.
+    constexpr Text captions[]={
+        "AC 8,00 m · Keine fertige Leitung in dieser Länge",
+        "AC 8,00 m · Für diese Länge haben wir kein fertiges Kabel.",
+        "AC 16,01 m · zu lang, mindestens 101 cm kürzer verlegen",
+        "AC · 101 cm zu lang",
+        "AC 3,00 m · 3 m inkl.",
+        "AC EG · 3,00 m · 3 m inkl.",
+        "AC OG · 1,50 m · 1,5 m inkl.",
+        "AC 12,00 m · 15 m vorhanden",
+        "AC 16,00 m · max. 15 m · 100 cm zu lang",
+        "AC-Leitung · Lieferumfang und Länge noch zu prüfen",
+        "Anschluss möglich · kein Aufpreis",
+        "J · Vorschau 1 / 2S / 2P",
+        "J · Zurück zur Belegung",
+        "MPPT 1 · Passend",
+        "MPPT 1 · Ungleiche Stringlängen",
+        "Gerät 2 · MPPT 1 · Voc kalt 81,00/60,00 V",
+        "MPPT 3 · Stecker 15,21/14,00 A",
+        "MPPT 1 · Stecker 15,21/14,00 A · P −10,5 % · offen",
+        "Gerät 2 · MPPT 1 · Stecker 15,21/14,00 A · P −10,5 %",
+        "Nicht empfohlen · Verlust 142,6 kWh/J (11,8 %)",
+        "Nicht empfohlen · Verlust 4,2 kWh/J (>10 %)",
+        "Nicht zulässig · Auf weitere MPPT verteilen",
+        "SunEnergyXT 500 / Pro · Je MPPT 625 W, 22 A, maximal 25 A Kurzschlussstrom. Parallelbelegung prüfen.",
+        "Fläche: 23 Module · Mit Gerät: 16",
+        "T   90°     M   Fläche füllen     Y   2D / 3D",
+        "Intelligent · abends",
+        "Netzladen · Spotmarkt 2025",
+        "Optimierung vergleichen",
+        "7,86 € gespart"
+    };
+    int errors=0;
+    for(int i=1;i<count;++i)
+    {
+        for(const auto source:captions)
+        {
+            const auto local=translate(source,i);
+            bool failed=local==source || !intact(source,local,i) || translate(source,0)!=source;
+            for(Text german:{"zu lang","fertige Leitung","fertiges Kabel","Kurzschlussstrom","Voc kalt","Gerät ",
+                             "Stecker ","kWh/J (","Nicht empfohlen","zur Belegung","gespart","AC EG","AC OG",
+                             "vorhanden","Fläche füllen","inkl.","Lieferumfang","abends"})
+                failed|=local.find(german)!=Text::npos;
+            if(failed)
+            {
+                ++errors;
+                std::fprintf(stderr,"%s: %s -> %s\n",codes[i],source.data(),local.c_str());
+            }
+        }
+        constexpr Text price="AC 12,00 m · 15 m Schuko · +37,90 €";
+        const auto formatted=readings(translate(price,i),price,i);
+        if(!intact(price,formatted,i) || formatted.find("Schuko")==Text::npos ||
+           (i==index("en") && formatted!="AC 12.00 m · 15 m Schuko · +€37.90"))
+        {
+            ++errors;
+            std::fprintf(stderr,"%s: %s -> %s\n",codes[i],price.data(),formatted.c_str());
+        }
+    }
+#if __has_include("../Source/Solarwerk/SolarLexicon.inl")
+    for(int i=1;i<count;++i)
+    {
+        assert(translate("Gerät · 15 m vorhanden",i)==translate("Gerät",i)+" · "+translate("15 m vorhanden",i));
+        assert(translate("AC 12,00 m · 15 m vorhanden",i)=="AC 12,00 m · "+translate("15 m vorhanden",i));
+        assert(translate("AC · 100 cm zu lang",i)=="AC · "+translate("100 cm zu lang",i));
+        assert(translate("T   90°     M   Fläche füllen     Y   2D / 3D",i)==
+               "T   90°     M   "+translate("Fläche füllen",i)+"     Y   2D / 3D");
+        for(Text hint:{"[T/Klick] Akku-Temperaturmodell an (Sitzung)",
+                       "[T/Klick] Akku-Temperaturmodell aus (Sitzung)",
+                       "Akku-Temperaturmodell nach PDF-Ausgabe ändern"})
+        {
+            const auto joined=translate("Menüs bleiben in voller Auflösung. · "+std::string(hint),i);
+            assert(joined.ends_with(translate(hint,i)) && joined.find("Akku-Temperaturmodell")==Text::npos);
+        }
+    }
+    const auto english=[](Text s){return readings(translate(s,index("en")),s,index("en"));};
+    assert(english("Gerät 2 · MPPT 1 · Voc kalt 81,00/60,00 V")=="Device 2 · MPPT 1 · Cold Voc 81.00/60.00 V");
+    assert(english("MPPT 1 · Stecker 15,21/14,00 A · P −10,5 % · offen")==
+           "MPPT 1 · Connector 15.21/14.00 A · P −10.5 % · pending");
+    assert(english("Netz → Akku 360,9 kWh   ·   126,0 Zyklen")=="Grid → Battery 360.9 kWh   ·   126.0 cycles");
+    assert(english("Δ Bezug 177,1 kWh   ·   Δ Zyklen 121,1")=="Δ Import 177.1 kWh   ·   Δ cycles 121.1");
+    assert(english("AC 12,00 m · 15 m Schuko · +37,90 €")=="AC 12.00 m · 15 m Schuko · +€37.90");
+    assert(english("Optimieren  ·  B")=="Optimise  ·  B");
+    if(translate("Nicht empfohlen · Verlust 142,6 kWh/J (11,8 %)",index("en"))!=
+       "Not recommended · Loss 142,6 kWh/yr (11,8 %)") ++errors;
+#endif
     assert(readings("Buy · 1.974,86 €","Kauf · 1.974,86 €",index("en"))=="Buy · €1,974.86");
     assert(readings("1,2 / 3,45 kWh","1,2 / 3,45 kWh",index("en"))=="1.2 / 3.45 kWh");
     assert(readings("01.03.2027","01.03.2027",index("hu"))=="2027. 03. 01.");
@@ -108,11 +195,16 @@ int main()
             const auto german=cell(row,0);
             if(german.find('{')!=Text::npos) continue;
             const auto local=translate(german,i);
-            assert(!local.empty() && local==cell(row,i));
+            if(local.empty() || local!=cell(row,i))
+            {
+                ++errors;
+                std::fprintf(stderr,"%s: %s -> %s, expected %s\n",codes[i],german.data(),local.c_str(),row[i]?row[i]:"");
+            }
             ++checked;
             if(local!=german) ++translated;
         }
     }
+    assert(!errors);
     const auto end=std::chrono::steady_clock::now();
     for(int i=0;i<20000;++i)
     {

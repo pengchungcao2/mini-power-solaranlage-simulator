@@ -116,7 +116,74 @@
         }
     }
 
-    void Tree(double X,double Y,double Height,bool Fir,int Seed,double Radius=0.,double HabitHeight=0.)
+    // The local atlas has separate crown and timber meshes. Reuse its
+    // seasonal leaf sprays, but grow the scaffolds in the measured crown:
+    // a low, continuous skirt on a beech, separate lobes on a forked oak.
+    bool WoodlandTree(FVector Root,double Height,double Radius,int Kind,double Phase,FRandomStream& R)
+    {
+        using namespace solarpaint;
+        const bool Beech=Kind==solar::Decor::beechKind;
+        const bool Close=Root.X*Root.X+Root.Y*Root.Y<3100.*3100.;
+        const int Foliage=Beech?(Close?115:65):63;
+        if(!HasLeafCards || !HasModel(Foliage)) return false;
+        const auto Bounds=Set.WorkModels.FindChecked(Foliage)->GetBoundingBox();
+        const auto Extent=Bounds.GetExtent();
+        if(Extent.X<1. || Extent.Y<1. || Extent.Z<1.) return false;
+        const auto U=FVector::UpVector;
+        const double Bottom=1.-2.*solar::Decor::crownHalfHeight(Kind);
+        auto Spray=[&](FVector Offset,double Spread,double Low,double High,double Azimuth,int Tint)
+        {
+            // Centre on the foliage, not the trunk pivot. Even an off-axis
+            // crown then ends at the height shown in the editor.
+            const auto Heading=FRotator(0.,Azimuth/solar::rad,0.).Quaternion();
+            const FVector Scale(Radius*Spread/Extent.X,Radius*Spread/Extent.Y,
+                                Height*(High-Low)*.5/Extent.Z);
+            const auto Mid=Root+Offset+U*(Height*(High+Low)*.5);
+            Model(Foliage,Mid-Heading.RotateVector(Bounds.GetCenter()*Scale),Heading,Scale,Tint);
+        };
+        // The stump stays inside the same 10 cm radius when only the
+        // spread of the crown is edited. Beech bark is smooth and pale.
+        const int StemTone=Beech?0x8c9493:Bark;
+        const double Thick=std::clamp(Height*(Beech?.025:.034),8.,2.*solar::energy::trunkRadiusCm);
+        const FVector Lean(std::cos(Phase),std::sin(Phase),0.);
+        const auto Heel=Root+U*(Height*.105);
+        const auto Split=Root+Lean*(Thick*(Beech?.11:.32))+U*(Height*(Beech?.21:.255));
+        Beam(Root,Heel,Thick,StemTone,true);
+        Beam(Heel-U*.5,Split,Thick*.88,StemTone,true);
+        const auto Bend=Split+U*(Height*.26)-Lean*(Radius*(Beech?.025:.115));
+        const auto Leader=Root+U*(Height*.84)+Lean*(Radius*(Beech?.04:.12));
+        Beam(Split,Bend,Thick*(Beech?.76:.64),StemTone,true);
+        Beam(Bend,Leader,Thick*.38,StemTone,true);
+        if(Beech) Spray(FVector::ZeroVector,1.,Bottom,1.,Phase,0xd8f2ff);
+        else Spray(Lean*(Radius*.06),.72,.54,1.,Phase,0xfff0ce);
+        const int Limbs=Beech?9:4;
+        for(int I=0;I<Limbs;++I)
+        {
+            const double A=Phase+I*(Beech?2.399963:UE_PI*.5)+R.FRandRange(-.21f,.21f);
+            const FVector Out(std::cos(A),std::sin(A),0.),Side(-Out.Y,Out.X,0.);
+            const double T=double(I)/Limbs;
+            const auto Start=FMath::Lerp(Split,Bend,Beech?T:T*.27);
+            const auto Elbow=Start+(Out+Side*R.FRandRange(-.45f,.45f))*(Radius*(Beech?.30:.23))+
+                             U*(Height*(Beech?.058:.103));
+            const auto Fork=Root+Out*(Radius*(Beech?.57:.46))+U*(Height*(Beech?.33+.37*T:.49+.06*T));
+            Beam(Start,Elbow,Thick*(Beech?.36:.58),StemTone,true);
+            Beam(Elbow,Fork,Thick*(Beech?.22:.41),StemTone,true);
+            for(double S:{-1.,1.})
+            {
+                const auto End=Fork+(Out*.14+Side*(S*.16))*Radius+U*(Height*(Beech?.072:.16));
+                Beam(Fork,End,Thick*(Beech?.12:.215),StemTone,true);
+                if(Close)
+                    Branch(End,End+Out*(Radius*.135)+U*(Height*.066),Side+U*(S*.42),
+                           std::min(Radius*.27,Height*.14),Beech?LeafB:LeafA);
+            }
+            if(!Beech)
+                Spray(Out*(Radius*.46),.54,Bottom+(I%2)*.045,.81+.043*I,A+.36,I%2?0xf1f6d2:0xfff0ce);
+        }
+        TreeGround(R,Root,Height,Phase);
+        return true;
+    }
+
+    void Tree(double X,double Y,double Height,bool Fir,int Seed,double Radius=0.,double HabitHeight=0.,int Kind=0)
     {
         using namespace solarpaint;
         FRandomStream R(Seed);
@@ -130,8 +197,29 @@
         // Edited trees keep the same species and growth habit while the
         // player stretches the crown or changes just the leader height.
         const double Habit=HabitHeight>0.?HabitHeight:Height;
+        if(!Fir && (Kind==solar::Decor::beechKind || Kind==solar::Decor::oakKind) &&
+           WoodlandTree(Root,Height,Radius>0.?Radius:solar::Decor::crownRadius(false,Habit),Kind,Phase,R)) return;
         const bool Upright=Lane || Habit>765. || (Seed%3==2 && Habit>590.);
-        const int Wood=Fir?(Habit<650.?66:68):(Upright?64:Habit<556.?62:60);
+        int Wood=Fir?(Habit<650.?66:68):(Upright?64:Habit<556.?62:60);
+        // A chosen kind (solar::Decor::kind) has its own near and far mesh:
+        // Birke, Spitzahorn, Kirsche, Linde, Apfelbaum, and the Kiefer among
+        // the conifers. Until those are imported the habit above stands in.
+        // Model ids fit seven bits, so the new trees use the free ids below
+        // 127: Birke 122/124, Spitzahorn 30/32, Kiefer 34/36, Kirsche 38/58.
+        int Far=0;
+        if(Fir && Kind==1 && HasModel(34) && HasModel(35)) { Wood=34; Far=36; }
+        else if(!Fir && Kind>=1 && Kind<=5)
+        {
+            static const int Near[]={0,122,30,38,106,108},Light[]={0,124,32,58,120,62};
+            if(HasModel(Near[Kind]) && HasModel(Near[Kind]+1)) { Wood=Near[Kind]; Far=Light[Kind]; }
+        }
+        const bool Listed=Far!=0;
+        // The plot and its direct neighbours take the finer mesh of the same
+        // tree (id + 50) once it is imported: the same pivot, leader and
+        // outline with twice the limbs and smaller sprays.
+        const bool Close=X*X+Y*Y<3100.*3100.;
+        const int Lod=Listed?(!Close && HasModel(Far) && HasModel(Far+1)?Far:Wood):
+            Close && HasModel(Wood+50) && HasModel(Wood+51)?Wood+50:Wood;
         if(HasLeafCards && HasModel(Wood) && HasModel(Wood+1))
         {
             const auto Heading=FRotator(0.,Phase/solar::rad,0.).Quaternion();
@@ -139,7 +227,7 @@
             FVector Scale=FVector(Width*R.FRandRange(.93f,1.04f),
                                    Width*R.FRandRange(.94f,1.05f),1.)*(Height/600.);
             if(Radius>0.){
-                const auto CrownBounds=Set.WorkModels.FindChecked(Wood+1)->GetBoundingBox();
+                const auto CrownBounds=Set.WorkModels.FindChecked(Lod+1)->GetBoundingBox();
                 const auto Extent=CrownBounds.GetExtent();
                 Scale.X=Radius/std::max(1.,double(Extent.X));
                 Scale.Y=Radius/std::max(1.,double(Extent.Y));
@@ -153,15 +241,17 @@
                 WoodScale.X*=Ratio;
                 WoodScale.Y*=Ratio;
             }
-            Model(Wood,Root,Heading,WoodScale,Fir?0xe5d5c9:Wood==62?0xf2e5d6:0xd9dfe1);
+            // The birch stem is painted white per vertex and takes no tint.
+            Model(Lod,Root,Heading,WoodScale,Wood==122?0xffffff:Fir?0xe5d5c9:Wood==62 || Wood==108 || Wood==38?0xf2e5d6:0xd9dfe1);
             // Keep each mesh in at most two colour batches. The fruit trees
             // carry warmer new leaves and the shaded lane a cooler canopy.
-            const int Crown=Fir?(Wood==68?0xc7e4f2:0xe6f8ee):Wood==62?0xfff0ce:
-                (Upright || Seed%4==0)?0xd8f2ff:0xffffec;
-            Model(Wood+1,Root,Heading,Scale,Crown);
+            const int Crown=Wood==122?0xf3fbd0:Wood==34?0xd9ecd8:Wood==106?0xe9f6dc:Wood==108 || Wood==38?0xfff0ce:
+                Fir?(Wood==68?0xc7e4f2:0xe6f8ee):Wood==62?0xfff0ce:
+                (!Listed && (Upright || Seed%4==0))?0xd8f2ff:0xffffec;
+            Model(Lod+1,Root,Heading,Scale,Crown);
             // The outer orchard already has a detailed baked branch mesh.
             // Retain every editable tree's habit throughout a drag.
-            if(Radius>0. || X*X+Y*Y<3100.*3100.)
+            if(!Listed && (Radius>0. || X*X+Y*Y<3100.*3100.))
                 OuterShoots(Wood,Seed,Root,Heading,WoodScale,Scale,Radius);
             TreeGround(R,Root,Height,Phase,Seed==714 || Seed==716 || Seed==723);
             return;
@@ -283,7 +373,7 @@
         }
     }
 
-    void BorderPlants(double Front)
+    void BorderPlants(double Front,double Offset,double Span)
     {
         using namespace solarpaint;
         FRandomStream R(5097);
@@ -291,15 +381,15 @@
         // strip beyond the 700 cm limit of the playable ground surface.
         for(double Side:{-1.,1.})
         {
-            Box(Front+369.,743.*Side,.1,734.,73.,2.8,0x60432d);
+            Box(Front+2.+Span*.5,(743.+Offset)*Side,.1,Span,73.,2.8,0x60432d);
             for(int I=0;I<12;++I)
-                Box(Front+32.+I*61.2,705.*Side,2.,60.6,6.,6.,0x8c9493);
-            for(double X=Front+31.;X<Front+705.;X+=R.FRandRange(29.f,62.f))
+                Box(Front+(32.+I*61.2)*Span/734.,(705.+Offset)*Side,2.,60.6*Span/734.,6.,6.,0x8c9493);
+            for(double X=Front+31.;X<Front+Span-29.;X+=R.FRandRange(29.f,62.f))
             {
                 // Repeat a species in short drifts instead of alternating
                 // individual blooms. Occasional gaps expose the mulch.
                 const int Kind=(int((X-Front)/106.)*3+(Side>0.?1:0))%5;
-                const FVector Base(X,Side*R.FRandRange(738.f,752.f),1.2);
+                const FVector Base(X,Side*(R.FRandRange(738.f,752.f)+Offset),1.2);
                 const double H=R.FRandRange(22.f,48.f)+(Kind==4?16.:0.);
                 Thicket(R,Base,H*.69,R.FRandRange(28.f,41.f),7);
                 if(Kind==4) continue;
@@ -1021,7 +1111,9 @@
         }
 
         // A second lane serves the gardens facing away from the through road.
-        const double Lane=B.fence()?2130.:2050.;
+        // Keep the access lane and the front paths of its neighbours beyond
+        // the eaves, even when the owner extends the house past 21 metres.
+        const double Lane=B.rearLane();
         Box(Lane,0.,-1.,324.,9130.,2.8,0x6a6b69);
         for(double Side:{-1.,1.})
             Box(Lane+Side*157.,0.,-.8,10.,9130.,3.2,0x8c9493);
@@ -1035,7 +1127,7 @@
         {
             if((!I && B.park()) || (B.customEnvironment && I>=-1 && I<=1)) continue;
             const double Y=I*1810.+R.FRandRange(-122.f,122.f);
-            const double X=R.FRandRange(2900.f,3245.f);
+            const double X=R.FRandRange(2900.f,3245.f)+B.rearOffset();
             const int Floors=I==1 || I==-2?1:2;
             const int FacadeTone=I%2?0xecd9cd:Klinker;
             House(X,Y,Floors,FacadeTone,I<0?Brick:Slate);
@@ -1106,20 +1198,21 @@
         if(!B.customEnvironment){
             Tree(1076.,-1088.,694.,false,714);
             Tree(1460.,-1415.,513.,true,715);
-            if(!Pair) Tree(1276.,1165.,627.,false,716);
+            if(!Pair) Tree(1276.,1165.,627.,false,716,0.,0.,3);
             Tree(-404.,Pair?2115.:1365.,543.,false,723);
-            Tree(-2125.,-875.,633.,false,724);
+            Tree(-2125.,-875.,633.,false,724,0.,0.,1);
             AvenueBed();
             Tree(-3201.,720.,748.,true,725);
-            Tree(3649.,-972.,900.,true,728);
-            Tree(2848.,887.,672.,false,729);
+            Tree(3649.+B.rearOffset(),-972.,900.,true,728);
+            Tree(2848.+B.rearOffset(),887.,672.,false,729);
         }
-        Tree(1247.,-2923.,801.,false,720);
-        Tree(1344.,3547.,551.,true,721);
+        // A birch, a pine, a cherry and a Norway maple among the gardens further out.
+        Tree(1247.,-2923.,801.,false,720,0.,0.,1);
+        Tree(1344.,3547.,551.,true,721,0.,0.,1);
         Tree(-277.,-3086.,478.,false,722);
-        Tree(-2335.,2481.,570.,false,726);
-        Tree(-3351.,-2680.,811.,false,727);
-        Tree(3536.,2667.,821.,false,730);
+        Tree(-2335.,2481.,570.,false,726,0.,0.,3);
+        Tree(-3351.,-2680.,811.,false,727,0.,0.,2);
+        Tree(3536.+B.rearOffset(),2667.,821.,false,730);
         for(const double Y:LaneLightY) StreetLamp(Y);
     }
 
@@ -1175,6 +1268,61 @@
                 Rosette(FVector(X,Y,-.83),false,5);
             }
         }
+        // Near lawn only: the sward is not one even carpet. Drier, paler
+        // islands and lusher, darker ones lie over the mower passes, each
+        // from two turned slabs so no patch reads as a rectangle, and a few
+        // low clumps of clover blossom stand at the edges. Pale, broad and
+        // close to the grass in tone: bright centimetre dots would only
+        // shimmer from the yard camera. Its own stream leaves every other
+        // placement where it was; all of it stays below z=0, clear of
+        // feet, ballast and cables. The lawns of the other gardens and the
+        // fields beyond keep their two tones.
+        {
+            FRandomStream Sward(7741);
+            const bool Lane=!B.fence() && !B.balcony();
+            const double FrontEnd=B.fence()?1040.:B.balcony()?430.:B.house().front-70.;
+            auto Island=[&](double X,double Y,bool Dry)
+            {
+                const double Reach=Sward.FRandRange(34.f,78.f);
+                const float Yaw=Sward.FRandRange(0.f,180.f);
+                const double Top=(Dry?-.5:-.34)+Sward.FRandRange(0.f,.1f);
+                for(int K=0;K<2;++K)
+                {
+                    const double Long=Reach*(K?.74:1.),Wide=Reach*(K?.62:.46),High=.52-.03*K;
+                    Part(FVector(X+K*Reach*.17,Y-K*Reach*.12,Top-.035*K-High*.5),FVector(Long,Wide,High),
+                         // Seen in the engine: the straw tone read as sheets of
+                         // card on the lawn. Both tones now sit close to the turf.
+                         Dry?0x727d47:0x788851,FRotator(0.,Yaw+K*57.,0.).Quaternion());
+                }
+            };
+            auto Blossom=[&](double X,double Y)
+            {
+                for(int K=0;K<4;++K)
+                {
+                    const double A=K*1.9+X,D=K?Sward.FRandRange(7.f,19.f):0.;
+                    const double Size=Sward.FRandRange(5.f,7.5f);
+                    Part(FVector(X+D*std::cos(A),Y+D*std::sin(A),-.25-.02*K),FVector(Size,Size,.3),
+                         K%2?0xd8d3b4:0xc9c89c,FQuat::Identity,1);
+                }
+            };
+            if(!B.roof())
+                for(int J=0;J<14;++J)
+                {
+                    const double X=Sward.FRandRange(-690.f,float(FrontEnd));
+                    const double Y=Sward.FRandRange(-640.f,640.f);
+                    if(Lane && X<-340. && X>-640.) continue;
+                    Island(X,Y,J%3!=0);
+                    if(J%4==1) Blossom(X+Sward.FRandRange(40.f,90.f),Y+(Y<0.?-1.:1.)*Sward.FRandRange(10.f,50.f));
+                }
+            for(double Side:{-1.,1.})
+                for(int J=0;J<8;++J)
+                {
+                    const double X=Sward.FRandRange(-660.f,B.homeStyle==2 && Side>0.?-110.f:690.f);
+                    const double Y=Side*Sward.FRandRange(860.f,1360.f);
+                    Island(X,Y,J%3==0);
+                    if(J%3==1) Blossom(X+Sward.FRandRange(-60.f,60.f),Y+Side*Sward.FRandRange(20.f,70.f));
+                }
+        }
         // Less closely cut grass outside the private plot: a few drifts
         // near the footpath and under trees rather than a continuous hedge.
         for(double Side:{-1.,1.})
@@ -1200,7 +1348,7 @@
 
     // Only dress the margins outside the editable 14 m installation strip.
     // These are scenery, so removing the neighbourhood removes them as well.
-    void PlantedVerges(const solar::Build& B,double Front)
+    void PlantedVerges(const solar::Build& B,double Front,double Offset,double Span)
     {
         if(!HasModel(96) || !HasModel(97) || !HasModel(98)) return;
         using namespace solarpaint;
@@ -1218,11 +1366,12 @@
             for(int I=0;I<4;++I)
             {
                 const double X=Front+91.+I*183.+D.FRandRange(-18.f,17.f);
+                if(X+70.>Front+Span) continue;
                 const bool Flower=I!=(Side>0.?2:1);
-                Plant(Flower?96:97,X,Side*751.,1.36,D.FRandRange(.61f,.73f),D.FRandRange(.73f,1.08f));
-                Plant(98,X+D.FRandRange(29.f,46.f),Side*734.,1.36,D.FRandRange(.56f,.82f),D.FRandRange(.52f,.87f));
+                Plant(Flower?96:97,X,Side*(751.+Offset),1.36,D.FRandRange(.61f,.73f),D.FRandRange(.73f,1.08f));
+                Plant(98,X+D.FRandRange(29.f,46.f),Side*(734.+Offset),1.36,D.FRandRange(.56f,.82f),D.FRandRange(.52f,.87f));
                 if(Flower || I==1)
-                    Plant(97,X-D.FRandRange(25.f,48.f),Side*741.,1.36,.63,D.FRandRange(.45f,.79f));
+                    Plant(97,X-D.FRandRange(25.f,48.f),Side*(741.+Offset),1.36,.63,D.FRandRange(.45f,.79f));
             }
 
             // Taller stands of dry grass frame the ends of the road. The
@@ -1277,7 +1426,7 @@
             }
             if(Side<0.) continue;
             for(int I=0;I<6;++I)
-                Plant(I%4?97:96,220.+I*118.+D.FRandRange(-21.f,21.f),D.FRandRange(853.f,891.f),
+                Plant(I%4?97:96,220.+I*118.+D.FRandRange(-21.f,21.f),D.FRandRange(853.f,891.f)+Offset,
                       -.92,D.FRandRange(.86f,1.03f),D.FRandRange(.73f,1.04f));
         }
     }
@@ -1406,6 +1555,195 @@
             }
     }
 
+    // The street lime (models 106 and 107) is authored for 13 to 17 m, with
+    // finer shoots than the garden trees. Without the import the upright
+    // garden maple stands in, so a partial build never shows a bare row.
+    void Linde(double X,double Y,double Height,int Seed)
+    {
+        using namespace solarpaint;
+        if(!HasLeafCards || !HasModel(106) || !HasModel(107))
+        {
+            Tree(X,Y,Height,false,Seed);
+            return;
+        }
+        FRandomStream R(Seed);
+        const FVector Root(X,Y,-1.);
+        const double Phase=R.FRand()*6.283185;
+        const auto Heading=FRotator(0.,Phase/solar::rad,0.).Quaternion();
+        const FVector Scale=FVector(R.FRandRange(.94f,1.06f),R.FRandRange(.94f,1.06f),1.)*(Height/600.);
+        // Beyond 30 m the same lime with every other limb (models 120 and
+        // 121) is a third of the triangles.
+        const int Lod=X*X+Y*Y>3000.*3000. && HasModel(120) && HasModel(121)?120:106;
+        Model(Lod,Root,Heading,Scale,0xd9dfe1);
+        Model(Lod+1,Root,Heading,Scale,Seed%3?0xe9f6dc:0xd8f2ff);
+        TreeGround(R,Root,Height,Phase);
+    }
+
+    // The standard apple (models 108 and 109) for the orchard meadow: a
+    // short stem under a low, wide crown. Falls back to the garden tree.
+    void Apfel(double X,double Y,double Height,int Seed)
+    {
+        using namespace solarpaint;
+        if(!HasLeafCards || !HasModel(108) || !HasModel(109))
+        {
+            Tree(X,Y,Height,false,Seed);
+            return;
+        }
+        FRandomStream R(Seed);
+        const FVector Root(X,Y,-1.);
+        const double Phase=R.FRand()*6.283185;
+        const auto Heading=FRotator(0.,Phase/solar::rad,0.).Quaternion();
+        const FVector Scale=FVector(R.FRandRange(.92f,1.08f),R.FRandRange(.92f,1.08f),1.)*(Height/600.);
+        // The rows behind the houses stand 35 m away and more. The garden
+        // orchard tree has the same habit at two thirds of the triangles.
+        const int Lod=X*X+Y*Y>3000.*3000. && HasModel(62) && HasModel(63)?62:108;
+        Model(Lod,Root,Heading,Scale,0xf2e5d6);
+        Model(Lod+1,Root,Heading,Scale,Seed%3?0xfff0ce:0xf1f6d2);
+        TreeGround(R,Root,Height,Phase);
+    }
+
+    // Two selectable surroundings on top of the village (solarlook::Scene.
+    // Surroundings). Scenery only: nothing here is a planner object or
+    // enters the yield model, and all of it leaves with the neighbourhood.
+    // Lindenallee: old limes in kerbed beds at both edges of the carriageway
+    // and along the rear lane. Streuobstwiese: standard fruit trees in tall
+    // grass beside the plot and on the open margins behind the houses.
+    void LimeBed(double X,double Y,double Side)
+    {
+        using namespace solarpaint;
+        // A 1.3 x 2.0 m bed built out from the kerb, as in a calmed street.
+        Box(X,Y,1.3,130.,200.,5.,0x60432d);
+        for(int I=0;I<7;++I)
+            Box(X-Side*69.,Y-90.+I*30.,3.4,9.,29.4,9.,I%3?0x92979a:0xaba9a4);
+        for(double End:{-1.,1.})
+            for(int I=0;I<4;++I)
+                Box(X-Side*48.+Side*I*32.,Y+End*104.,3.4,30.8,9.,9.,I%2?0x92979a:0xaba9a4);
+    }
+    void Surroundings(const solar::Build& B,bool Pair)
+    {
+        using namespace solarpaint;
+        const int Kind=solarlook::Scene.Surroundings;
+        if(!Kind) return;
+        FRandomStream R(88417);
+        if(Kind==1)
+        {
+            // Gullies, lamp columns and service covers along each kerb.
+            const double FarTaken[]={-3496.,-2391.,-1286.,-181.,924.,2029.,3134.,-3640.,-1575.,820.,3100.,-1853.,1240.,3488.};
+            const double NearTaken[]={-3134.,-2029.,-924.,181.,1286.,2391.,3496.};
+            // Nearest place along the kerb that keeps 2.4 m to every gully,
+            // lamp column and cover. A single pass used to push a bed off one
+            // cover and onto the next gully. More than 3 m away the bed is
+            // left out, so the row keeps its rhythm.
+            constexpr double None=1.e9;
+            auto Clear=[=](double Y,const double* Taken,int Count)
+            {
+                for(int Step=0;Step<=15;++Step)
+                    for(double Sign:{1.,-1.})
+                    {
+                        const double Try=Y+Sign*20.*Step;
+                        bool Free=true;
+                        for(int I=0;I<Count;++I) Free&=std::abs(Try-Taken[I])>=240.;
+                        if(Free) return Try;
+                    }
+                return None;
+            };
+            int Seed=8100;
+            for(double At=-4275.;At<=4275.;At+=950.)
+            {
+                // Far kerb. Leave the camera arc opposite the worksite open,
+                // and the whole length a delivery may use when it has to
+                // stop left of the usual lane (alternate lanes end at 14.5 m).
+                double Y=Clear(At+R.FRandRange(-45.f,45.f),FarTaken,14);
+                if(Y<None && !(Y>-1950. && Y<1560.))
+                {
+                    const double Height=R.FRandRange(1380.f,1620.f);
+                    const double X=-1490.+R.FRandRange(-8.f,8.f);
+                    LimeBed(-1490.,Y,-1.);
+                    Linde(X,Y,Height,Seed);
+                }
+                ++Seed;
+                // Near kerb. Stop well short of the player's plot, the
+                // delivery crossing and the lanes beside it, also where a
+                // duplex widens the plot.
+                Y=Clear(At+475.+R.FRandRange(-45.f,45.f),NearTaken,7);
+                if(Y<None && (Y<-1600. || Y>(Pair?2700.:1600.)) && Y<4500.)
+                {
+                    const double Height=R.FRandRange(1340.f,1580.f);
+                    const double X=-970.+R.FRandRange(-8.f,8.f);
+                    LimeBed(-970.,Y,1.);
+                    Linde(X,Y,Height,Seed);
+                }
+                ++Seed;
+            }
+            // A second row closes the view behind the gardens, 2.85 m inside
+            // the lane so the root plates stay off its kerb. The two nearest
+            // stand beside the player's house, never behind its roof, and are
+            // kept lower.
+            const double Lane=B.rearLane();
+            for(double At=-4050.;At<=4050.;At+=900.)
+            {
+                const double Y=At+R.FRandRange(-40.f,40.f);
+                ++Seed;
+                if(std::abs(Y)<(Pair?2700.:1250.) || std::abs(Y-887.)<420.) continue;
+                const double Height=std::abs(Y)<1700.?R.FRandRange(1120.f,1300.f):R.FRandRange(1250.f,1480.f);
+                const double X=Lane-285.+R.FRandRange(-15.f,15.f);
+                Linde(X,Y,Height,Seed);
+            }
+            return;
+        }
+        auto Grass=[&](double U,double Y,int Count,int Keep,double Near,double Far)
+        {
+            // Uncut grass under and between the crowns. Each tuft has close to
+            // four thousand triangles, and at full count they cost as much as the trees.
+            // Draw every tuft from the stream so the trees stay where they
+            // are, but place only Keep of each Count, a little larger.
+            if(!HasModel(97)) return;
+            const float Grow=Keep<Count?1.2f:1.f;
+            for(int K=0;K<Count;++K)
+            {
+                const double A=K*6.283185/Count+R.FRandRange(-.4f,.4f);
+                const double D=R.FRandRange(float(Near),float(Far));
+                const float Yaw=R.FRandRange(0.f,360.f);
+                const float Wide=R.FRandRange(1.5f,2.1f),Deep=R.FRandRange(1.5f,2.1f),Tall=R.FRandRange(1.2f,1.7f);
+                if(K*Keep%Count>=Keep) continue;
+                Model(97,FVector(U+D*std::cos(A),Y+D*std::sin(A),-1.),FRotator(0.,Yaw,0.).Quaternion(),
+                    FVector(Wide*Grow,Deep*Grow,Tall),K%3?0xf3dfac:0xe6f0c0);
+            }
+        };
+        // Beside the plot, where the default cameras look across the lawn.
+        // Clear of both neighbours, the fences and the existing garden trees.
+        // A duplex keeps the open side only: its other half fills the right.
+        int Seed=8300;
+        const FVector2D Beside[]={{-360.,-1190.},{330.,-1240.},{1010.,-1180.},{210.,1210.},{760.,1290.},{-420.,1180.}};
+        for(int I=0;I<(Pair?3:6);++I)
+        {
+            const double Height=R.FRandRange(440.f,520.f);
+            Apfel(Beside[I].X,Beside[I].Y,Height,++Seed*3);
+            Grass(Beside[I].X,Beside[I].Y,6,4,120.,300.);
+        }
+        // Rows on the level margins behind both rows of houses. Skip the
+        // field shrubs at every 17.1 m and the tall trees already there.
+        const FVector2D Taken[]={{-3201.,720.},{-3351.,-2680.},{3649.,-972.},{3536.,2667.},{4208.,-1184.},{4112.,1383.}};
+        // The third row stands beyond the rear gardens and their hedges.
+        for(const double X:{-3980.,-3560.,4380.})
+            for(double At=-4180.;At<=4180.;At+=880.)
+            {
+                const double Y=At+(X==-3560.?440.:0.)+R.FRandRange(-60.f,60.f);
+                const double U=X+R.FRandRange(-55.f,55.f);
+                ++Seed;
+                if(std::abs(Y)>4300.) continue;
+                bool Free=true;
+                for(const auto& T:Taken) Free&=FVector2D::Distance(T,FVector2D(U,Y))>560.;
+                if(X==-3980. && std::abs(std::fmod(std::abs(Y)+855.,1710.)-855.)<330.) Free=false;
+                // In a duplex the rear neighbours stand closer to this row.
+                if(Pair && X>0. && std::abs(Y)>2600.) Free=false;
+                if(!Free) continue;
+                const double Height=R.FRandRange(450.f,560.f);
+                Apfel(U,Y,Height,Seed*3);
+                Grass(U,Y,5,2,150.,330.);
+            }
+    }
+
     void Landscape(const solar::Build& B)
     {
         using namespace solarpaint;
@@ -1419,17 +1757,21 @@
                 Box(-746.5,-638.75+J*36.5,-1.9,25.4,35.9,4.,J%4?0x8c9493:0x92979a);
         const bool Pair=B.homeStyle==2;
         const auto Facade=B.house();
-        const double FenceX=B.fence()?345.:-708.;
-        const double Rear=B.fence()?Facade.back+38.:1521.;
+        const double FenceX=B.fence()?345.:B.gardenEdge()+32.;
+        const double Rear=B.fence()?Facade.back+38.:B.depthStep>0?FMath::Max(1521.,Facade.back+38.):1521.;
+        const double GardenSide=B.fenceSide();
+        const double SideOffset=GardenSide-789.;
+        const double BorderRun=B.gardenCut()?FMath::Min(734.,Facade.front-FenceX-36.):734.;
         if(!B.emptyLot)
         {
             Neighbourhood(B,Pair);
             if(!B.park())
             {
-                BorderPlants(FenceX);
-                PlantedVerges(B,FenceX);
+                BorderPlants(FenceX,SideOffset,BorderRun);
+                PlantedVerges(B,FenceX,SideOffset,BorderRun);
                 Lawns(B);
                 OrchardEnds();
+                Surroundings(B,Pair);
             }
         }
 
@@ -1438,8 +1780,17 @@
         FRandomStream R(5021);
         for(double Side:{-1.,1.})
         {
-            const double Y=789.*Side;
+            const double Y=GardenSide*Side;
             const double Stop=Side>0. && Pair?Facade.front-53.:Rear;
+            // Low return kerbs identify the new property line while the
+            // centre stays open for the door, delivery and installation.
+            if(B.gardenCut())
+            {
+                constexpr double Gate=579.;
+                const double Reach=GardenSide-Gate;
+                Box(B.gardenEdge()-5.,Side*(Gate+Reach*.5),2.,9.,Reach,6.,0x8c9493);
+                Box(B.gardenEdge()+12.,Y,2.,25.,9.,6.,0x8c9493);
+            }
             const int Bays=FMath::Max(1,int((Stop-FenceX)/222.9+.5));
             const double Width=(Stop-FenceX)/Bays;
             const double High=Side>0.?113.:126.;
@@ -1464,7 +1815,7 @@
             for(int I=0;I<52;++I)
             {
                 const double X=R.FRandRange(float(FenceX+24.),float(Stop-15.));
-                const double Against=R.FRandRange(724.f,765.f)*Side;
+                const double Against=(R.FRandRange(724.f,765.f)+SideOffset)*Side;
                 const double Height=R.FRandRange(5.f,22.f);
                 for(int J=0;J<3;++J)
                 {

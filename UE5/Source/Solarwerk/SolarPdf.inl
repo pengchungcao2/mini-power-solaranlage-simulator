@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "SolarLanguage.h"
 
 // A4 vector pages. Only the two built-in PDF Helvetica faces are needed.
 // Inputs are the game's fixed German strings, with no external assets,
@@ -12,6 +13,41 @@
 namespace solar::report::paper
 {
 using Text=std::string;
+// Language of the report being written on this thread, 0 is German. The two
+// built-in faces carry WinAnsi only: German, English, Danish, Spanish,
+// French, Italian, Dutch and Portuguese print in their own language.
+// Hungarian, Polish, Romanian and Ukrainian need letters outside WinAnsi and
+// an embedded font, so those reports are written in English.
+inline thread_local int tongue=0;
+inline int printable(int locale)
+{
+    if(!solartext::valid(locale)) return 0;
+    const std::string_view code=solartext::codes[locale];
+    return code=="hu" || code=="pl" || code=="ro" || code=="uk"?solartext::index("en"):locale;
+}
+struct Tongue
+{
+    explicit Tongue(int locale):before(tongue) { tongue=printable(locale); }
+    ~Tongue() { tongue=before; }
+    Tongue(const Tongue&)=delete;
+    Tongue& operator=(const Tongue&)=delete;
+private:
+    int before;
+};
+// Every label passes here before it is measured and encoded, so fitting
+// works on the words that are printed. German stays as written.
+inline Text spoken(const Text& label) { return tongue?solartext::translate(label,tongue):label; }
+// Typographic marks of the translations that WinAnsi has above 127.
+inline unsigned winAnsi(unsigned c)
+{
+    switch(c)
+    {
+        case 0x2018: return 145; case 0x2019: return 146; case 0x201c: return 147; case 0x201d: return 148;
+        case 0x201e: return 132; case 0x2013: return 150; case 0x2014: return 151; case 0x2026: return 133;
+        case 0x2022: return 149; case 0x0152: return 140; case 0x0153: return 156; case 0x2030: return 137;
+        default: return '-';
+    }
+}
 constexpr const char* ink="0.055 0.165 0.196";
 constexpr const char* slate="0.29 0.38 0.41";
 constexpr const char* green="0.018 0.415 0.331";
@@ -73,7 +109,7 @@ inline Text literal(std::string_view input,bool bold,double& em)
                 c=(c<<6)|(static_cast<unsigned char>(input[++i])&63u);
         }
         if(c==0x20ac) c=128;
-        if(c>255) c='-';
+        if(c>255) c=tongue?winAnsi(c):unsigned('-');
         if(c<32) c=' ';
         if(c=='\\' || c=='(' || c==')') result+='\\';
         result+=static_cast<char>(c);
@@ -83,6 +119,11 @@ inline Text literal(std::string_view input,bool bold,double& em)
         else if(c==215) units+=584;
         else if(c==178) units+=333;
         else if(c==196 || c==214 || c==220) units+=778;
+        else if(c==145 || c==146) units+=bold?278:222;
+        else if(c==147 || c==148 || c==132) units+=bold?500:333;
+        else if(c==151 || c==133 || c==140 || c==137) units+=1000;
+        else if(c==156) units+=944;
+        else if(c==149) units+=350;
         else units+=bold && c!=128?611:556;
     }
     em=units*.001;
@@ -101,7 +142,7 @@ struct Page
     {
         if(label.empty()) return;
         double em=0.;
-        const auto escaped=literal(label,bold,em);
+        const auto escaped=literal(spoken(label),bold,em);
         if(em<=0.) return;
         const double size=std::min(pt,width/em);
         if(right) x-=em*size;
@@ -122,7 +163,7 @@ struct Page
     void caption(double x,double y,const Text& value,double size,const char* color,bool vertical=false)
     {
         double em=0.;
-        const auto label=literal(value,true,em);
+        const auto label=literal(spoken(value),true,em);
         const double half=.5*size*em;
         if(vertical) y+=half;
         else x-=half;
@@ -130,6 +171,17 @@ struct Page
             decimal(x)+" "+decimal(842.-y)+" Tm ("+label+") Tj ET\n";
     }
 };
+// A 12,000-byte UTF-8 budget also fits the importer’s 12,000 UTF-16 code
+// units and 65,536 Base64 characters. Never send a partial list as a cart.
+inline Text quoteBody(Text rows,std::string_view cart)
+{
+    constexpr std::size_t limit=12000;
+    constexpr std::string_view omitted="Weitere Positionen siehe PDF.\nMPBLOCK1|TRUNCATED\n";
+    if(rows.size()+cart.size()<=limit) return rows.append(cart);
+    const auto end=rows.rfind('\n',limit-omitted.size()-1);
+    rows.resize(end==Text::npos?0:end+1);
+    return rows.append(omitted);
+}
 // The optional material list is plain UTF-8, independent of the WinAnsi
 // text drawn on the page. Store it as a single inert ASCII comment.
 inline Text quoteComment(std::string_view input)
@@ -160,7 +212,8 @@ inline Text assemble(std::vector<Page>& pages,std::string_view materials={})
         offsets.push_back(data.size());
         data+=std::to_string(offsets.size())+" 0 obj\n"+object+"\nendobj\n";
     };
-    add("<< /Type /Catalog /Pages 2 0 R /Lang (de-DE) >>");
+    add(tongue?"<< /Type /Catalog /Pages 2 0 R /Lang ("+Text(solartext::codes[tongue])+") >>":
+        Text("<< /Type /Catalog /Pages 2 0 R /Lang (de-DE) >>"));
     Text kids;
     for(int i=0;i<n;++i) kids+=std::to_string(6+2*i)+" 0 R ";
     add("<< /Type /Pages /Count "+std::to_string(n)+" /Kids ["+kids+"] >>");

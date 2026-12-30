@@ -37,10 +37,12 @@ namespace MiniPower
         Point? dragOffset;
         public bool Freeze { get { return freeze.Checked; } }
 
-        // Represent the slider as an integer lattice. JSON, keyboard entry and
-        // mouse dragging all use exactly the same range and step definition.
+        // Keep the normal slider grid. Two historic defaults fell between
+        // ticks. Retain them exactly across import, A/B, export and reload.
         sealed class Axis
         {
+            const int HistoricTick=-1;
+            readonly decimal? historic;
             public readonly string Name, Caption, Unit;
             public readonly decimal Low, High, Step;
             public readonly int End, Initial, Places;
@@ -50,6 +52,8 @@ namespace MiniPower
                     f.Key == "__proto__" || f.Key == "constructor" || f.Key == "prototype")
                     throw new ArgumentException("参数名无效");
                 Name = f.Key;
+                if (Name=="SunGain") historic=.72m;
+                if (Name=="SunWidth") historic=1.60m;
                 Caption = String.IsNullOrWhiteSpace(f.Label) ? Name : f.Label;
                 Unit = f.Unit ?? "";
                 Low = (decimal)f.Min; High = (decimal)f.Max; Step = (decimal)f.Step;
@@ -66,11 +70,14 @@ namespace MiniPower
             }
             public int Tick(decimal value)
             {
+                if (value==historic && value>=Low && value<=High && (value-Low)%Step!=0)
+                    return HistoricTick;
                 if (value < Low || value > High || (value-Low) % Step != 0)
                     throw new InvalidDataException(Caption + " 超出范围或不符合步长");
                 return (int)((value-Low) / Step);
             }
-            public decimal Value(int tick) { return Low + Step * tick; }
+            public decimal Value(int tick) { return tick==HistoricTick ? historic.Value : Low + Step * tick; }
+            public decimal Position(int tick) { return tick==HistoricTick ? (historic.Value-Low)/Step : tick; }
             public string Format(int tick) { return Value(tick).ToString("F" + Places, Inv); }
             public string Measure(int tick) { return Unit=="f/" ? Unit+Format(tick) : Format(tick)+" "+Unit; }
         }
@@ -397,6 +404,8 @@ namespace MiniPower
                         NumberStyles.AllowDecimalPoint|NumberStyles.AllowLeadingSign,Inv,out entered))
                         throw new InvalidDataException("请输入有效数字。");
                     decimal clamped=Math.Min(axis.High,Math.Max(axis.Low,entered));
+                    // Leaving an imported value untouched must not snap it.
+                    if (entered==axis.Value(value)) { number.Text=axis.Format(value); return; }
                     int tick=(int)Math.Round((clamped-axis.Low)/axis.Step,MidpointRounding.AwayFromZero);
                     owner.Adjust(index,tick);
                     number.Text=axis.Format(value);
@@ -411,7 +420,7 @@ namespace MiniPower
             }
             int Pixel(int tick)
             {
-                return D(9)+(int)Math.Round((Width-D(9)*2)*(double)tick/axis.End);
+                return D(9)+(int)Math.Round((Width-D(9)*2)*(double)axis.Position(tick)/axis.End);
             }
             public void Slide(int x)
             {
@@ -421,7 +430,10 @@ namespace MiniPower
             }
             public void Nudge(int offset)
             {
-                if (!readOnly) owner.Guard(delegate {owner.Adjust(index,Math.Max(0,Math.Min(axis.End,value+offset)));});
+                if (readOnly || offset==0) return;
+                decimal position=axis.Position(value);
+                int start=(int)(offset>0 ? Math.Floor(position) : Math.Ceiling(position));
+                owner.Guard(delegate {owner.Adjust(index,Math.Max(0,Math.Min(axis.End,start+offset)));});
             }
             protected override bool IsInputKey(Keys key)
             {
@@ -488,7 +500,7 @@ namespace MiniPower
                     pen.StartCap=pen.EndCap=LineCap.Round;
                     g.DrawLine(pen,Pixel(0),y,Pixel(axis.End),y);
                     pen.Color=readOnly?Dim:Blue;
-                    if (value>0) g.DrawLine(pen,Pixel(0),y,x,y);
+                    if (value!=0) g.DrawLine(pen,Pixel(0),y,x,y);
                     pen.Width=1;pen.Color=Rim;
                     g.DrawLine(pen,0,Height-1,Width,Height-1);
                     pen.Color=Dim;pen.Width=Math.Max(1,D(2));
@@ -543,7 +555,8 @@ namespace MiniPower
             static readonly Regex Number=new Regex(@"\G-?(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,12})?(?:[eE][+-]?[0-9]{1,2})?");
             readonly Axis[] axes;
             readonly string text;
-            int pos;
+            int pos, fieldCount;
+            public bool Migrated { get { return fieldCount<axes.Length; } }
             public PresetReader(string json,Axis[] axes)
             {
                 if (String.IsNullOrEmpty(json) || json.Length>Limit)
@@ -597,15 +610,30 @@ namespace MiniPower
                 Check(Take('{'));
                 var values=new int[axes.Length];
                 var seen=new bool[axes.Length];
-                for (int i=0;i<axes.Length;i++) {
-                    if (i!=0) Check(Take(','));
+                int count=0;
+                while (!Take('}')) {
+                    if (count!=0) Check(Take(','));
                     string name=Token();
                     int index=Array.FindIndex(axes,x=>x.Name==name);
                     Check(index>=0 && !seen[index] && Take(':'));
                     seen[index]=true;
                     values[index]=axes[index].Tick(Scalar());
+                    count++;
                 }
-                Check(Take('}'));
+                // Both banks in a session must use the same complete schema.
+                // The original 19 fields predate all three grading controls.
+                // The 21-field revision added both shadow controls together.
+                Check(fieldCount==0 || fieldCount==count);
+                fieldCount=count;
+                if (Migrated) {
+                    Check(axes.Length==22 && (count==19 || count==21));
+                    for (int i=0;i<axes.Length;i++) {
+                        if (seen[i]) continue;
+                        string name=axes[i].Name;
+                        Check(name=="HighlightLocal" || (count==19 && (name=="ShadowGamma" || name=="ShadowLocal")));
+                        values[i]=axes[i].Tick(1m);
+                    }
+                }
                 return values;
             }
             public void Read(bool both,string id,out int[] first,out int[] second)
@@ -680,8 +708,11 @@ namespace MiniPower
         void Restore(string text,bool both)
         {
             int[] first,second;
-            new PresetReader(text,axes).Read(both,identity,out first,out second);
-            Commit(both?first:a,second,false,both?"已读取本机 A 和 B，正在调整 B。":"已导入到 B，A 保持不变。");
+            var reader=new PresetReader(text,axes);
+            reader.Read(both,identity,out first,out second);
+            string message=both?"已读取本机 A 和 B，正在调整 B。":"已导入到 B，A 保持不变。";
+            if (reader.Migrated) message+="旧版缺少的调色参数已补为 1。";
+            Commit(both?first:a,second,false,message);
         }
         void Save(string root)
         {
@@ -715,6 +746,38 @@ namespace MiniPower
         static void Expect(bool ok,string step)
         {
             if (!ok) throw new InvalidOperationException("DirectorPanel test failed: "+step);
+        }
+
+        void CheckLegacyPresets()
+        {
+            if (axes.Length!=22) return;
+            int gain=Array.FindIndex(axes,x=>x.Name=="SunGain");
+            int width=Array.FindIndex(axes,x=>x.Name=="SunWidth");
+            foreach (int size in new[]{19,21}) {
+                var expected=(int[])defaults.Clone();
+                expected[gain]=axes[gain].Tick(.72m);
+                expected[width]=axes[width].Tick(1.60m);
+                var entries=new List<string>();
+                for (int i=0;i<axes.Length;i++) {
+                    string key=axes[i].Name;
+                    if (key=="HighlightLocal" || (size==19 && (key=="ShadowGamma" || key=="ShadowLocal")))
+                        expected[i]=axes[i].Tick(1m);
+                    else entries.Add("\""+key+"\":"+axes[i].Format(expected[i]));
+                }
+                string values="{"+String.Join(",",entries)+"}";
+                string prefix="{\"id\":\""+identity+"\",\"format\":\"";
+                int[] reference=a;
+                Restore(prefix+Portable+"\",\"values\":"+values+"}",false);
+                Expect(a==reference && b.SequenceEqual(expected),"legacy B "+size);
+                Restore(prefix+Session+"\",\"a\":"+values+",\"b\":"+values+"}",true);
+                rows[gain].EnterNumber("0.72");
+                rows[width].EnterNumber("1.60");
+                Restore(Serialize(true),true);
+                Expect(a.SequenceEqual(expected) && b.SequenceEqual(expected),"legacy A/B roundtrip "+size);
+                rows[gain].Nudge(1);
+                rows[width].Nudge(-1);
+                Expect(axes[gain].Value(b[gain])==.75m && axes[width].Value(b[width])==1.585m,"legacy nudge");
+            }
         }
 
         // Exercise the same controls and file operations as the live window.
@@ -786,6 +849,7 @@ namespace MiniPower
                 bool oversize=false;
                 try { Import(invalid); } catch (InvalidDataException) { oversize=true; }
                 Expect(oversize && calls==accepted,"size limit");
+                CheckLegacyPresets();
                 return "PASS";
             } finally {
                 apply=oldApply; a=oldA; b=oldB; comparing=oldView; freeze.Checked=oldFreeze;

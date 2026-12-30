@@ -1,4 +1,5 @@
 #include "../Source/Solarwerk/SolarPhoneControls.h"
+#include "../Source/Solarwerk/SolarTariffPlan.h"
 #include "../Source/Solarwerk/SolarEconomics.h"
 #include <cassert>
 #include <cstdio>
@@ -10,6 +11,7 @@
 #define TEXT(S) L##S
 using TCHAR=wchar_t;
 using FLinearColor=int;
+namespace FMath { constexpr float Min(float a,float b){return std::min(a,b);} }
 struct FString
 {
     std::wstring s;
@@ -48,10 +50,30 @@ using Rect=solarphone::Area;
 constexpr Rect appBack{95,93,42,42},policy{95,406,411,49},dismiss{95,697,412,45},appClock{95,500,411,89};
 constexpr Rect answer(int i,bool park=false){return {95,(park?477.f:523.f)+55*i,412,47};}
 }
+enum class EKeys
+{
+    None,LeftMouseButton,Escape,BackSpace,Tab,A,M,S,One,Two,Three,Four,Enter,C,K,N,
+    Left,Right,B,L,J,LeftShift,PageUp,PageDown,Up,Down
+};
+using FKey=EKeys;
+struct APlayerController
+{
+    float x,y;
+    bool WasInputKeyJustPressed(FKey k) const {return k==EKeys::LeftMouseButton;}
+    bool IsInputKeyDown(FKey k) const {return WasInputKeyJustPressed(k);}
+};
+namespace solarrun
+{
+bool Pointer(APlayerController* c,float& x,float& y){x=c->x;y=c->y;return true;}
+}
+#include "../Source/Solarwerk/SolarPhoneInput.inl"
 namespace solarui
 {
+struct FDarkSurface { ~FDarkSurface() {} };
 int rgb(int hex,float=1.f){return hex;}
 constexpr int Ink=0x071c2b,Teal=0x114443,Snow=0xf7fbff,Gold=0xffbf3f,Mint=0x67edc5;
+constexpr int OnAccent=Ink;
+constexpr int Panel=1,Edge=2,Soft=3,OnFill=4;
 constexpr const TCHAR* Months[]={L"Jan",L"Feb",L"Mär",L"Apr",L"Mai",L"Jun",L"Jul",L"Aug",L"Sep",L"Okt",L"Nov",L"Dez"};
 constexpr const TCHAR* Policies[]={L"Eigenverbrauch",L"Reserve",L"Direktversorgung"};
 constexpr const TCHAR* Faults[]={L"Schatten auf der Modulfläche",L"Gateway offline",L"Temperaturwarnung",L"Schutzabschaltung"};
@@ -85,7 +107,7 @@ struct ASolarHUD
     float Unit=1.f,LeftMargin=0,TopMargin=0,HotX=-1.f,HotY=-1.f;
     int frames=0,wires=0,labels=0,DisplayLanguage=0;
     bool night=false;
-    std::vector<Area> controls,boxes;
+    std::vector<Area> controls,boxes,rounded;
     std::vector<std::wstring> values;
     ASolarHUD* GetWorld(){return this;}
     double GetTimeSeconds() const {return .73;}
@@ -93,10 +115,19 @@ struct ASolarHUD
     {
         assert(r.x>=62 && r.y>=23 && r.w>=0 && r.h>=0 && r.x+r.w<=541 && r.y+r.h<=784);
     }
+    static bool apart(Area a,Area r)
+    {
+        return a.x+a.w<=r.x || r.x+r.w<=a.x || a.y+a.h<=r.y || r.y+r.h<=a.y;
+    }
     static void separate(std::vector<Area>& areas,Area r)
     {
         bounds(r);
-        for(const auto a:areas) assert(a.x+a.w<=r.x || r.x+r.w<=a.x || a.y+a.h<=r.y || r.y+r.h<=a.y);
+        for(const auto a:areas) if(!apart(a,r))
+        {
+            std::fprintf(stderr,"Phone overlap: %.1f %.1f %.1f %.1f vs %.1f %.1f %.1f %.1f\n",
+                a.x,a.y,a.w,a.h,r.x,r.y,r.w,r.h);
+            assert(false);
+        }
         areas.push_back(r);
     }
     void DrawTexture(UTexture2D* texture,float x,float y,float w,float h,int,int,int,int)
@@ -104,7 +135,18 @@ struct ASolarHUD
         night=texture==&FlowNight;
         bounds({(x-LeftMargin)/Unit,(y-TopMargin)/Unit,w/Unit,h/Unit});
     }
-    void Round(float x,float y,float w,float h,float,int){bounds({x,y,w,h});}
+    void Round(float x,float y,float w,float h,float,int)
+    {
+        bounds({x,y,w,h});
+        rounded.push_back({x,y,w,h});
+    }
+    void HandsetStatus(float right,float mid,float size,int,int,bool wifi,float charge)
+    {
+        // SolarHUD.cpp: antenna bars, optional wifi arcs and battery.
+        const float width=(1.89f+.45f+.98f+(wifi?1.47f:0.f))*size;
+        assert(charge>=0 && charge<=1);
+        separate(boxes,{right-width,mid-.54f*size,width,.96f*size});
+    }
     void Box(float x,float y,float w,float h,int){bounds({x,y,w,h});}
     void Line(float x,float y,float xx,float yy,float thick,int)
     {
@@ -115,10 +157,15 @@ struct ASolarHUD
     void Arrow(float x,float y,float radius,int,bool=false){bounds({x-radius,y-radius,2*radius,2*radius});}
     void Typeface(float x,float y,const FString& text,float h,int,float w,bool center,int)
     {
-        assert(!text.s.empty() && h>=14 && w>0);
+        const bool stamp=x==420 && y==49 && h==13.5f && w==64 && center;
+        assert(!text.s.empty() && (stamp || h>=14) && w>0);
         separate(boxes,{center?x-w*.5f:x,y,w,h});
         values.push_back(text.s);
         ++labels;
+    }
+    void DrawFace(float x,float y,const FString& text,float h,int color,float w,bool center,int weight)
+    {
+        Typeface(x,y,text,h,color,w,center,weight);
     }
     void Label(float x,float y,const FString& text,float h,int color,float w,bool center=false)
     {
@@ -134,14 +181,46 @@ struct ASolarHUD
         for(const auto a:controls) if(a.hit(hit.center(),hit.mid())) return true;
         return false;
     }
+    // Buttons may contain their own caption, never a partial line from an
+    // adjacent reading. Hover and input must use the exact same rectangle.
+    void powerKey(Area key) const
+    {
+        assert(std::any_of(controls.begin(),controls.end(),[&](Area a){
+            return a.x==key.x && a.y==key.y && a.w==key.w && a.h==key.h;
+        }));
+        int captions=0;
+        for(const auto a:boxes)
+        {
+            if(apart(a,key)) continue;
+            assert(a.x>=key.x && a.x+a.w<=key.x+key.w && a.y>=key.y && a.y+a.h<=key.y+key.h);
+            ++captions;
+        }
+        assert(captions>0);
+    }
+    void powerSlider(int index,float fraction) const
+    {
+        const auto track=solarphone::powerTrack(index);
+        const float x=track.x+fraction*track.w;
+        const auto shape=[&](Area expected){
+            assert(std::any_of(rounded.begin(),rounded.end(),[&](Area a){
+                return std::abs(a.x-expected.x)<.01f && a.y==expected.y && a.w==expected.w && a.h==expected.h;
+            }));
+            for(const auto a:boxes) assert(apart(a,expected));
+        };
+        shape({track.x,track.mid()-3,track.w,6});
+        shape({x-11,track.mid()-11,22,22});
+    }
     void Phone(const ASolarPawn& pawn);
     void FlowDiagram(const ASolarPawn& pawn,bool offline);
     void FlowPlot(const ASolarPawn& pawn);
     void frame(const ASolarPawn& p)
     {
-        controls.clear();boxes.clear();values.clear();wires=0;
+        controls.clear();boxes.clear();values.clear();rounded.clear();wires=0;
         Phone(p); ++frames;
         assert(button(solarfront::dismiss));
+        if(p.PhoneUI.page==1 && !p.PhoneUI.power.visible &&
+           (p.Life.active?solarphone::canAdjust(p.Session,p.Life):p.Session.finished() && p.Session.cfg.totalStorage()>0.))
+            powerKey(solarphone::powerButton);
     }
 };
 #include "../Source/Solarwerk/SolarPhonePanel.inl"
@@ -152,6 +231,25 @@ namespace solarreturns
 // state deterministic here while using the production annual calculation.
 bool waiting=false;
 double annual=0.;
+const solar::gridcharge::Comparison* GridYear(const ASolarPawn& p)
+{
+    assert(p.PhoneUI.canCompare(p.Session,&p.Life));
+    if(waiting) return nullptr;
+    static solar::gridcharge::Comparison result;
+    if(p.Session.cfg.powerDock())
+    {
+        const auto year=solar::tariff::annual(p.Session.cfg,p.Life,solar::tariff::Plan::Awattar,p.PhoneUI.interval);
+        assert(year.valid && year.supported);
+        result={};
+        result.valid=true;
+        result.count=solar::tariff::strategyCount;
+        result.window=p.PhoneUI.interval;
+        for(int i=0;i<result.count;++i) result.rows[i]=year.rows[i].energy;
+        assert(result.rows[2].gridChargeKWh>0.);
+    }
+    else result=solar::gridcharge::annual(p.Session.cfg,p.Life,p.PhoneUI.interval);
+    return &result;
+}
 FString PhoneSavings(const ASolarPawn& p)
 {
     assert(solarphone::canAdjust(p.Session,p.Life));
@@ -162,6 +260,65 @@ FString PhoneSavings(const ASolarPawn& p)
     annual=r.annual;
     return solarui::Num(r.annual,2)+L" €";
 }
+}
+
+static void powerGestures(ASolarPawn& p,ASolarHUD& h)
+{
+    using namespace solarphone;
+    auto& ui=p.PhoneUI;
+    auto& g=p.Session;
+    auto& l=p.Life;
+    solar::powercontrol::set(0,0,false);
+    auto point=[&](float x,float y)
+    {
+        APlayerController c{x,y};
+        h.HotX=x;h.HotY=y;
+        assert(input(ui,g,&l,&c)==Destination::Stay);
+        h.frame(p);
+    };
+    auto tap=[&](Area a){h.powerKey(a); point(a.center(),a.mid());};
+    for(bool dock:{false,true})
+    {
+        g.cfg={solar::Site::Garden,0,dock?2:16,4};
+        if(dock){g.cfg.peer=2;g.cfg.dock=0;}
+        l.begin(g.cfg,solar::Policy::Self,2028,7,1,12.);
+        ui.open();ui.select(1);
+        h.frame(p);
+        assert(h.has(L"Leistung · 4"));
+        tap(powerButton);
+        assert(ui.power.visible && h.has(L"Ladeleistung") && h.has(L"Entladeleistung") && h.has(L"Automatisch"));
+        assert(h.button(powerDock)==dock);
+        h.powerSlider(0,1);h.powerSlider(1,1);
+        const auto in=powerTrack(0),out=powerTrack(1);
+        point(in.x,in.mid());
+        assert(ui.power.limit[0]==200 && !ui.power.limit[1]);
+        h.powerSlider(0,0);h.powerSlider(1,1);
+        point(out.x,out.mid());
+        assert(ui.power.limit[1]==200 && !h.has(L"Automatisch"));
+        h.powerSlider(0,0);h.powerSlider(1,0);
+        tap(powerCancel);
+        assert(!ui.power.visible && !solar::powercontrol::input() && !solar::powercontrol::output());
+        tap(savings);
+        assert(ui.compareGrid && h.has(dock?L"aWATTar 2025":L"Spotmarkt 2025"));
+        assert(h.has(L"Bruttopreise")==dock && h.has(L"Intelligent · abends")!=dock);
+        tap(powerButton);
+        if(dock)
+        {
+            assert(h.has(L"2400 W") && !ui.power.dock);
+            tap(powerDock);assert(ui.power.dock && !solar::powercontrol::tariffDock());
+            point(in.center(),in.mid());
+            h.powerSlider(0,.5f);assert(h.has(L"1300 W"));
+        }
+        tap(powerApply);
+        assert(!ui.power.visible && ui.compareGrid && solar::powercontrol::tariffDock()==dock);
+        if(dock) assert(solar::powercontrol::input()==1300 && g.cfg.acLimitW()==800.);
+        tap(powerButton);tap(powerReset);tap(powerApply);
+        assert(!solar::powercontrol::tariffDock() && !solar::powercontrol::input());
+        assert(l.trigger(solar::Fault::Trip));
+        h.frame(p);
+        assert(!h.button(powerButton) && !h.has(L"Leistung · 4"));
+    }
+    std::puts("Phone HUD power: real click targets, both slider thumbs, tariff replay, reset/cancel/apply, outage OK");
 }
 
 static void historyGestures(ASolarPawn& p,ASolarHUD& h)
@@ -247,18 +404,21 @@ static void backupEstimates(ASolarPawn& p,ASolarHUD& h)
     h.frame(p);assert(h.has(L"0 min") && h.has(L"Schutzgrenze 10 %"));
     l.stored=.6*cap;
     l.advance(g.cfg,g.settledPolicy,0.);
-    const auto duration=BackupDuration(l.minutesLeft()).s;
+    // Idle storage draws power from the grid. A switch between discharging
+    // and holding the reserve can therefore change the load in this preview.
+    const auto duration=[&](){return BackupDuration(l.minutesLeft()).s;};
+    const double settled=l.total.euro();
     assert(l.minutesLeft()>1.);
     for(int reserve:{10,40,90})
     {
         assert(ui.reserve(g,l,reserve));h.frame(p);
-        assert(h.has(duration) && h.has(L"Ohne PV") && h.has(L"Notstrom bei"));
-        assert(h.has(L"Ersparnis pro Jahr") && l.stored==.6*cap);
+        assert(h.has(duration()) && h.has(L"Ohne PV") && h.has(L"Notstrom bei"));
+        assert(h.has(L"Ersparnis pro Jahr") && l.stored==.6*cap && l.total.euro()==settled);
     }
     for(int modeIndex:{0,2})
     {
         assert(ui.setMode(g,&l,modeIndex));h.frame(p);
-        assert(h.has(duration) && h.has(L"Ohne PV"));
+        assert(h.has(duration()) && h.has(L"Ohne PV") && l.stored==.6*cap && l.total.euro()==settled);
     }
     // Editing the fixture's instantaneous load exercises the unsupported,
     // overloaded and exact-limit states without changing the simulation.
@@ -275,7 +435,7 @@ static void backupEstimates(ASolarPawn& p,ASolarHUD& h)
     assert(l.trigger(Fault::Trip));h.frame(p);
     assert(h.has(L"Notstrom ist ausgeschaltet") && !h.has(L"ca. ") && h.button(action));
     assert(l.toggleBackup());h.frame(p);
-    assert(h.has(duration) && h.has(L"Ohne PV bis 10 %") && h.button(action));
+    assert(h.has(duration()) && h.has(L"Ohne PV bis 10 %") && h.button(action));
     l.load=l.backupW()+1.;h.frame(p);assert(h.has(L"Überlast") && !h.has(L"ca. "));
     l.load=0.;h.frame(p);assert(h.has(L"Keine Last") && !h.has(L"ca. "));
     l.begin(g.cfg,g.settledPolicy,2028,7,1,2.);
@@ -363,7 +523,20 @@ int main()
     click(nav(1));
     assert(h.button(slider) && h.has(L"10 bis 100 %") && h.has(L"Vorgabe  80 %"));
     const double own=solarreturns::annual;
-    assert(own>0 && h.has(L"Schätzung der Simulation") && h.has(solarui::Num(own,2).s));
+    assert(own>0 && h.has(L"Netzladen vergleichen") && h.has(solarui::Num(own,2).s) && h.button(savings));
+    const double chargeBefore=l.stored;
+    solarreturns::waiting=true;
+    click(savings);
+    assert(ui.compareGrid && h.has(L"Berechnung") && !h.has(L"€"));
+    solarreturns::waiting=false;
+    click(mode(2));
+    assert(h.has(L"Spotmarkt 2025") && h.has(L"Intelligent") && h.has(L"Δ Zyklen") && h.has(L"keine Ertragsgarantie"));
+    click(adjust(-1));
+    assert(h.has(L"11:00 – 15:00") && ui.gridRow==1);
+    click(slider); click(adjust(1));
+    assert(h.has(L"11:00 – 16:00") && h.has(L"Ende"));
+    click(action);
+    assert(!ui.compareGrid && l.stored==chargeBefore && l.reservePercent==80 && h.has(L"Vorgabe  80 %"));
     solarreturns::waiting=true;
     click(slider);
     assert(h.has(L"Berechnung") && !h.has(L"€"));
@@ -410,6 +583,10 @@ int main()
         }
     }
     historyGestures(p,h);
+    {
+        ASolarPawn sample;
+        powerGestures(sample,h);
+    }
     backupEstimates(p,h);
     l.begin(g.cfg,g.settledPolicy,2028,7,1,2.);
     assert(l.trigger(Fault::Trip) && !l.overloaded());

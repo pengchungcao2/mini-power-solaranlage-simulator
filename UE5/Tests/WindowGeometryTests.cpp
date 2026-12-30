@@ -1,6 +1,7 @@
 // Standalone C++20. Record the actual casement and cladding calls.
 // The rays below inspect geometry only. They do not model temporal filtering.
 #include "../Source/Solarwerk/SolarLayout.h"
+#include "../Source/Solarwerk/SolarDrapery.h"
 #include "../Source/Solarwerk/SolarExterior.h"
 #include "../Source/Solarwerk/SolarRenderWork.h"
 #include <cassert>
@@ -11,7 +12,7 @@
 
 namespace solarpaint
 {
-constexpr int White=0xe7e5df,WindowLit=0x2d4354,WindowCool=0x203446,Rubber=0x18272a,
+constexpr int White=0xe7e5df,WindowLit=0x2d4354,WindowCool=0x203446,WindowLate=0x263b4c,Rubber=0x18272a,
     Timber=0x825c43,Dark=0x29343a,Iron=0x59666c,Zinc=0x808689,Alloy=0xafbdc4,
     LeafA=0x608044,LeafB=0x496b36;
 struct FVector
@@ -57,7 +58,8 @@ struct Piece
     int rgb;
     bool curved=false;
     bool operator==(const Piece&) const=default;
-    bool glass() const {return rgb==WindowLit || rgb==WindowCool;}
+    bool glass() const {return rgb==WindowLit || rgb==WindowCool || rgb==WindowLate;}
+    bool cloth() const {return rgb==0x777e7a || rgb==0x40525d || rgb==0x9d9e91 || rgb==0x5b6b70;}
     bool blocks(FVector start,FVector ray) const
     {
         const auto a=rot.local(start-p),v=rot.local(ray);
@@ -75,6 +77,13 @@ using Groups=std::map<int,std::vector<Piece>>;
 struct Capture
 {
     Groups groups;
+    bool lens=true;
+    std::vector<Piece> sheets;
+    bool FitWindowGlass(FVector p,FVector s,FQuat q)
+    {
+        if(lens) sheets.push_back({p,s,q,0});
+        return lens;
+    }
     void Part(FVector p,FVector s,int c,FQuat q={})
     {
         assert(std::isfinite(p.x+p.y+p.z+s.x+s.y+s.z) && s.x>0. && s.y>0. && s.z>0.);
@@ -114,20 +123,42 @@ static void checkLayouts()
     constexpr Opening samples[]={{96.,141.,false},{103.,112.,true},{138.,158.,false},
         {163.,181.,true},{190.,249.,false},{131.,152.,false}};
     int total=0;
-    for(auto spec:samples)for(bool end:{false,true})for(bool back:{false,true})for(bool close:{false,true}){
+    for(auto spec:samples)for(bool end:{false,true})for(bool back:{false,true})
+    for(bool close:{false,true})for(bool lens:{false,true}){
         Capture capture;
+        capture.lens=lens;
         capture.Window(15.,-277.,154.,spec.w,spec.h,back,false,end,spec.transom,close);
         const bool divided=spec.transom || spec.h>216.;
+        const bool drawn=lens && !(close && !back); // test positions give room 1 (front) or 4 (back)
+        const double halfH=(spec.h-15.)*.5,top=divided?spec.h*.253-4.2:halfH;
+        assert(capture.sheets.size()==size_t(drawn));
+        if(drawn) {
+            const auto& sheet=capture.sheets.front();
+            const auto normal=sheet.rot.RotateVector({0.,0.,1.});
+            assert(std::abs((end?normal.y:normal.x)-(back?1.:-1.))<1.e-8);
+            assert(std::abs((end?sheet.p.y+277.:sheet.p.x-15.)*(back?1.:-1.)-3.05)<1.e-8);
+            assert(std::abs(sheet.size.x-(top+halfH))<1.e-8 && sheet.size.y==spec.w-15.);
+        }
         double area=0.;
-        int n=0;
+        int n=0,strips=0;
         for(const auto& [key,items]:capture.groups)for(const auto& piece:items){
-            if(!piece.glass())continue;
             const double a=end?piece.p.y+277.:piece.p.x-15.;
             const double inset=a*(back?1.:-1.)+(end?piece.size.y:piece.size.x)*.5;
-            assert(std::abs(inset-3.05)<1.e-8);
+            if(piece.cloth()){
+                ++strips;
+                const double across=std::abs(end?piece.p.x-15.:piece.p.y+277.);
+                const double halfW=(end?piece.size.x:piece.size.y)*.5;
+                assert(across-halfW>=6.5 && across+halfW<=(spec.w-15.)*.5-1.);
+                assert(piece.p.z+piece.size.z*.5<=154.+top-1. && piece.p.z-piece.size.z*.5>=154.-halfH+1.);
+                assert(inset<3.05 && inset-(end?piece.size.y:piece.size.x)>solar::drapery::FlatBacking);
+            }
+            if(!piece.glass())continue;
+            const bool backing=drawn && (!divided || piece.p.z<154.);
+            assert(std::abs(inset-(backing?solar::drapery::FlatBacking:3.05))<1.e-8);
             area+=(end?piece.size.x:piece.size.y)*piece.size.z;
             ++n;
         }
+        assert(drawn?strips>=2:strips==0);
         assert(n==(divided?4:2));
         assert(std::abs(area-(spec.w-25.)*(spec.h-15.-(divided?8.4:0.)))<1.e-7);
         ++total;
@@ -154,7 +185,7 @@ static void checkFront(const Groups& groups,double front)
 static void checkGlass(const Groups& groups,double front,bool upper)
 {
     const double z=upper?438.:154.;
-    const int expected=upper?2:4,tint=upper?WindowLit:WindowCool;
+    const int expected=upper?2:4,tint=upper?WindowCool:WindowLate;
     int count=0;
     for(const auto& [key,items]:groups)for(const auto& pane:items){
         if(!pane.glass() || pane.p.x>front || std::abs(pane.p.y+277.)>81.5 || std::abs(pane.p.z-z)>90.5)continue;

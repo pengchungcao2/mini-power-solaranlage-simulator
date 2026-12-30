@@ -11,7 +11,7 @@ solar::sounds::Frame ASolarPawn::SoundFrame() const
     F.volumeDrag=SettingsDrag==0 || SettingsDrag==1;
     F.quality=Settings.quality; F.scale=Settings.scale;
     F.radio=RadioPlaying; F.list=RadioList; F.track=RadioSong;
-    F.drag=Dragging || Nudging || Session.houseEdit.dragging;
+    F.drag=Dragging || Nudging || Session.houseEdit.dragging || Session.houseEdit.shell.active();
     F.blocked=PanelMove.blocked;
     F.tools=Profile.tools; F.coins=Profile.coins;
     F.wallet=Front==Page::Wallet; F.notice=NoticeTime;

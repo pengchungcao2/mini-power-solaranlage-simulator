@@ -7,6 +7,17 @@ namespace solar
 // become polylines lying on the actual 3D surfaces when folded back.
 namespace routing
 {
+// Measured from the outside of the frame, including the lintel and sill.
+constexpr double openingGap=12.;
+constexpr double sideLane=32.;
+// The MAX shares the household's AC dock only. The original 4 Pro
+// retains its DC inlets, facade clips and surveyed cable lengths.
+inline bool pairedPV(const Build& b) { return b.paired() && !b.maxDocked(); }
+inline bool sideEntry(const Build& b)
+{
+    return b.microPV() || b.solarbankMax() || b.sunEnergyXT() || b.unit==Flow2400::id ||
+           (!pairedPV(b) && (b.unit==2 || b.unit==4));
+}
 struct Pin
 {
     double s=0., y=0.;
@@ -33,15 +44,20 @@ struct Rect
 };
 struct Strip
 {
-    static constexpr int maxRects=capacity+18; // includes both MAX anti-tip rails
-    static constexpr int maxPins=4*maxRects+2;
+    static constexpr int maxRects=capacity+19; // including the outlet and MAX anti-tip rails
+    static constexpr int maxPins=4*maxRects+2+2*8; // two eave exits per opening
     struct Fold { V p{}; double s=0.; };
     Fold knots[16]{};
-    int edges=0;
+    int edges=0,wallEnd=0;
+    bool wallBracket=false,wallMount=false;
     int first[int(Face::Auto)]{};
+    int endOf(Face f) const { return f==Face::Facade?wallEnd:first[int(f)]+1; }
     double span=700.;
     Rect blocks[maxRects]{};
     int count=0;
+    int firstOpening=0,afterOpenings=0;
+    Rect previousOpenings[8]{};
+    double inletFloor=-1.e9,inletCeiling=1.e9;
 
     void extend(Face face,double x,double z)
     {
@@ -52,7 +68,9 @@ struct Strip
     }
     Pin pin(Anchor a) const
     {
-        const int i=first[int(a.face)];
+        int i=first[int(a.face)];
+        if(a.face==Face::Facade)
+            while(i+1<wallEnd && a.u>knots[i+1].p.z) ++i;
         const auto& start=knots[i];
         const auto& end=knots[i+1];
         const auto diff=end.p-start.p;
@@ -73,7 +91,7 @@ struct Strip
         const double a=pin({p.face,p.u-depth,p.v}).s;
         const double b=pin({p.face,p.u+depth,p.v}).s;
         const int i=first[int(p.face)];
-        blocks[count++]={std::max(a,knots[i].s),std::min(b,knots[i+1].s),p.v-width,p.v+width};
+        blocks[count++]={std::max(a,knots[i].s),std::min(b,knots[endOf(p.face)].s),p.v-width,p.v+width};
     }
     // One unfolded plane for a short visible run in equipment-local cm.
     // The full house graph below remains the basis for measuring cables.
@@ -88,10 +106,20 @@ struct Strip
         span=std::max({span,yard.side,h.halfWidth});
         knots[0]={{std::min(-760.,yard.lo-20.),0.,3.},0.};
         const auto mount=b.unitAnchor();
+        wallMount=mount.face==Face::Facade;
         if(b.park())
         {
             extend(Face::Ground,std::max(746.,yard.hi+44.),3.);
             if(mount.face==Face::Ground) block(mount,25.,45.);
+            return;
+        }
+        // A separate balcony inverter and both of its leads live on the
+        // deck alone. Leave the primary roof's facade graph intact.
+        if(b.retroBalcony() && mount.face==Face::Terrace && b.panelCountOn(Site::Balcony)==b.count)
+        {
+            knots[0]={{b.balconyFront()-4.,0.,b.balconyDeck()+3.},0.};
+            extend(Face::Terrace,h.front-3.,b.balconyDeck()+3.);
+            block(mount,25.,45.);
             return;
         }
         extend(Face::Ground,b.balcony()?-4.:h.front-3.,3.);
@@ -100,7 +128,18 @@ struct Strip
             extend(Face::Auto,-4.,b.platform()+3.);
             extend(Face::Terrace,h.front-3.,b.platform()+3.);
         }
-        extend(Face::Facade,h.front-3.,h.edgeZ-29.);
+        // The metal belt between floors projects up to 8 cm. Survey the
+        // same short depth changes as the existing trim guard, so neither
+        // a straight installed drop nor its price cuts through the belt.
+        if(b.upperFloor())
+        {
+            extend(Face::Facade,h.front-3.,269.);
+            extend(Face::Auto,h.front-11.,279.);
+            extend(Face::Auto,h.front-11.,298.);
+            extend(Face::Auto,h.front-3.,308.);
+        }
+        extend(b.upperFloor()?Face::Auto:Face::Facade,h.front-3.,h.edgeZ-29.);
+        wallEnd=edges;
         extend(Face::Auto,h.left-16.,h.edgeZ-29.);
         const double gap=3./std::cos(h.slope*rad);
         extend(Face::Auto,h.left-16.,h.edgeZ+gap);
@@ -126,14 +165,69 @@ struct Strip
         restrictWidth(first[int(Face::Facade)],edges,h.halfWidth-8.);
         Opening panes[8];
         const int windows=b.openings(panes);
+        firstOpening=count;
         for(int i=0;i<windows;++i)
         {
             const auto o=panes[i];
-            block({Face::Facade,(o.top()+o.base())*.5,o.y},(o.top()-o.base())*.5+2.,o.halfWidth()+2.);
+            previousOpenings[i]={pin({Face::Facade,o.base()-2.,o.y}).s,pin({Face::Facade,o.top()+2.,o.y}).s,
+                                 o.y-o.halfWidth()-2.,o.y+o.halfWidth()+2.};
+            // The two upper window boxes have supporting arms at 328.5 cm.
+            const bool trough=b.upperFloor() && o.z==438. && (o.y==h.leftBay() || o.y==h.rightBay());
+            const double bottom=trough?324.:o.base()-openingGap,top=o.top()+openingGap;
+            // A previously paid bracket can be immediately below the sill.
+            // Carry the short final rise on the bracket, not on the plaster
+            // inside the reserved band or through the flower-box arms.
+            if(mount.face==Face::Facade && std::abs(mount.v-o.y)<o.halfWidth()+openingGap+sideLane)
+            {
+                if(mount.u<o.base()) inletCeiling=std::min(inletCeiling,bottom);
+                if(mount.u>o.top()) inletFloor=std::max(inletFloor,top);
+            }
+            block({Face::Facade,(top+bottom)*.5,o.y},(top-bottom)*.5,o.halfWidth()+openingGap);
+            // A door runs right down to the ground. Its clipped lower edge
+            // must not become a free horizontal route across the threshold.
+            if(o.door()) blocks[count-1].lo-=openingGap;
+            if(o.top()+openingGap>h.edgeZ-29.) blocks[count-1].hi+=openingGap;
+        }
+        afterOpenings=count;
+        // The surface-mounted socket and its strain relief occupy the
+        // same wall plane as the DC drop. An indoor outlet has no box here.
+        if(b.outletAnchor().face==Face::Auto)
+        {
+            const auto outlet=b.exteriorSocket();
+            if(mount.face!=Face::Facade || std::abs(mount.v-outlet.y)>56. ||
+               std::abs(mount.u-outlet.z)>80.+packPitch(b.pack)*b.packs)
+                block({Face::Facade,outlet.z-2.,outlet.y},21.,10.);
         }
         if(mount.face==Face::Facade)
         {
-            block(mount,35.5,42.);
+            // Side sockets have a clear lane outside the bracket. A top
+            // socket is 68 cm above the foot (33 above the mount centre).
+            if(sideEntry(b))
+            {
+                // An expanded rack's back posts can stand above the PV
+                // plugs. Reserve their full height in the surveyed graph.
+                // Otherwise the renderer alone goes diagonally over them.
+                double height=70.5;
+                if(!b.solarbankMax() && !b.hasACStore() && b.packs>0)
+                {
+                    const double post=b.unit==6?54.:b.unit==2?19.65+26.25-6.:
+                        b.unit==4?15.65+33.85-6.:b.sunEnergyXT()?Sun500::base+Sun500::height-6.:
+                        b.unit==Flow2400::id?Flow2400::base+Flow2400::height-6.:46.;
+                    height=std::max(height,post+packPitch(b.pack)*b.packs+3.6);
+                }
+                const double bottom=mount.u-35.5,top=mount.u-35.+height;
+                block({mount.face,(bottom+top)*.5,mount.v},(top-bottom)*.5,sideLane);
+            }
+            else
+            {
+                // Top-entry cabinets rise with the installed packs too.
+                // The rail is an obstacle for the entire riser, including
+                // where a two-storey facade steps out over the trim.
+                const double lift=(!b.hasACStore() && (b.unit==3 || b.unit==5 || b.unit==16))?
+                    packPitch(b.pack)*b.packs:0.;
+                const double bottom=mount.u-35.5,top=std::min(mount.u+33.+lift,inletCeiling);
+                block({mount.face,(bottom+top)*.5,mount.v},(top-bottom)*.5,42.);
+            }
             if(b.solarbankMax() && !b.legacyEquipment)
             {
                 // Reserve the two upper tie lanes up front. A later third
@@ -171,7 +265,63 @@ struct Strip
         for(int i=0;i<count;++i) if(blocks[i].cuts(a,b)) return false;
         return true;
     }
-    void trace(Wire& w,Pin a,Pin b) const
+    // Saved 1.008 handles could sit 2–12 cm from a frame. Keep the saved
+    // coordinate, but snap its effective handle and the measured line to
+    // the same nearest clear edge. A point in the opening is still invalid.
+    Pin waypoint(Anchor handle) const
+    {
+        const auto p=pin(handle);
+        if(handle.face!=Face::Facade) return p;
+        const int wall=first[int(Face::Facade)];
+        for(int i=firstOpening;i<afterOpenings;++i)
+        {
+            const auto& r=blocks[i];
+            if(!r.cuts(p,p)) continue;
+            if(previousOpenings[i-firstOpening].cuts(p,p)) return p;
+            Pin best=p;
+            double distance=1.e9;
+            for(Pin q:{Pin{r.lo,p.y},Pin{r.hi,p.y},Pin{p.s,r.left},Pin{p.s,r.right}})
+                if(q.s>=knots[wall].s && q.s<=knots[wallEnd].s && p.distance(q)<distance && visible(q,q))
+                {
+                    best=q;
+                    distance=p.distance(q);
+                }
+            return best;
+        }
+        return p;
+    }
+    // On the wall, drop straight from the eave and turn at the lower
+    // fitting's height. For an outdoor stand the turn is at ground level.
+    // Use the same elbow in both directions so the shared edge cache, the
+    // channel optimiser and the drawn, measured polyline all agree.
+    Pin elbow(Pin a,Pin b) const
+    {
+        const int wall=first[int(Face::Facade)];
+        if(a.y==b.y || a.s==b.s) return a;
+        const Pin high=a.s>b.s?a:b,low=a.s>b.s?b:a;
+        if(wallBracket) return {low.s,high.y};
+        if(!wall) return a; // field or equipment-local strip
+        // When an opening moves the exit sideways, collect the leads
+        // across the roof first. Turn into the fall line before the lip
+        // instead of drawing a fan of diagonals into a single eave clip.
+        const double lip=knots[first[int(Face::Roof)]].s;
+        if(wallMount && low.s>=knots[wallEnd].s && low.s<=lip && high.s>lip)
+            return {high.s,low.y};
+        if(low.s>=knots[wallEnd].s || high.s<=knots[wall].s) return a;
+        return {std::max(low.s,knots[wall].s),high.y};
+    }
+    double run(Pin a,Pin b) const
+    {
+        const auto turn=elbow(a,b);
+        if(turn.s==a.s && turn.y==a.y) return a.distance(b);
+        return a.distance(turn)+turn.distance(b);
+    }
+    bool clearRun(Pin a,Pin b) const
+    {
+        const auto turn=elbow(a,b);
+        return (turn.y==a.y && turn.s==a.s) ? visible(a,b) : visible(a,turn) && visible(turn,b);
+    }
+    void segment(Wire& w,Pin a,Pin b) const
     {
         const int step=b.s>=a.s?1:-1;
         for(int i=step>0?1:edges-1;i>0 && i<edges;i+=step)
@@ -181,6 +331,12 @@ struct Strip
             w.add(point({s,a.y+(b.y-a.y)*(s-a.s)/(b.s-a.s)}));
         }
         w.add(point(b));
+    }
+    void trace(Wire& w,Pin a,Pin b) const
+    {
+        const auto turn=elbow(a,b);
+        if(turn.s!=a.s || turn.y!=a.y) segment(w,a,turn);
+        segment(w,turn,b);
     }
     // One mount trial considers the same obstacle corners for every port.
     // Reuse visibility between corners and the settled search from each
@@ -199,7 +355,7 @@ struct Strip
     };
     bool connect(Wire& w,Pin a,Pin b,Search* reuse=nullptr,Visibility* visibility=nullptr) const
     {
-        if(visible(a,b)) { trace(w,a,b); return true; }
+        if(clearRun(a,b)) { trace(w,a,b); return true; }
         constexpr double inf=1.e9;
         Search local;
         auto& search=reuse?*reuse:local;
@@ -218,22 +374,28 @@ struct Strip
                 for(double s:{r.lo,r.hi})
                     for(double y:{r.left,r.right})
                         if(std::abs(y)<=span) nodes[n++]={s,y};
+                // A window under a module need not force a zigzag across
+                // the plaster. Allow the lead to reach either clear edge
+                // while still on the roof, then turn down over the lip.
+                if(i>=firstOpening && i<afterOpenings)
+                    for(double y:{r.left,r.right})
+                        if(std::abs(y)<=span) nodes[n++]={knots[first[int(Face::Roof)]].s,y};
             }
             for(int k=0;k<n;++k) { dist[k]=k?inf:0.; settled[k]=false; }
         }
         auto edge=[&](int i,int j)
         {
-            if(!visibility || !i || !j) return visible(nodes[i],nodes[j]);
+            if(!visibility || !i || !j) return clearRun(nodes[i],nodes[j]);
             auto& flag=visibility->edges[std::min(i,j)][std::max(i,j)];
-            if(!flag) flag=visible(nodes[i],nodes[j])?2:1;
+            if(!flag) flag=clearRun(nodes[i],nodes[j])?2:1;
             return flag==2;
         };
         double best=inf;
         int last=-1;
         auto finish=[&](int k)
         {
-            const double trial=dist[k]+nodes[k].distance(b);
-            if(trial+1.e-7<best && visible(nodes[k],b)) { best=trial; last=k; }
+            const double trial=dist[k]+run(nodes[k],b);
+            if(trial+1.e-7<best && clearRun(nodes[k],b)) { best=trial; last=k; }
         };
         for(int k=0;k<n;++k) if(settled[k]) finish(k);
         for(;;)
@@ -246,7 +408,7 @@ struct Strip
             for(int j=1;j<n;++j)
             {
                 if(settled[j]) continue;
-                const double trial=dist[k]+nodes[k].distance(nodes[j]);
+                const double trial=dist[k]+run(nodes[k],nodes[j]);
                 if(trial+1.e-7>=dist[j] || !edge(k,j)) continue;
                 dist[j]=trial;
                 parent[j]=k;
@@ -434,6 +596,7 @@ inline void clearSidePosts(const Build& b,Wire& wire,int i,double rise)
     const double high=rise+(rail?64.:hms?54.:port.sun()?Sun500::base+Sun500::height-6.:
         Flow2400::base+Flow2400::height-6.);
     Strip posts;
+    posts.wallBracket=true;
     for(double side:{-16.,16.})
         posts.blocks[posts.count++]={-1.6,high+3.6,side-5.8,side+5.8};
     auto pin=[&](V v){ return Pin{v.z-base.z,v.y-base.y}; };
@@ -447,7 +610,8 @@ inline void clearSidePosts(const Build& b,Wire& wire,int i,double rise)
         {
             // The HMS tie already sits outside the posts, on the side
             // selected by its input. Do not send both pairs to one side.
-            if(wire.valid && !rail && !hms && k>=wire.size-3) point.y=base.y+side;
+            if(wire.valid && !rail && !hms && k>=wire.size-3 && std::abs(point.y-base.y)<sideLane-.01)
+                point.y=base.y+side;
             if(wire.valid && rail && k==entry)
                 point.z=base.z+73.+rise;
             // A bend hidden directly behind the post leaves through its
@@ -459,7 +623,7 @@ inline void clearSidePosts(const Build& b,Wire& wire,int i,double rise)
             if(safe.size && nearWall(safe.points[safe.size-1]))
             {
                 const auto a=pin(safe.points[safe.size-1]),z=pin(point);
-                if(!posts.visible(a,z)){
+                if(!posts.clearRun(a,z) || (a.y!=z.y && a.s!=z.s)){
                     Wire around;
                     if(posts.connect(around,a,z))
                         for(int j=0;j+1<around.size;++j)
@@ -614,7 +778,7 @@ inline void seatPairs(const Build& b,BranchPair (&pairs)[4],const JacketClearanc
                 if(std::abs(d.dot(pair.axis))<38. && std::abs(d.y)<22. && std::abs(d.dot(pair.normal))<2.5)return false;
             }
             const auto point=sheet.pin({face,p.x,p.y});
-            if(point.s<sheet.knots[index].s+20. || point.s>sheet.knots[index+1].s-20.)return false;
+            if(point.s<sheet.knots[index].s+20. || point.s>sheet.knots[sheet.endOf(face)].s-20.)return false;
             for(int j=0;j<sheet.count;++j){
                 const auto& r=sheet.blocks[j];
                 if(point.s+20.>r.lo && point.s-20.<r.hi && point.y+11.>r.left && point.y-11.<r.right)return false;
@@ -849,6 +1013,10 @@ inline V terminal(const Build& b,int slot,double lift=0.)
 {
     if(b.microPV())return hmsTail(b,slot).at(b,0,0.,lift);
     if(b.solarbankMax())return SolixPort{b.unit,b.localInput(slot),0,0,0.}.seat(b,0,0.,lift+b.packs*maxbank::pitch);
+    // The wall route now includes the side clip and sleeve. Stop at
+    // their mating face rather than charging a return to the old top plug.
+    if((b.unit==2 || b.unit==4) && !pairedPV(b) && b.unitAnchor().face==Face::Facade)
+        return SolixPort{b.unit,b.localInput(slot),0,0,0.}.seat(b,0,0.,lift);
     if(Sun500::supports(b.unit))return b.unitAt(Sun500::clipX(b.localInput(slot)),Sun500::serviceSide,Sun500::base+Sun500::serviceZ+lift);
     if(b.unit==Flow2400::id)return b.unitAt(Flow2400::pvX,Flow2400::pvSide,Flow2400::base+Flow2400::pvZ(b.localInput(slot))+lift);
     const double y=socketY(b,slot);
@@ -872,7 +1040,7 @@ inline Anchor inlet(const Build& b,Anchor unit)
         for(int i=0;i<n;++i)
         {
             const auto o=panes[i];
-            if(z>=o.base()-2. && z<=o.top()+2. && std::abs(v-o.y)<o.halfWidth()+3.) return;
+            if(z>=o.base()-openingGap && z<=o.top()+openingGap && std::abs(v-o.y)<o.halfWidth()+openingGap) return;
         }
         best={Face::Facade,z,v};
     };
@@ -881,11 +1049,60 @@ inline Anchor inlet(const Build& b,Anchor unit)
     consider(std::clamp(unit.v,-side,side));
     if(best.face==Face::Auto)
         for(int i=0;i<n;++i)
-            for(double sign:{-1.,1.}) consider(panes[i].y+sign*(panes[i].halfWidth()+3.));
+            for(double sign:{-1.,1.}) consider(panes[i].y+sign*(panes[i].halfWidth()+openingGap));
     return best;
 }
 
+// The upper deck branches off the wall, so it must not replace the
+// ground-floor facade in the unfolded roof path. Route a moved module
+// along its rail and across the deck to the wall at the same Y.
+inline bool deckToWall(const Build& b)
+{
+    return b.retroBalcony() && b.unitAnchor().face!=Face::Terrace;
+}
+inline Anchor panelEntry(const Build& b,int i,V start)
+{
+    const auto face=b.panelFace(i);
+    if(face==Face::Terrace)
+    {
+        if(deckToWall(b)) return {Face::Facade,b.balconyDeck()+3.,start.y};
+        return {face,b.balconyFront()+5.,start.y};
+    }
+    return {face,face==Face::Facade?start.z:start.x,start.y};
+}
+inline void deckBend(const Build& b,Wire& wire,int i,double y)
+{
+    if(b.panelSite(i)==Site::Balcony && deckToWall(b))
+        wire.add({b.balconyFront()+5.,y,b.balconyDeck()+3.});
+}
+
 #include "SolarBranches.inl"
+
+// Stand-off of the drawn lead, display only. The paid route runs 3 cm off
+// the roof plane and 3 cm off the front wall. The tile rolls rise to
+// 1.35 cm at the toe of a course, boards and corner returns of a clad wall
+// to 1.65 cm: thin leads at 3 cm dipped between the rolls from a low
+// camera and sat in the cladding. A point of the route on the pitched roof
+// plane rises along the roof normal, one on the front wall moves out. Any
+// other point comes back as it is, and so does a point already moved.
+// Lengths, handles and saved routes keep the surveyed line.
+constexpr double leadRoofLift=.9, leadWallOut=1.;
+constexpr double tileCrest=1.35, claddingDepth=1.65;
+inline V stand(const Home& h,V q)
+{
+    if(h.slope>0. && q.x>=h.left-.01 && q.x<=h.right+.01)
+    {
+        const double tilt=h.slope*rad;
+        if(std::abs(q.z-h.roofZ(q.x)-3./std::cos(tilt))<.08)
+        {
+            const double toFront=q.x<h.ridge()?-1.:1.;
+            return q+V{toFront*std::sin(tilt)*leadRoofLift,0.,std::cos(tilt)*leadRoofLift};
+        }
+    }
+    if(std::abs(q.x-(h.front-3.))<.08 && q.z<=h.edgeZ-28.92)
+        return q+V{-leadWallOut,0.,0.};
+    return q;
+}
 
 inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
                  Strip::Search* search=nullptr,Strip::Visibility* visibility=nullptr,bool trunk=false)
@@ -911,8 +1128,8 @@ inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
     else
     {
         const auto start=w.points[w.size-1];
-        const Anchor begin{b.panelFace(i),b.panelSite(i)==Site::Wall?start.z:b.panelSite(i)==Site::Balcony?5.:start.x,start.y};
-        current=sheet.pin(begin);
+        deckBend(b,w,i,start.y);
+        current=sheet.pin(panelEntry(b,i,start));
     }
     w.add(sheet.point(current));
     const double offset=socketY(b,lead.port);
@@ -929,8 +1146,27 @@ inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
     const double y=lead.feed?lead.feed*(between?26.:47.)+station:offset;
     const auto entry=b.unitAt(x,y,73.);
     const auto foot=b.unitAt(x,y,0.);
-    const double height=std::min(unit.u+38.,b.limits(unit.face).hi);
+    const double height=std::min({unit.u+38.,b.limits(unit.face).hi,sheet.inletCeiling});
     Anchor last{unit.face,wall?height:foot.x,unit.v+(wall?offset:y)};
+    if(wall && target<0 && !pairedPV(b))
+    {
+        const int rack=b.stationForSlot(lead.port);
+        const double lift=b.hasACStore()?0.:packPitch(b.stationPack(rack))*b.stationPacks(rack);
+        // The wall turns level with the actual inlet. The last few cm on
+        // the bracket are the service loop, not a diagonal across the wall.
+        V input=terminal(b,lead.port,lift);
+        if(solix(b))
+        {
+            const SolixPort port{b.stationUnit(rack),b.localInput(lead.port),rack,0,b.stationOffset(rack)};
+            input=port.seat(b,0,0.,lift);
+        }
+        last.u=std::min({input.z,b.limits(unit.face).hi,sheet.inletCeiling});
+        if(sideEntry(b))
+        {
+            const double axis=unit.v+b.stationOffset(rack);
+            last.v=axis+std::copysign(sideLane,input.y-axis);
+        }
+    }
     // A paid pre-levelling rack could sit within 28 cm of a roof edge.
     // Validate its original cable entry until a supported point is chosen.
     if(b.legacyEquipment && b.solarbankMax() && b.inclination(unit.face)!=0.)
@@ -941,7 +1177,7 @@ inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
     if(target>=0)
     {
         const auto p=b.wireStart(target);
-        last={b.panelFace(target),b.panelSite(target)==Site::Wall?p.z:b.panelSite(target)==Site::Balcony?5.:p.x,p.y};
+        last=panelEntry(b,target,p);
     }
     bool inside=false;
     for(int k=0;k<=lead.bends;++k)
@@ -968,17 +1204,28 @@ inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
             continue;
         }
         if(inside) { w.valid=false; return w; }
-        const Pin next=sheet.pin(to);
+        const Pin next=k<lead.bends?sheet.waypoint(to):sheet.pin(to);
         if(!sheet.connect(w,current,next,search,visibility)) { w.valid=false; return w; }
         current=next;
     }
-    if(target>=0) { w.add(b.wireStart(target)); return w; }
-    if(b.solarbankMax() || Sun500::supports(b.unit) || b.unit==Flow2400::id)
+    if(target>=0)
+    {
+        deckBend(b,w,target,b.wireStart(target).y);
+        w.add(b.wireStart(target));
+        return w;
+    }
+    if(b.solarbankMax() || Sun500::supports(b.unit) || b.unit==Flow2400::id ||
+       (wall && !pairedPV(b) && solix(b)))
     {
         // The final three points price the flexible lead. SolixTail draws
         // that section in the installed scene and follows any added stores.
-        const SolixPort port{b.unit,b.localInput(lead.port),0,0,0.};
-        const double sign=port.onRight()?-1.:1.;
+        const int rack=b.stationForSlot(lead.port);
+        const SolixPort port{b.stationUnit(rack),b.localInput(lead.port),rack,0,b.stationOffset(rack)};
+        if(wall)
+        {
+            const double level=std::max(sheet.inletFloor,b.unitPos().z+4.35);
+            sheet.trace(w,current,sheet.pin({Face::Facade,level,last.v}));
+        }
         if(b.solarbankMax())
         {
             // Enter the PV clips outside the rear anti-tip posts. A wall
@@ -986,7 +1233,7 @@ inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
             const double lane=-38.4;
             if(wall)
             {
-                w.add(b.unitAt(18.35,-18.-port.pin*1.55,4.35));
+                w.add(b.unitAt(18.35,last.v-unit.v,4.35));
                 w.add(b.unitAt(18.35,lane,4.35));
             }
             else if(lead.feed>=0)
@@ -996,7 +1243,6 @@ inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
                 w.add(b.unitAt(back,lane,4.35));
             }
         }
-        else if(wall) w.add(b.unitAt(21.3,sign*(-20.4-port.pin*1.53),4.35));
         w.add(port.foot(b));
         // The last three points are replaced by the flexible tail at draw
         // time. Keep their surveyed length for current and saved orders.
@@ -1013,12 +1259,18 @@ inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
     {
         const auto jack=hmsTail(b,lead.port);
         const auto guide=jack.tie(b);
-        if(!wall) w.add(b.unitAt(5.6,guide.y-b.unitAnchor().v,3.8));
+        if(wall) w.add({guide.x,last.v,last.u});
+        else w.add(b.unitAt(5.6,guide.y-b.unitAnchor().v,3.8));
         w.add(guide);
         w.add(socket);
         return w;
     }
     if(!wall) w.add(entry);
+    else if(!pairedPV(b))
+    {
+        if(last.u+5.>sheet.inletCeiling) w.add({b.unitPos().x-3.,last.v,last.u});
+        else sheet.trace(w,current,sheet.pin({Face::Facade,last.u+5.,last.v}));
+    }
     if(b.groupedPV() && !tail(b,lead.port)) w.add(b.unitAt(5.,offset,75.));
     else w.add(b.unitAt(-3.,offset,73.));
     w.add(socket);
@@ -1039,7 +1291,11 @@ inline V Build::bendPoint(int i,int index) const
 {
     const auto a=lines[i].via[index];
     if(!has(a.face)) return {};
-    if(a.face==Face::Facade) return surface(a)+V{-3.,0.,0.};
+    if(a.face==Face::Facade)
+    {
+        const routing::Strip sheet(*this);
+        return sheet.point(sheet.waypoint(a));
+    }
     return surface(a)+V{0.,0.,3./std::cos(inclination(a.face)*rad)};
 }
 

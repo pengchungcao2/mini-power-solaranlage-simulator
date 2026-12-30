@@ -1,0 +1,3 @@
+"view","engine","width","height","camera_x_cm","camera_y_cm","camera_z_cm","pitch","yaw","hfov","items","wire_m","warmup_frames","sun_elevation_deg","sun_yaw_deg","missing_materials","median_ms","p95_ms","clipped_cumulative","exit","sha256"
+"west-2145","5.9.0-61469031+++UE5+Release-5.9","1920","1080","-1513.00","-1187.00","747.00","5.000","-46.721","56.00","0","32.709","121","-4.672","-46.721","","38.995","53.7765","0","natural","E7A623FCA2C39FE99D0F8DC4CAE4EF879275FFA2BBE5F93107697ABFC95D2530"
+"west-2330","5.9.0-61469031+++UE5+Release-5.9","1920","1080","-1513.00","-1187.00","747.00","5.000","-46.721","56.00","0","32.709","134","-14.884","-24.558","","41.373","53.5228","0","natural","8491B76D6A9E1BD54E652C9A18256667CF040497359BBFCBF57E14E05572D077"

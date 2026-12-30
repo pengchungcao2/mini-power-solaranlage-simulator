@@ -1,0 +1,72 @@
+#include "SolarAdvisor.h"
+#include "Async/Async.h"
+#include "HAL/PlatformFileManager.h"
+#include "HAL/PlatformFile.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <commdlg.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#pragma comment(lib,"Comdlg32.lib")
+#endif
+
+namespace solaradvice
+{
+void State::begin(const solar::Build& house)
+{
+    if(!ready()) return;
+    change(Screen::Busy);
+    revision=solar::contract::revision();
+    powerRevision=solar::powercontrol::revision();
+    pending=MakeShared<Job,ESPMode::ThreadSafe>();
+    const double price=solar::contract::price(),base=solar::contract::fixedAnnual(),feed=solar::contract::feedIn();
+    // No reference to the pawn, viewport, mutable tariff or save in the worker.
+    AsyncThread([work=pending,plan=house,wh=useCsv?csv.hourlyWh:profile.wh,
+                                      price,base,feed]()
+    {
+        work->result=solar::recommend::run(plan,wh,price,base,solar::baseBudget,10,feed,&work->progress);
+        work->done.store(true,std::memory_order_release);
+    },8*1024*1024,TPri_Normal);
+}
+
+bool State::poll()
+{
+    if(view!=Screen::Busy) return true;
+    if(!pending || !pending->done.load(std::memory_order_acquire)) return false;
+    filter();
+    showPicks();
+    return true;
+}
+
+void State::readFile(const FString& path)
+{
+    // Bypass packaged content roots only for this explicitly selected file.
+    preview={};
+    preview.error="Datei nicht lesbar oder zu groß";
+    change(Screen::File);
+    TUniquePtr<IFileHandle> source(FPlatformFileManager::Get().GetPlatformPhysical().OpenRead(*path));
+    if(!source) return;
+    const int64 size=source->Size();
+    if(size<1 || size>32*1024*1024) return;
+    TArray<uint8> bytes;
+    bytes.SetNumUninitialized(int32(size));
+    if(source->Read(bytes.GetData(),size))
+        preview=solar::usagecsv::parse(std::string_view(reinterpret_cast<const char*>(bytes.GetData()),size_t(size)));
+}
+
+void State::browse()
+{
+#if PLATFORM_WINDOWS
+    TArray<WCHAR> path;
+    path.SetNumZeroed(32768);
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize=sizeof(dialog);
+    dialog.hwndOwner=::GetActiveWindow();
+    dialog.lpstrFilter=L"CSV (*.csv)\0*.csv\0\0";
+    dialog.lpstrFile=path.GetData();
+    dialog.nMaxFile=path.Num();
+    dialog.Flags=OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_HIDEREADONLY;
+    if(::GetOpenFileNameW(&dialog)) readFile(FString(path.GetData()));
+#endif
+}
+}

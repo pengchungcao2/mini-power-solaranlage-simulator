@@ -7,6 +7,10 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/SaveGame.h"
 #include "SolarModel.h"
+#include "SolarTreeScale.h"
+#include "SolarStepHold.h"
+#include "InputCoreTypes.h"
+#include "SolarAuxiliary.h"
 #include "SolarLife.h"
 #include "SolarStartTime.h"
 #include "SolarTestBench.h"
@@ -100,11 +104,13 @@ struct FSolarExteriorStamp
 {
     solar::HouseDesign Design;
     solar::Site Site;
-    int32 Style,Height,Width,Depth,Pitch,Heading;
+    int32 Style,Height,Width,Depth,Pitch,Heading,GardenCut;
     bool Large,Empty,Edited;
+    // Scenery variant of the neighbourhood, set by ASolarSet::Environment.
+    int32 Scenery=0;
     explicit FSolarExteriorStamp(const solar::Build& B)
       :Design(B.design),Site(B.site),Style(B.homeStyle),Height(B.heightStep),
-       Width(B.widthStep),Depth(B.depthStep),Pitch(B.roofAngle),Heading(B.headingDeg),
+       Width(B.widthStep),Depth(B.depthStep),Pitch(B.roofAngle),Heading(B.headingDeg),GardenCut(B.gardenCut()),
        Large(B.large()),Empty(B.emptyLot),Edited(B.customEnvironment){}
     bool operator==(const FSolarExteriorStamp&) const=default;
 };
@@ -119,16 +125,20 @@ public:
     ASolarSet();
     bool EquipmentFinish=false;
     void Lighting();
+    FRotator SolarDirection() const;
     void LabProduct(const solar::Game& G);
     static FString MissingSurfaces();
     void TimeOfDay(const solar::Game& G,const solar::Life* Life=nullptr,bool InteriorShot=false,bool ServiceScene=false,
                    float Rain=0.f,float Flakes=0.f,float Overcast=0.f);
     void SeeThrough(bool Open);
+    // Miniatur shows a painted model: swaps the photographed finishes of this
+    // set for flat paint, and back for Wohnlicht.
+    void ApplyPicture();
     void SnowLayer(const solar::Build& B,double Cover);
     void FallingWater(const solar::Build& B,double Time,FVector Camera,float Rain,float Snow,bool Ice);
-    void SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast);
+    void SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast,float Sunset=0.f);
     void Apartment(const solar::Game& G,const solar::Life& Life,solar::Face Floor,bool Service=false);
-    void Interior(float Twilight);
+    void Interior(float Twilight,float Blue=0.f);
     void Driveway(const solar::Build& B,bool Home,bool Charging);
     void UpgradeScene(const ASolarPawn& Pawn);
     static void UpgradeCamera(const ASolarPawn& Pawn,FVector& Eye,FRotator& Look);
@@ -145,11 +155,11 @@ public:
     void Installation(const solar::Game& G,bool Cover=false,bool HidePVLeads=false);
     static bool StreamFreight();
     void Freight(const solar::Build& B,const solar::Order& Bill,double Progress,double Opening);
-    void MobilePanel(const solar::Build& B);
+    void MobilePanel(const solar::Build& B,int PanelIndex);
     void ACConnection(const solar::Game& G);
     void Hands(const solar::Game& G,FVector Eye,FRotator Look,double Phase,FTransform PanelPose,FTransform ToolPose);
     void LooseStone();
-    void Carriage(const solar::Build& B);
+    void Carriage(const solar::Build& B,int PanelIndex);
     void Driver();
     void CloseUp(const solar::Game& G);
 private:
@@ -186,9 +196,12 @@ private:
     TMap<int32,FLinearColor> DrySurface;
     int32 SurfaceKey=0,CloudKey=0;
     UPROPERTY() TMap<int32,TObjectPtr<UInstancedStaticMeshComponent>> Batches;
+    // The finish each batch was built with, kept while Miniatur paints over it.
+    UPROPERTY() TMap<int32,TObjectPtr<UMaterialInterface>> PhotoFinish;
+    TMap<int32,FLinearColor> PhotoDry;
+    int32 PictureBuilt=0;
     friend class FSolarPainter;
 };
-
 UCLASS()
 class SOLARWERK_API ASolarPawn : public APawn
 {
@@ -199,6 +212,7 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
+    void WorldGrade(struct FPostProcessSettings& Grade,bool Exterior) const;
     // Reflected offsets are 16-bit. Keep object references before large simulation buffers.
     UPROPERTY() TObjectPtr<USolarProgress> Save;
 private:
@@ -236,14 +250,22 @@ public:
     int CityChoice=-1;
     solarcity::Coordinates CityCoordinates;
     void CityInput(APlayerController* PC);
+    // Scenery of the neighbourhood: 0 village as built, 1 Lindenallee,
+    // 2 Streuobstwiese. Stored in the preferences file, never in a save.
+    int32 SurroundingsKind() const;
+    void ChooseSurroundings(int32 Kind);
     int32 Row=1, Choice=0;
     int32 Item=0, Award=0;
     int32 OrderDetail=-1;
     bool PlanHelp=false;
     const solar::PanelMotion* PanelMovement() const { return Dragging || Nudging?&PanelMove:nullptr; }
     bool CareerMode=false, SaveOk=true;
+    bool NextJobPrompt=false;
+    int NextJob() const { return CareerMode?Session.nextJob(Profile):-1; }
     bool AtTitle() const { return Front==Page::Home || (Front==Page::Wallet && WalletOrigin==Page::Home); }
     solar::Face PlanningFace=solar::Face::Auto;
+    bool Plan2D=false;
+    solar::packing::Result PlanCapacity{};
     int Arrival=0;
     int FreightBox=0, FreightRow=-1;
     bool ReviewingFreight() const { return FreightReturn>0. && Session.opening>=4.; }
@@ -308,16 +330,36 @@ public:
     void CloseLab();
     int LabStation[3]{},LabDirty=7,LabDrag=-1,LabLight=-999;
     bool LabDevice=false,LabStats=false,LabAdvanced=false,LabSetup=false,LabJumped=false;
+    // Comparison only, never saved: data sheet page, charging strategy of
+    // each column (0 solar, 1 daily window, 2 planned by price) and the window.
+    int LabSheetPage=0,LabStrategy[3]{2,2,2};
+    int LabWindowFrom=12,LabWindowUntil=15;
+    // Bilanz, never saved: 0 the tariff table, 1 the two weather years.
+    int LabBalancePage=0;
     double LabPrice=-1.;
     double LabYaw=0.,LabPitch=0.,LabZoom=1.,LabWait=0.;
+    // Scroll offset of the quoted comparison. Never saved; zero on entry and exit.
+    float PairLift=0.f;
     FVector2D LabPointer{0.,0.};
-    void LabView(bool Device);
+    bool LabPlan=false,LabBlueprint=false;
+    int32 LabFloor=0;
+    void LabView(bool Device,bool Plan=false,bool Blueprint=false);
     double EnvYaw=-90., EnvPitch=64., EnvZoom=1., EnvGrabZ=0.;
     FVector2D EnvCenter{}, EnvPointer{}, EnvOffset{};
     int EnvGrip=0;
+    solar::TreeScale TreeSizing;
+    solar::StepHold ParameterHold,KeyHold;
+    FKey TreeSizeKey;
     FString EnvNote;
     int TigoPanel=0;
     bool TigoConfirm=false, UpgradeComparing=false;
+    // The comparison opens on the two 3D views. Set when they could not be
+    // prepared, so the figures alone are shown instead of asking each frame.
+    bool UpgradePairFailed=false;
+    // First page of Optimieren: the ways to change the system (SolarUpgradeWays.inl).
+    bool UpgradeGuide=false;
+    solar::auxiliary::Choice AuxiliaryChoice{};
+    bool AuxiliaryOpen=false;
     int UpgradeChoice=0, UpgradeSpot=-1;
     int UpgradePlan=0, UpgradePanelSlot=0;
     bool BranchDraft=false;
@@ -359,13 +401,17 @@ public:
     int32 WeatherFX=0;
     int32 ActiveWeather() const { return Life.weatherHours()>0.?int32(Life.weatherTest()):WeatherFX; }
     bool WholeHouse=false;
-    bool YardTop=false;
+    bool YardTop=false,YardInstall=false,YardBlueprint=false;
+    int32 RoomMap=0;
+    float YardPlanWidth=1000.f;
     int32 YardGrip=0;
     FVector2D YardLast=FVector2D::ZeroVector, YardPan=FVector2D::ZeroVector;
     double LensMix=0., YardTurn=0.,YardLift=0., YardZoom=1.;
     void SetYardView(int32 Mode)
     {
-        WholeHouse=Mode==1; YardTop=Mode==2;
+        const bool AlreadyFlat=YardTop;
+        WholeHouse=Mode==1; YardTop=Mode==2 || Mode==4; YardInstall=Mode==3; YardBlueprint=Mode==4;
+        if(AlreadyFlat && YardTop) { YardGrip=0; return; }
         YardTurn=YardLift=0.; YardZoom=1.; YardGrip=0;
         YardPan=FVector2D::ZeroVector;
     }
@@ -463,7 +509,7 @@ private:
     solar::PanelMotion PanelMove{};
     FVector DragPoint=FVector::ZeroVector, DragNormal=FVector::UpVector;
     solar::Anchor DragOffset{};
-    double PlanZoom=1., PlanOrbit=0., PlanAngle=0.;
+    double PlanZoom=1., PlanOrbit=0., PlanAngle=0., PlanSpan=0.;
     FVector ZoomCenter=FVector::ZeroVector;
     double Heading=0., Elevation=0., Phase=0., Orbit=0.;
     double WalkPhase=0., Bob=0.;
@@ -479,7 +525,7 @@ private:
     bool StartTour();
     void TickTour(APlayerController* PC);
     void SetFunds(int Cents);
-    int32 CaptureIndex=-1, CaptureLimit=0, StableFrames=0;
+    FString CaptureLabel; int32 CaptureGroup=0, CaptureIndex=-1, CaptureLimit=0, StableFrames=0;
     float CaptureFov=0.f;
     float CaptureFocus=0.f, ArrayFocus=0.f;
     double CaptureStart=0., ReadySince=0.;
@@ -493,7 +539,7 @@ private:
     void ReadProgress();
     void StoreProgress();
     void ExportTourProject();
-    void ResetMenu();
+    void ResetMenu(int Job=-1);
     void StartLevel(const solar::Farm* Resume=nullptr);
     void Focus();
     bool DirectHouse=false, StudioRoomDirty=true, StudioFacadeDirty=true, StudioReverse=false;
@@ -508,9 +554,11 @@ private:
     void PrepareCrew();
     void ClearFreight();
     void EditEnvironment(APlayerController* PC);
+    bool ScaleTreeInput(APlayerController* PC,float X,float Y,bool Cursor,bool View,bool DraftMode);
     void Animate();
     void Message(const TCHAR* What);
     void Config(APlayerController* PC);
+    int RepeatStep(APlayerController* PC,int Arrow,int MaxJump=1);
     void Design(APlayerController* PC,double Dt);
     void FramePlan(solar::Face Face);
     void PlanningCamera();
@@ -535,6 +583,15 @@ private:
     void LanguageChip(const solarfront::Rect& Bounds,int Language,bool Focused);
     void DrawFace(float X,float Y,const FString& Value,float Height,const FLinearColor& Tint,
                   float Width,bool Center,int Weight);
+    float FaceWidth(const FString& Value,float Height,int Weight);
+    // Extra letter spacing of the next captions, in 1/1000 em. Small upper-case labels.
+    int32 FaceTracking=0;
+    void HandsetStatus(float Right,float Mid,float Size,const FLinearColor& Tint,const FLinearColor& Back,bool Wifi,float Charge);
+    FString Local(const FString& Value);
+    void HomeSheet(const ASolarPawn& Pawn);
+    void ArrayMap(const solar::Build& B,bool Technical,float X,float Y,float W,float H,float Zoom=1.f,
+                  float PanX=0.f,float PanY=0.f,float Interior=0.f,float FocusX=0.f,float FocusY=0.f);
+    void FloorView(const solar::Build& B,const solar::Life* L,solar::Face Floor,bool Technical,float X,float Y,float W,float H);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> FlowDay;
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> FlowNight;
     void Box(float X, float Y, float W, float H, const FLinearColor& Color);
@@ -555,6 +612,7 @@ private:
     void InvestmentPanel(const ASolarPawn& Pawn);
     void UpgradeReturns(const ASolarPawn& Pawn);
     void UpgradeComparison(const ASolarPawn& Pawn);
+    void UpgradeFigures(const ASolarPawn& Pawn,double GainBefore,double GainAfter,int OfferBefore,int OfferAfter);
     void OptimizerReturns(const ASolarPawn& Pawn,const solar::TigoOffer& Offer);
     void ApplianceReturns(const ASolarPawn& Pawn);
     void StartTimePanel(const ASolarPawn& Pawn);

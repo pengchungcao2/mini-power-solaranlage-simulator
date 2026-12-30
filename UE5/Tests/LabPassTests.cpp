@@ -1,4 +1,5 @@
 #include "../Source/Solarwerk/SolarTestBench.h"
+#include "../Source/Solarwerk/SolarTrialAC.h"
 #include "../Source/Solarwerk/SolarEconomics.h"
 #include <cassert>
 #include <cstdio>
@@ -133,8 +134,16 @@ static void products(int panels)
         const int initialAC=std::min(TestBench::acStandard,maximum);
         assert(b.acLimitW()==initialAC && b.storage()==model.wh && result.wh==model.wh);
         assert(!t->canBattery(1) && !t->setBattery(1,1,1));
-        const bool hasTest=model.roundTrip>0.;
-        assert((result.cycle.source==TestBench::StorageCycle::LabReference)==hasTest && result.ac==initialAC);
+        const auto calibration=b.spec().storage;
+        const bool hasTest=model.roundTrip>0. && !calibration.count;
+        assert(result.cycle.calibrated==bool(calibration.count));
+        if(calibration.count)
+        {
+            assert(result.cycle.source==TestBench::StorageCycle::LabReference);
+            assert(std::abs(result.cycle.roundTrip-storagecycle::roundTrip(calibration,500.))<1.e-10);
+            assert(std::string_view(result.cycle.reference)==(model.coupling==1?"AC":"PV"));
+        }
+        assert((result.cycle.source==TestBench::StorageCycle::LabReference)==bool(hasTest || calibration.count) && result.ac==initialAC);
         if(hasTest) assert(std::abs(result.cycle.roundTrip-model.roundTrip*.01)<1.e-10 &&
                             *result.cycle.reference && result.cycle.reference==model.reference);
         assert(result.pv>0. && std::isfinite(result.saved) && t->columns[0].pv==originalPV);
@@ -158,11 +167,18 @@ static void products(int panels)
                 assert(!spec.dcChargeW && b.unit==t->originalSetup().unit && spec.batteryLimitW==model.ac &&
                        std::abs(result.pv-originalPV)<1.e-8);
             else assert(spec.dcChargeW>0. && (model.coupling!=2 || spec.batteryLimitW==model.ac));
-            const double leg=result.cycle.oneWay();
-            assert(std::abs(t->live(1).stored-result.startWh-1000.*(result.charge*leg-result.discharge/leg))<1.e-5);
+            const auto& trial=t->live(1);
+            assert(std::abs(trial.stored-result.startWh-trial.acceptedWh+trial.withdrawnWh)<1.e-5);
+            if(!calibration.count && !calibration.thermal)
+            {
+                const double leg=result.cycle.oneWay();
+                assert(std::abs(trial.stored-result.startWh-1000.*(result.charge*leg-result.discharge/leg))<1.e-5);
+            }
             const auto used=result.used;
             t->togglePractice();
-            assert(result.cycle.source==TestBench::StorageCycle::Standard && t->columns[0].pv==originalPV);
+            assert(result.cycle.calibrated==bool(calibration.count));
+            assert(result.cycle.source==(calibration.count?TestBench::StorageCycle::LabReference:
+                TestBench::StorageCycle::Standard) && t->columns[0].pv==originalPV);
             t->togglePractice();
             assert(std::abs(result.used-used)<1.e-8);
         }
@@ -193,8 +209,66 @@ static void products(int panels)
     assert(t->restore(1) && !t->setup(1).labModel() && t->renderSource(1)==0);
 }
 
+static void acTrialHosts()
+{
+    auto bench=std::make_unique<TestBench>();
+    auto home=std::make_unique<Life>();
+    Career profile;
+    profile.restoreEquipment((1<<Career::brandPass)|(1<<Career::hallPass),-1);
+    bench->setLabPasses(profile);
+    int total=0;
+    for(int id=0;id<deviceCount;++id)
+    {
+        Build original{Site::Garden};
+        original.unit=id;
+        if(!original.microPV())
+        {
+            for(const auto& model:labModels)if(model.coupling==1)
+                assert(!TestBench::fitsLabModel(original,model));
+            continue;
+        }
+        original.panel=original.nep()?3:0;
+        original.count=original.inputs();
+        original.resetPose();
+        assert(!trialac::connected(original) && !trialac::offset(original));
+        bench->open(original,Policy::Self,*home,false,0,original.count,0,1);
+        int seen=0;
+        for(int i=1;i<bench->choices();++i)
+        {
+            assert(bench->cycle(0,1));
+            const auto& b=bench->setup(0);
+            const auto* trial=b.labModel();
+            if(!trial || trial->coupling!=1){assert(!trialac::connected(b));continue;}
+            assert(!trial->inputs && b.unit==id && trialac::connected(b));
+            const int side=trialac::offset(b);
+            assert(std::abs(side)>=acrack::pitch && trialac::clear(b,side));
+            if(b.dualHMS())assert(std::abs(side-b.stationOffset(1))>=98.);
+            for(int j=0;j<b.count;++j)
+            {
+                const int port=b.lines[j].port;
+                assert(port==original.lines[j].port);
+                const auto jack=routing::hmsTail(b,port);
+                const auto source=routing::hmsTail(original,port);
+                for(int pole:{-1,1})
+                    assert((jack.at(b,pole)-source.at(original,pole)).size()<1.e-6);
+            }
+            auto portrait=b;
+            portrait.count=0;
+            assert(!trialac::connected(portrait) && trialac::offset(portrait)==0);
+            ++seen;
+        }
+        assert(seen==std::count_if(std::begin(labModels),std::end(labModels),
+            [](const LabModel& m){return m.coupling==1;}));
+        total+=seen;
+    }
+    assert(total>=14);
+    std::printf("PASS %d AC trial cabinets retain original microinverters and PV terminals\n",total);
+}
+
 int main()
 {
-    wallet(); menus(); products(1); products(2);
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
+    wallet(); menus(); products(1); products(2); acTrialHosts();
     std::puts("Lab passes, legacy credits and private equipment trials passed.");
 }

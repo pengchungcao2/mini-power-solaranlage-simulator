@@ -1,0 +1,21 @@
+cap=4838.4000 W=1200.00 busW=800.00 outW=800.00 pv=0.00 temp=1 indoor=0
+aWATTar-base cost 867.374051 bought 3200.0000 ACin 0.0000 ACout 0.0000 ACbuy 0.0000 ACvalue 0.0000 ct 0.000->0.000 pvIn 0.000 pvOut 0.000 cycles 0.00 over 0 active 0 multi 0 soc 0.00 0.00
+aWATTar-smart cost 816.504045 bought 3361.6376 ACin 669.8802 ACout 508.2426 ACbuy 109.7574 ACvalue 160.6274 ct 16.385->31.604 pvIn 0.000 pvOut 0.000 cycles 111.54 over 102 active 236 multi 7 soc 0.00 0.00
+aWATTar24 cost 816.967660 bought 3360.3161 ACin 664.5209 ACout 504.2048 ACbuy 109.0813 ACvalue 159.4877 ct 16.415->31.632 pvIn 0.000 pvOut 0.000 cycles 110.65 over 98 active 237 multi 8 soc 0.00 0.00
+aWATTar48 cost 816.503262 bought 3361.6377 ACin 669.8803 ACout 508.2426 ACbuy 109.7566 ACvalue 160.6274 ct 16.385->31.604 pvIn 0.000 pvOut 0.000 cycles 111.54 over 102 active 236 multi 7 soc 0.00 0.00
+aWATTar base=867.374051 smart=816.504045 saved=50.870006 loss=161.637582 RTE=0.75871 24h=50.40639 48h=50.87079
+aWATTarFlex-base cost 883.074096 bought 3200.0000 ACin 0.0000 ACout 0.0000 ACbuy 0.0000 ACvalue 0.0000 ct 0.000->0.000 pvIn 0.000 pvOut 0.000 cycles 0.00 over 0 active 0 multi 0 soc 0.00 0.00
+aWATTarFlex-smart cost 807.957031 bought 3416.1011 ACin 869.0018 ACout 652.9008 ACbuy 139.7579 ACvalue 214.8750 ct 16.083->32.911 pvIn 0.000 pvOut 0.000 cycles 143.68 over 71 active 300 multi 75 soc 0.00 0.00
+aWATTarFlex24 cost 808.479227 bought 3414.4322 ACin 862.4966 ACout 648.0644 ACbuy 138.9417 ACvalue 213.5366 ct 16.109->32.950 pvIn 0.000 pvOut 0.000 cycles 142.60 over 66 active 300 multi 75 soc 0.00 0.00
+aWATTarFlex48 cost 807.946611 bought 3416.1816 ACin 869.2450 ACout 653.0633 ACbuy 139.7886 ACvalue 214.9161 ct 16.082->32.909 pvIn 0.000 pvOut 0.000 cycles 143.72 over 71 active 300 multi 75 soc 0.00 0.00
+aWATTarFlex base=883.074096 smart=807.957031 saved=75.117065 loss=216.101053 RTE=0.75132 24h=74.59487 48h=75.12749
+Normal-base cost 1022.450332 bought 3200.0000 ACin 0.0000 ACout 0.0000 ACbuy 0.0000 ACvalue 0.0000 ct 0.000->0.000 pvIn 0.000 pvOut 0.000 cycles 0.00 over 0 active 0 multi 0 soc 0.00 0.00
+Normal-smart cost 984.163872 bought 3318.6323 ACin 522.4039 ACout 403.7716 ACbuy 110.4652 ACvalue 148.7517 ct 21.146->36.841 pvIn 0.000 pvOut 0.000 cycles 87.03 over 38 active 221 multi 2 soc 0.00 0.00
+Normal24 cost 984.380080 bought 3317.7466 ACin 519.2622 ACout 401.5157 ACbuy 109.9014 ACvalue 147.9717 ct 21.165->36.853 pvIn 0.000 pvOut 0.000 cycles 86.50 over 37 active 221 multi 2 soc 0.00 0.00
+Normal48 cost 984.163872 bought 3318.6323 ACin 522.4039 ACout 403.7716 ACbuy 110.4652 ACvalue 148.7517 ct 21.146->36.841 pvIn 0.000 pvOut 0.000 cycles 87.03 over 38 active 221 multi 2 soc 0.00 0.00
+Normal base=1022.450332 smart=984.163872 saved=38.286460 loss=118.632348 RTE=0.77291 24h=38.07025 48h=38.28646
+Modul3-base cost 1045.098968 bought 3200.0000 ACin 0.0000 ACout 0.0000 ACbuy 0.0000 ACvalue 0.0000 ct 0.000->0.000 pvIn 0.000 pvOut 0.000 cycles 0.00 over 0 active 0 multi 0 soc 0.00 0.00
+Modul3-smart cost 977.029963 bought 3380.1545 ACin 752.8923 ACout 572.7378 ACbuy 153.3107 ACvalue 221.3797 ct 20.363->38.653 pvIn 0.000 pvOut 0.000 cycles 124.24 over 40 active 292 multi 41 soc 0.00 0.00
+Modul324 cost 977.244057 bought 3379.6259 ACin 750.7859 ACout 571.1600 ACbuy 152.9916 ACvalue 220.8465 ct 20.378->38.666 pvIn 0.000 pvOut 0.000 cycles 123.89 over 39 active 292 multi 41 soc 0.00 0.00
+Modul348 cost 977.029963 bought 3380.1545 ACin 752.8923 ACout 572.7378 ACbuy 153.3107 ACvalue 221.3797 ct 20.363->38.653 pvIn 0.000 pvOut 0.000 cycles 124.24 over 40 active 292 multi 41 soc 0.00 0.00
+Modul3 base=1045.098968 smart=977.029963 saved=68.069005 loss=180.154489 RTE=0.76072 24h=67.85491 48h=68.06900

@@ -2,8 +2,9 @@
         // the movable versions in the furniture catalogue. Local -X is front.
         auto DoubleBed=[&]()
         {
+            const double BaseZ=Custom?0.:.32;
             for(double S:{-1.,1.}) for(double T:{-1.,1.})
-                Block(88.*S,69.*T,9.,8.,8.,18.,Timber);
+                Block(88.*S,69.*T,(18.+BaseZ)*.5,8.,8.,18.-BaseZ,Timber);
             Block(0.,0.,21.,205.,159.,23.,Timber);
             Block(99.,0.,53.,9.,159.,99.,Oak);
             for(int K=0;K<11;++K) Block(93.,-70.+14.*K,67.,6.,12.8,63.,Forest);
@@ -25,7 +26,8 @@
             Block(4.,0.,103.,69.,158.,206.,Timber);
             for(int K=0;K<3;++K)
             {
-                Block(-33.,-52.+52.*K,106.,4.,50.8,191.,K==1?Oat:Linen);
+                Block(-33.,-52.+52.*K,106.,5.,50.8,191.,K==1?Oat:Linen);
+                for(double Z:{83.,119.}) Block(-35.75,-36.+52.*K,Z,.5,2.,2.,Brass);
                 Block(-38.,-36.+52.*K,101.,4.,2.,45.,Brass);
             }
         };
@@ -39,8 +41,10 @@
                 Turn=Axis*FRotator(0.,Angle,0.).Quaternion();
             };
             Frame(847.,-443.,-90.);
-            Block(-19.,0.,.16,245.,245.,.32,Linen);
-            for(int K=0;K<4;++K) Block(-134.+K*3.,0.,.36,1.5,238.,.08,Forest);
+            // End the rug just beyond the frame, short of the bedside
+            // cabinet. On the other floor the entire suite is mirrored.
+            Block(0.,0.,.16,212.,166.,.32,Linen);
+            for(int K=0;K<3;++K) Block(-105.+K,0.,.36,.55,160.,.08,Forest);
             DoubleBed();
             Frame(1044.,-298.);
             Wardrobe();

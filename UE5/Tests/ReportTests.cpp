@@ -1,5 +1,7 @@
 #include "../Source/Solarwerk/SolarReport.h"
 #include "../Source/Solarwerk/SolarModel.h"
+#include "../Source/Solarwerk/SolarAuxiliary.h"
+#include "PVLegacyCases.h"
 #include "../Source/Solarwerk/SolarPdf.inl"
 #include <cassert>
 #include <cstdio>
@@ -8,7 +10,7 @@
 using namespace solar;
 namespace
 {
-void start(Game& g,Life& l,int unit,int panels,int heading=0,Site site=Site::Tile,bool planned=false)
+void start(Game& g,Life& l,int unit,int panels,int heading=0,Site site=Site::Tile,bool planned=false,Face rack=Face::Auto)
 {
     g.cfg.assignJob(int(site));
     g.cfg.count=panels;
@@ -26,12 +28,25 @@ void start(Game& g,Life& l,int unit,int panels,int heading=0,Site site=Site::Til
         assert(edit.valid(g.cfg));
     }
     g.plan(true);
+    if(rack!=Face::Auto)
+    {
+        // These coverage cases need the original long AC route. New
+        // automatic plans deliberately try the nearest supplied cable.
+        assert(rack==Face::Roof || rack==Face::Ground);
+        g.cfg.mount=rack==Face::Roof?Anchor{Face::Roof,516.,-460.}:Anchor{Face::Ground,g.cfg.house().front-85.,0.};
+        assert(g.cfg.layoutOK() && g.cfg.wireLength()>0.);
+    }
     if(planned)
     {
         g.cfg.addBend(0);
         assert(g.cfg.lines[0].bends==1 && g.cfg.wireLength()>0.);
     }
-    assert(g.reviewOrder() && g.approveOrder());
+    if(pvlegacy::overCurrent(g.cfg))
+    {
+        pvlegacy::reviewOld(g);
+        pvlegacy::deliverOld(g);
+    }
+    else assert(g.reviewOrder() && g.approveOrder());
     g.tick(freightSeconds);
     for(int i=0;i<4;++i) { assert(g.openBox()); g.tick(boxSeconds); }
     assert(g.beginInstallation());
@@ -171,7 +186,7 @@ void credits()
 {
     Game g;
     Life l;
-    start(g,l,1,4);
+    start(g,l,1,4,0,Site::Tile,false,Face::Roof);
     int swap=-1;
     for(int i=0;i<g.upgradeCount();++i)
     {
@@ -186,11 +201,14 @@ void credits()
     }
     assert(swap>=0 && g.setUpgradePacks(swap,2,2));
     const auto combined=g.upgradeOffer(swap);
-    assert(combined.extraCents==195800 && combined.dueCents==devicePrices[4]+195800-11450);
+    assert(combined.extraCents==195800 && combined.bought15() && combined.cableCents==3790);
+    assert(combined.dueCents==149890+195800+3790-10950);
     assert(g.orderUpgrade(swap));
     for(int i=0;i<50 && g.upgrade.phase!=UpgradePhase::Done;++i) assert(g.nextUpgrade(l));
     const auto value=report::pdf(g,l);
-    assert(value.find("Gutschrift f")!=std::string::npos && value.find("-114,50")!=std::string::npos);
+    assert(value.find("AC-Leitung zum Haus / 15 m")!=std::string::npos && value.find("37,90")!=std::string::npos);
+    assert(value.find("Gutschrift f")!=std::string::npos && value.find("-109,50")!=std::string::npos);
+    assert(value.find("1.498,90")!=std::string::npos);
     assert(value.find("Hoymiles HMS-1600")!=std::string::npos && value.find("Anker SOLIX Smart Meter")!=std::string::npos);
     assert(value.find("G1 / Anker SOLIX BP5000")!=std::string::npos &&
            value.find("979,00")!=std::string::npos && value.find("1.958,00")!=std::string::npos);
@@ -222,6 +240,37 @@ void mixedSites()
     save(data,"Standorte.pdf");
     std::puts("Roof and rotated garden array OK");
 }
+void independentCircuits()
+{
+    Game g;
+    Life l;
+    start(g,l,2,4,0,Site::Tile,false,Face::Ground);
+    auto add=[&](int unit,int ac)
+    {
+        const auto plan=auxiliary::plan(g,{2,1,unit,ac},&l);
+        assert(plan.ready() && auxiliary::install(g,l,plan.order));
+        return plan.order.dueCents;
+    };
+    const int first=add(0,0);
+    const int second=add(3,0);
+    const int third=add(3,1);
+    assert(g.upgrade.spentCents==first+second+third);
+    const auto data=report::pdf(g,l);
+    const auto both=data.find("Balkonkraftwerk und AC-Speicher");
+    const auto head=data.find("Balkonkraftwerk",both+1);
+    const auto ac=data.find("AC-Speicher am Hausnetz",head+1);
+    const auto total=data.find("Investition nach Gutschriften",ac);
+    assert(both<head && head<ac && ac<total && total!=std::string::npos && data.find("G0 / ")==std::string::npos);
+    assert(data.find("AIKO A480",both)<head && data.find("Hoymiles HMS-800",both)<head);
+    assert(data.find("EcoFlow STREAM AC 5000",both)<head && data.find("EcoFlow STREAM AC 5000",head)>total);
+    assert(data.find("Zendure SolarFlow 800",head)<ac && data.find("AB3000X",ac)<total);
+    assert(data.find("AIKO A480",head)>total && data.find("Zendure SolarFlow 800",ac)>total);
+    assert(data.find(report::paper::num(g.cfg.householdWp()*.001)+" kWp installiert")!=std::string::npos);
+    assert(data.find("1.600 W")!=std::string::npos && data.find(report::paper::num(g.cfg.totalStorage()*.001,3)+" kWh")!=std::string::npos);
+    assert(data.find(report::paper::num(.01*(g.receipt.total+first+second+third)),total)!=std::string::npos);
+    save(data,"Balkonkraftwerk.pdf");
+    std::puts("Independent PV and shared AC: joint bill, two swaps, original prices and total capacity OK");
+}
 void acRetrofit()
 {
     const char* names[]={"EcoFlow STREAM AC 5000","AB3000X","SolarFlow 2400 AC+","Solarbank Max AC"};
@@ -231,14 +280,29 @@ void acRetrofit()
     {
         Game g;
         Life l;
-        start(g,l,1,2);
+        start(g,l,1,2,0,Site::Tile,false,Face::Roof);
         const int index=g.upgradeCount()-acStoreCount+id;
         if(id) assert(g.switchUpgradeMeter(index));
         if(id==solarbankMaxAC)
         {
             assert(g.setUpgradePacks(index,bp7000Pack,2));
+            // The original roof position with two BP7000 packs has a
+            // 15.165 m AC route. A rejected offer must not produce a PDF.
+            auto blocked=g.cfg;
+            blocked.acStore=id;
+            blocked.acStoreOffset=g.upgradeOffer(index).acStoreOffset;
+            blocked.pack=bp7000Pack;
+            blocked.packs=2;
+            assert(blocked.acStoreLead(blocked.outletAnchor()).shortenCm()==17);
+            assert(!g.acStoreFits(index,&l) && report::materials(g,l,index).empty());
+            const int balance=g.balanceCents;
+            assert(!g.orderUpgrade(index,&l) && g.balanceCents==balance);
+            g=Game{}; l=Life{};
+            start(g,l,1,2,0,Site::Tile,false,Face::Ground);
+            assert(g.switchUpgradeMeter(index) && g.setUpgradePacks(index,bp7000Pack,2));
             const auto draft=report::materials(g,l,index);
-            for(const auto* line:{"Solarbank Max AC","AC / Anker SOLIX BP7000","1.489,00","1.266,34","2.532,68","4.021,68"})
+            assert(g.upgradeOffer(index).bought15() && g.upgradeOffer(index).dueCents==405958);
+            for(const auto* line:{"Solarbank Max AC","AC / Anker SOLIX BP7000","1.489,00","1.266,34","2.532,68","AC-Leitung am Speicher / 15 m","37,90","4.059,58"})
                 assert(draft.find(line)!=std::string::npos);
             assert(g.setUpgradePacks(index,bp7000Pack,0));
         }
@@ -265,7 +329,9 @@ void acRetrofit()
             const auto expanded=report::pdf(g,l);
             assert(expanded.find("14,000 kWh")!=std::string::npos && expanded.find("BP7000")!=std::string::npos);
             assert(expanded.find("1.489,00")!=std::string::npos && expanded.find("1.266,34")!=std::string::npos);
-            assert(expanded.find("Gutschrift f")==std::string::npos && g.upgrade.spentCents==275534);
+            const auto accessory=expanded.find("AC-Leitung am Speicher / 15 m");
+            assert(accessory!=std::string::npos && expanded.find("37,90")!=std::string::npos);
+            assert(expanded.find("Gutschrift f")==std::string::npos && g.upgrade.spentCents==275534+3790);
             save(expanded,"MaxAC-BP7000.pdf");
         }
     }
@@ -339,7 +405,7 @@ void trialWeather()
 }
 int main()
 {
-    mapReport(); house(); maximum(); credits(); mixedSites(); acRetrofit(); trialWeather();
+    independentCircuits(); mapReport(); house(); maximum(); credits(); mixedSites(); acRetrofit(); trialWeather();
     {
         Game studio;
         Life home;

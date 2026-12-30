@@ -2,7 +2,7 @@
 
 #include "SolarFront.h"
 #include "SolarHouseControls.h"
-#include "SolarLife.h"
+#include "SolarFloorPlacement.h"
 #include "GameFramework/PlayerController.h"
 #include <array>
 
@@ -154,18 +154,7 @@ inline bool pointAtFloor(APlayerController* pc,const solar::Build& b,solar::Life
     if(!ray(pc,x,y,origin,direction) || direction.Z>=-.001) return false;
     const auto base=b.surface({d.floor,b.house().front,0.});
     const FVector p=origin+direction*((base.z-origin.Z)/direction.Z);
-    const double u=p.X-base.x,v=p.Y-base.y;
-    d.x=std::round(u/5.)*5.;
-    d.y=std::round(v/5.)*5.;
-    // Snap the original item back into its exact niche, keeping the countertop
-    // and the underside of built-in machines at their proper elevations.
-    if(!b.design.custom && room.slot<solar::roomDefaults && d.floor==solar::livingFloor(b) &&
-       std::abs(u-d.model().x)<d.model().depth*.5 && std::abs(v-d.model().y)<d.model().width*.5)
-    {
-        d.x=d.model().x;
-        d.y=d.model().y;
-        d.turn=0;
-    }
+    pointAtFloor(b,room,p.X-base.x,p.Y-base.y);
     return true;
 }
 }

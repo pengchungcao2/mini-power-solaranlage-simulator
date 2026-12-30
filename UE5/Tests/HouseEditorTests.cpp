@@ -1,6 +1,8 @@
 #include "../Source/Solarwerk/SolarModel.h"
+#include "../Source/Solarwerk/SolarStepHold.h"
 #include "../Source/Solarwerk/SolarExterior.h"
 #include "../Source/Solarwerk/SolarInteriorFinish.h"
+#include "../Source/Solarwerk/SolarFloorPlacement.h"
 #include <cassert>
 #include <cstdio>
 #include <cwchar>
@@ -31,6 +33,7 @@ struct FMath
     static float Min(float a,float b){return std::min(a,b);}
     static double Min(double a,double b){return std::min(a,b);}
     static float Max(float a,float b){return std::max(a,b);}
+    static double Max(double a,double b){return std::max(a,b);}
 };
 namespace EKeys
 {
@@ -56,7 +59,15 @@ struct Names
 }
 namespace solarui
 {
-constexpr int Sub=1,Ink=2,Mint=3,Gold=4,Snow=5,Soft=6,Edge=7,Panel=8,Teal=9,Warn=10;
+constexpr int Sub=1,Ink=2,Mint=3,Soft=6,Edge=7,Panel=8,Teal=9,Warn=10,OnAccent=11,OnFill=13;
+struct FLinearColor
+{
+    float R,G,B,A;
+    int role=0;
+    constexpr operator int() const { return role; }
+};
+constexpr FLinearColor Gold{0.f,.66f,.92f,1.f,4},Snow{.08f,.14f,.18f,1.f,5};
+constexpr FLinearColor Chalk{1.f,1.f,1.f,1.f,12};
 int rgb(int color,float=1.f) {return color;}
 FString Num(double n,int digits){return FString::Printf(L"%.*f",digits,n);}
 constexpr const TCHAR* Sites[]={L"Zaun",L"Balkon",L"Fassade",L"Garten",L"Flachdach",L"Ziegeldach"};
@@ -67,10 +78,14 @@ struct Pointer
 {
     int key=0;
     bool down=false;
-    bool IsInputKeyDown(FKey k) const {return k==key || (k==EKeys::LeftMouseButton && down);}
+    float time=0.f;
+    bool shift=false;
+    bool IsInputKeyDown(FKey k) const {return k==key || (k==EKeys::LeftMouseButton && down) || (k==EKeys::LeftShift && shift);}
+    float GetInputKeyTimeDown(FKey) const {return time;}
 };
 struct Pawn
 {
+    solar::StepHold ParameterHold;
     solar::Game Session;
     solar::Life DesignLife;
     enum class Page { Location, Equipment };
@@ -81,7 +96,8 @@ struct Pawn
     float NoticeTime=0.f;
     void RefreshHouseModel(){if(Session.houseEdit.page>=2) assert(DesignLife.previewHouse(Session.cfg));}
     void Rebuild(){}
-    void PlacementFeedback(bool){}
+    int placements=0,refusals=0;
+    void PlacementFeedback(bool placed){++(placed?placements:refusals);}
     void Message(const TCHAR*){NoticeTime=1.f;}
     static int Cycle(int x,int step,int n){return (x+step+n)%n;}
     void config(Pointer* PC,float X,float Y,int Vertical=0,int By=0)
@@ -99,6 +115,12 @@ struct Hud
     float HotX=0.f,HotY=0.f;
     int activeView=-1;
     std::vector<Rect> labels,controls;
+    std::vector<std::wstring> captions;
+    bool shows(const TCHAR* phrase) const
+    {
+        return std::any_of(captions.begin(),captions.end(),[&](const auto& text)
+            { return text.find(phrase)!=std::wstring::npos; });
+    }
     static void bounds(Rect r)
     {
         assert(r.x>=0 && r.y>=0 && r.w>0 && r.h>0 && r.x+r.w<=1440 && r.y+r.h<=810);
@@ -120,9 +142,10 @@ struct Hud
     void Label(float x,float y,const FString& text,float h,int,float w,bool center=false)
     {
         assert(!text.s.empty());
+        captions.push_back(text.s);
         add(labels,{x-(center?w*.5f:0.f),y,w,h});
     }
-    void Typeface(float x,float y,const FString& s,float h,int tint,float w,bool center,int)
+    void Typeface(float x,float y,const FString& s,float h,int tint,float w,bool center,int=0)
         {Label(x,y,s,h,tint,w,center);}
     void Input(Rect r,int,const TCHAR* title,const FString& value)
     {
@@ -146,16 +169,19 @@ struct Hud
     {
         assert(pen>0.f && x>=0 && y>=0 && u>=0 && v>=0 && x<=1440 && u<=1440 && y<=810 && v<=810);
     }
+    void FloorView(const solar::Build&,const solar::Life*,solar::Face,bool,float,float,float,float);
     void menu(const Pawn& P)
     {
         using namespace solarfront;
         using namespace solarui;
         const auto& B=P.Session.cfg;
-        labels.clear(); controls.clear(); activeView=-1;
+        labels.clear(); controls.clear(); captions.clear(); activeView=-1;
 #include "../Source/Solarwerk/SolarHousePlanUI.inl"
     }
 };
-namespace
+using ASolarHUD=Hud;
+#include "../Source/Solarwerk/SolarFloorView.inl"
+namespace housefixture
 {
 namespace hp=solar::houseui;
 Pawn p;
@@ -202,6 +228,8 @@ void connection()
 {
     using solar::Face;
     begin(0);
+    editorBuild.unit=2; // The cross-storey test needs an available 15 m lead.
+    editorBuild.fitMeter();
     const auto legacy=editorBuild.homeOutlet();
     hit(hp::tab(2)); hit(hp::outletHouse);
     auto& picker=e.tools.outlet;
@@ -228,28 +256,47 @@ void connection()
     hit(hp::redo); assert(d.acFloor==Face::OG && e.floor==1);
     input(map.px(-315.),map.py(460.),EKeys::LeftMouseButton);
     assert(picker.active);
-    move(d.rear()-2.,100.); hit(hp::outletApply);
+    move(d.rear()-2.,-215.); hit(hp::outletApply);
+    assert(picker.active && !picker.valid(editorBuild) && editorBuild.acLead(picker.draft).shortenCm()>0);
+    hit(hp::outletCancel);
+    // Keep the rear wall within the 15 m route even after the second
+    // resize. The original, deeper floor above must remain unreachable.
+    assert(d.resize(editorBuild,1200,600));
+    hit(hp::outletHouse);
+    const solar::FloorDrawing compact(d);
+    drag(compact.px(-315.),compact.py(460.),compact.px(-220.),compact.py(d.rear()-2.));
+    assert(picker.valid(editorBuild) && editorBuild.acLead(picker.draft).state==solar::aclead::State::Purchase);
+    hit(hp::outletApply);
     assert(d.acX==d.rear() && d.wallOutlet(d.acX,d.acY));
     assert(editorBuild.homeOutlet().z==floor.z+80.);
     assert(!editorBuild.setOutlet({Face::Ground,100.,0.}) && !editorBuild.setOutlet({Face::EG,d.rear()+1.,0.}));
     assert(!editorBuild.setOutlet({Face::OG,90.,d.half()-70.}));
-    assert(d.resize(editorBuild,1200,1200) && d.acX==d.rear());
-    const auto source=editorBuild.unitAt(-3.,0.,48.),delta=source-editorBuild.homeOutlet();
+    assert(d.resize(editorBuild,1200,650) && d.acX==d.rear());
+    // Keep the head at the same legal spot for both quotes so that the
+    // DC cuts, rolls and connector charges cannot mask an AC price error.
+    const solar::Anchor head{Face::Ground,editorBuild.house().front-90.,-239.};
+    editorBuild.mount=head;
+    const auto source=editorBuild.acOrigin(),delta=source-editorBuild.homeOutlet();
     const int half=std::max(2,int(std::ceil((std::abs(delta.x)+std::abs(delta.y)+std::abs(delta.z))/50.)));
     assert(half==editorBuild.acHalfMetres(editorBuild.outletAnchor()));
     hit(solarfront::go);
     assert(!e.active && d.acFloor==Face::OG);
+    editorBuild.mount=head; // the equipment screen resets the layout
     const auto quote=solar::quote(editorBuild,10000000);
     assert(quote.valid());
     int rows=0;
-    for(int i=0;i<quote.size;++i) if(quote.rows[i].byLength())
+    const auto lead=editorBuild.acLead(editorBuild.outletAnchor());
+    assert(lead.cm>300. && lead.cm<=1500. && lead.number()==15 && lead.cents==solar::aclead::item10108);
+    for(int i=0;i<quote.size;++i) if(quote.rows[i].kind==solar::Supply::AC)
     {
         ++rows;
-        assert(quote.rows[i].kind==solar::Supply::AC && quote.rows[i].amount==half && quote.rows[i].cents==half*50);
+        assert(!quote.rows[i].byLength() && quote.rows[i].amount==1 && quote.rows[i].number==lead.number());
+        assert(lead.allowed() && quote.rows[i].cents==lead.cents);
     }
     assert(rows==1);
     g.budgetCents=1000000;
     g.plan(true);
+    editorBuild.mount=head;
     assert(d.acFloor==Face::OG && g.reviewOrder() && g.receipt.total==quote.total);
     // Re-picking at the same price still requires a new order review.
     const auto reviewed=editorBuild.outletAnchor();
@@ -260,11 +307,13 @@ void connection()
     assert(!g.approveOrder() && !g.paid);
     assert(g.reviseOrder());
     g.snapshot();
+    // The front wall is now within the included 3 m lead.
     assert(editorBuild.setOutlet({Face::EG,45.,-215.}));
+    assert(editorBuild.layoutOK() && editorBuild.acLead(editorBuild.outletAnchor()).state==solar::aclead::State::Supplied);
     g.undo(); assert(d.acFloor==Face::OG && d.acY==shift.v);
     g.undo(); assert(d.acFloor==Face::EG && d.acY==-215.);
     assert(g.reviewOrder() && g.approveOrder());
-    assert(g.receipt.total==quote.total+(editorBuild.acHalfMetres(editorBuild.outletAnchor())-half)*50);
+    assert(g.receipt.measured==quote.measured && g.receipt.total==quote.total-solar::aclead::item10108);
     assert(g.balanceCents==g.budgetCents-g.receipt.total && !g.approveOrder());
     // Same picker can run with the classic plan in the cable editor.
     begin(4);
@@ -279,7 +328,39 @@ void connection()
     picker.begin(editorBuild); key(0,0,false,true,false);
     assert(key(0,0,false,false,true)==solar::OutletPicker::Result::Apply);
     assert(editorBuild.setOutlet(picker.draft) && !d.changed());
-    std::puts("AC: placement, storeys, undo, validity, order review and one cable at EUR 1 per metre OK");
+    std::puts("AC: placement, storeys, undo, validity, order review and one complete AC lead OK");
+}
+void zendureConnection()
+{
+    using solar::Face;
+    begin(0);
+    editorBuild.unit=3;
+    editorBuild.fitMeter();
+    editorBuild.mount={Face::Ground,editorBuild.house().front-90.,-239.};
+    auto& picker=e.tools.outlet;
+    picker.begin(editorBuild);
+    const auto source=editorBuild.acOrigin();
+    solar::Anchor point{Face::EG,600.,source.y};
+    const double drop=std::abs(source.z-editorBuild.homeOutlet(point).z);
+    point.u=source.x-editorBuild.house().front+800.-drop;
+    picker.draft=point;
+    ui.menu(p);
+    const auto available=editorBuild.acLead(point);
+    assert(std::abs(available.cm-800.)<1.e-7 && picker.valid(editorBuild));
+    assert(available.state==solar::aclead::State::Unavailable && !available.cents && !available.number());
+    assert(ui.shows(L"Keine fertige Leitung") && ui.shows(L"kein Aufpreis"));
+    hit(hp::outletApply);
+    assert(!picker.active && d.acFloor==Face::EG && d.acX==point.u && d.acY==point.v);
+    picker.begin(editorBuild);
+    picker.draft.v+=800.;
+    assert(d.outletOK(editorBuild,Face::EG,picker.draft.u,picker.draft.v));
+    ui.menu(p);
+    const auto over=editorBuild.acLead(picker.draft);
+    assert(std::abs(over.cm-1600.)<1.e-7 && !picker.valid(editorBuild));
+    assert(over.state==solar::aclead::State::TooLong && ui.shows(L"zu lang") && !ui.shows(L"kein Aufpreis"));
+    hit(hp::outletApply);
+    assert(picker.active && d.acX==point.u && d.acY==point.v);
+    hit(hp::outletCancel);
 }
 void roofAndColour()
 {
@@ -353,6 +434,61 @@ void roofDimensions()
         }
     }
     std::puts("Roof dimensions OK: independent controls, cm, projections, shade, margins and undo");
+}
+// Handles and position counters, through the same pointer code as the game.
+void roofHandles()
+{
+    using namespace solarfront;
+    for(auto kind:{solar::Item::Chimney,solar::Item::Skylight})
+    {
+        begin(0);
+        kind==solar::Item::Skylight?hit(homeWindow):hit(homeChimney);
+        assert(e.roofObject(editorBuild));
+        const int i=e.selected;
+        const solar::HouseMap map(editorBuild,e.face);
+        const auto first=editorBuild.decor[i];
+        auto r=e.rect(editorBuild,i);
+        const auto steps=e.tools.past.size();
+        // Right edge, 61 cm outwards: the width grows by 60, the length stays.
+        auto grip=solar::HouseEditor::handleAt(r,3);
+        drag(map.x(grip.v),map.y(grip.u),map.x(grip.v+61.),map.y(grip.u));
+        assert(e.selected==i && e.handle<0 && !e.dragging);
+        assert(editorBuild.decor[i].roofWidth()==(first.roofWidth()+61)/5*5 && editorBuild.decor[i].roofLength()==first.roofLength());
+        assert(e.tools.past.size()==steps+1 && e.valid(editorBuild));
+        auto now=e.rect(editorBuild,i);
+        assert(std::abs((now.at.v-now.halfV)-(r.at.v-r.halfV))<.001);
+        hit(hp::undo); assert(editorBuild.decor[i].roofWidth()==first.roofWidth() && editorBuild.decor[i].at.v==first.at.v);
+        hit(hp::redo); assert(editorBuild.decor[i].roofWidth()==(first.roofWidth()+61)/5*5);
+        // A click on the body still moves, and a click that does not move
+        // adds no undo step.
+        r=e.rect(editorBuild,i);
+        const auto before=e.tools.past.size();
+        drag(map.x(r.at.v),map.y(r.at.u),map.x(r.at.v),map.y(r.at.u));
+        assert(e.tools.past.size()==before && e.selected==i);
+        // The two counters move by 10 cm: to the right and down the slope.
+        hit(hp::roofPlace(0),1);
+        assert(std::abs(e.rect(editorBuild,i).at.v-r.at.v-10.)<.001);
+        hit(hp::roofPlace(1),1);
+        assert(std::abs(e.rect(editorBuild,i).at.u-(r.at.u-10.*map.cosine))<.001);
+        hit(hp::roofPlace(0),-1); hit(hp::roofPlace(1),-1);
+        assert(std::abs(e.rect(editorBuild,i).at.v-r.at.v)<.001 && std::abs(e.rect(editorBuild,i).at.u-r.at.u)<.001);
+        assert(ui.shows(L"Von links") && ui.shows(L"Von oben"));
+    }
+    // Reserved patch: drawn, then widened by its left edge.
+    begin(0);
+    input(0,0,EKeys::Three);
+    drag(885,392,1020,456);
+    assert(editorBuild.zones==1 && e.selected==solar::capacity);
+    const solar::HouseMap map(editorBuild,e.face);
+    const auto patch=editorBuild.zone[0];
+    const auto grip=solar::HouseEditor::handleAt(patch,7);
+    drag(map.x(grip.v),map.y(grip.u),map.x(grip.v-42.),map.y(grip.u));
+    const auto wide=editorBuild.zone[0];
+    assert(editorBuild.zonesOK() && wide.halfV>patch.halfV+15. && wide.halfU==patch.halfU);
+    assert(std::abs((wide.at.v+wide.halfV)-(patch.at.v+patch.halfV))<.001);
+    assert(std::abs(2.*wide.halfV/5.-std::round(2.*wide.halfV/5.))<.0001);
+    hit(hp::undo); assert(editorBuild.zone[0].halfV==patch.halfV);
+    std::puts("Roof handles OK: edge drag in 5 cm steps, fixed opposite edge, undo, body drag and position counters");
 }
 void rooms()
 {
@@ -439,6 +575,41 @@ void furnishings()
     g.plan(true);
     assert(editorBuild.zones==1 && editorBuild.items==2 && d.installed==7 && d.valid(editorBuild) && g.reviewOrder());
 }
+void cutawayAdd()
+{
+    using namespace EKeys;
+    for(int storey:{0,1})
+    for(bool furniture:{false,true})
+    {
+        begin(0); hit(hp::tab(3));
+        if(storey) hit(hp::storey(1));
+        if(!furniture) hit(hp::electric);
+        hit(hp::view);
+        auto& t=e.tools;
+        const auto row=hp::object(furniture?2:4,furniture);
+        const auto original=d;
+        const auto history=t.past.size();
+        const auto consumption=p.DesignLife.scheduledKWh();
+        const int feedback=p.placements;
+        assert(t.preview && e.floor==storey);
+        // The visible plus is drawn 368 logical pixels from the row's left edge.
+        input(row.x+368,row.mid(),LeftMouseButton);
+        assert(t.preview && t.grip==solar::HouseTools::Grip::None);
+        input(row.x+368,row.mid(),None,true);
+        input(row.x+368,row.mid(),None);
+        assert(t.preview && e.page==3 && e.floor==storey && t.past.size()==history+1);
+        assert(p.placements==feedback+1 && d.apps.size()==original.apps.size()+1);
+        assert(d.valid(editorBuild) && d.installed==original.installed+int(!furniture));
+        assert(t.selected==(furniture?int(d.apps.size())-1:d.installed-1));
+        const auto& item=d.apps[t.selected];
+        assert(item.floor==(storey?solar::Face::OG:solar::Face::EG) && item.kind==(furniture?11:4));
+        if(furniture) assert(p.DesignLife.scheduledKWh()==consumption);
+        else assert(p.DesignLife.scheduledKWh()>consumption);
+        const auto placed=d;
+        hit(hp::undo); assert(d==original && p.DesignLife.scheduledKWh()==consumption);
+        hit(hp::redo); assert(d==placed && d.valid(editorBuild));
+    }
+}
 void furnitureTurns()
 {
     using namespace EKeys;
@@ -448,10 +619,29 @@ void furnitureTurns()
         const auto furnished=d;
         hit(hp::object(4,true));
         assert(d.apps.size()==furnished.apps.size()+1 && d.apps.back().kind==solar::wardrobeKind);
+        const auto initialPlacement=d;
+        if(style==2)
+        {
+            // In the furnished duplex the new cupboard would rotate into
+            // the fitted kitchen. Refuse that turn, then drag to the open
+            // space beside the table before exercising the same control.
+            const auto history=e.tools.past.size();
+            const auto cupboard=d.apps.back();
+            auto turned=cupboard;
+            turned.turn=(turned.turn+1)%4;
+            assert(!solar::apartment::deviceFits(d.apps.data(),int(d.apps.size()),e.tools.selected,
+                turned.floor,turned.x,turned.y,turned.dx(),turned.dy()));
+            hit(hp::prop(3),1);
+            assert(d==initialPlacement && p.NoticeTime>0.f && e.tools.past.size()==history);
+            const solar::FloorDrawing map(d,e.tools.view);
+            drag(map.px(cupboard.y),map.py(cupboard.x),map.px(-275.),map.py(270.));
+            assert(d!=initialPlacement && d.valid(editorBuild) && e.tools.past.size()==history+1);
+        }
         const auto placed=d;
         hit(hp::prop(3),1);
         assert(d.apps.back().turn==(placed.apps.back().turn+1)%4 && d.valid(editorBuild));
         hit(hp::undo); assert(d==placed);
+        if(style==2) {hit(hp::undo); assert(d==initialPlacement);}
         hit(hp::undo); assert(d==furnished);
         if(style==2)
         {
@@ -553,25 +743,49 @@ void furnitureTurns()
 void doorOpening()
 {
     constexpr int OutlineObject=1,Timber=2,Iron=3,Shell=4,White=5,Oak=6;
-    constexpr int SelectedItem=-1;
-    constexpr auto Floor=solar::Face::EG;
+    int cases=0;
+    for(int SelectedItem:{-1,0}) for(auto Floor:{solar::Face::EG,solar::Face::OG})
     for(bool MarkSections:{true,false}) for(int SelectedWall:{-1,0})
     for(int FloorStyle:{0,3}) for(bool along:{false,true})
+    for(double centre:{60.,125.,210.}) for(bool joined:{false,true})
     {
         solar::HouseDesign Design;
-        Design.walls={{Floor,300.,100.,270.,along,125.}};
+        Design.walls={{Floor,300.,100.,270.,along,centre}};
+        if(joined)
+            Design.walls.push_back({Floor,along?165.:300.,along?100.:-35.,180.,!along,0.});
         const auto& wall=Design.walls.front();
-        int caps=0,sills=0,cores=0;
+        int caps=0,sills=0,cores=0,jambs=0;
+        struct Solid {double x,y,z,d,w,h;};
+        std::vector<Solid> parts;
+        double volume=0.;
         auto Block=[&](double x,double y,double z,double depth,double width,double height,int tint)
         {
+            constexpr double eps=1.e-6;
+            for(const auto& prevBox:parts)
+                assert(std::abs(x-prevBox.x)>=(depth+prevBox.d)*.5-eps ||
+                       std::abs(y-prevBox.y)>=(width+prevBox.w)*.5-eps ||
+                       std::abs(z-prevBox.z)>=(height+prevBox.h)*.5-eps);
+            parts.push_back({x,y,z,depth,width,height});
+            if(joined && (along?x:y)<wall.start()+solar::Partition::width*.5-eps) return;
             const double offset=(along?x:y)-wall.start()-wall.door;
             const double span=along?depth:width;
+            const double wallHeight=SelectedItem>=0?(along?35.:38.):along?68.:81.;
+            assert(std::abs(along?y-wall.y:x-wall.x)+.5*(along?width:depth)<=solar::Partition::width*.5+eps);
             if(std::abs(offset)<.5*(span+solar::Partition::opening)-.001)
             {
                 assert(z+.5*height<=.5 && tint!=(int)OutlineObject);
                 ++sills;
             }
-            if(tint==OutlineObject && span>5.) ++caps;
+            else if(z<wallHeight+2.)
+            {
+                volume+=depth*width*height;
+                if(std::abs(offset)==47.5 && span==5. && height==wallHeight)
+                {
+                    assert(z==height*.5 && tint==(SelectedWall==0?OutlineObject:Timber));
+                    ++jambs;
+                }
+            }
+            if(tint==OutlineObject && height==2. && std::abs(offset)>50.) ++caps;
             if(tint==Iron && z>2. && height<.4)
             {
                 assert((along?width:depth)==8.);
@@ -579,9 +793,15 @@ void doorOpening()
             }
         };
 #include "../Source/Solarwerk/SolarPartitions.inl"
-        assert(sills==1 && caps==(SelectedWall==0?2:0));
+        assert(sills==1 && jambs==2 && caps==(SelectedWall==0?2:0));
         assert(cores==(MarkSections && SelectedWall<0?2:0));
+        // The entire section, excluding the opening and optional T junction,
+        // must be filled once, with no gaps at the jamb or skirting.
+        const double top=SelectedItem>=0?(along?37.:40.):along?70.:83.;
+        assert(std::abs(volume-(270.-90.-(joined?7.:0.))*14.*top)<1.e-5);
+        ++cases;
     }
+    std::printf("Door frames OK: %d clipped partitions, solid joins, no overlap, 90 cm openings\n",cases);
 }
 void doorClearance()
 {
@@ -621,6 +841,85 @@ void doorClearance()
             draw(side<0.?1:0);
         }
     }
+}
+void floorViews()
+{
+    for(int style:{0,4})
+    {
+        begin(style);
+        const auto level=solar::livingFloor(editorBuild);
+        for(bool custom:{false,true})
+        {
+            if(custom)
+            {
+                hit(hp::tab(3));
+                const auto before=d;
+                const auto count=e.tools.past.size();
+                hit(hp::colourPlan);
+                assert(!e.tools.preview && !e.tools.technical && ui.shows(L"2D-Ansicht"));
+                hit(hp::plus);
+                hit(hp::blueprint);
+                assert(!e.tools.preview && e.tools.technical && ui.shows(L"Bauplan"));
+                const solar::FloorDrawing drawing(d,e.tools.view);
+                const auto& item=d.apps[0];
+                if(drawing.inside(drawing.px(item.y),drawing.py(item.x)))
+                {
+                    input(drawing.px(item.y),drawing.py(item.x),EKeys::LeftMouseButton);
+                    input(drawing.px(item.y),drawing.py(item.x),EKeys::None);
+                    assert(e.tools.selected==0);
+                }
+                hit(hp::view); assert(e.tools.preview);
+                hit(hp::colourPlan);
+                assert(!e.tools.preview && !e.tools.technical && e.tools.view.zoom>1.);
+                assert(e.tools.past.size()==count && before==d);
+            }
+            assert(d.custom==custom);
+            const solar::FloorViewport map(d,320,207,774,490);
+            assert(!map.inside(map.L-2,map.T) && map.inside(map.R,map.D));
+            solar::Life live;
+            assert(live.previewHouse(editorBuild));
+            for(int i=0;i<live.items();++i)
+            {
+                const auto& app=live.apps[i];
+                assert(map.inside(map.px(app.y),map.py(app.x)));
+                assert(std::abs(map.x(map.py(app.x))-app.x)<.001 && std::abs(map.y(map.px(app.y))-app.y)<.001);
+            }
+            // Move the fridge in the live household only. The marker must
+            // follow its new position, not the original plan or built-in bay.
+            const auto prior=live.apps[0];
+            assert(live.previewDevice(editorBuild,live.items(),prior.kind,level));
+            const auto moved=live.room.preview;
+            assert(live.fits(editorBuild));
+            assert(live.previewDevice(editorBuild,0,prior.kind,level));
+            live.room.preview=moved;
+            assert(live.placeDevice(editorBuild));
+            assert(live.apps[0].x!=prior.x || live.apps[0].y!=prior.y);
+            for(bool technical:{false,true})
+            {
+                ui.labels.clear();
+                ui.FloorView(editorBuild,&live,level,technical,320,207,774,490);
+                assert(!ui.labels.empty());
+                const auto& item=live.apps[0];
+                const auto badge=ui.labels[technical?1:0];
+                assert(badge.hit(map.px(item.y),map.py(item.x)));
+                ui.labels.clear();
+                ui.FloorView(editorBuild,nullptr,level,technical,100,200,370,230);
+                assert(ui.labels.size()==size_t(technical));
+            }
+            if(!custom)
+            {
+                assert(live.previewDevice(editorBuild,0,prior.kind,level));
+                live.room.preview.turn=1;
+                const double u=map.x(map.py(prior.x+4.)),v=map.y(map.px(prior.y-7.));
+                solarhome::pointAtFloor(editorBuild,live.room,u,v);
+                assert(live.room.preview.builtIn(editorBuild,0) && live.placeDevice(editorBuild));
+                assert(live.previewDevice(editorBuild,live.items(),prior.kind,level));
+                solarhome::pointAtFloor(editorBuild,live.room,u,v);
+                assert(!live.fits(editorBuild) && !live.placeDevice(editorBuild));
+            }
+        }
+    }
+    std::puts("Floor views OK: 3D, colour, construction, zoom, hit mapping, occupied layouts and comparison thumbnails");
 }
 void planNavigation()
 {
@@ -923,11 +1222,15 @@ void floorSize()
 }
 int main()
 {
+    using namespace housefixture;
     connection();
+    zendureConnection();
     roofDimensions();
+    roofHandles();
     roofAndColour(); rooms(); furnishings();
+    cutawayAdd();
     furnitureTurns();
-    doorOpening(); doorClearance(); planNavigation();
+    doorOpening(); doorClearance(); floorViews(); planNavigation();
     linkedShell();
     floorSize();
     for(int style:{4,1,2})
@@ -939,5 +1242,6 @@ int main()
         assert(e.floor==(style==1?0:1));
         hit(hp::classic); assert(!d.custom && !e.page);
     }
-    std::puts("House editor OK: zoom, pan, dimensions, 3D hits, room sizes, doors, catalogue, power, undo, roof and order");
+    std::puts("House editor OK: zoom, pan, dimensions, 3D hits and one-click additions on both floors, room sizes, doors, catalogue, power, undo, roof and order");
+    return 0;
 }

@@ -1,9 +1,15 @@
 #include "../Source/Solarwerk/SolarArchive.h"
 #include "../Source/Solarwerk/SolarModel.h"
+#include "PVLegacyCases.h"
 #include "../Source/Solarwerk/SolarPhoneControls.h"
 #include "../Source/Solarwerk/SolarEconomics.h"
 #include "../Source/Solarwerk/SolarTestBench.h"
 #include <cassert>
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#include <crtdbg.h>
+#endif
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -47,10 +53,13 @@ struct HomeState
     Game g;
     Life l;
     int award=156;
+    // Recreates a layout paid for before the railing check.
+    bool keepUpright=false;
     bool store(const fs::path& p) const { return archive::save(p.wstring().c_str(),g,l,award); }
     bool open(const fs::path& p) { return archive::load(p.wstring().c_str(),g,l,award); }
     void start(Site site,int unit,int panels,bool freePlay=true,int panel=1,bool legacyDirect=false,
-               bool planned=false,bool custom=false,bool outlet=false)
+               bool planned=false,bool custom=false,bool outlet=false,double acRouteCm=0.,bool shortMount=false,
+               bool turnFirst=false)
     {
         g.cfg.assignJob(int(site));
         g.cfg.count=panels;
@@ -72,6 +81,15 @@ struct HomeState
             g.cfg.design.acY=-215.;
         }
         g.plan(freePlay);
+        if(turnFirst) assert(g.cfg.rotatePanel(0));
+        if(keepUpright)
+        {
+            assert(!g.cfg.rotatePanel(0) && !g.cfg.transposed(0));
+            g.cfg.balconyKept=true;
+            const auto at=g.cfg.panelAnchor(0);
+            g.cfg.locatePanel(0,at.u,at.v,true);
+            assert(g.cfg.transposed(0) && g.cfg.layoutOK());
+        }
         if(custom)
         {
             auto& d=g.cfg.design;
@@ -99,7 +117,25 @@ struct HomeState
             g.cfg.third=panels>8?unit:-1;
             g.cfg.dock=connectionFor(unit,unit);
         }
-        assert(g.reviewOrder() && g.approveOrder());
+        if(shortMount)
+        {
+            g.cfg.mount={Face::Ground,g.cfg.house().front-90.,-440.};
+            assert(g.cfg.layoutOK() && g.cfg.acLead(g.cfg.outletAnchor()).state==aclead::State::Supplied);
+        }
+        if(acRouteCm>0.)
+        {
+            // Hold the device and DC routes fixed, varying only the floor socket.
+            Anchor at{Face::EG,300.,0.};
+            const auto from=g.cfg.acOrigin(),to=g.cfg.homeOutlet(at);
+            at.v=from.y+acRouteCm-std::abs(from.x-to.x)-std::abs(from.z-to.z);
+            assert(g.cfg.setOutlet(at) && std::abs(g.cfg.acDistance(at)-acRouteCm)<1.e-7);
+        }
+        if(pvlegacy::overCurrent(g.cfg))
+        {
+            pvlegacy::reviewOld(g);
+            pvlegacy::deliverOld(g);
+        }
+        else assert(g.reviewOrder() && g.approveOrder());
         g.tick(freightSeconds);
         for(int i=0;i<4;++i){ assert(g.openBox()); g.tick(boxSeconds); }
         assert(g.beginInstallation());
@@ -137,12 +173,39 @@ struct HomeState
         }
         assert(choice>=0);
         if(unit<0) assert(g.confirmPanelPlan());
-        assert(g.orderUpgrade(choice) && !archive::canSave(g,l));
+        if(unit<0 && g.cfg.unit==16 && g.cfg.count==8 && g.cfg.panel==0)
+            pvlegacy::mailOld(g,choice);
+        else assert(g.orderUpgrade(choice));
+        assert(!archive::canSave(g,l));
         for(int k=0;k<60 && g.upgrade.phase!=UpgradePhase::Done;++k)
             assert(g.nextUpgrade(l));
         assert(g.upgrade.phase==UpgradePhase::Done && archive::canSave(g,l));
     }
 };
+
+void relocatedModule(const fs::path& dir)
+{
+    HomeState a,b;
+    a.start(Site::Tile,1,4);
+    auto& g=a.g;
+    const auto slot=dir/"MovedPanel.swa",copy=dir/"MovedPanelCopy.swa";
+    assert(a.store(slot));
+    const auto version=read(slot)[4];
+    const auto original=g.receipt.total;
+    assert(g.rotateInstalled(0) && g.commitInstalled(a.l));
+    assert(g.cfg.transposed(0));
+    assert(a.store(slot) && read(slot)[4]==version && b.open(slot));
+    assert(b.g.cfg.transposed(0) && b.g.upgrade.history==g.upgrade.history);
+    assert(g.switchInstalled(0,Site::Balcony) && g.commitInstalled(a.l));
+    assert(g.receipt.total==original && g.upgrade.orders==2 && g.cfg.count==4);
+    assert(a.store(slot) && read(slot)[4]==version && b.open(slot));
+    assert(b.g.cfg.retroBalcony() && b.g.cfg.panelSite(0)==Site::Balcony);
+    assert(b.g.upgrade.history==g.upgrade.history && b.g.balanceCents==g.balanceCents);
+    assert(b.store(copy) && read(copy)==read(slot));
+    assert(b.g.switchInstalled(0,Site::Tile) && b.g.commitInstalled(b.l));
+    assert(b.store(copy) && a.open(copy) && !g.cfg.retroBalcony());
+    std::puts("PASS archive: rotation and roof/balcony moves preserve format, invoice and ledger");
+}
 
 void repairIfNeeded(HomeState& state)
 {
@@ -183,6 +246,8 @@ void household(const fs::path& dir)
     ev.mode=EVMode::Cheap;
     assert(l.setEV(ev));
     l.advance(g.cfg,g.settledPolicy,34.75);
+    assert(!l.autoEvents);
+    l.toggleEvents();
     assert(l.trigger(Fault::Trip) && l.callRepair());
     l.advance(g.cfg,g.settledPolicy,.5);
     l.running=false;
@@ -249,8 +314,8 @@ void household(const fs::path& dir)
     assert(b.l.furnishings==1 && b.l.installed==7 && b.l.apps[6].watts==413 && b.l.apps[1].startMinute==13);
     assert(!b.l.running && b.l.rate==6 && b.l.backup && b.l.ev.cfg.mode==EVMode::Cheap && !b.l.ev.total.trips);
     assert(b.l.year==2028 && b.l.month==2 && b.l.day==29 && !b.l.days && Life::minuteOfDay(b.l.hour)==1439);
-    assert(b.l.skipPeriod(b.g.cfg,b.g.settledPolicy,90) && b.l.days==90 && b.l.pendingConnection() && b.l.hail);
-    b.l.advance(b.g.cfg,b.g.settledPolicy,.5);
+    assert(b.l.skipPeriod(b.g.cfg,b.g.settledPolicy,122) && b.l.days==121 && b.l.pendingConnection() && b.l.outage());
+    b.l.advance(b.g.cfg,b.g.settledPolicy,6.);
     assert(b.l.communication());
     assert(a.open(copy) && a.l.days>400 && a.l.incidents>5 && a.l.total.pv>0.);
     std::puts("PASS archive: date reset, leap day, installations, original save, first incident after reload");
@@ -266,6 +331,7 @@ void planning(const fs::path& dir)
     a.buy(-1);
     auto& l=a.l;
     assert(!roof.originalSmallLot && roof.count==5);
+    l.toggleEvents();
     assert(l.autoEvents && l.trigger(Fault::Offline,Life::Connection::Api));
     l.diagnosed=true;
     l.toggleEvents();
@@ -281,7 +347,7 @@ void planning(const fs::path& dir)
     b.l.advance(restored,b.g.settledPolicy,366.*24.);
     assert(!b.l.incident() && b.l.incidents==1 && b.l.total.pv>0.);
     b.l.toggleEvents();
-    b.l.advance(restored,b.g.settledPolicy,43.*24.);
+    b.l.advance(restored,b.g.settledPolicy,60.*24.);
     assert(b.l.outage() && !b.l.called && b.l.repairMinutes==360.);
     assert(b.store(copy) && a.open(copy));
     a.l.advance(a.g.cfg,a.g.settledPolicy,6.);
@@ -343,6 +409,174 @@ void independentRoofObjects(const fs::path& dir)
     std::puts("PASS archive: default roof compatibility, V9 roof sizes, shading, invalid records, park ledgers and readings");
 }
 
+void historicLead(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"BeforeLeads.swa",copy=dir/"BeforeLeadsCopy.swa";
+    a.start(Site::Tile,2,4,true,0);
+    auto& g=a.g;
+    auto& d=g.cfg.design;
+    // A prior installer paid for a cut longer than the current 15 m maximum.
+    // Construct the old invoice directly without going through modern Apply.
+    d.acFloor=Face::EG;
+    d.acX=d.rear();
+    d.acY=d.half()-15.;
+    assert(d.outletOK(g.cfg,d.acFloor,d.acX,d.acY));
+    const auto point=g.cfg.outletAnchor();
+    assert(!g.cfg.acLead(point).allowed());
+    const int half=g.cfg.legacyACHalfMetres(point);
+    auto& bill=g.receipt;
+    int index=-1;
+    for(int i=0;i<bill.size;++i) if(bill.rows[i].kind==Supply::AC) index=i;
+    assert(index>=0 && half>30);
+    auto& row=bill.rows[index];
+    const int difference=half*50-row.cents;
+    row={Supply::AC,0,half,half*50};
+    bill.total+=difference;
+    bill.groups[3]+=difference;
+    g.balanceCents-=difference;
+    a.l.setInvestment(bill.total,g.upgrade.spentCents);
+    assert(a.store(slot) && b.open(slot));
+    assert(b.g.receipt.rows[index].byLength() && b.g.receipt.rows[index].amount==half);
+    assert(b.g.receipt.total==bill.total && b.g.balanceCents==g.balanceCents);
+    assert(b.store(copy) && read(slot)==read(copy));
+    ++row.amount;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    std::puts("PASS archive: historic overlength AC lead, exact old billing, no repricing");
+}
+
+void paidMove(const fs::path& dir)
+{
+    const auto slot=dir/"PaidMove.swa";
+    for(int id:{2,3})
+    {
+        HomeState a,b;
+        a.start(Site::Garden,id,2,true,0,false,false,false,false,0.,true);
+        auto& g=a.g;
+        const int before=g.receipt.total;
+        const auto initial=g.cfg.mount;
+        for(double delta:{700.,0.,700.})
+        {
+            g.beginLayout();
+            assert(g.editing);
+            g.cfg.mount=initial;
+            g.cfg.mount.v+=delta;
+            assert(g.commit(true));
+            // Skip the repeated installation animation for the same wiring.
+            g.step=Step::Finish;
+            a.l.applyEnvironment(g.cfg);
+            a.l.setInvestment(g.receipt.total,g.upgrade.spentCents);
+            const int due=id==2?3790:0;
+            assert(g.receipt.total==before+due && g.balanceCents==g.budgetCents-before-due);
+            assert(a.store(slot) && b.open(slot));
+            assert(b.g.receipt.total==before+due && retrofit::owns15(b.g)==(id==2));
+        }
+    }
+    std::puts("PASS archive: paid Anker and Zendure position changes, zero duplicate charges");
+}
+
+void mixedOrientation(const fs::path& dir)
+{
+    HomeState created,restored;
+    created.start(Site::Garden,3,2,true,0,false,false,false,false,0.,false,true);
+    const auto slot=dir/"MixedOrientation.swa",copy=dir/"MixedOrientationCopy.swa";
+    assert(created.store(slot) && restored.open(slot));
+    const auto& b=restored.g.cfg;
+    assert(b.count==2 && b.transposed(0) && !b.transposed(1) && b.layoutOK());
+    for(int i=0;i<2;++i)
+    {
+        assert((b.center(i)-created.g.cfg.center(i)).size()<.001);
+        assert(b.angle(i)==created.g.cfg.angle(i) && b.angle(i)==0);
+    }
+    assert(restored.store(copy) && read(slot)==read(copy));
+    std::puts("PASS archive: mixed aspects retained, unchanged yaw and byte-identical resave");
+}
+
+void uprightBalcony(const fs::path& dir)
+{
+    // Framed modules no longer turn upright on the balcony: the lower edge
+    // would hang past the floor. A layout paid for earlier still opens.
+    HomeState paid,opened;
+    paid.keepUpright=true;
+    paid.start(Site::Balcony,3,1,true,1);
+    const auto slot=dir/"UprightBalcony.swa",copy=dir/"UprightBalconyCopy.swa";
+    assert(paid.store(slot) && opened.open(slot));
+    auto& b=opened.g.cfg;
+    assert(b.balconyKept && !b.legacyEquipment && b.transposed(0) && b.layoutOK());
+    assert((b.center(0)-paid.g.cfg.center(0)).size()<.001);
+    assert(opened.store(copy) && read(slot)==read(copy));
+    auto fresh=b;
+    fresh.balconyKept=false;
+    assert(!fresh.layoutOK());
+    std::puts("PASS archive: upright framed balcony module from an earlier layout retained, byte-identical resave");
+}
+
+void unavailableLead(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"NoShopLead.swa",copy=dir/"NoShopLeadCopy.swa",expanded=dir/"NoShopLeadExpanded.swa";
+    a.start(Site::Garden,3,2,true,0,false,false,false,false,800.);
+    const auto paid=a.g.receipt.total;
+    auto verify=[&](const Game& g)
+    {
+        const auto lead=g.cfg.acLead(g.cfg.outletAnchor());
+        assert(std::abs(lead.cm-800.)<1.e-7 && lead.state==aclead::State::Unavailable);
+        assert(lead.allowed() && !lead.cents && !lead.number() && !retrofit::owns15(g));
+        assert(g.paid && g.receipt.total==paid && g.balanceCents==g.budgetCents-paid-g.upgrade.spentCents);
+        for(int i=0;i<g.receipt.size;++i)
+            assert(g.receipt.rows[i].kind!=Supply::AC && g.receipt.rows[i].kind!=Supply::BatteryAC);
+    };
+    verify(a.g);
+    assert(a.store(slot) && b.open(slot));
+    verify(b.g);
+    assert(b.store(copy) && read(slot)==read(copy));
+    // A forged, free 3 m line cannot make an 8 m route valid as a stock kit.
+    a.g.receipt.add(3,Supply::AC,1,0,3);
+    assert(!a.store(slot) && read(slot)==read(copy));
+    b.buy(-1);
+    assert(b.g.cfg.count==3 && b.g.upgrade.history.size()==1 && b.g.upgrade.history.front().addPanel());
+    verify(b.g);
+    assert(b.store(expanded) && a.open(expanded) && a.g.upgrade.history==b.g.upgrade.history);
+    verify(a.g);
+    std::puts("PASS archive: Zendure 8 m without a finished lead, forged line refused, identical save and panel addition");
+}
+
+void pendingRelocation(const fs::path& dir)
+{
+    HomeState a,b;
+    const auto slot=dir/"BeforePendingLimit.swa",copy=dir/"BeforePendingLimitCopy.swa";
+    a.start(Site::Garden,0,2,true,0);
+    auto& g=a.g;
+    auto issued=g.cfg;
+    int index=-1;
+    for(int i=0;i<g.upgradeCount();++i)
+        if(g.upgradeOffer(i).unit==16 && g.upgradeOffer(i).includesMeter()) index=i;
+    assert(index>=0 && g.beginReplacement(index,&a.l));
+    const Anchor target{Face::Ground,-480.,-240.};
+    assert(g.moveReplacement(target,&a.l) && g.confirmReplacement(&a.l));
+    const auto offer=g.upgradeOffer(index);
+    assert(offer.relocated && !offer.acCents && !offer.acHalfMetres && !offer.historicAC());
+    a.buy(16);
+    assert(g.upgrade.history.front()==offer && g.cfg.acLead(g.cfg.outletAnchor()).state==aclead::State::Pending);
+    // Reconstruct a pre-limit case. The wall socket is still within the old
+    // inverter's 5 m reach. Only the replacement's unpriced AC route is 16 m.
+    Anchor at{Face::EG,45.,0.};
+    const auto from=g.cfg.acOrigin(),to=g.cfg.homeOutlet(at);
+    at.v=from.y-(1600.-std::abs(from.x-to.x)-std::abs(from.z-to.z));
+    assert(issued.setOutlet(at) && issued.acLead(at).state==aclead::State::Supplied);
+    assert(std::abs(g.cfg.acDistance(at)-1600.)<1.e-7);
+    assert(!g.cfg.setOutlet(at) && g.cfg.acLead(at).state==aclead::State::TooLong);
+    auto& d=g.cfg.design;
+    d.acFloor=at.face; d.acX=at.u; d.acY=at.v;
+    assert(g.cfg.layoutOK() && !quote(g.cfg,g.budgetCents).valid());
+    assert(a.store(slot) && b.open(slot) && b.store(copy) && read(copy)==read(slot));
+    assert(b.g.upgrade.history==g.upgrade.history && b.g.balanceCents==g.balanceCents);
+    assert(b.g.cfg.design==d && b.g.cfg.acLead(at).state==aclead::State::TooLong);
+    ++g.upgrade.history.front().acCents;
+    assert(!a.store(slot) && read(slot)==read(copy));
+    std::puts("PASS archive: historical 16 m Pending relocation retained, new order and altered AC charge refused");
+}
+
 void relocatedOutlet(const fs::path& dir)
 {
     HomeState a,b;
@@ -369,7 +603,8 @@ void retainedConnection(const fs::path& dir)
     const auto& roof=a.g.cfg;
     const auto mode=a.g.settledPolicy;
     auto& l=a.l;
-    l.advance(roof,mode,43.*24.);
+    l.toggleEvents();
+    l.advance(roof,mode,59.*24.);
     assert(l.communication());
     l.diagnosed=true;
     l.recent={}; // Recreate a pre-trend V5 export for the V4 migration.
@@ -383,8 +618,8 @@ void retainedConnection(const fs::path& dir)
     std::memcpy(bytes.data()+8,&size,sizeof(size));
     repairCRC(bytes);
     write(legacy,bytes);
-    assert(b.open(legacy) && b.l.communication() && b.l.diagnosed && b.l.days==43);
-    b.l.advance(roof,mode,47.*24.+9.);
+    assert(b.open(legacy) && b.l.communication() && b.l.diagnosed && b.l.days==59);
+    b.l.advance(roof,mode,61.*24.+9.);
     assert(b.l.outage() && b.l.pendingConnection() && b.l.diagnosed && b.l.repairMinutes==360.);
     assert(b.store(slot) && a.open(slot) && a.store(copy) && read(slot)==read(copy));
     assert(l.outage() && l.pendingConnection() && !l.communication() && l.diagnosed);
@@ -410,7 +645,7 @@ void retainedConnection(const fs::path& dir)
     const double hours=(677-l.days)*24.+9.-l.hour;
     l.advance(roof,mode,hours);
     b.l.advance(roof,mode,hours);
-    assert(l.days==677 && l.communication() && l.diagnosed && l.incidents==6 && l.repaired==2);
+    assert(l.days==677 && l.communication() && l.diagnosed && l.incidents==5 && l.repaired==1);
     assert(a.store(slot) && b.store(copy) && read(slot)==read(copy));
     l.recent={}; // The following two corruptions target the V5 tail.
     assert(a.store(slot) && read(slot)[4]==5);
@@ -437,7 +672,7 @@ void consumptionHistory(const fs::path& dir)
     const auto& roof=a.g.cfg;
     const auto mode=a.g.settledPolicy;
     assert(l.restart(roof,mode,2028,2,29,1337/60.) && l.startMinute==1337);
-    l.toggleEvents();
+    assert(!l.autoEvents);
     auto add=[&](int kind)
     {
         assert(l.previewDevice(roof,l.items(),kind,livingFloor(roof)) && l.placeDevice(roof));
@@ -514,6 +749,7 @@ void legacyRooms(const fs::path& dir)
         l.advance(g.cfg,g.settledPolicy,2.25);
         if(version<=3) { l.historyComplete=false; l.startMinute=-1; }
         else assert(l.removeDevice(6));
+        if(version<3) l.autoEvents=true; // V1/V2 had no event flag.
         if(version==5)
         {
             assert(l.trigger(Fault::Offline,Life::Connection::Api));
@@ -1053,6 +1289,7 @@ void phoneTrend(const fs::path& dir)
     reject(offset,-1.);
     reject(offset,43.);
     reject(offset+sizeof(double),std::numeric_limits<double>::quiet_NaN());
+    reject(offset+8*sizeof(double),-l.reading(1).load*Life::tariff-1.);
     assert(l.restart(g.cfg,g.settledPolicy,2028,2,29,8.) && !l.recent.count);
     assert(a.store(slot) && read(slot)[4]==7 && b.open(slot) && !b.l.recent.count);
     std::puts("PASS archive: V8 daily history, EV, outage, suspended Wi-Fi, rollover, corruption and date reset");
@@ -1148,7 +1385,16 @@ void combinedStacks(const fs::path& dir)
     equip(2,1,5,2,true);
     assert(g.cfg.packs==5 && g.cfg.peerPacks==5 && g.cfg.thirdPacks==5);
     assert(g.upgrade.history.size()==5 && g.upgrade.history[2].newDock() && !g.upgrade.history[4].newDock());
-    const int net=2*devicePrices[2]+devicePrices[4]+interconnects[0].cents+
+    // Raising the first tower eventually exhausts its 3 m lead. The same
+    // complete 15 m accessory must survive reload without a second debit.
+    int paidLeads=0;
+    for(const auto& item:g.upgrade.history) if(item.bought15())
+    {
+        assert(item.station==0 && item.cableCents==3790);
+        ++paidLeads;
+    }
+    assert(paidLeads==1 && retrofit::owns15(g));
+    const int net=2*devicePrices[2]+7390+devicePrices[4]+interconnects[0].cents+3790+
                   10*storagePacks[1].cents+5*storagePacks[2].cents-retrofit::deviceCents(g.receipt)/2;
     assert(net==g.upgrade.spentCents && g.balanceCents==g.receipt.remaining()-net);
     assert(archive::save(named.wstring().c_str(),g,l,a.award,L"Drei Speicher"));
@@ -1445,9 +1691,38 @@ void integratedStorage(const fs::path& dir)
         assert(b.g.cfg.unit==unit && b.g.receipt.total==g.receipt.total);
         if(setup.sunEnergyXT())
         {
-            const auto spec=g.cfg.spec();
-            assert(spec.inputLimitW==625 && spec.dcInputW==2500.);
+            const auto rated=g.cfg.spec();
+            assert(rated.inputLimitW==625 && rated.dcInputW==2500.);
+            assert(rated.tracked() && rated.inputs.unsafe()==(panels>4));
+            assert(b.g.cfg.spec().inputs==rated.inputs);
             double power[12]{};
+            std::fill_n(power,panels,500.);
+            rated.capInputs(power);
+            const double perInput=625.*rated.conversion;
+            for(int i=0;i<panels;++i)
+            {
+                const int ways=g.cfg.branchCount(g.cfg.inputFor(i));
+                const double expected=ways==2?perInput/2.:500.;
+                assert(std::abs(power[i]-expected)<1.e-8);
+            }
+            if(panels>=5)
+            {
+                // Saturate one input only, leaving the total below 2500 W.
+                const int lead=g.cfg.branchLead(0);
+                assert(lead>=0 && g.cfg.branchCount(0)==2);
+                std::fill_n(power,panels,100.);
+                power[lead]=800.;
+                rated.capInputs(power);
+                for(int i=0;i<panels;++i)
+                {
+                    const double expected=g.cfg.inputFor(i)?100.:perInput*(i==lead?8.:1.)/9.;
+                    assert(std::abs(power[i]-expected)<1.e-8);
+                }
+            }
+            // Pre-MPPT control retains the old aggregate-clipping assertions.
+            auto spec=rated;
+            spec.inputs={};
+            assert(!spec.tracked());
             std::fill_n(power,panels,500.);
             spec.capInputs(power);
             double total=0.;
@@ -1546,9 +1821,8 @@ void solarbankMax(const fs::path& dir)
             auto raised=current.cfg;
             assert(retrofit::prepare(raised,o) && raised.packs==qty);
             const auto required=quote(raised,baseBudget);
-            const auto ac=raised.acHalfMetres(raised.outletAnchor());
-            const int replacement=ac>current.cfg.acHalfMetres(current.cfg.outletAnchor())?ac:0;
-            assert(o.valid() && o.acHalfMetres==replacement && o.acCents==50*replacement);
+            const auto ac=raised.acLead(raised.outletAnchor(),retrofit::owns15(current));
+            assert(ac.allowed() && o.valid() && o.acHalfMetres==(ac.cents?30:0) && o.acCents==ac.cents);
             assert(o.packCents()==qty*storagePacks[bp7000Pack].cents && o.newRuns==2);
             assert(std::abs(required.measured-initial.measured-2*qty*maxbank::pitch)<1.e-6);
             assert(std::abs(required.measured-raised.wireLength())<1.e-6);
@@ -1577,8 +1851,7 @@ void solarbankMax(const fs::path& dir)
         auto spare=std::make_unique<Game>(g);
         for(int i=0;i<spare->receipt.schedule.runs;++i)
             spare->receipt.schedule.cutCm[i]+=5.*maxbank::pitch;
-        for(int i=0;i<spare->receipt.size;++i)
-            if(spare->receipt.rows[i].kind==Supply::AC) spare->receipt.rows[i].amount+=10;
+        assert(retrofit::owns15(*spare)); // A finished cable has amount one regardless of route length.
         const auto item=retrofit::describe(*spare,solarbankMaxUnit,bp7000Pack);
         const auto reused=retrofit::bundle(spare->cfg,item,bp7000Pack,5,spare.get());
         assert(reused.valid() && !reused.cableCents && !reused.newRuns && !reused.acCents);
@@ -1810,11 +2083,44 @@ void temporaryWeather(const fs::path& dir)
 }
 }
 
-int main()
+int main(int argc,char** argv)
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     const auto unique=std::chrono::steady_clock::now().time_since_epoch().count();
     const auto dir=fs::temp_directory_path()/("SolarArchiveTests-"+std::to_string(unique))/"saves";
+#ifdef _WIN32
+    if(argc==2 && std::strcmp(argv[1],"--map-loop")==0)
+    {
+        _set_error_mode(_OUT_TO_STDERR);
+        _CrtSetReportMode(_CRT_ASSERT,_CRTDBG_MODE_FILE);
+        _CrtSetReportFile(_CRT_ASSERT,_CRTDBG_FILE_STDERR);
+        assert(fs::create_directories(dir));
+        for(int pass=0;pass<10;++pass)
+        {
+            mapStorage(dir);
+            const auto path=dir/"Huawei.swa",backup=dir/"Huawei.swa.bak";
+            // Hold a compatible background reader across load and re-save.
+            auto reader=CreateFileW(backup.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+                                    nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+            assert(reader!=INVALID_HANDLE_VALUE);
+            HomeState loaded;
+            assert(loaded.open(path));
+            const auto prior=read(path);
+            loaded.start(Site::Tile,26,12,true,0);
+            assert(loaded.store(path));
+            assert(read(backup)==prior);
+            assert(CloseHandle(reader));
+        }
+        fs::remove_all(dir.parent_path());
+        return 0;
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif
     household(dir);
+    relocatedModule(dir);
     protect(dir);
     layouts(dir);
     equipment(dir);
@@ -1826,6 +2132,12 @@ int main()
     planning(dir);
     independentRoofObjects(dir);
     relocatedOutlet(dir);
+    historicLead(dir);
+    paidMove(dir);
+    mixedOrientation(dir);
+    uprightBalcony(dir);
+    unavailableLead(dir);
+    pendingRelocation(dir);
     retainedConnection(dir);
     consumptionHistory(dir);
     legacyRooms(dir);

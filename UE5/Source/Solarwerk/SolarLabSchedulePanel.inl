@@ -22,7 +22,7 @@ for(int Row=0;Row<=Schedule::pageSize;++Row)
     const bool Blocked=Draft.blocked(I);
     const bool Enabled=Item.enabled() && !Blocked;
     const float Y=loadY(Row);
-    Round(22,Y-3,1396,50,6,Item.ev?rgb(0x174358):Row%2?Surface:rgb(0x0d2435));
+    Round(22,Y-3,1396,50,6,Item.ev?Selected:Row%2?Surface:Background);
     if(Enabled) Round(23,Y+2,4,40,2,Mint);
     if(!Item.ev) Label(48,Y+12,FString::FromInt(I+1),17,Soft,34,true);
     Label(Item.ev?36:72,Y+11,Item.ev?TEXT("E-Auto"):solarhome::names[Item.kind],20,
@@ -40,7 +40,7 @@ for(int Row=0;Row<=Schedule::pageSize;++Row)
         if(Item.mode==M)
         {
             Round(R.x,R.y,R.w,R.h,7,Enabled?Mint:Selected);
-            Typeface(R.center(),Y+12,Modes[M+1],19,Enabled?Ink:Snow,R.w-12,true,1);
+            Typeface(R.center(),Y+12,Modes[M+1],19,Enabled?OnAccent:Snow,R.w-12,true,1);
         }
         else Button(R,Modes[M+1]);
     }

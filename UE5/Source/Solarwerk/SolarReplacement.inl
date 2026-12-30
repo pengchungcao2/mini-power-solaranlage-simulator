@@ -116,6 +116,15 @@ static bool ReplacementCamera(const ASolarPawn& Pawn,FVector& Eye,FRotator& Look
             Aim=FMath::Lerp(BoxCenter,Aim,UpgradeEase(T,0.,.54));
         }
         Eye.Z+=Bob;
+    }else if(S==Stage::Remove && O.replacesStorage() && Task>=1 && Task<=O.panels){
+        if(solar::routing::solix(B)){
+            const auto Shot=solar::routing::solixView(B,Task-1,false,false,UpgradeStack(B,0));
+            Aim=P(Shot.aim);
+            Eye=P(Shot.eye);
+        }else{
+            Aim=P(B.wireFinish(Task-1))+FVector::UpVector*UpgradeStack(B,0);
+            Eye=Aim+Q.RotateVector({-68.,-11.,39.});
+        }
     }else if(S==Stage::Remove && Task>=1 && Task<=O.panels){
         const auto Jack=solar::routing::hmsTail(B,B.lines[Task-1].port);
         Aim=P(Jack.at(B,0,4.));
@@ -243,7 +252,10 @@ bool Replacement(const ASolarPawn& Pawn)
             const bool Active=S==Stage::Remove && Task==I+1;
             if(S==Stage::Remove && Task>I+1)continue;
             Harness(B,I,Active,false,Active?Move*10.:0.);
-            if(Active){
+            if(Active && O.replacesStorage()){
+                Grip(solar::routing::solix(B)?P(solar::routing::solixPort(B,I).seat(B,0,Move*10.+3.1,UpgradeStack(B,0))):
+                    P(B.wireFinish(I))+Up*(Move*10.+2.+UpgradeStack(B,0)),1);
+            }else if(Active){
                 const auto Jack=solar::routing::hmsTail(B,Slot);
                 Grip(P(Jack.at(B,0,Move*10.+2.5)),Jack.sign()>0.?1:-1);
             }

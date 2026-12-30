@@ -24,23 +24,27 @@ struct LabModel
 // Computer Bild's test-day results are shown only in the extended view.
 // https://www.computerbild.de/bestenlisten/Wechselrichter-Test-36047095.html
 inline constexpr LabModel labModels[]={
-    {"hp2000ultra","Jackery HomePower 2000 Ultra",2048,800,2,2000,44.5,27.,27.,0.,0.,0.},
-    {"avocadoorbitm","priwatt Avocado Orbit M",2110,800,4,2600,42.,25.5,28.5,0.,0.,0.},
+    // Round trip without a test of the model itself: the brand or class mean
+    // of research/spec/storage-roundtrip-filled.csv, AC in to AC out.
+    {"hp2000ultra","Jackery HomePower 2000 Ultra",2048,800,2,2000,44.5,27.,27.,0.,0.,0.,0,80.1,"AC-AC Markenmittel"},
+    {"avocadoorbitm","priwatt Avocado Orbit M",2110,800,4,2600,42.,25.5,28.5,0.,0.,0.,0,82.04,"AC-AC Klassenmittel"},
     {"ez1m","APsystems EZ1-M",0,799,2,1460,26.3,21.8,3.65,92.3,8.14,7.58},
     {"sunm80g4","Deye SUN-M80G4-EU-Q0",0,800,2,1120,28.05,19.,4.,96.,0.,0.},
     {"neo800mx","Growatt NEO 800M-X",0,800,2,1080,27.,25.2,4.15,92.4,8.20,6.04},
     {"evt800b","Envertech EVT800-B",0,800,2,1100,26.4,19.4,3.55,91.4,7.64,5.74},
     // https://www.conow.com/products/cbe-2000-pro-solar-storage
     // https://www.conow.com/de/pages/balcony-solar-plants
-    {"conowcbe2000pro","CONOW CBE2000 Pro",2048,800,4,2600,58.,35.,27.5,0.,0.,0.},
-    {"conowlyra2500pro","CONOW Lyra 2500 Pro",2560,800,4,2400,26.,44.5,25.,0.,0.,0.},
+    {"conowcbe2000pro","CONOW CBE2000 Pro",2048,800,4,2600,58.,35.,27.5,0.,0.,0.,0,82.04,"AC-AC Klassenmittel"},
+    {"conowlyra2500pro","CONOW Lyra 2500 Pro",2560,800,4,2400,26.,44.5,25.,0.,0.,0.,0,82.04,"AC-AC Klassenmittel"},
     // https://www.indevolt.com/products/indevolt-solidflex-3000-hybrid-pro-solar-power-system-with-semi-solid-lifepo-batteries
     // The single main unit supports 1000 W grid output. The backup rating is separate.
-    {"indevolt3000pro","Indevolt SolidFlex 3000 Hybrid Pro",2010,1000,4,3000,42.5,26.,19.5,0.,0.,0.},
+    {"indevolt3000pro","Indevolt SolidFlex 3000 Hybrid Pro",2010,1000,4,3000,42.5,26.,19.5,0.,0.,0.,0,82.04,"AC-AC Klassenmittel"},
     // R36. Power is the grid or DC interface limit, never the EPS rating.
     {"solakonone","Solakon ONE",2110,800,4,2600,42.,25.5,28.5,0.,0.,0.,0,81.,"Techtest"},
+    // 85.2 % is the path the comparison uses for this unit: PV input to AC.
+    // AC in to AC out is 78.1 % (Techtest, M-5.0 V2+) and stands in the data sheet.
     {"maxxicharge5v2","Maxxisun Maxxicharge 5.0 V2 + CCU V2",5222,2300,3,3000,36.2,49.3,40.4,0.,0.,0.,0,85.2,"EnergieMagazin DC-AC 800 W",0,2000},
-    {"solmate3","EET SolMate 3",2560,800,0,0,45.,58.2,20.,0.,0.,0.,1},
+    {"solmate3","EET SolMate 3",2560,800,0,0,45.,58.2,20.,0.,0.,0.,1,82.04,"AC-AC Klassenmittel"},
     // Ruhmeshalle. Independent test points and their measurement boundaries
     // are recorded in the accompanying reference table. Zero means unknown.
     // A17C1 / A17C2, dimensioned views on p. 6 of each installation guide.

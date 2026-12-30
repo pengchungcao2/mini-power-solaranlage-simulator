@@ -288,8 +288,97 @@ static void sitePlan()
     std::puts("House plan OK: 6 sites, projected edits, shadow-free exclusions, auto layout, order and retrofit");
 }
 
+static void narrowRoofHouse()
+{
+    for(auto site:{Site::Tile,Site::Flat}) for(int style:{0,1,2})
+    {
+        if(!Build::supports(style,site)) continue;
+        Build b{site,0,1,4};
+        b.homeStyle=style;
+        assert(b.minWidthStep()==-2); // unchanged challenge and photo scenes
+        HouseEditor edit;
+        edit.begin(b);
+        assert(b.minWidthStep()==-21);
+        for(int w=-2;w>=b.minWidthStep();--w)
+        {
+            assert(b.resizeHouse(w,b.minDepthStep()) && b.layoutOK() && b.wireLength()>0.);
+            const auto h=b.house();
+            Opening panes[8];
+            const int count=b.openings(panes);
+            assert(count==(1+h.frontWindows())*(b.upperFloor()?2:1));
+            for(int i=0;i<count;++i)
+            {
+                const auto& a=panes[i];
+                assert(std::abs(a.y)+a.halfWidth()<h.halfWidth);
+                if(i && (panes[i-1].z<300.)==(a.z<300.))
+                    assert(panes[i-1].y+panes[i-1].halfWidth()<a.y-a.halfWidth());
+            }
+            assert(h.doorY()+95.<h.halfWidth && h.rearBay()-80.>-h.halfWidth);
+            assert(b.homeOutlet().y==b.exteriorSocket().y && b.homeOutlet().y>=26.-h.halfWidth);
+            assert(b.ladderSide()-58.>-h.halfWidth && b.liftSide()+36.<h.halfWidth);
+            assert(b.canWalk(67.,b.ladderSide(),true,true));
+            assert(b.canWalk(67.,b.liftSide(),true,true));
+        }
+        assert(b.house().halfWidth==400. && !b.resizeHouse(-22,0) && b.widthStep==-21);
+        assert(b.design.init(b) && b.roomsFollowHouse() && b.design.roomWidth==740);
+        assert(b.resizeHouse(0,0) && b.roomsFollowHouse());
+        b.zone[b.zones++]={{Face::Roof,225.,510.},25.,20.};
+        assert(b.zonesOK() && !b.resizeHouse(-21,0));
+        assert(b.widthStep==0 && b.zone[0].at.v==510. && b.roomsFollowHouse());
+    }
+}
+
+static void compactGarden()
+{
+    for(auto site:{Site::Tile,Site::Flat,Site::Wall,Site::Garden})
+    {
+        Build b{site,0,1,site==Site::Tile?4:2};
+        b.homeStyle=0;
+        HouseEditor edit;
+        edit.begin(b);
+        const auto initial=b.house();
+        assert(b.resizeHouse(b.widthLimit(),b.depthLimit()));
+        assert(b.house().halfWidth+45.<b.fenceSide());
+        assert(b.house().right+160.<b.rearLane());
+        assert(!b.resizeHouse(b.widthLimit()+1,0) && !b.resizeHouse(0,b.depthLimit()+1));
+        if(b.tile()) assert(near(b.house().halfWidth*2.,1820.) && near(b.house().back-initial.front,2460.));
+        assert(b.resizeHouse(0,b.minDepthStep()));
+        if(b.tile()) assert(near(b.house().back-initial.front,800.));
+        assert(b.resizeHouse(0,0));
+        b.zone[b.zones++]={{Face::Ground,-730.,0.},10.,700.};
+        assert(b.gardenCut()==0);
+        for(int cut=1;cut<=b.gardenLimit();++cut)
+        {
+            assert(b.resizeGarden(cut));
+            assert(b.layoutOK() && b.gardenCut()==cut && b.zones==2 && b.zone[0].halfV==700.);
+            assert(b.unitAnchor().u>=b.gardenEdge()+30. && b.limits(Face::Ground).lo==b.gardenEdge());
+            assert(near(b.house().halfWidth,initial.halfWidth) && near(b.house().back,initial.back));
+        }
+        assert(!b.resizeGarden(b.gardenLimit()+1));
+        if(b.tile()) assert(near(b.house().front-b.gardenEdge(),275.));
+        assert(b.resizeGarden(0) && b.gardenCut()==0 && b.zones==1);
+        assert(b.zone[0].at.u==-730. && b.zone[0].halfV==700.);
+        while(b.zones<maxZones) { b.zone[b.zones]=b.zone[0]; ++b.zones; }
+        assert(!b.resizeGarden(1) && b.zones==maxZones && b.gardenCut()==0);
+        b.zones=0;
+        b.mount={Face::Ground,-655.,-245.};
+        assert(b.layoutOK() && !b.resizeGarden(b.gardenLimit()));
+        assert(b.gardenCut()==0 && b.mount.u==-655.);
+        b.mount={};
+        b.lines[0].port=b.inputs();
+        assert(b.wireLength()<0. && !b.resizeGarden(1) && b.gardenCut()==0);
+    }
+    Build crowded{Site::Tile,0,11,40};
+    HouseEditor editor;
+    editor.begin(crowded);
+    assert(!crowded.resizeHouse(0,crowded.minDepthStep()));
+    assert(!crowded.depthStep && crowded.count==40);
+}
+
 int main()
 {
+    narrowRoofHouse();
+    compactGarden();
     gardenBedClearance();
     sitePlan();
     buildings();

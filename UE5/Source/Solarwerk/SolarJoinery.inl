@@ -82,7 +82,9 @@
                 Tangents[ID]=FVector3f(DU.GetSafeNormal());
                 Signs[ID]=1.f;
                 UV.Set(ID,0,FVector2f(float(U*.47),float(V*1.65)));
-                const float Shade=float(.78+.055*P.X-.13*V*V*V);
+                // Soft folds: a wider swing of the shade drew the panel as
+                // separate white and dark strips behind the glass.
+                const float Shade=float(.80+.028*P.X-.10*V*V*V);
                 Colours[ID]=FVector4f(Shade,Shade,Shade,1.f);
                 if(!I || !J) continue;
                 const FVertexInstanceID First[]={IDs[J-1][I-1],IDs[J][I-1],ID};
@@ -115,7 +117,9 @@
             if(!Parent) return;
             auto* Fabric=UMaterialInstanceDynamic::Create(Parent,&Set);
             if(!Fabric) return;
-            Fabric->SetVectorParameterValue(TEXT("Color"),FLinearColor(.76f,.99f,1.04f));
+            // Unbleached linen, a step below the white of the frame, so the
+            // cloth neither glares by day nor shines out of a lit room.
+            Fabric->SetVectorParameterValue(TEXT("Color"),FLinearColor(.63f,.78f,.79f));
             Fabric->SetScalarParameterValue(TEXT("Roughness"),.91f);
             auto* Mesh=DraperyMesh(Fabric);
             if(!Mesh) return;
@@ -147,23 +151,31 @@
         const double BackDepth=RoomBack-WindowSetback-1.;
         // The inside edge of a framed opening is shaded, not the outdoor
         // stucco. A deep ledge carries the occasional indoor plant.
-        const double Seat=-H*.5;
+        // The lining stands a quarter of a centimetre behind the rubber seal.
+        // Flush with it, the two shared a strip of the reveal behind the glass
+        // and flickered at every window.
+        const double Seat=-H*.5-.25;
         const double Mid=-(RoomBack+WindowSetback)*.5;
         for(double Side:{-1.,1.})
         {
-            Part(Point(Mid,Side*(W*.5+3.),0.),FVector(BackDepth+1.6,6.,H+8.),0x696b66,Q);
-            Part(Point(Mid,0.,Side*(H*.5+1.95)),FVector(BackDepth+1.87,W,3.9),Side<0.?0xaba9a4:0x696b66,Q);
+            Part(Point(Mid,Side*(W*.5+3.25),0.),FVector(BackDepth+1.6,6.,H+8.),0x696b66,Q);
+            Part(Point(Mid,0.,Side*(H*.5+2.2)),FVector(BackDepth+1.87,W+.5,3.9),Side<0.?0xaba9a4:0x696b66,Q);
         }
         // Keep one side of selected living-room windows open. The fanlight
         // continues over the folds, without a second layer of false mullions.
+        // SolarDrapery.h places each panel: behind frame and glass, inside
+        // the lining at the sides, head and sill, off the centre post and
+        // clear of whatever stands on the sill.
         const bool Accessible=A.H>216.;
+        const bool Sill=!Accessible && A.Face<2 && W>=114.;
+        const bool Planted=Sill && A.Room%3!=2;
+        const double LedgeAt=!Sill?0.:Planted?(A.Room%2?.163:-.175)*W:(A.Room%2?-.21:.19)*W;
+        const double LedgeRadius=!Sill?0.:Planted?solar::drapery::PlantRadius:solar::drapery::JugRadius;
         for(double Side:{-1.,1.})
         {
-            const int Variation=(A.Room+(Side>0.?A.Room/3+5:1))%9;
-            if((Variation==1 || Variation==6) && !Accessible) continue;
-            const double Width=W*(.098+.021*Variation);
-            const double Centre=Side*((W-Width)*.5-.54);
-            Drapery(Point(-25.8,Centre,1.2),Q,.87+.08*(Variation%4),Width,H-4.);
+            const auto Hung=solar::drapery::hang(W,H,A.Room,Side,Accessible,LedgeAt,LedgeRadius);
+            if(!Hung.hung) continue;
+            Drapery(Point(solar::drapery::Depth,Hung.centre,Hung.lift),Q,Hung.scale,Hung.width,Hung.height);
         }
         if(!End)
         {
@@ -172,9 +184,9 @@
             Part(Point(-20.,2.15,-7.),FVector(2.1,1.4,1.4),Alloy,Q);
             Part(Point(-21.22,2.15,-12.),FVector(1.48,1.56,11.8),Zinc,Q);
         }
-        if(!Accessible && A.Face<2 && W>=114. && A.Room%3!=2)
+        if(Planted)
         {
-            const double Position=(A.Room%2?.163:-.175)*W;
+            const double Position=LedgeAt;
             const int Pot=A.Room%2?0xaba9a4:0x6a6b69;
             const auto Ground=Point(-32.8,Position,Seat);
             const auto Up=FVector::UpVector;
@@ -182,6 +194,84 @@
             Beam(Ground+Up*11.7,Ground+Up*14.35,15.72,Pot,true);
             Beam(Ground+Up*14.,Ground+Up*14.62,13.07,0x60432d,true);
             Model(98,Ground+Up*14.3,FRotator(0.,A.Room*47.,0.).Quaternion(),FVector(.326,.326,.56));
+        }
+        else if(Sill)
+        {
+            // Ledges without a plant carry a glazed jug, off centre.
+            const auto Ground=Point(-32.8,LedgeAt,Seat);
+            const auto Up=FVector::UpVector;
+            Beam(Ground,Ground+Up*11.,8.4,0x8f968f,true);
+            Beam(Ground+Up*10.6,Ground+Up*15.4,4.6,0x8f968f,true);
+            Beam(Ground+Up*15.,Ground+Up*16.,5.6,0x7d7a70,true);
+        }
+        // The room behind is no flat sheet: a dim ceiling zone and one or
+        // two pieces of furniture stand as silhouettes a hand's breadth in
+        // front of the rear surface. By day they are a shade apart from it,
+        // after dark they stand black against the lit wall. All of it stays
+        // behind the drapery and the ledge, inside the lining.
+        constexpr int Deep=0x383c3e,MidTone=0x655f57,Soft=0x9b8a74,Shade=0xe6d7b6;
+        const double Rest=-H*.5+.3,Top=H*.5-.3,Reach=W*.5-1.;
+        // Every piece stands half a centimetre into the rear surface. With
+        // all backs on one free plane just in front of it, pieces of two
+        // tones shared that plane wherever they overlapped.
+        const auto Piece=[&](double V,double U,double Thick,double Wide,double Tall,int Tone)
+        { Part(Point(-46.5+(Thick+.9)*.5,V,U),FVector(Thick+.9,Wide,Tall),Tone,Q); };
+        // Ceiling zone in two steps, each a little further forward.
+        Piece(0.,Top-H*.03,.5,2.*Reach,H*.06,Deep);
+        Piece(0.,Top-H*.085,.3,2.*Reach,H*.05,MidTone);
+        const double Lean=A.Room%2?1.:-1.;
+        switch(((A.Room%4)+4)%4)
+        {
+        case 0:
+        {
+            // Sideboard with a table lamp.
+            const double Wide=W*.56,Tall=std::min(H*.3,72.);
+            Piece(Lean*(Reach-Wide*.5-4.),Rest+Tall*.5,3.6,Wide,Tall,MidTone);
+            Piece(Lean*(Reach-Wide*.5-4.),Rest+Tall+.9,4.,Wide+3.,1.8,Soft);
+            const double Post=Lean*(Reach-Wide*.28-4.);
+            Piece(Post,Rest+Tall+11.,1.6,2.2,20.,Deep);
+            Piece(Post,Rest+Tall+27.,3.2,19.,13.,Shade);
+            break;
+        }
+        case 1:
+        {
+            // Pendant over a table edge.
+            const double Hang=Lean*W*.16,Drop=H*.3;
+            Piece(Hang,Top-Drop*.5,.9,.9,Drop,Deep);
+            Piece(Hang,Top-Drop-6.,3.4,26.,12.,Shade);
+            const double Tall=std::min(H*.22,58.);
+            Piece(Hang,Rest+Tall-2.,3.8,W*.62,4.,Soft);
+            for(double Leg:{-1.,1.}) Piece(Hang+Leg*W*.27,Rest+(Tall-4.)*.5,2.4,3.6,Tall-4.,MidTone);
+            break;
+        }
+        case 2:
+        {
+            // Two shelves with a few volumes.
+            for(int K=0;K<2;++K)
+            {
+                const double U=Rest+H*(.42+.24*K);
+                Piece(Lean*W*.08,U,3.6,W*.66,2.4,Soft);
+                for(int J=0;J<3+K;++J)
+                {
+                    const double Tall=13.+(J*5+K*3+A.Room)%7;
+                    Piece(Lean*W*.08-W*.27+J*5.4+K*W*.2,U+1.2+Tall*.5,3.,4.6,Tall,J%2?MidTone:Deep);
+                }
+            }
+            break;
+        }
+        default:
+        {
+            // High back of an armchair and a floor lamp.
+            const double Wide=std::min(W*.4,62.),Tall=std::min(H*.46,96.);
+            Piece(Lean*(Reach-Wide*.5-6.),Rest+Tall*.5,3.8,Wide,Tall,MidTone);
+            // The arms end a finger above the foot of the back, not on its plane.
+            Piece(Lean*(Reach-Wide*.5-6.),Rest+Tall*.3+.4,4.4,Wide+9.,Tall*.6-.8,Deep);
+            const double Post=-Lean*(Reach-14.);
+            const double Pole=std::min(H*.7,150.);
+            Piece(Post,Rest+Pole*.5,1.2,1.4,Pole,Deep);
+            Piece(Post,Rest+Pole+6.,3.2,21.,14.,Shade);
+            break;
+        }
         }
     }
 
@@ -223,20 +313,22 @@
     void EntranceBoards(const solar::Home& Home)
     {
         using namespace solarpaint;
-        constexpr double Left=373.,Right=563.;
+        const double Left=Home.doorY()-95.,Right=Home.doorY()+95.;
         const double Head=Joinery->Height-10.;
         const int Charcoal=solar::exterior::boards[5];
         auto Course=[&](double L,double R,double B,double T,double D,int Tone)
         {
             const double Rear=D<.5?-.08:.19;
-            Joinery->Between(0,L,R,B,T,.1,[&](double U,double Z,double W,double H)
+            // The dark backing stops short of the boards at every opening,
+            // so the two cut edges never lie in one plane.
+            Joinery->Between(0,L,R,B,T,D<.5?.3:.1,[&](double U,double Z,double W,double H)
             {
                 Box(Home.front-(D+Rear)*.5,U,Z,D-Rear,W,H,Tone);
             });
         };
         Course(Left,Right,34.,Head,.32,Dark);
         constexpr int N=20;
-        constexpr double Step=(Right-Left)/N;
+        const double Step=(Right-Left)/N;
         for(int I=0;I<N;++I)
         {
             const int Batch=(I*37+I*I*13)%17;
@@ -257,7 +349,7 @@
         if(!B.upperFloor()) return;
         // Real stems meet the soil. Reuse the planted borders' three meshes
         // in place of the old rows of spheres; no separate window assets.
-        for(double Y:{-277.,279.})
+        for(double Y:{Home.leftBay(),Home.rightBay()})
             for(int K=-3;K<=3;++K)
             {
                 const auto At=FVector(Home.front-28.+2.13*std::sin(K*1.7),Y+K*20.8,360.58);

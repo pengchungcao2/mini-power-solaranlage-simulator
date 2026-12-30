@@ -43,6 +43,9 @@ for /L %%m in (10,1,28) do if not exist "%~dp0Content\Solarwerk\Models\SM_Work_0
 for /L %%m in (40,1,56) do if not exist "%~dp0Content\Solarwerk\Models\SM_Work_0%%m.uasset" goto import
 for /L %%m in (60,1,99) do if not exist "%~dp0Content\Solarwerk\Models\SM_Work_0%%m.uasset" goto import
 for /L %%m in (100,1,104) do if not exist "%~dp0Content\Solarwerk\Models\SM_Work_%%m.uasset" goto import
+for /L %%m in (106,1,125) do if not exist "%~dp0Content\Solarwerk\Models\SM_Work_%%m.uasset" goto import
+for /L %%m in (30,1,39) do if not exist "%~dp0Content\Solarwerk\Models\SM_Work_0%%m.uasset" goto import
+for %%m in (058 059) do if not exist "%~dp0Content\Solarwerk\Models\SM_Work_%%m.uasset" goto import
 goto launch
 :import
 if not exist "%~dp0SourceArt\Models\head.json" goto launch

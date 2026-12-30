@@ -19,6 +19,14 @@ struct ACFixture
     {
         g.cfg={site,unit==bdm600x?3:1,unit,count};
         g.plan(true);
+        // Keep this long-lead fixture on the original fence stand.
+        // The free-play planner now prefers a wall slot within 5 m.
+        // ACPlacementTests exercises that automatic wall position.
+        if(site==Site::Fence && unit==0) g.cfg.mount={};
+        // Keep both separate 3 m Zendure leads within reach of the same
+        // outlet even when a dual-HMS pair occupies the nearest rack slot.
+        if(site==Site::Garden && acceptsACStore(unit))
+            g.cfg.mount={Face::Ground,g.cfg.house().front-65.,-460.};
         assert(g.cfg.unit==unit && g.cfg.count==count && g.reviewOrder() && g.approveOrder());
         g.stage=Stage::Work;
         g.step=Step::Finish;
@@ -61,16 +69,17 @@ void maxExpansion(const fs::path& dir,int unit)
     const auto first=g.upgradeOffer(choice);
     const int packCost=126634;
     assert(first.addAC() && !first.extendAC() && first.acStore==solarbankMaxAC && first.extraPacks==2 &&
-           first.extraCents==2*packCost && first.dueCents==148900+2*packCost && first.afterWh==21000);
+           first.extraCents==2*packCost && first.dueCents==148900+2*packCost+(bare.nep()?3790:0) && first.afterWh==21000);
     assert(first.commissionsMeter() && first.meterId==meterchoice::Id::Solix2 && first.pallet());
     Build preview;
     assert(g.acStoreFits(choice,&home) && g.previewUpgrade(first,preview));
     assert(!g.cfg.hasACStore() && !g.cfg.storage() && g.balanceCents==balance);
+    assert(first.bought15()==bare.nep() && first.cableCents==preview.acStoreLead(preview.outletAnchor()).cents);
     const auto spec=preview.spec();
     assert(!spec.dcInputW && !spec.dcChargeW && spec.acChargeW==3000. && spec.batteryLimitW==bare.installedACW());
     assert(spec.acLimitW==bare.installedACW() && preview.stationWh(0)==0 && preview.storage()==21000.);
     assert(preview.equipmentHeight(0)==bare.equipmentHeight(0) && preview.equipmentHeight(acrack::acTower)>90.);
-    assert(economics::equipmentCents(preview)-economics::equipmentCents(bare)==first.dueCents);
+    assert(economics::equipmentCents(preview)-economics::equipmentCents(bare)==first.dueCents-first.cableCents);
     samePV(bare,preview);
     assert(g.orderUpgrade(choice,&home));
     while(g.upgrade.phase!=Phase::Done) assert(g.nextUpgrade(home));
@@ -101,7 +110,10 @@ void maxExpansion(const fs::path& dir,int unit)
     while(g.upgrade.phase!=Phase::Done) assert(g.nextUpgrade(home));
     assert(g.nextUpgrade(home) && g.cfg.packs==5 && g.cfg.storage()==42000.);
     assert(g.cfg.meterId==first.meterId && g.cfg.acStoreOffset==first.acStoreOffset);
-    assert(g.balanceCents==balance-148900-5*packCost && g.upgrade.spentCents==148900+5*packCost);
+    // The fence installation needs a 15 m lead on the first purchase only.
+    const int installedCost=148900+5*packCost+(bare.nep()?3790:0);
+    assert(!extra.bought15() && first.bought15()==bare.nep());
+    assert(g.balanceCents==balance-installedCost && g.upgrade.spentCents==installedCost);
     for(int i=0;i<g.upgradeCount();++i) assert(g.upgradeOffer(i).addPanel());
     samePV(bare,g.cfg);
     const auto path=(dir/("max-"+std::to_string(unit)+".swa")).wstring();
@@ -142,6 +154,18 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     assert(!q.beforeWh && q.afterWh==wh[id] && q.priceCents==cents[id] && q.dueCents==cents[id]);
     Build preview;
     assert(g.acStoreFits(choice,&l) && g.previewUpgrade(q,preview) && !g.beginReplacement(choice,&l));
+    if(site==Site::Fence && (id==1 || id==2))
+    {
+        // The HMS and the independent Zendure rack are both beyond their
+        // supplied lengths. Neither gets a fictitious accessory or charge.
+        const auto outlet=preview.outletAnchor();
+        const auto primary=preview.acLead(outlet),rack=preview.acStoreLead(outlet);
+        assert(primary.cm>500. && primary.cm<=1500. && primary.state==aclead::State::Unavailable);
+        assert(rack.cm>300. && rack.cm<=1500. && rack.state==aclead::State::Unavailable);
+        assert(preview.acLeadsFit(outlet) && !rack.number() && !rack.cents && !q.cableCents && !q.bought15());
+        for(int i=0;i<g.receipt.size;++i)
+            assert(g.receipt.rows[i].kind!=Supply::AC && g.receipt.rows[i].kind!=Supply::BatteryAC);
+    }
     samePV(before,preview);
     assert(preview.storage()==wh[id] && !preview.spec().dcInputW && !preview.spec().dcChargeW);
     assert(preview.spec().batteryLeg==std::sqrt(factors[id]) && preview.spec().batteryLimitW==acStores[id].acOut);
@@ -151,7 +175,12 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
         economics::Cache cache;
         const auto delta=cache.upgrade(g,g.settledPolicy,l,q);
         assert(delta.valid && std::abs(delta.cost-cents[id]*.01)<.00001);
-        assert(delta.prior.pv==delta.planned.pv && delta.annual>0.);
+        // The same PV array produces the same kWh. With little surplus,
+        // battery losses can outweigh the additional savings. These
+        // scenarios have no EV tariff, so check both ledger differences.
+        assert(delta.prior.pv==delta.planned.pv);
+        assert(std::abs(delta.billDelta-(delta.planned.gridIn-delta.prior.gridIn)*Life::tariff)<1.e-7);
+        assert(std::abs(delta.annual-(delta.planned.savings-delta.prior.savings))<1.e-7);
     }
     auto bogus=q;
     bogus.meterId=maxAC?meterchoice::Id::ZenCT:meterchoice::Id::Solix2;
@@ -258,6 +287,8 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
 
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     using namespace solar;
     const auto dir=fs::temp_directory_path()/("SolarAC-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     assert(fs::create_directory(dir));
@@ -266,6 +297,7 @@ int main()
         for(int id=0;id<acStoreCount;++id)
             addAndReload(dir,unit,unit>=18?4:2,id);
     for(auto site:{Site::Fence,Site::Balcony,Site::Wall,Site::Flat,Site::Tile}) addAndReload(dir,0,2,0,site);
+    for(int id:{1,2}) addAndReload(dir,0,2,id,Site::Fence);
     ACFixture noFunds;
     noFunds.start(0,2);
     auto& g=noFunds.g;
@@ -276,5 +308,5 @@ int main()
     integrated.start(2,2);
     for(int i=0;i<integrated.g.upgradeCount();++i) assert(!integrated.g.upgradeOffer(i).addAC());
     fs::remove_all(dir);
-    std::puts("ACStoreTests PASS: 25 purchases, AC self-tests, save/reload, PV retention and blackout cut-off");
+    std::puts("ACStoreTests PASS: 27 purchases, AC self-tests, save/reload, PV retention and blackout cut-off");
 }

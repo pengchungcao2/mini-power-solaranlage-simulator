@@ -1,4 +1,5 @@
 #include "../Source/Solarwerk/SolarEffects.h"
+#include "../Source/Solarwerk/SolarPreferences.h"
 #include <cassert>
 #include <cstdio>
 
@@ -90,6 +91,25 @@ void build(Site site)
 
 void audioControls()
 {
+    // Missing RadioEnabled on an older preferences file keeps the default.
+    solarsettings::Preferences prefs;
+    assert(prefs.startRadio(false,false) && prefs.radioVolume==30);
+    assert(!prefs.startRadio(true,false) && !prefs.startRadio(false,true));
+    assert(gain(prefs.mainVolume,prefs.radioVolume)>0.f);
+    prefs.radioVolume=0;
+    assert(gain(prefs.mainVolume,prefs.radioVolume)==0.f);
+    prefs.mainVolume=0;
+    prefs.radioVolume=47;
+    assert(gain(prefs.mainVolume,prefs.radioVolume)==0.f);
+    prefs.mainVolume=89;
+    const auto enabled=prefs;
+    prefs.radioEnabled=false;
+    assert(prefs!=enabled && !prefs.startRadio(false,false));
+    const auto restored=prefs;
+    assert(restored.radioVolume==47 && restored.mainVolume==89 && !restored.startRadio(false,false));
+    prefs.radioEnabled=true;
+    assert(prefs==enabled && prefs.startRadio(false,false));
+    std::puts("OK radio startup, silent automation, independent pause and volume");
     Game g;
     Frame a(g),b(g);
     a.settings=b.settings=true; a.master=b.master=100;

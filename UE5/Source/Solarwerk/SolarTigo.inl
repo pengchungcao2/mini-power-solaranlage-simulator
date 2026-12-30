@@ -45,19 +45,11 @@ Tab(Outlet+.25,MidY,-2.63,.5,10.48,1.48,Resin);
 
 // Seen from the label side the four glands are IN−, IN+, OUT−, OUT+.
 // Keep the factory pair above the output return so the two harnesses
-// cross at different depths. The striped collars mark mated MC4 plugs.
-auto Plug=[&](FVector Start,FVector Axis,int Band){
-    auto Sleeve=[&](double A,double Z,double D,int Tone){
-        Beam(Start+Axis*A,Start+Axis*Z,D,Tone,true);
-    };
-    Sleeve(0.,8.5,1.12,Dark);
-    for(double A:{.25,6.85}) Sleeve(A,A+1.4,1.39,Rubber);
-    Sleeve(2.,5.42,1.35,Resin);
-    Sleeve(5.42,5.88,1.44,Band);
-    Sleeve(5.88,6.33,1.28,Dark);
-};
+// cross at different depths. Fit the same housings to the short return.
+constexpr double PlugScale=solar::connector::optimizerSpan/solar::connector::mated;
+const auto RunAxis=Local(1.,0.,0.)-Local(0.,0.,0.);
+const auto AcrossAxis=Local(0.,1.,0.)-Local(0.,0.,0.);
 for(int Pole:{-1,1}){
-    const int Band=Pole>0?0xab4231:0x8597ae;
     const double InY=MidY+(Pole>0?2.77:4.62),OutY=InY-3.7;
     for(double Y:{InY,OutY}){
         Beam(Local(Outlet+.13,Y,-2.63),Local(Outlet-.70,Y,-2.63),1.11,Lip,true);
@@ -77,8 +69,7 @@ for(int Pole:{-1,1}){
         Lead(X+Pole*4.5*(1.-std::sin(A)),Pole*7.+4.5*(1.-std::cos(A)),-1.31);
     }
     Lead(X,12.4,-1.46);
-    Plug(Prev,Local(X,13.4,-1.46)-Prev,Band);
-    Prev=Local(X,20.9,-1.46);
+    Prev=PanelMC4(Prev,AcrossAxis,RunAxis,Pole>0,true,PlugScale);
     Lead(X,InY-4.5,-1.53);
     for(int K=1;K<=5;++K){
         const double A=K*UE_PI/10.;
@@ -99,8 +90,7 @@ for(int Pole:{-1,1}){
     }
     const double ReturnY=30.-OutY;
     Lead(-23.,ReturnY,-3.39);
-    Plug(Prev,Local(-22.,ReturnY,-3.39)-Prev,Band);
-    Prev=Local(-14.5,ReturnY,-3.39);
+    Prev=PanelMC4(Prev,RunAxis,AcrossAxis,Pole>0,true,PlugScale);
     Lead(Pole>0?1.7:-5.4,ReturnY,-3.39);
     Lead(Pole>0?2.: -2.4,3.2,-3.91);
     Lead(Pole*.5,0.,B.panelSite(I)==solar::Site::Fence?-1.:-5.);

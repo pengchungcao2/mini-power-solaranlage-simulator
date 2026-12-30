@@ -53,6 +53,8 @@ static void partialTrial()
 
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     partialTrial();
     const Build b{Site::Garden,0,0,2};
     Life l;

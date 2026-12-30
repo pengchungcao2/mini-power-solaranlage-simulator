@@ -18,26 +18,30 @@
         }
         if(B.balcony() && (G.step==Step::Receive || G.step==Step::Carry || G.step==Step::Align))
         {
-            // Two installers work from the deck. Carry handles stay on the
-            // rear channels so both sets of gloves follow the same rigid
-            // transform as the travelling hooks, independently of the view.
+            // Keep the carry handles on the panel. The player moves it
+            // from the deck. Delivery personnel have already left.
+            namespace crew=solar::balconycrew;
             const int I=G.index;
             const auto Axis=PanelPose.GetUnitAxis(EAxis::Y);
+            const auto Along=PanelPose.GetUnitAxis(EAxis::X),Rear=-PanelPose.GetUnitAxis(EAxis::Z);
             const auto Delta=PanelPose.GetRotation()*PoseOf(B,I).Inverse();
             const auto Up=FVector::UpVector;
             for(int S:{-1,1}){
                 const auto Crown=PanelPose.GetLocation()+Delta.RotateVector(solarpaint::P(B.handrailHook(I,S)-B.center(I)));
-                const double Reach=std::clamp(Crown.Z-B.platform()-128.,11.,91.);
+                const double Reach=Crown.Z-B.platform()-crew::handle(Crown.Z-B.platform());
                 const auto Fix=Crown-Delta.RotateVector(Up)*Reach;
                 const auto Grip=Fix+FVector::ForwardVector*3.1;
-                Beam(Fix-FVector::ForwardVector*5.8,Grip,2.66,solarpaint::Iron,true);
+                // The stem leaves the rear channel where the handle is level
+                // with it, otherwise it stands on the hook.
+                const auto Channel=PanelPose.GetLocation()+Axis*(S*B.hookV(I))+Rear*((B.flex()?.46:1.75)+.9);
+                const double Level=Along.Z>.3?(Fix.Z-Channel.Z)/Along.Z:1.e9;
+                if(std::abs(Level)<=B.holeU()+1.5)Beam(Channel+Along*Level,Grip,2.66,solarpaint::Iron,true);
+                else{
+                    Beam(Crown,Fix,2.2,solarpaint::Iron,true);
+                    Beam(Fix-FVector::ForwardVector*1.2,Grip,2.66,solarpaint::Iron,true);
+                }
                 Beam(Grip-Axis*18.,Grip+Axis*18.,2.8,solarpaint::Gold,true);
                 for(double D:{-1.,1.})Beam(Grip+Axis*(D*9.),Grip+Axis*(D*18.),3.14,solarpaint::Rubber,true);
-                const double Raised=std::clamp((Grip.Z-B.platform()-142.)/32.,0.,1.);
-                const double Foot=std::clamp(Grip.X+48.-Raised*10.,23.,B.house().front-18.);
-                const double Walk=G.step==Step::Carry?std::sin(UE_PI*std::clamp(Phase/BalconyCarrySeconds,0.,1.)):0.;
-                UpgradeWorker({Foot,Grip.Y,B.platform()},-FVector::ForwardVector,Grip-Axis*14.,Grip+Axis*14.,
-                    Walk*.45,Phase*8.+S,Phase);
             }
             return;
         }
@@ -464,11 +468,11 @@
                     // Same tread centreline, projecting stile and two landing
                     // posts as the rendered ladder. Never invent extra rungs.
                     const int Beyond=J-Count;
-                    if(Beyond>=3) return FVector(4.,Side<0.?-573.:-456.,
+                    if(Beyond>=3) return FVector(4.,B.ladderSide()+(Side<0.?-58.:59.),
                         Height+61.+23.*(Beyond-3));
                     const double Z=Beyond>0?Height+22.*Beyond:Height*J/Count;
                     return FVector(-104.+108.*(Z-4.)/(Height+56.),
-                         solar::ladderY+Side*(Beyond>0?30.:15.6),Z);
+                         B.ladderSide()+Side*(Beyond>0?30.:15.6),Z);
                 };
                 // CMU 14_34. Map the two distinct wrist trajectories to this
                 // ladder's spacing. Keep captured depth, splay and elbow bias
@@ -534,14 +538,14 @@
             const FVector Center=PanelPose.GetLocation();
             const double Face=FVector::DotProduct(Eye-Center,Normal)<0.?-1.:1.;
             const double Edge=G.step==Step::Align && FVector::DotProduct(Eye-Center,U)<0.?-1.:1.;
-            const double Span=std::min(.28*B.width(),30.);
-            const double Limit=B.width()*.5-Span-7.;
+            const double Span=std::min(.28*B.panelWidth(G.index),30.);
+            const double Limit=B.panelWidth(G.index)*.5-Span-7.;
             const double Offset=G.step==Step::Carry?-5.:
                 std::clamp(FVector::DotProduct(Eye-Center,V),-Limit,Limit);
             const double Sign=FVector::DotProduct(V,Right)<0.?-1.:1.;
             for(double Side:{-1.,1.})
             {
-                const FVector C=Center+U*(Edge*.5*B.height())+V*(Offset+Sign*Side*Span);
+                const FVector C=Center+U*(Edge*.5*B.panelHeight(G.index))+V*(Offset+Sign*Side*Span);
                 const double Distance=(C-Eye).Size();
                 // The lift and the alignment camera may still be metres away.
                 // Reach out only when a real edge is within arm's length.

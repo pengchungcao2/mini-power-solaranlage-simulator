@@ -9,7 +9,7 @@
 enum class EKeys
 {
     None,LeftMouseButton,Escape,BackSpace,Tab,A,M,S,One,Two,Three,Enter,C,K,N,
-    Left,Right,B,L,J,LeftShift,PageUp,PageDown
+    Left,Right,B,L,J,LeftShift,PageUp,PageDown,Up,Down,Four
 };
 using FKey=EKeys;
 struct APlayerController
@@ -176,10 +176,19 @@ void dispatch()
     {
         l=snapshot;
         assert(p.ui.reserve(g,l,pct));
+        // Resolve the changing efficiency independently at hourly boundaries.
+        auto split=l;
+        double deliveredWh=0.;
+        for(int h=0;h<6;++h)
+        {
+            const double before=split.stored, leg=split.dischargeEfficiency();
+            split.advance(g.cfg,g.settledPolicy,1.);
+            deliveredWh+=(before-split.stored)*leg;
+        }
         l.advance(g.cfg,g.settledPolicy,6.);
         const auto output=std::max(0.,snapshot.stored-cap*pct*.01);
         assert(near(l.stored,snapshot.stored-output));
-        assert(near(l.total.discharge-snapshot.total.discharge,output*.95/1000.));
+        assert(near(l.total.discharge-snapshot.total.discharge,deliveredWh/1000.));
         assert(near(l.total.pv+l.total.discharge,l.total.used+l.total.gridOut+l.total.charge));
     }
     assert(l.restart(g.cfg,g.settledPolicy,2028,2,29,6.) && l.reservePercent==90);
@@ -270,6 +279,85 @@ void rollingHistory()
            near(l.reading(0).pv,l.total.pv-before.pv) && near(l.reading(0).savings,l.total.euro()-before.euro()));
     assert(l.restart(b,Policy::Self,2029,1,1,0.) && !l.recent.count && !l.reading(1).pv && !l.reading(0).load);
 }
+void gridReplay()
+{
+    Play p; p.start(); p.click(nav(1));
+    assert(p.hit(EKeys::Enter)==Destination::Stay && p.ui.compareGrid);
+    p.hit(EKeys::Right); p.hit(EKeys::Right); p.hit(EKeys::Right);
+    assert(p.ui.interval.from==16 && p.ui.interval.until==15);
+    p.hit(EKeys::PageUp); p.hit(EKeys::Right);
+    assert(p.ui.interval.until==17 && p.l.reservePercent==80);
+    p.click(mode(2));
+    assert(p.ui.gridRow==2 && p.g.settledPolicy==Policy::Self);
+    p.click(nav(0)); assert(!p.ui.compareGrid);
+    Play bare(1); bare.start(); bare.click(nav(1)); bare.hit(EKeys::Enter);
+    assert(!bare.ui.compareGrid);
+}
+void storageControls()
+{
+    powercontrol::set(0,0,false);
+    {
+        Play bare(1); bare.start(); bare.hit(EKeys::Two); bare.hit(EKeys::Four);
+        assert(!bare.ui.power.visible);
+    }
+    Play p;
+    p.start(); p.hit(EKeys::Two);
+    auto& b=p.g.cfg;
+    auto& edit=p.ui.power;
+    const auto left=powerTrack(0),right=powerTrack(1);
+    const auto before=powercontrol::revision();
+    p.click(powerButton);
+    assert(edit.visible && !edit.dock && !edit.limit[0] && !edit.limit[1]);
+    p.hit(EKeys::LeftMouseButton,left.x,left.mid(),true);
+    assert(edit.limit[0]==200 && !edit.limit[1]);
+    p.hit(EKeys::None,left.x+left.w+10,right.mid(),true);
+    assert(!edit.limit[0] && !edit.limit[1] && edit.held==0);
+    p.hit(EKeys::None,left.x-20,powerApply.mid(),true);
+    p.hit(EKeys::None,left.x,powerApply.mid(),false);
+    assert(edit.limit[0]==200 && edit.held==-1 && powercontrol::revision()==before);
+    p.hit(EKeys::Right); p.hit(EKeys::Down);
+    p.hit(EKeys::LeftMouseButton,right.x,right.mid()); p.hit(EKeys::Right); p.hit(EKeys::Right);
+    assert(edit.limit[0]==201 && edit.limit[1]==202);
+    p.hit(EKeys::Up); assert(edit.focus==0);
+    p.click(powerCancel);
+    assert(!edit.visible && powercontrol::revision()==before);
+    p.hit(EKeys::Four); p.click(powerDock); assert(!edit.dock);
+    p.hit(EKeys::LeftMouseButton,left.x,left.mid());
+    p.hit(EKeys::LeftMouseButton,right.x,right.mid()); p.hit(EKeys::Right);
+    const auto stored=p.l.stored,hour=p.l.hour,euros=p.l.total.euro();
+    p.hit(EKeys::Enter);
+    assert(!edit.visible && powercontrol::revision()==before+1);
+    assert(powercontrol::charge(b.storageChargeW())==200. && powercontrol::discharge(b.storageDischargeW())==201.);
+    assert(p.l.currentBuild(b) && near(stored,p.l.stored) && near(hour,p.l.hour) && near(euros,p.l.total.euro()));
+    assert(b.storageChargeW()>200. && b.storageDischargeW()>201.);
+    p.hit(EKeys::Enter); assert(p.ui.compareGrid);
+    p.click(powerButton); p.click(powerReset); p.hit(EKeys::Escape);
+    assert(p.ui.compareGrid && powercontrol::input()==200 && powercontrol::output()==201);
+    p.hit(EKeys::Four); p.click(powerReset); p.click(powerApply);
+    assert(p.ui.compareGrid && !powercontrol::input() && !powercontrol::output());
+    assert(p.l.currentBuild(b) && powercontrol::revision()==before+2);
+    p.hit(EKeys::Four);
+    assert(p.click(solarfront::dismiss)==Destination::Close && !edit.visible);
+    // Power Dock's higher AC ceiling is an opt-in replay, independent of
+    // both slider positions. Even this replay never raises the home outlet.
+    b.unit=2; b.peer=2; b.dock=0;
+    p.l.applyEnvironment(b);
+    assert(b.powerDock() && b.storageChargeW()==2400. && b.storageDischargeW()==2400.);
+    assert(gridcharge::device(b).chargeW==800.);
+    p.hit(EKeys::Four); p.click(powerDock);
+    assert(edit.dock && !powercontrol::tariffDock());
+    p.click(powerApply);
+    assert(powercontrol::tariffDock() && gridcharge::device(b).chargeW==2400.);
+    assert(gridcharge::device(b).tariffBusW==2400. && b.acLimitW()==800.);
+    p.hit(EKeys::Four); p.click(powerReset); p.click(powerApply);
+    assert(!powercontrol::tariffDock() && gridcharge::device(b).chargeW==800.);
+    b.unit=4; b.peer=solarbankMaxUnit;
+    assert(b.storageChargeW()==6000. && b.storageDischargeW()==6000.);
+    p.hit(EKeys::Four); p.hit(EKeys::Left);
+    assert(edit.limit[0]==5999 && !edit.dock);
+    p.hit(EKeys::Escape);
+    std::puts("Phone power OK: independent drags, keys, cancel, defaults, live refresh, Power Dock opt-in, 800 W outlet");
+}
 void payback()
 {
     Play p; p.start();
@@ -290,11 +378,16 @@ void payback()
 }
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
+    solar::TestBench::storageAgingOn=solar::TestBench::moduleAgingOn=false;
     review();
     firstTrial();
     dispatch();
     incidents();
     rollingHistory();
+    gridReplay();
+    storageControls();
     payback();
     std::puts("Phone OK: preview, touch and keys, reserve, storage, backup, pending service, shared bench and payback");
 }

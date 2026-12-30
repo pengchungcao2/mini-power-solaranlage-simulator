@@ -39,9 +39,7 @@ inline void pairNewSlots(Build& b,int first)
 // average 3D points in mid-air or put the junction inside a chimney.
 inline Pin branchSource(const Build& b,const Strip& sheet,int i)
 {
-    const auto p=b.wireStart(i);
-    const auto f=b.panelFace(i);
-    return sheet.pin({f,f==Face::Facade?p.z:f==Face::Terrace?5.:p.x,p.y});
+    return sheet.pin(panelEntry(b,i,b.wireStart(i)));
 }
 inline Pin junction(const Build& b,const Strip& sheet,int c)
 {
@@ -66,12 +64,13 @@ inline Pin junction(const Build& b,const Strip& sheet,int c)
             mid.y+=p.y;
             ++n;
         }
-        const int k=sheet.first[int(face)];
+        const auto surface=panelEntry(b,first,b.wireStart(first)).face;
+        const int k=sheet.first[int(surface)];
         // The soft Y can face either way. Reserve its body on both
         // sides, including the approach of the plug being inserted.
         constexpr double reach=20.,halfWidth=11.,pitch=38.;
         const double lo=sheet.knots[k].s+reach;
-        const double hi=std::max(lo,sheet.knots[k+1].s-reach);
+        const double hi=std::max(lo,sheet.knots[sheet.endOf(surface)].s-reach);
         mid.s=std::clamp(mid.s/n-12.,lo,hi);
         mid.y/=n;
         auto fit=[&](Pin p)
@@ -114,6 +113,7 @@ inline Wire shortBranch(const Build& b,const Strip& sheet,int i,const Circuit& l
 {
     Wire w;
     w.add(b.wireStart(i));
+    deckBend(b,w,i,b.wireStart(i).y);
     Pin a=branchSource(b,sheet,i);
     w.add(sheet.point(a));
     const auto c=channel(b,lead.port);
@@ -124,7 +124,7 @@ inline Wire shortBranch(const Build& b,const Strip& sheet,int i,const Circuit& l
         const auto to=lead.via[k];
         if(Build::indoor(to.face)) continue;
         if(!b.has(to.face) || !b.limits(to.face).inside(to)) { w.valid=false; return w; }
-        const Pin next=sheet.pin(to);
+        const Pin next=sheet.waypoint(to);
         if(!sheet.connect(w,a,next,search,visibility)) { w.valid=false; return w; }
         a=next;
     }
@@ -167,17 +167,25 @@ inline bool enterHouse(const Build& b,const Strip& sheet,Wire& wire,Pin start,An
     };
     const auto gate=inlet(b,unit);
     considerFront(gate);
-    if(b.groupedPV() && gate.face!=Face::Auto)
+    if(gate.face!=Face::Auto && start.s>sheet.pin(gate).s)
     {
-        // Unfold the floor as well. A penetration opposite the cabinet
-        // wastes the entire lateral run outdoors on a wide array.
-        const double outside=std::abs(start.s-sheet.pin(gate).s);
-        const double inside=std::abs(target.x-insideX);
-        if(outside+inside>.001)
+        // A plumb drop can enter directly below the eave and run across
+        // the floor indoors. A weighted diagonal no longer minimises the
+        // sum of an orthogonal facade run and a straight floor section.
+        auto below=unit;
+        below.v=start.y;
+        const auto drop=inlet(b,below);
+        if(drop.v!=gate.v) considerFront(drop);
+        for(int i=sheet.firstOpening;i<sheet.afterOpenings;++i)
         {
-            auto balanced=unit;
-            balanced.v=(start.y*inside+target.y*outside)/(outside+inside);
-            considerFront(inlet(b,balanced));
+            const auto& r=sheet.blocks[i];
+            if(start.y<=r.left || start.y>=r.right || r.hi<=sheet.pin(gate).s || r.lo>=start.s) continue;
+            for(double y:{r.left,r.right})
+            {
+                below.v=y;
+                const auto edge=inlet(b,below);
+                if(edge.v!=gate.v && edge.v!=drop.v) considerFront(edge);
+            }
         }
     }
     // A roof may also drop over its verge or rear eave. Fold tight to
@@ -187,6 +195,8 @@ inline bool enterHouse(const Build& b,const Strip& sheet,Wire& wire,Pin start,An
         const auto from=sheet.point(start);
         const double lo=h.front+25.,hi=h.back-25.;
         const double bay=(h.back-h.front)*.231;
+        // Same framed widths as the side and rear windows in the scene.
+        constexpr auto gap=[](double width){ return width*.5+6.+openingGap; };
         for(int sign:{-1,1})
         {
             if(b.homeStyle==2 && sign>0) continue; // party wall
@@ -195,8 +205,8 @@ inline bool enterHouse(const Build& b,const Strip& sheet,Wire& wire,Pin start,An
             if(wire.cm+std::abs(from.y-wall)+std::abs(wall-target.y)+h.edgeZ-z>=best) continue;
             const auto consider=[&](double x)
             {
-                if(x<lo || x>hi || std::abs(x-h.ridge()+bay)<74.) return;
-                if((sign>0 || b.upperFloor()) && std::abs(x-h.ridge()-bay)<62.) return;
+                if(x<lo || x>hi || std::abs(x-h.ridge()+bay)<gap(121.)) return;
+                if((sign>0 || b.upperFloor()) && std::abs(x-h.ridge()-bay)<gap(96.)) return;
                 if(h.slope>0. && std::abs(x-h.ridge())<68.) return;
                 const auto f=h.slope>0. && x>h.ridge()?Face::Rear:Face::Roof;
                 const Pin pin=sheet.pin({f,x,wall-sign*8.});
@@ -222,16 +232,16 @@ inline bool enterHouse(const Build& b,const Strip& sheet,Wire& wire,Pin start,An
             consider(std::clamp(from.x,lo,hi));
             consider(std::clamp(target.x,lo,hi));
             consider(std::clamp((target.x+from.x)*.5,lo,hi));
-            for(double x:{lo,hi,h.ridge()-bay-75.,h.ridge()-bay+75.,
-                          h.ridge()+bay-63.,h.ridge()+bay+63.,h.ridge()-69.,h.ridge()+69.})
+            for(double x:{lo,hi,h.ridge()-bay-gap(121.)-1.,h.ridge()-bay+gap(121.)+1.,
+                          h.ridge()+bay-gap(96.)-1.,h.ridge()+bay+gap(96.)+1.,h.ridge()-69.,h.ridge()+69.})
                 consider(x);
         }
         if(wire.cm+std::abs(from.x-h.back)+std::abs(h.back-target.x)+h.edgeZ-z<best)
         {
             const auto consider=[&](double y)
             {
-                if(std::abs(y)>h.halfWidth-12. || std::abs(y+349.)<85. ||
-                   std::abs(y+77.)<85. || std::abs(y-246.)<106.) return;
+                if(std::abs(y)>h.halfWidth-12. || std::abs(y-h.rearBay())<gap(147.) ||
+                   std::abs(y+77.)<gap(147.) || std::abs(y-246.)<gap(188.)) return;
                 const auto f=h.slope>0.?Face::Rear:Face::Roof;
                 const auto edge=sheet.pin({f,h.right,y});
                 if(wire.cm+start.distance(edge)+h.edgeZ-z+std::hypot(target.x-h.back,target.y-y)>=best) return;
@@ -245,7 +255,9 @@ inline bool enterHouse(const Build& b,const Strip& sheet,Wire& wire,Pin start,An
                 path.indoorFrom=path.size-1;
                 accept(path);
             };
-            for(double y:{from.y,target.y,(from.y+target.y)*.5,-435.,-263.,-163.,9.,139.,353.})
+            for(double y:{from.y,target.y,(from.y+target.y)*.5,
+                          h.rearBay()-gap(147.),h.rearBay()+gap(147.),-77.-gap(147.),-77.+gap(147.),
+                          246.-gap(188.),246.+gap(188.)})
                 consider(y);
         }
     }

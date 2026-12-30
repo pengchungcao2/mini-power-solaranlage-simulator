@@ -1,0 +1,121 @@
+id,dataset,brand,model,group,nominal_wh,period_basis,warranty_years,warranty_reference,retention_pct,unit_wh,throughput_mwh_per_unit,earlier_mwh,earlier_retention_pct,extension_years_total,extension_retention_pct,limit,limit_cycles,limit_dod_pct,throughput_over_nominal,spec_cycles,spec_eol_pct,spec_throughput_mwh,observed_years,observed_cycles,observed_soh_pct,soh_basis,sources,conditions
+sb1,catalog,Anker SOLIX,Anker SOLIX Solarbank E1600 (A17C03A2),dc,1600,terms,10,,,,,,,,,,,,,,,,,,,pending,AN,德国新机，自交付日起 120 个月。
+sb2pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Pro (A17C1),plug_in,1600,terms,10,,,,,,,,,,,,,,,,,,,pending,AN|F2,德国新机，自交付日起 120 个月。论坛个案为双扩展包，15 个月后 100→10% 交流 3980 Wh，无初始同测点，未换算 SOH。
+sb2plus,catalog,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Plus (A17C3),plug_in,1600,terms,10,,,,,,,,,,,,,,,,,,,pending,AN,德国新机，自交付日起 120 个月。
+sb2ac,catalog,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 AC (A17C2),plug_in,1600,terms,10,,,,,,,,,,,,,,,,,,,pending,AN,德国新机，自交付日起 120 个月。
+sb3pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 3 E2700 Pro (A17C5),plug_in,2688,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,AN|AN3,德国新机，自交付日起 120 个月。6000 次后 70% 为产品描述。
+sb4pro,catalog,Anker SOLIX,Anker SOLIX Solarbank 4 E5000 Pro (AE103),plug_in,5024,terms,10,,,,,,,,,,,,,10000,,,,,,pending,AN|AN4,德国新机，自交付日起 120 个月。宣传循环数，未承诺同点 SOH。
+sbmax,catalog,Anker SOLIX,Anker SOLIX Solarbank Max (AE111),plug_in,7000,terms,10,,,,,,,,,,,,,,,,,,,pending,AN,德国新机，自交付日起 120 个月。
+sbmaxac,catalog,Anker SOLIX,Anker SOLIX Solarbank Max AC (A17E2),plug_in,7000,terms,10,,,,,,,,,,,,,10000,,,,,,pending,AN|ANM,德国新机，自交付日起 120 个月。页面最高 30 MWh 为寿命宣传。
+stream5000,catalog,EcoFlow,EcoFlow STREAM 5000,plug_in,5024,spec,10,,,,,,,,,,,,,10000,60,,,,,pending,EC5|EC5-DE,厂家标称电芯满充满放 10000 次后可保留超过 60% 容量。
+streamac5000,catalog,EcoFlow,EcoFlow STREAM AC 5000,plug_in,5024,spec,10,,,,,,,,,,,,,10000,60,,,,,pending,EC5|EC5-DE,厂家标称电芯满充满放 10000 次后可保留超过 60% 容量。
+sf800plus,catalog,Zendure,Zendure SolarFlow 800 Plus (ZDSF800PLS),plug_in,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+sf1600acplus,catalog,Zendure,Zendure SolarFlow 1600 AC+,plug_in,1920,spec,10,,,,,,,,,,,,,,,,,,,pending,ZD16,1600 AC+ 采用产品页，不套 1600 AC。
+sf2400ac,catalog,Zendure,Zendure SolarFlow 2400 AC + 1 × AB3000X,plug_in,2880,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+sf2400acplus,catalog,Zendure,Zendure SolarFlow 2400 AC+ (ZDSF2400AC+),plug_in,2400,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,ZD|ZD-ACPLUS,EU 和瑞士新机，套装按所列主机和电池型号分别核对。官方对比文章给出超过 6000 次深度循环后容量低于 70% 的边界。
+sf2400pro,catalog,Zendure,Zendure SolarFlow 2400 Pro (ZDSF2400P),plug_in,2400,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+sf3000mixacplus,catalog,Zendure,Zendure SolarFlow 3000 Mix AC+ (ZDA2601),plug_in,8038.4,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+sf4000mixacplus,catalog,Zendure,Zendure SolarFlow 4000 Mix AC+ (ZDA2502),plug_in,8038.4,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+sf4000mixpro,catalog,Zendure,Zendure SolarFlow 4000 Mix Pro (ZDA2501),plug_in,8038.4,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+hb4020x,catalog,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),plug_in,4020,spec,10,,,,,,,,,,,,,8000,70,,,,,pending,HM4,数据表寿命 ≥8000 次至 70% SOH，未列保修期末容量。
+hb4020ac,catalog,Hoymiles,Hoymiles HiBattery 4020 AC (HB-4020-AC),plug_in,4020,spec,10,,,,,,,,,,,,,8000,70,,,,,pending,HM4A,数据表寿命 ≥8000 次至 70% SOH，未列保修期末容量。
+hb1920ac,catalog,Hoymiles,Hoymiles HiBattery 1920 AC (HB-1920-AC-SV),plug_in,1920,spec,10,,,,,,,,,,,,,6000,,,,,,pending,HM19,规格页寿命 ≥6000，未见对应 SOH。
+streamacpro,catalog,EcoFlow,EcoFlow STREAM AC Pro,plug_in,1920,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,EC|EC-ACP-DE,德国官网 STREAM 系列新机，原购买人。厂家规格 6000 次至 70%。
+streamultra,catalog,EcoFlow,EcoFlow STREAM Ultra,plug_in,1920,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,EC|EC-U,德国官网 STREAM 系列新机，原购买人。厂家规格 6000 次至 70%。
+streamultrax,catalog,EcoFlow,EcoFlow STREAM Ultra X,plug_in,3840,terms,10,,,,,,,,,,,,,6000,70,,,,,pending,EC|EC5|EC-UX,德国官网 STREAM 系列新机，原购买人。厂家规格 6000 次至 70%。
+sf800,catalog,Zendure,Zendure SolarFlow 800 + 1 × AB2000X,plug_in,1920,terms,12,,,,,,,,,,,,,,,,,,,pending,ZD,仅 SolarFlow 800 本体，配套电池另计。
+sf800pro,catalog,Zendure,Zendure SolarFlow 800 Pro (ZDSF800P),plug_in,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+sf800pro2,catalog,Zendure,Zendure SolarFlow 800 Pro 2 (ZDA2503),plug_in,1920,pending,,,,,,,,,,,,,,,,,,,,pending,ZD82,产品页列电池 AB2000L，未将 800 Pro 条款当成 Pro 2。
+hyper2000,catalog,Zendure,Zendure Hyper 2000 + 1 × AB2000X,plug_in,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+aio2400,catalog,Zendure,Zendure AIO 2400,dc,2400,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+sxt500,catalog,SunEnergyXT,SunEnergyXT 500,plug_in,5024,terms,10,nominal,70,5024,40.192,,,,,time_or_throughput,,,8000,10000,70,,,,,pending,SXG|SXT,德国 2026-10-31 起购买，每单元 BMS 吞吐量。曾在距海岸 <5 km 室外放置则 5 年。容量为直流/BMS 25±2 °C、0.2C。
+sxt500pro,catalog,SunEnergyXT,SunEnergyXT 500 PRO,plug_in,5024,terms,10,nominal,70,5024,40.192,,,,,time_or_throughput,,,8000,10000,70,,,,,pending,SXG|SXT|FS,德国 2026-10-31 起购买，每单元 BMS 吞吐量。曾在距海岸 <5 km 室外放置则 5 年。容量为直流/BMS 25±2 °C、0.2C。论坛 30 日充放量无法测老化。
+aura5000,catalog,Growatt,Growatt AURA 5000 AC,plug_in,5024,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+msa2,catalog,Hoymiles,Hoymiles MicroStorage MS-A2,plug_in,2240,terms_mirror,10,design,70,2240,,,,,,time_or_cycles,6000,90,,,,,,,,pending,MS,欧洲 MS 系列，第 1.2 款。25 °C、0.5C、约每日一次 90% DoD。安装日与发货后 4 个月取较早。
+b2500d,catalog,Marstek,Marstek SATURN B2500-D,dc,2240,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+jupiterc,catalog,Marstek,Marstek JUPITER C,plug_in,2560,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+jupitere,catalog,Marstek,Marstek JUPITER E,plug_in,5120,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+jupitercplus,catalog,Marstek,Marstek JUPITER C Plus (MST-HIE2.5-0800),plug_in,2560,spec,10,,,,,,,,,,,,,6000,,,,,,pending,MJ,产品页寿命 >6000 次，未列期末 SOH。
+venusa,catalog,Marstek,Marstek VENUS A,plug_in,2120,spec,10,,,,,,,,,,,,,6000,80,,,,,pending,MVA,宣传 >6000 次、至少保有 80%，非容量保修条款。
+venusc,catalog,Marstek,Marstek VENUS C,plug_in,2560,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+venuse2,catalog,Marstek,Marstek VENUS E 2.0,plug_in,5120,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+venuse3,catalog,Marstek,Marstek VENUS E 3.0,plug_in,5120,spec,10,,,,,,,,,,,,,,,,,,,pending,MVE,同页分别写 >6000 和 10000+ 次，循环数待确认。
+bp1600,catalog,Anker SOLIX,Anker SOLIX BP1600 (A17C13Z1-85),expansion,1600,terms,10,,,,,,,,,,,,,,,,,,,pending,AN,德国新机，自交付日起 120 个月。
+bp2700,catalog,Anker SOLIX,Anker SOLIX BP2700 (A17C53Z1-85),expansion,2688,terms,10,,,,,,,,,,,,,6000,,,,,,pending,AN|ANBP27,德国新机，自交付日起 120 个月。产品页最多 6000 次。
+bp5000,catalog,Anker SOLIX,Anker SOLIX BP5000 (AE1033Z1-85),expansion,5024,terms,10,,,,,,,,,,,,,10000,,,,,,pending,AN|ANBP50,德国新机，自交付日起 120 个月。产品页 10000 次。
+bp7000,catalog,Anker SOLIX,Anker SOLIX BP7000 (A17E23Z1-80),expansion,7000,terms,10,,,,,,,,,,,,,,,,,,,pending,AN,德国新机，自交付日起 120 个月。
+stream5000ext,catalog,EcoFlow,EcoFlow STREAM Erweiterungsbatterie 5000,expansion,5024,spec,10,,,,,,,,,,,,,10000,,,,,,pending,EC5,产品对照表，未见指定容量下限。
+ab2000x,catalog,Zendure,Zendure AB2000X (ZDAB2000X),expansion,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+ab2000l,catalog,Zendure,Zendure AB2000L,expansion,1920,spec,,,,,,,,,,,,,,6000,,,,,,pending,ZD82,800 Pro 2 产品页的 AB2000L 参数。
+ab3000x,catalog,Zendure,Zendure AB3000X,expansion,2880,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+ab3000l,catalog,Zendure,Zendure AB3000L (ZDB2503),expansion,2880,spec,,,,,,,,,,,,,,6000,,,,,,pending,ZD24,2400 Pro 产品页电池规格，核实 AB3000L 版本后使用。
+hb4020s,catalog,Hoymiles,Hoymiles HiBattery 4020 S (HB-4020-S),expansion,4020,spec,10,,,,,,,,,,,,,8000,70,,,,,pending,HM4,数据表寿命 ≥8000 次至 70% SOH，未列保修期末容量。
+sxtb500,catalog,SunEnergyXT,SunEnergyXT B500,expansion,5024,terms,10,nominal,70,5024,40.192,,,,,time_or_throughput,,,8000,10000,70,,,,,pending,SXG|SXT,德国 2026-10-31 起购买，每单元 BMS 吞吐量。曾在距海岸 <5 km 室外放置则 5 年。容量为直流/BMS 25±2 °C、0.2C。
+jupitercplusext,catalog,Marstek,Marstek JUPITER C Plus Zusatzakku (MST-E2.5ST),expansion,2560,spec,10,,,,,,,,,,,,,6000,,,,,,pending,MJ|MJE,产品页寿命 >6000 次，未列期末 SOH。扩展包 25 °C。
+lb16dg3,catalog,Hoymiles,Hoymiles LB-16D-G3,rack,16000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+lb15dg3,catalog,Hoymiles,Hoymiles LB-15D-G3,rack,14900,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+lb6dg3,catalog,Hoymiles,Hoymiles LB-6D-G3,rack,6000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+hione8bg3,catalog,Hoymiles,Hoymiles HiOne-8B-G3,rack,8000,terms,10,design,70,8040,25.58,,,,,time_or_throughput,,,3181.592,,,,,,,pending,HM8,欧洲版 HiOne-8B-G3。保修定义设计能量 8040 Wh、可用 7800 Wh。目录标称为 8000 Wh，保留差异。25 °C、额定电流、日均一循环。
+luna1071s11,catalog,Huawei,Huawei LUNA2000-107-1S11,c_i,107500,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+luna1612s11,catalog,Huawei,Huawei LUNA2000-161-2S11,c_i,161300,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+luna2152s10,catalog,Huawei,Huawei LUNA2000-215-2S10,c_i,215000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+luna5s0,catalog,Huawei,Huawei LUNA2000-5-S0,rack,5000,terms,10,pack,80,5000,13.17,,,,,time_or_throughput,,,2634,,,,,,,pending,HU,德国、瑞士的 S0，每 5 kWh 包。欧洲其他地区的 16.45 MWh / 60% 不适用。
+luna7s1,catalog,Huawei,Huawei LUNA2000-7-S1,rack,6900,terms,15,pack,60,6900,28.84,,,,,time_or_throughput,,,4179.71,,,,,,,pending,HU,S1 的 6.9 kWh 包。第 6–15 年需 FusionSolar 接入，未连接或连续断开 >6 个月影响进阶质保。
+luna10s0,catalog,Huawei,Huawei LUNA2000-10-S0,rack,10000,terms,10,pack,80,5000,13.17,,,,,time_or_throughput,,,2634,,,,,,,pending,HU,德国、瑞士的 S0，每 5 kWh 包。欧洲其他地区的 16.45 MWh / 60% 不适用。
+luna14s1,catalog,Huawei,Huawei LUNA2000-14-S1,rack,13800,terms,15,pack,60,6900,28.84,,,,,time_or_throughput,,,4179.71,,,,,,,pending,HU,S1 的 6.9 kWh 包。第 6–15 年需 FusionSolar 接入，未连接或连续断开 >6 个月影响进阶质保。
+luna15s0,catalog,Huawei,Huawei LUNA2000-15-S0,rack,15000,terms,10,pack,80,5000,13.17,,,,,time_or_throughput,,,2634,,,,,,,pending,HU,德国、瑞士的 S0，每 5 kWh 包。欧洲其他地区的 16.45 MWh / 60% 不适用。
+luna21s1,catalog,Huawei,Huawei LUNA2000-21-S1,rack,20700,terms,15,pack,60,6900,28.84,,,,,time_or_throughput,,,4179.71,,,,,,,pending,HU,S1 的 6.9 kWh 包。第 6–15 年需 FusionSolar 接入，未连接或连续断开 >6 个月影响进阶质保。
+luna5e0,catalog,Huawei,Huawei LUNA2000-5-E0,expansion,5000,terms,10,pack,80,5000,13.17,,,,,time_or_throughput,,,2634,,,,,,,pending,HU,德国、瑞士的 S0，每 5 kWh 包。欧洲其他地区的 16.45 MWh / 60% 不适用。
+luna7e1,catalog,Huawei,Huawei LUNA2000-7-E1,expansion,6900,terms,15,pack,60,6900,28.84,,,,,time_or_throughput,,,4179.71,,,,,,,pending,HU,S1 的 6.9 kWh 包。第 6–15 年需 FusionSolar 接入，未连接或连续断开 >6 个月影响进阶质保。
+luna5e1,catalog,Huawei,Huawei LUNA2000-5-E1,expansion,5000,pending,,,,,,,,,,,,,,,,,,,,pending,HU,附录的 5 kWh 行未明确对应 S1 5-E1，不套 6.9 kWh 或 S0。
+fla48206wg1eu,catalog,Felicity,Felicity FLA48206WG1-EU,rack,10500,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+flb48230wg1h,catalog,Felicity,Felicity FLB48230WG1-H,rack,11700,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+flb48100wg1h,catalog,Felicity,Felicity FLB48100WG1-H,rack,5120,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+fla48230eu,catalog,Felicity,Felicity FLA48230-EU,rack,11800,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+fla48280tg2eu,catalog,Felicity,Felicity FLA48280TG2-EU,rack,14300,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+fla48460tg2eu,catalog,Felicity,Felicity FLA48460TG2-EU,rack,23500,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+flb48314tg1h,catalog,Felicity,Felicity FLB48314TG1-H,rack,16000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+fla48280eu,catalog,Felicity,Felicity FLA48280-EU,rack,14300,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+flb48314tg1,catalog,Felicity,Felicity FLB48314TG1,rack,16000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+luxe48100lg04,catalog,Felicity,Felicity LUX-E-48100LG04,rack,5120,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+us3000c,catalog,Pylontech,Pylontech US3000C,rack,3550,terms_mirror,7,nominal,70,,,,,10,60,time,,,,,,,2,319,97,field_snapshot,PY|FP,EU/英国授权渠道、室内，每日循环。安装日与出厂后 6 个月取较早。注册延至 10 年时改为 60%。核对购入版本。4 台并联，论坛 BMS 单次读数，非逐年衰减率。
+us2000c,catalog,Pylontech,Pylontech US2000C,rack,2400,terms_mirror,7,nominal,70,,,,,10,60,time,,,,,,,,,,pending,PY,EU/英国授权渠道、室内，每日循环。安装日与出厂后 6 个月取较早。注册延至 10 年时改为 60%。核对购入版本。
+us5000c,catalog,Pylontech,Pylontech US5000C,rack,4800,pending,,,,,,,,,,,,,,,,,,,,pending,US5,集成商系统的保修不认作单包承诺。
+sef5proc,catalog,Deye,Deye SE-F5 Pro-C,rack,5120,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+seg51prob,catalog,Deye,Deye SE-G5.1 Pro-B,rack,5120,spec,10,,,,,,,,,,,,,6000,70,16,,,,pending,DEG,资料给出 16 MWh@70% EOL，须再核具体保障条款。循环规格 ≥6000，25±2 °C、0.5C、90% DoD。
+bosg51pro,catalog,Deye,Deye BOS-G Pack 5.1 Pro,expansion,5120,pending,,,,,,,,,,,,,,,,,,,,pending,DEB,BOS-G Pro 系统条款未转为单包质保。
+sbr096,catalog,Sungrow,Sungrow SBR096,rack,9600,terms_mirror,10,soh,60,9600,40.32,25.53,80,,,time_or_throughput,,,4200,,,,,,,pending,SG,德国历史版 V2.5，安装起 10 年且最迟出厂后 10 年 6 个月。两阶段均有吞吐门槛，需核对安装批次。
+tbat58v2,catalog,SolaX,SolaX T-BAT H 5.8 V2 Master,rack,5800,pending,,,,,,,,,,,,,,,,,,,,pending,SL,条款列 T58-M / T58-S，但未指定 V2，且从机性能表写作 HV11500，待核实。
+hv11550v2,catalog,SolaX,SolaX HV11550 V2 Slave,expansion,5800,pending,,,,,,,,,,,,,,,,,,,,pending,SL,条款列 T58-M / T58-S，但未指定 V2，且从机性能表写作 HV11500，待核实。
+tbhs51,catalog,SolaX,SolaX TB-HS51,expansion,5100,terms,10,nominal,70,5100,15.1,,,,,time_or_throughput,,,2960.784,,,,,,,pending,SL,每 TB-HS51 包。调试日起算，90% DoD、BMS 初温 25–30 °C、0.2C。
+axe50l,catalog,Growatt,Growatt AXE 5.0L,rack,5000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+apx5p,catalog,Growatt,Growatt APX 5.0P mit 98034-P2,rack,5000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+apx10p,catalog,Growatt,Growatt APX 10.0P mit 98034-P2,rack,10000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+apx15p,catalog,Growatt,Growatt APX 15.0P mit 98034-P2,rack,15000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+apx50pb1,catalog,Growatt,Growatt APX 5.0P-B1 · Einzelmodul,expansion,5000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+hbp80,catalog,Haier,Haier Smart Cube HBP-8.0,rack,8060,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+hbp50,catalog,Haier,Haier Smart Cube HBP-5.0,rack,5380,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+venusd,catalog,Marstek,Marstek VENUS D (MST-HI-2200),plug_in,2560,spec,10,,,,,,,,,,,,,10000,80,,,,,pending,MVD,产品页 10000+ 次、80%，与 10 年产品保修分列。
+venusdext,catalog,Marstek,Marstek VENUS D MST-E2.5ST-D,expansion,2560,spec,10,,,,,,,,,,,,,6000,,,,,,pending,MVDE,扩展包产品页 >6000 次。
+ab1000,catalog,Zendure,Zendure SolarFlow AB1000 (ZDAB1000),expansion,960,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+ab2000,catalog,Zendure,Zendure SolarFlow AB2000 (ZDAB2000),expansion,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+ab2000s,catalog,Zendure,Zendure SolarFlow AB2000S (ZDAB2000S),expansion,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+pvhub1200,catalog,Zendure,Zendure SolarFlow PVHub 1200 + AB1000,dc,960,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+pvhub1200ab2000,catalog,Zendure,Zendure SolarFlow PVHub 1200 + AB2000,dc,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+pvhub2000ab1000,catalog,Zendure,Zendure SolarFlow PVHub 2000 + AB1000,dc,960,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+pvhub2000,catalog,Zendure,Zendure SolarFlow PVHub 2000 + AB2000,dc,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+pvhub2000s,catalog,Zendure,Zendure SolarFlow PVHub 2000 + 2 × AB2000S,dc,3840,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+venusaext,catalog,Marstek,Marstek VENUS A MST-E2.0ST,expansion,2120,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+hp2000ultra,advanced,Jackery,Jackery HomePower 2000 Ultra,plug_in,2048,spec,10,,,,,,,,,,,,,,,,,,,pending,JA,产品说明未给期末容量承诺。
+avocadoorbitm,advanced,priwatt,priwatt Avocado Orbit M · Fox ESS,plug_in,2110,retailer,10,,,,,,,,,,,,,,,,,,,pending,AVM,经销商称厂家 10 年，需原厂条款确认。
+conowcbe2000pro,advanced,CONOW,CONOW CBE2000 Pro,plug_in,2048,spec,10,,,,,,,,,,,,,6000,,,,,,pending,CBE,手册 >6000 次，25 °C。
+conowlyra2500pro,advanced,CONOW,CONOW Lyra 2500 Pro,plug_in,2560,spec,10,,,,,,,,,,,,,6000,,,,,,pending,CLY,数据表 >6000 次，25 °C。
+indevolt3000pro,advanced,Indevolt,Indevolt SolidFlex 3000 Hybrid Pro,plug_in,2010,spec,,,,,,,,,,,,,,10000,,,,,,pending,IND|INDG,产品对照表寿命，非合同保证。官网授权渠道将全新太阳能电站列为 10 年，需确认此型号归类。
+solakonone,advanced,Solakon,Solakon ONE,plug_in,2110,pending,,,,,,,,,,,,,,8000,,,,,,pending,SK|SKB,产品标称 8000 次。所链 Fox ESS 文件仅适用 WF2000M/E 的 B2B 原始购买者，未将 10 年或 6000 次 / 80% 当零售质保。
+maxxicharge5v2,advanced,Maxxisun,Maxxisun Maxxicharge 5.0 V2 + CCU V2 2300 W,plug_in,5222.4,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+solmate3,advanced,EET,EET SolMate 3,plug_in,2560,terms,10,energy,80,,,,,15,80,time_or_cycles,6000,90,,,,,,,,pending,EET,授权销售，原购买人，自发票日起。延长至 15 年时仍限 6000 次、90% DoD。
+hallhyper2000,advanced,Zendure,Zendure Hyper 2000 + AB2000,plug_in,1920,terms,10,,,,,,,,,,,,,,,,,,,pending,ZD,EU 和瑞士新机，套装按所列主机和电池型号分别核对。
+bosg25pro,system,Deye,Deye BOS-G25-Pro · Referenzsystem,rack,25600,spec,10,,,,,,,,,,,,,6000,70,,,,,pending,DEB,整套 ≥6000 次，25±2 °C、0.5C，70% EOL，时间或寿命先到者为准。
+ths102,system,SolaX,SolaX T-HS10.2 · Referenzsystem,rack,10200,pending,,,,,,,,,,,,,,,,,,,,pending,SL,T-HS10.2 按 TB-HS51 单包条件另查，未合并吞吐限值。
+luna2000-2mwh-2h1,windows,Huawei,LUNA2000-2.0MWH-2H1,c_i,2032000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。
+hit-unassigned,windows,Hoymiles,HIT-10/12/15/20L-G3 + 10 kWh (电池型号待确认),unassigned,10000,pending,,,,,,,,,,,,,,,,,,,,pending,,待确认，无可迁移的同口径长期实测。

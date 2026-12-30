@@ -1,7 +1,10 @@
 #include "SolarReport.h"
 #include "SolarModel.h"
 #include "SolarEconomics.h"
+#include "SolarLabSpecs.h"
+#include "SolarTariffPlan.h"
 #include "SolarPdf.inl"
+#include "SolarMaterialCart.inl"
 
 namespace solar::report
 {
@@ -81,8 +84,13 @@ Text initialPart(const PurchaseLine& line,const Order& o,Site site)
     case Supply::Connector: return "Stäubli MC4-Evo 2  /  Paar";
     case Supply::YBranch: return "Y-Stecker "+to_string(line.number)+" auf 1  /  Paar (+ und -)";
     case Supply::DC: return "NEUT 6 mm²  /  Rot und Schwarz je "+to_string(line.number)+" m";
-    case Supply::AC: return "AC-Leitung zum Haus";
-    case Supply::BatteryAC: return "AC-Leitung am Speicher";
+    case Supply::AC:
+    case Supply::BatteryAC:
+    {
+        const Text label=line.kind==Supply::AC?"AC-Leitung zum Haus":"AC-Leitung am Speicher";
+        if(line.byLength()) return label;
+        return label+" / "+num(aclead::metres(line.number),line.number==150?1:0)+" m";
+    }
     case Supply::Fixing: if(site==Site::Garden || site==Site::Flat) return "Fußbefestigung"; break;
     default: break;
     }
@@ -273,7 +281,7 @@ struct Book
             p.text(x,188,value,21,148,tint,true);
             p.text(x,212,detail,9,148,white);
         };
-        key(54,"Solarertrag",energyValue(t.pv),num(b.count*b.watts()*.001,2)+" kWp installiert",white);
+        key(54,"Solarertrag",energyValue(t.pv),num(b.householdWp()*.001,2)+" kWp installiert",white);
         key(225,"Eigenversorgung",energyValue(t.used),supplied>0.?num(t.used/supplied*100.,1)+" % des Verbrauchs":"Noch kein Verbrauch",white);
         key(398,"Stromkosten gespart",saving,"Seit Simulationsbeginn",gold);
         p.text(38,262,"Stromversorgung",14,300,ink,true);
@@ -351,12 +359,12 @@ struct Book
             " × "+modules[b.panel]+"    /    "+num(b.watts()*b.count*.001,2)+" kWp");
         first.box(38,128,519,63,fog);
         first.text(50,150,Text("Technik    /    ")+surfaces[int(b.unitAnchor().face)],12,276,ink,true);
-        const Text reserveLabel=g.settledPolicy==Policy::Reserve && b.storage()>0
+        const Text reserveLabel=g.settledPolicy==Policy::Reserve && b.totalStorage()>0
             ?" "+to_string(l.reservePercent)+" %":"";
         first.amount(545,150,Text("Betriebsart    /    ")+modes[int(g.settledPolicy)]+reserveLabel,206,green,true,10);
-        first.text(50,174,"Max. AC-Ausgang    "+num(b.acLimitW(),0)+" W",10,154);
-        first.text(214,174,"Speicher    "+num(b.storage()*.001,3)+" kWh",10,170);
-        const auto cable=b.wireLength();
+        first.text(50,174,"Max. AC-Ausgang    "+num(b.householdLimitW(),0)+" W",10,154);
+        first.text(214,174,"Speicher    "+num(b.totalStorage()*.001,3)+" kWh",10,170);
+        const auto cable=b.wireLength()+(b.balconyUnit>=0?b.balconySystem().wireLength():0.);
         first.amount(545,174,cable>=0.?"DC-Wege    "+num(cable*.01)+" m":"DC-Wege    k. A.",152,ink,false,10);
         if(b.design.changed() && !b.design.custom && b.design.valid(b))
             first.text(39,203,exteriorDetails(),9.,516,slate);
@@ -375,6 +383,19 @@ struct Book
             device("         Position    "+point(b.unitAt(0.,b.stationOffset(s),0.))+" m",extra);
         }
         if(b.unit==6) device(units[1],"Mikrowechselrichter");
+        if(b.balconyUnit>=0)
+        {
+            const auto second=b.balconySystem();
+            device(Text("Balkonkraftwerk    /    ")+units[second.unit],num(second.storage()*.001,3)+" kWh",true);
+            device("         "+to_string(second.count)+" × "+modules[second.panel],
+                   num(second.count*second.watts()*.001,2)+" kWp");
+        }
+        if(b.sharedStore>=0)
+        {
+            const auto& ac=acStores[b.sharedStore];
+            device(Text("AC     ")+ac.name,num(ac.wh*.001,3)+" kWh",true);
+            device("         Position    "+point(auxiliary::rack(b).acAt(0.,0.,0.))+" m","AC-Speicher am Hausnetz");
+        }
         if(b.hasACStore())
         {
             const auto& ac=acStores[b.acStore];
@@ -455,6 +476,7 @@ struct Book
     void interiors();
     void cabling();
     void outlook();
+    void basis();
     void alternatives();
     struct CostRow { Text description,quantity,unit,total; bool group=false; };
     void purchases(const UpgradeOffer* pending=nullptr,const TigoOffer* optimizer=nullptr,const Build* target=nullptr)
@@ -505,20 +527,48 @@ struct Book
         {
             const auto& part=original.rows[i];
             const double quantity=part.amount*(part.byLength()?.5:1.);
-            const bool separate=part.kind==Supply::SmartMeter && original.unit==solarbankMaxUnit;
+            const bool separate=part.kind==Supply::SmartMeter && (original.unit==solarbankMaxUnit || part.cents>0);
+            const bool open=part.kind==Supply::SmartMeter && meterprice::lookup(original.unit,original.meterModel()).open;
             row({initialPart(part,original,b.site)+(separate?" (separat)":""),part.byLength()?num(quantity,1)+" m":to_string(part.amount),
-                part.cents?euro(.01*part.cents/quantity):"",part.cents?cash(part.cents):separate?"0 € im Spiel":"inkl."});
+                part.cents?euro(.01*part.cents/quantity):"",part.cents?cash(part.cents):open?"Preis offen":separate?"0 € im Spiel":"inkl."});
         }
-        int index=0;
+        int index=0,balconyUnit=-1,sharedStore=-1;
         auto upgradeRows=[&](const UpgradeOffer& order,bool planned)
         {
             std::vector<CostRow> lines;
+            Text circuit;
             auto add=[&](const Text& title,int amount,int cents,bool separate=false)
             {
                 if(amount>0) lines.push_back({title+(separate?" (separat)":""),to_string(amount),cents?euro(.01*cents/amount):"",
                     cents?cash(cents):separate?"0 € im Spiel":"inkl."});
             };
-            if(order.addPanel())
+            if(order.auxiliary())
+            {
+                // The invoice snapshots both independent branches. Only a
+                // changed controller or AC battery is billed on a later swap.
+                const bool head=order.quantity && order.unit!=balconyUnit;
+                const bool ac=order.acStore>=0 && order.acStore!=sharedStore;
+                circuit=head?(ac?"Balkonkraftwerk und AC-Speicher":"Balkonkraftwerk"):"AC-Speicher am Hausnetz";
+                if(order.panelCents) add(modules[order.panel],order.quantity,order.panelCents);
+                if(order.mountingCents) add(Text("Montagepaket ")+kits[int(Site::Balcony)]+" / "+locations[int(Site::Balcony)],
+                                             order.quantity,order.mountingCents);
+                const int devices=order.priceCents-order.panelCents-order.mountingCents-order.cableCents;
+                if(head && ac && devices!=devicePrices[order.unit]+acStores[order.acStore].cents)
+                {
+                    // A historical package price cannot be split accurately
+                    // using a later price list. Keep the paid bundle together.
+                    add(Text(units[order.unit])+" + "+acStores[order.acStore].name,1,devices);
+                }
+                else
+                {
+                    if(head) add(units[order.unit],1,ac?devicePrices[order.unit]:devices);
+                    if(ac) add(acStores[order.acStore].name,1,head?acStores[order.acStore].cents:devices);
+                }
+                if(order.cableCents) add("Kabel und Stecker",1,order.cableCents);
+                if(head) balconyUnit=order.unit;
+                if(ac) sharedStore=order.acStore;
+            }
+            else if(order.addPanel())
             {
                 add(modules[order.panel],order.quantity,order.panelCents);
                 add(Text("Montagepaket ")+kits[int(order.site)]+" / "+locations[int(order.site)],
@@ -537,7 +587,7 @@ struct Book
             }
             else if(order.addAC())
             {
-                add(acStores[order.acStore].name,1,order.priceCents-order.extraCents);
+                add(acStores[order.acStore].name,1,order.priceCents-order.extraCents-order.cableCents);
                 if(order.newPacks()) add(Text("AC / ")+order.packName(),order.newPacks(),order.packCents());
                 add(order.meterId==meterchoice::Id::Legacy && !planned?"Smart Meter für den AC-Speicher":
                     meterchoice::name(order.meterProfile(),order.proposedMeter()),1,0,order.acStore==solarbankMaxAC);
@@ -545,20 +595,31 @@ struct Book
             else
             {
                 const Text tower=order.extendAC()?"AC / ":"G"+to_string(order.station+1)+" / ";
-                if(!order.expansion())
-                    add(tower+units[order.unit],1,order.priceCents-order.dockCents-order.extraCents-order.cableCents);
+                const int hardware=order.priceCents-order.dockCents-order.extraCents-order.cableCents;
+                const auto sensor=meterprice::exchange(order);
+                // Older receipts kept only the combined price. Never deduct
+                // today's meter price from a historical package.
+                const bool current=order.includesMeter() && hardware==devicePrices[order.unit]+sensor.extra;
+                const int separate=current?sensor.separate():0;
+                if(!order.expansion()) add(tower+units[order.unit],1,hardware-separate);
                 if(order.newPacks()) add(tower+order.packName(),order.newPacks(),order.packCents());
                 if(order.newDock()) add(order.dockName(),1,order.dockCents);
-                if(order.includesMeter()) add(planned?
-                    meterchoice::name(order.meterProfile(),order.proposedMeter()):b.meterName(),1,0);
+                if(order.includesMeter())
+                {
+                    const auto* name=meterchoice::name(order.meterProfile(),planned || current?order.proposedMeter():order.meterId);
+                    if(current && sensor.open) lines.push_back({name,"1","","Preis offen"});
+                    else add(name,1,separate,separate>0);
+                }
                 if(order.newRuns) add("DC-Leitungen und Stecker / "+to_string(order.newRuns)+" Wege",1,
                     order.cableCents-order.acCents);
-                if(order.acCents) add("AC-Leitung / "+num(.5*order.acHalfMetres)+" m",1,order.acCents);
+                if(order.historicAC() && order.acCents) add("AC-Leitung / "+num(.5*order.acHalfMetres)+" m",1,order.acCents);
                 if(order.creditCents) add(Text("Gutschrift für ")+units[order.from],1,-order.creditCents);
             }
+            if(order.bought15())
+                add(order.acStore>=0?"AC-Leitung am Speicher / 15 m":"AC-Leitung zum Haus / 15 m",1,aclead::item10108);
             if(y+11+pitch*(1+int(lines.size()))>689) newPage(false);
             y+=11;
-            row({(planned?Text("Geplante Erweiterung"):"Nachrüstung "+pad(++index))+"    /    "+(order.addPanel()?Text("Module"):order.expansion()?
+            row({(planned?Text("Geplante Erweiterung"):"Nachrüstung "+pad(++index))+"    /    "+(order.auxiliary()?circuit:order.addPanel()?Text("Module"):order.expansion()?
                 Text("Zusatzakku"):order.pair()?Text("Weiteres Hauptgerät"):order.addAC()?
                 Text("AC-Speicher"):Text("Gerätetausch")),"","",cash(order.dueCents),true});
             for(const auto& line:lines) row(line);
@@ -597,15 +658,13 @@ struct Book
             }
             // Put requested items before the existing system. In long saves
             // only historical rows may be omitted from the import, never from the PDF.
+            const auto& planned=target?*target:b;
+            const auto socket=planned.outletAnchor();
+            if(planned.acLead(socket).state==aclead::State::Unavailable ||
+               (planned.hasACStore() && planned.acStoreLead(socket).state==aclead::State::Unavailable))
+                materialText+="AC: Für diese Länge haben wir kein fertiges Kabel. Kein Aufpreis.\n";
             materialText+="Position | Menge | Einzelpreis | Betrag\n"+selected+stock;
-            constexpr std::size_t limit=12000;
-            constexpr std::string_view omitted="Weitere Positionen siehe PDF.\n";
-            if(materialText.size()>limit)
-            {
-                const auto end=materialText.rfind('\n',limit-omitted.size()-1);
-                materialText.resize(end+1);
-                materialText+=omitted;
-            }
+            materialText=quoteBody(std::move(materialText),material::items(g,pending,target));
             p.text(48,y+22,g.paid?"Nur die geplante Erweiterung":"Summe der geplanten Anlage",11,308,white,true);
             p.amount(547,y+22,cash(due),190,gold,true,13);
             if(g.paid)
@@ -759,11 +818,13 @@ struct Book
 
 #include "SolarReportPlans.inl"
 #include "SolarReportOptions.inl"
+#include "SolarReportBasis.inl"
 #include "SolarReportHouse.inl"
 }
 
-std::string pdf(const Game& game,const Life& home)
+std::string pdf(const Game& game,const Life& home,int locale)
 {
+    const paper::Tongue voice(locale);
     if(game.cfg.city<0 || game.cfg.city>=weather::cityCount ||
        !game.finished() || !game.paid || !game.receipt.valid() || !home.active || home.isolated ||
        !home.currentBuild(game.cfg) || home.installed<1 || home.installed>roomCapacity ||
@@ -777,12 +838,14 @@ std::string pdf(const Game& game,const Life& home)
     book.purchases();
     book.household();
     book.outlook();
+    book.basis();
     book.alternatives();
     return paper::assemble(book.pages);
 }
 
-std::string materials(const Game& game,const Life& home,int offer,int optimizerPanel)
+std::string materials(const Game& game,const Life& home,int offer,int optimizerPanel,int locale)
 {
+    const paper::Tongue voice(locale);
     const auto& b=game.cfg;
     if(b.city<0 || b.city>=weather::cityCount || !game.receipt.valid() || b.labModel() || b.park() || game.editing || game.environment.active ||
        game.replacement.active || offer< -1 || optimizerPanel< -1) return {};

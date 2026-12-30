@@ -36,7 +36,11 @@ void ASolarPawn::StartTimeInput(APlayerController* PC)
             return;
         }
         if(Trial) { LabLight=-999; LabDrag=-1; }
-        else { ++ForecastRevision; CarStamp=-1; LastCover=-1; }
+        else
+        {
+            if(!Tour.IsValid() && CaptureIndex<0) solar::daily::restart(Session);
+            ++ForecastRevision; CarStamp=-1; LastCover=-1;
+        }
         F={};
         return;
     }
@@ -55,10 +59,11 @@ void ASolarPawn::StartTimeInput(APlayerController* PC)
             F={};
             const auto& B=Session.cfg;
             const auto Mode=Session.settledPolicy;
-            if(!I) Life.advance(B,Mode,1.);
+            const auto Funds=solar::daily::project(Session,!Tour.IsValid() && CaptureIndex<0);
+            if(!I) Life.advance(B,Mode,1.,Funds);
             else if(Life.needsService()) AppView=3;
-            else if(I==2) Life.skipMonth(B,Mode);
-            else Life.skipPeriod(B,Mode,I==1?1:90);
+            else if(I==2) Life.skipMonth(B,Mode,Funds);
+            else Life.skipPeriod(B,Mode,I==1?1:90,Funds);
             return;
         }
     }
@@ -66,7 +71,12 @@ void ASolarPawn::StartTimeInput(APlayerController* PC)
     for(int I=0;I<Form::Fields;++I)
     {
         const auto Field=startField(I),Plus=startAdjust(I,1),Minus=startAdjust(I,-1);
-        if(On(Plus) || On(Minus)) { F.step(I,On(Plus)?1:-1); return; }
+        if(Cursor && (Plus.hit(X,Y) || Minus.hit(X,Y)))
+        {
+            const int Direction=Plus.hit(X,Y)?1:-1;
+            const int N=RepeatStep(PC,Direction*(1100+I),4);
+            if(N) { F.step(I,N*Direction); return; }
+        }
         if(On(Field)) { F.select(I); return; }
         if(Wheel && Cursor && (Field.hit(X,Y) || Plus.hit(X,Y) || Minus.hit(X,Y)))
         { F.step(I,Wheel); return; }
@@ -102,18 +112,22 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
         Chip(R.x,R.y,R.w,R.h,Caption,Main,false);
     };
     Box(0,0,1440,810,Dim);
-    Round(307,139,826,539,22,rgb(0x020e19,.45f));
-    Round(307,131,826,539,22,rgb(0x0b2434));
-    Label(350,164,Trial?TEXT("TESTSTAND    /    PAUSIERT"):TEXT("DAUERBETRIEB    /    PAUSIERT"),16,Mint,440);
-    Typeface(349,196,F.confirm?(Trial?TEXT("Vergleich neu starten?"):TEXT("Wieder bei Tag 1 starten?")):
-        TEXT("Startzeit festlegen"),34,Snow,738,false,1);
+    Round(307,139,826,539,30,rgb(0x1e3c5a,.14f));
+    Round(307,131,826,539,28,rgb(0xffffff));
+    FaceTracking=95;
+    DrawFace(350,165,SolarShout(Local(Trial?TEXT("TESTSTAND    /    PAUSIERT"):TEXT("DAUERBETRIEB    /    PAUSIERT"))),14,Mint,440,false,1);
+    FaceTracking=0;
+    DrawFace(349,193,Local(F.confirm?(Trial?TEXT("Vergleich neu starten?"):TEXT("Wieder bei Tag 1 starten?")):
+        TEXT("Startzeit festlegen")),36,Snow,738,false,3);
     Box(350,563,737,1,Edge);
     Button(startCancel,TEXT("Abbrechen · Esc"));
     if(F.confirm)
     {
-        Round(350,260,737,104,13,Teal);
-        Label(376,278,Trial?TEXT("NEUER TESTBEGINN"):TEXT("TAG 1"),16,Mint,645);
-        Typeface(375,307,When,31,Snow,685,false,1);
+        Round(350,260,737,104,20,Teal);
+        FaceTracking=95;
+        DrawFace(376,279,SolarShout(Local(Trial?TEXT("NEUER TESTBEGINN"):TEXT("TAG 1"))),14,Mint,645,false,1);
+        FaceTracking=0;
+        DrawFace(375,305,Local(When),32,Snow,685,false,3);
         Label(350,388,Trial?TEXT("Alle Testreihen starten gemeinsam mit leeren Zählern."):
             TEXT("Die Zähler starten bei null. Ereignisse werden neu geplant."),21,Snow,737);
         Label(350,423,Trial?TEXT("Dein laufender Haushalt und die Spielstände bleiben unverändert."):
@@ -121,11 +135,11 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
         if(!Trial)
         {
             Label(350,466,Pawn.Session.cfg.storage()>0.?TEXT("Der Hausspeicher startet leer."):
-                TEXT("Der bisherige Verlauf wird zurückgesetzt."),18,Gold,417);
+                TEXT("Der bisherige Verlauf wird zurückgesetzt."),18,Mint,417);
             Label(350,496,Pawn.Life.ev.cfg.enabled?TEXT("Für das Auto gilt die eingestellte Startladung."):
                 TEXT("Deine Spielstände bleiben unverändert."),17,Soft,417);
         }
-        else Label(350,480,TEXT("Die gewählten Geräte bleiben im Vergleich."),18,Gold,417);
+        else Label(350,480,TEXT("Die gewählten Geräte bleiben im Vergleich."),18,Mint,417);
         Button(startApply,Trial?TEXT("Test starten · Enter"):TEXT("Neu starten · Enter"),true);
         Button(startEdit,TEXT("Startzeit ändern"));
         return;
@@ -136,19 +150,22 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
         const auto R=startField(I);
         const bool Chosen=F.focus==I;
         const auto Accent=F.valid(I)?Mint:Coral;
-        Label(R.center(),268,Captions[I],18,Chosen?Accent:Soft,R.w,true);
+        FaceTracking=95;
+        DrawFace(R.center(),270,SolarShout(Local(Captions[I])),13.5f,Chosen?Accent:Soft,R.w,true,1);
+        FaceTracking=0;
         for(int Sign:{1,-1})
         {
             const auto K=startAdjust(I,Sign);
-            Round(K.x,K.y,K.w,K.h,8,Sub);
-            Hover(K.x,K.y,K.w,K.h,8);
+            const float Bend=FMath::Min(K.h*.5f,14.f);
+            Round(K.x,K.y,K.w,K.h,Bend,Sub);
+            Hover(K.x,K.y,K.w,K.h,Bend);
             Label(K.center(),K.y+6,Sign>0?TEXT("+"):TEXT("−"),23,Snow,K.w,true);
         }
-        if(Chosen || !F.valid(I)) Round(R.x-2,R.y-2,R.w+4,R.h+4,11,Accent);
-        Round(R.x,R.y,R.w,R.h,9,Chosen?Teal:Panel);
-        Hover(R.x,R.y,R.w,R.h);
+        if(Chosen || !F.valid(I)) Round(R.x-2,R.y-2,R.w+4,R.h+4,16,Accent);
+        Round(R.x,R.y,R.w,R.h,14,Chosen?Teal:Panel);
+        Hover(R.x,R.y,R.w,R.h,14);
         const FString Value=I==Form::Year?FString::Printf(TEXT("%04d"),Year):FString::Printf(TEXT("%02d"),F.value[I]);
-        Typeface(R.center(),R.y+13,Value,35,F.valid(I)?Snow:Coral,R.w-12,true,1);
+        DrawFace(R.center(),R.y+12,Value,36,F.valid(I)?Snow:Coral,R.w-12,true,3);
     }
     Label(467,369,TEXT("."),26,Soft,13,true);
     Label(592,369,TEXT("."),26,Soft,13,true);
@@ -168,12 +185,12 @@ void ASolarHUD::StartTimePanel(const ASolarPawn& Pawn)
     if(F.valid()) Button(startReview,TEXT("Weiter · Enter"),true);
     else
     {
-        Box(startReview.x,startReview.y,startReview.w,startReview.h,Sub);
+        Round(startReview.x,startReview.y,startReview.w,startReview.h,FMath::Min(startReview.h*.36f,16.f),Sub);
         Label(startReview.center(),602,TEXT("Eingabe prüfen"),20,Soft,startReview.w-12,true);
     }
     if(!Trial)
     {
-        Round(307,680,826,107,17,rgb(0x0b2434));
+        Round(307,680,826,107,17,rgb(0xffffff));
         Label(350,693,TEXT("Ab der aktuellen Uhrzeit weiterrechnen   ·   Zähler behalten"),18,Mint,737);
         const TCHAR* Steps[]={TEXT("+1 Stunde"),TEXT("+1 Tag"),TEXT("+1 Monat · O"),TEXT("+90 Tage")};
         for(int I=0;I<4;++I) Button(advance(I),Steps[I]);

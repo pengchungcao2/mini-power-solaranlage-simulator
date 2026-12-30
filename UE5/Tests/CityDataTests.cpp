@@ -69,6 +69,8 @@ void checkPDF(const Game& g,const Life& l)
 }
 int main(int argc,char** argv)
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
     static_assert(std::size(weather::sites)==weather::cityCount && std::size(weather::ids)==weather::cityCount);
     assert(std::string_view(weather::ids[0])=="munich" && std::string_view(weather::ids[1])=="berlin" &&
            std::string_view(weather::ids[2])=="hamburg");

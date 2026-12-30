@@ -1,7 +1,17 @@
 #include "SolarRuntime.h"
+#include "SolarAdvisor.h"
+#include "SolarOutletPin.h"
+#include "SolarWidth.h"
+#include "SolarLook.h"
 #include "SolarEconomics.h"
 #include "SolarReadings.h"
-namespace solarreturns { const solar::economics::Report* PlanningYear(const ASolarPawn& Pawn); }
+#include "SolarFront.h"
+#include "SolarPVStatus.h"
+namespace solarreturns
+{
+const solar::economics::Report* PlanningYear(const ASolarPawn& Pawn);
+const solar::economics::Report* PlanningYear(const ASolarPawn& Pawn,const solar::energy::InputYear*& Loss);
+}
 #include "SolarRoomUI.h"
 #include "SolarExterior.h"
 #include "SolarInteriorFinish.h"
@@ -24,10 +34,9 @@ namespace solarreturns { const solar::economics::Report* PlanningYear(const ASol
 
 namespace solarui
 {
-const auto Accent=Gold;
-const auto Warn=rgb(0xff9f73);
-const FLinearColor HoverWash(1.f,1.f,1.f,.10f);
-constexpr float CutRatio=.74f;
+const auto& Accent=Gold;
+const auto Warn=rgb(0xc9501c);
+const FLinearColor HoverWash(0.f,.13f,.26f,.08f);
 
 const TCHAR* const Sites[]={TEXT("Gartenzaun"),TEXT("Balkon"),TEXT("Fassade"),TEXT("Garten"),
                              TEXT("Flachdach"),TEXT("Ziegeldach"),TEXT("Solarpark")};
@@ -127,8 +136,13 @@ FString LineName(const solar::PurchaseLine& Part,const solar::Build& B)
         case Supply::DC: return FString::Printf(TEXT("NEUT 6 mm² · Rot/Schwarz 2 × %d m"),Part.number);
         case Supply::Connector: return FString::Printf(TEXT("Stäubli MC4-EVO 2 · Paar à %s"),*Euros(Part.cents/Part.amount));
         case Supply::YBranch: return FString::Printf(TEXT("Y-Stecker %d auf 1   ·   Paar (+ und −)"),Part.number);
-        case Supply::AC: return TEXT("AC-Leitung zum Haus · 1 €/m");
-        case Supply::BatteryAC: return TEXT("AC-Leitung am Speicher");
+        case Supply::AC:
+        case Supply::BatteryAC:
+        {
+            const auto Title=Part.kind==Supply::AC?TEXT("AC-Leitung zum Haus"):TEXT("AC-Leitung am Speicher");
+            if(Part.byLength()) return FString(Title)+TEXT(" · 1 €/m");
+            return FString(Title)+TEXT(" · ")+Num(solar::aclead::metres(Part.number),Part.number==150?1:0)+TEXT(" m");
+        }
         default: return TEXT("");
     }
 }
@@ -288,10 +302,12 @@ TSharedPtr<const FCompositeFont> TypefaceAt(int Index)
         return Font;
     };
     static const TSharedPtr<const FCompositeFont> Fonts[]={
-        Face(TEXT("Solarwerk/Fonts/Manrope-SemiBold.ttf"),EFontHinting::AutoLight,true),
-        Face(TEXT("Solarwerk/Fonts/Manrope-ExtraBold.ttf"),EFontHinting::AutoLight,true),
-        Face(TEXT("Solarwerk/Fonts/BarlowCondensed-BoldItalic.ttf"),EFontHinting::Default)};
-    return Fonts[Index];
+        Face(solarlook::Scene.HudFonts[0],EFontHinting::AutoLight,true),
+        Face(solarlook::Scene.HudFonts[1],EFontHinting::AutoLight,true),
+        Face(solarlook::Scene.HudFonts[2],EFontHinting::Default),
+        // Display face of the art-direction home screen.
+        Face(TEXT("Solarwerk/Fonts/PlusJakartaSans-ExtraBold.ttf"),EFontHinting::AutoLight)};
+    return Fonts[Index<3?solarlook::Scene.HudFaces[Index]:3];
 }
 
 void AddTriangle(TArray<FCanvasUVTri>& List,FVector2D A,FVector2D B,FVector2D C,FLinearColor CA,FLinearColor CB,FLinearColor CC)
@@ -333,8 +349,17 @@ void CutPanel(UCanvas* Surface,FVector2D Origin,FVector2D Span,double Cut,FLinea
 }
 }
 
+#include "SolarArrayMap.inl"
+
 void ASolarHUD::Shade(float X,float Y,float W,float H,const FLinearColor& From,const FLinearColor& To)
 {
+    // Dock plan (SolarFront.h). Full-frame fades stay where they are.
+    if(!(W>700.f && H>500.f))
+        if(const int Dock=solarfront::dockPlan.find(X+W*.5f,Y+H*.5f);Dock>=0)
+        {
+            solarfront::dockPlan.place(Dock,X,Y);
+            W*=solarfront::dockPlan.scale; H*=solarfront::dockPlan.scale;
+        }
     const FVector2D A(LeftMargin+Unit*X,TopMargin+Unit*Y), B(Unit*W,0), C(0,Unit*H);
     TArray<FCanvasUVTri> List;
     List.Reserve(2);
@@ -346,62 +371,94 @@ void ASolarHUD::Shade(float X,float Y,float W,float H,const FLinearColor& From,c
 void ASolarHUD::Round(float X,float Y,float W,float H,float Radius,const FLinearColor& Color)
 {
     if(W<=0 || H<=0) return;
+    // Dock plan (SolarFront.h). Full-frame fades stay where they are.
+    if(!(W>700.f && H>500.f))
+        if(const int Dock=solarfront::dockPlan.find(X+W*.5f,Y+H*.5f);Dock>=0)
+        {
+            solarfront::dockPlan.place(Dock,X,Y);
+            W*=solarfront::dockPlan.scale; H*=solarfront::dockPlan.scale; Radius*=solarfront::dockPlan.scale;
+        }
     if(Radius<=.1f)
     {
         DrawRect(Color,LeftMargin+Unit*X,TopMargin+Unit*Y,Unit*W,Unit*H);
         return;
     }
-    // Keep circles, knobs, phone shells and equipment illustrations round.
-    if(W>=60 && H>=24 && Radius>=4 && Radius<=20 && Radius*2<H &&
+    // HudCut 0 draws real rounded corners. A style with HudCut above 0
+    // brings back the notched 1.008 panels.
+    if(solarlook::Scene.HudCut>0.f && W>=60 && H>=24 && Radius>=4 && Radius<=20 && Radius*2<H &&
         (Color==solarui::Ink || Color==solarui::Panel || Color==solarui::Sub ||
          Color==solarui::Teal || Color==solarui::Gold || Color==solarui::Mint ||
          Color==solarui::Edge || Color==solarui::HoverWash))
     {
-        const float Cut=FMath::Min(Radius*solarui::CutRatio,H*.24f);
+        const float Cut=FMath::Min(Radius*solarlook::Scene.HudCut,H*.24f);
         solarui::CutPanel(Canvas,{LeftMargin+Unit*X,TopMargin+Unit*Y},{Unit*W,Unit*H},Unit*Cut,Color);
         return;
     }
+    // "Baukasten" interface of the Miniatur style: rounder corners, and
+    // action fills stand on a hard lower edge like a stacked block.
+    const bool BlockStyle=solarlook::Picture==1 && !(W>700.f && H>500.f);
+    if(BlockStyle) Radius*=1.45f;
+    const bool BlockEdge=BlockStyle && W>=40.f && H>=26.f && H<=120.f && Color==solarui::Gold;
     const float R=FMath::Min(Radius,FMath::Min(W,H)*.5f);
-    const FVector2D Middle(LeftMargin+Unit*(X+W*.5),TopMargin+Unit*(Y+H*.5));
     const int Steps=FMath::Clamp(int(R*.5f),4,22);
     const float Feather=.88f;
-    FLinearColor Clear=Color;
-    Clear.A=0;
-    TArray<FCanvasUVTri> List;
-    List.Reserve(12*(Steps+1));
-    FVector2D Prev=Middle,Outer=Middle;
-    for(int I=0;I<=4*(Steps+1);++I)
+    for(int BlockPass=BlockEdge?0:1;BlockPass<2;++BlockPass)
     {
-        const int J=(I/(Steps+1))%4;
-        const double A=(J+double(I%(Steps+1))/Steps)*UE_DOUBLE_HALF_PI;
-        const FVector2D T(FMath::Cos(A),FMath::Sin(A));
-        const FVector2D D=Middle+FVector2D((J==0||J==3?1.:-1.)*(W*.5-R),(J<2?1.:-1.)*(H*.5-R))*Unit;
-        const auto Point=D+T*(Unit*R-Feather*.5f),EdgePoint=Point+T*Feather;
-        if(I)
+        const FLinearColor BlockTone=BlockPass?Color:solarui::Mint;
+        const float BlockDrop=BlockPass?0.f:4.f;
+        const FVector2D Middle(LeftMargin+Unit*(X+W*.5),TopMargin+Unit*(Y+BlockDrop+H*.5));
+        FLinearColor Clear=BlockTone;
+        Clear.A=0;
+        TArray<FCanvasUVTri> List;
+        List.Reserve(12*(Steps+1));
+        FVector2D Prev=Middle,Outer=Middle;
+        for(int I=0;I<=4*(Steps+1);++I)
         {
-            solarui::AddTriangle(List,Middle,Prev,Point,Color,Color,Color);
-            solarui::AddTriangle(List,Prev,Outer,Point,Color,Clear,Color);
-            solarui::AddTriangle(List,Point,Outer,EdgePoint,Color,Clear,Clear);
+            const int J=(I/(Steps+1))%4;
+            const double A=(J+double(I%(Steps+1))/Steps)*UE_DOUBLE_HALF_PI;
+            const FVector2D T(FMath::Cos(A),FMath::Sin(A));
+            const FVector2D D=Middle+FVector2D((J==0||J==3?1.:-1.)*(W*.5-R),(J<2?1.:-1.)*(H*.5-R))*Unit;
+            const auto Point=D+T*(Unit*R-Feather*.5f),EdgePoint=Point+T*Feather;
+            if(I)
+            {
+                solarui::AddTriangle(List,Middle,Prev,Point,BlockTone,BlockTone,BlockTone);
+                solarui::AddTriangle(List,Prev,Outer,Point,BlockTone,Clear,BlockTone);
+                solarui::AddTriangle(List,Point,Outer,EdgePoint,BlockTone,Clear,Clear);
+            }
+            Prev=Point; Outer=EdgePoint;
         }
-        Prev=Point; Outer=EdgePoint;
+        solarui::Translucent(Canvas,MoveTemp(List));
     }
-    solarui::Translucent(Canvas,MoveTemp(List));
 }
 
 void ASolarHUD::Box(float X,float Y,float W,float H,const FLinearColor& Color)
 {
     if(W>=200 && H>=125 && Color==solarui::Ink)
     {
-        solarui::CutPanel(Canvas,{LeftMargin+Unit*X,TopMargin+Unit*(Y+4)},
-            {Unit*W,Unit*H},17*solarui::CutRatio*Unit,solarui::rgb(0x020812,.22f));
-        Round(X,Y,W,H,17,Color);
-        Shade(X,Y,W-15,1.3f,solarui::rgb(0xbcd5e0,.38f),solarui::rgb(0xbcd5e0,.03f));
+        if(solarlook::Scene.HudCut>0.f)
+        {
+            solarui::CutPanel(Canvas,{LeftMargin+Unit*X,TopMargin+Unit*(Y+4)},
+                {Unit*W,Unit*H},17*solarlook::Scene.HudCut*Unit,solarui::rgb(0x020812,.22f));
+            Round(X,Y,W,H,17,Color);
+            Shade(X,Y,W-15,1.3f,solarui::rgb(0xbcd5e0,.38f),solarui::rgb(0xbcd5e0,.03f));
+            return;
+        }
+        // Soft, slightly blue drop shadow under each large card.
+        Round(X-2,Y+6,W+4,H+6,26,solarui::rgb(0x1e3c5a,.07f));
+        Round(X,Y+3,W,H+2,24,solarui::rgb(0x1e3c5a,.10f));
+        Round(X,Y,W,H,22,Color);
     }
     else Round(X,Y,W,H,H>=27 && W>=28?FMath::Min(10.f,.18f*H):0.f,Color);
 }
 
 void ASolarHUD::Line(float X1,float Y1,float X2,float Y2,float Weight,const FLinearColor& Color)
 {
+    if(const int Dock=solarfront::dockPlan.find((X1+X2)*.5f,(Y1+Y2)*.5f);Dock>=0)
+    {
+        solarfront::dockPlan.place(Dock,X1,Y1);
+        solarfront::dockPlan.place(Dock,X2,Y2);
+        Weight*=solarfront::dockPlan.scale;
+    }
     DrawLine(LeftMargin+Unit*X1,TopMargin+Unit*Y1,LeftMargin+Unit*X2,TopMargin+Unit*Y2,Color,Unit*Weight);
 }
 void ASolarHUD::Arrow(float X,float Y,float R,const FLinearColor& Tint,bool Left)
@@ -461,6 +518,11 @@ void ASolarHUD::Typeface(float X,float Y,const FString& Value,float Height,const
 void ASolarHUD::DrawFace(float X,float Y,const FString& Value,float Height,const FLinearColor& Tint,float Width,bool Center,int Weight)
 {
     if(Value.IsEmpty()) return;
+    if(const int Dock=solarfront::dockPlan.find(X,Y+Height*.5f);Dock>=0)
+    {
+        solarfront::dockPlan.place(Dock,X,Y);
+        Height*=solarfront::dockPlan.scale; Width*=solarfront::dockPlan.scale;
+    }
     const float Pixels=FMath::Max(8.f,Unit*Height);
     // FCanvasSimpleTextItem checks the UFont's cache policy before using
     // the composite face from SlateFontInfo, even for file-backed fonts.
@@ -469,7 +531,8 @@ void ASolarHUD::DrawFace(float X,float Y,const FString& Value,float Height,const
         RuntimeFace=NewObject<UFont>(this);
         RuntimeFace->FontCacheType=EFontCacheType::Runtime;
     }
-    FSlateFontInfo Info(solarui::TypefaceAt(Weight),Pixels*.636f);
+    FSlateFontInfo Info(solarui::TypefaceAt(Weight),Pixels*solarlook::Scene.HudFontScale);
+    Info.LetterSpacing=FaceTracking;
     // Only the final external-link symbol on a single-line caption is
     // missing from the UI fonts. Keep the localized label and link intact.
     const int32 Count=Value.Len();
@@ -511,43 +574,262 @@ void ASolarHUD::Label(float X,float Y,const FString& Value,float Height,const FL
     Typeface(X,Y,Value,Height,Color,Width,Center,Height>=22?1:0);
 }
 
+// Width of an unfitted caption in frame units, measured like DrawFace.
+float ASolarHUD::FaceWidth(const FString& Value,float Height,int Weight)
+{
+    if(Value.IsEmpty() || Unit<=0.f) return 0.f;
+    if(!RuntimeFace)
+    {
+        RuntimeFace=NewObject<UFont>(this);
+        RuntimeFace->FontCacheType=EFontCacheType::Runtime;
+    }
+    FSlateFontInfo Info(solarui::TypefaceAt(Weight),FMath::Max(8.f,Unit*Height)*solarlook::Scene.HudFontScale);
+    Info.LetterSpacing=FaceTracking;
+    solarui::TextRun Run(FVector2D::ZeroVector,FText::FromString(Value),Info,FLinearColor::White);
+    Run.Font=RuntimeFace;
+    return float(Run.GetTextSize(1.f).X)/Unit;
+}
+
+// Status icons of a handset, right-aligned at Right: mobile signal, WLAN and
+// battery, drawn from shapes so they stay sharp at any window size.
+void ASolarHUD::HandsetStatus(float Right,float Mid,float Size,const FLinearColor& Tint,const FLinearColor& Back,bool Wifi,float Charge)
+{
+    const float S=Size;
+    const float BatteryW=S*1.75f,BatteryH=S*.82f,BatteryX=Right-BatteryW-S*.14f,BatteryY=Mid-BatteryH*.5f;
+    Round(BatteryX,BatteryY,BatteryW,BatteryH,BatteryH*.28f,Tint);
+    Round(BatteryX+S*.09f,BatteryY+S*.09f,BatteryW-S*.18f,BatteryH-S*.18f,BatteryH*.2f,Back);
+    Round(BatteryX+S*.17f,BatteryY+S*.17f,(BatteryW-S*.34f)*FMath::Clamp(Charge,.08f,1.f),BatteryH-S*.34f,BatteryH*.12f,Tint);
+    Round(Right-S*.11f,Mid-S*.16f,S*.11f,S*.32f,S*.05f,Tint);
+    float X=BatteryX-S*.45f;
+    if(Wifi)
+    {
+        const float CX=X-S*.62f,CY=Mid+S*.36f;
+        Round(CX-S*.1f,CY-S*.1f,S*.2f,S*.2f,S*.1f,Tint);
+        for(int Ring=1;Ring<=2;++Ring)
+        {
+            const float Radius=S*(.12f+.3f*Ring);
+            for(int I=0;I<6;++I)
+            {
+                const float A=FMath::DegreesToRadians(-135.f+15.f*I),B=FMath::DegreesToRadians(-135.f+15.f*(I+1));
+                Line(CX+Radius*FMath::Cos(A),CY+Radius*FMath::Sin(A),CX+Radius*FMath::Cos(B),CY+Radius*FMath::Sin(B),S*.15f,Tint);
+            }
+        }
+        X=CX-S*.85f;
+    }
+    for(int I=0;I<4;++I)
+    {
+        const float BarH=S*(.3f+.22f*I),BarW=S*.17f;
+        Round(X-(3-I)*S*.27f-BarW,Mid+S*.42f-BarH,BarW,BarH,BarW*.3f,Tint);
+    }
+}
+
+// The caption in the display language, from the same cache as Typeface.
+FString ASolarHUD::Local(const FString& Value)
+{
+    if(!DisplayLanguage || Value.IsEmpty()) return Value;
+    if(const FString* Hit=DisplayLabels.Find(Value)) return *Hit;
+    const FTCHARToUTF8 Utf8(*Value);
+    const std::string_view Source(Utf8.Get(),Utf8.Length());
+    const auto Text=solartext::readings(solartext::translate(Source,DisplayLanguage),Source,DisplayLanguage);
+    FString Copy(UTF8_TO_TCHAR(Text.c_str()));
+    Copy.ReplaceInline(TEXT("\u202f"),TEXT("\u00a0"),ESearchCase::CaseSensitive);
+    if(Value.Len()<=320 && Copy.Len()<=640)
+    {
+        if(DisplayLabels.Num()>=1536) DisplayLabels.Reset();
+        DisplayLabels.Add(Value,Copy);
+    }
+    return Copy;
+}
+
+// Home screen after research/art/direction, measured in em (SolarFront.h).
+// At 1920 x 1080 it matches the mock: mixed-case title, one white card with
+// a blue first entry, a compact strip at the top right and pills at the foot.
+void ASolarHUD::HomeSheet(const ASolarPawn& P)
+{
+    using namespace solarui;
+    using namespace solarfront;
+    const auto& L=homeLayout;
+    const float E=L.em;
+    // Slate sizes are points at 96 dpi, so a caption height of 1 gives a .848 em face.
+    auto Size=[&](float Css){ return Css*E/.848f; };
+    auto Quad=[&](FVector2D A,FVector2D B,FVector2D C,FVector2D D,const FLinearColor& Tint)
+    {
+        auto At=[&](FVector2D V){ return FVector2D(LeftMargin+Unit*V.X,TopMargin+Unit*V.Y); };
+        TArray<FCanvasUVTri> List;
+        List.Reserve(2);
+        AddTriangle(List,At(A),At(B),At(C),Tint,Tint,Tint);
+        AddTriangle(List,At(A),At(C),At(D),Tint,Tint,Tint);
+        Translucent(Canvas,MoveTemp(List));
+    };
+    auto Sheet=[&](const solarfront::Rect& R,float Radius)
+    {
+        Round(R.x-.12f*E,R.y+.42f*E,R.w+.24f*E,R.h+.3f*E,Radius+.2f*E,rgb(0x1e3c5a,.07f));
+        Round(R.x,R.y+.16f*E,R.w,R.h+.1f*E,Radius,rgb(0x1e3c5a,.09f));
+        Round(R.x,R.y,R.w,R.h,Radius,Ink);
+    };
+    auto Key=[&](float Right,float Mid,const TCHAR* Cap,const FLinearColor& Tint)
+    {
+        const float W=FMath::Max(1.9f*E*.68f,FaceWidth(Cap,Size(.68f),0)+.9f*E*.68f),H=1.5f*E*.68f;
+        Round(Right-W,Mid-H*.5f,W,H,.3f*E,rgb(0x16242e,.09f));
+        DrawFace(Right-W*.5f,Mid-Size(.68f)*.5f,Cap,Size(.68f),Tint,W,true,0);
+        return W;
+    };
+    const float Tall=L.bottom-L.top;
+    // Only the left third is veiled. The roof and the horizon stay clear.
+    Shade(L.left,L.top,44.f*E,Tall,rgb(0x10283a,.30f),rgb(0x10283a,0.f));
+
+    // Wordmark: three slanted bars and the name.
+    const float MarkY=L.top+2.4f*E;
+    for(int I=0;I<3;++I)
+    {
+        const float X=L.left+3.f*E+I*.78f*E,Top=MarkY+.56f*E,Low=MarkY+.96f*E;
+        Quad({X,Low},{X+.62f*E,Low},{X+.8f*E,Top},{X+.18f*E,Top},Gold);
+    }
+    DrawFace(L.left+5.7f*E,MarkY+.76f*E-Size(1.25f)*.5f,TEXT("MINI  POWER"),Size(1.25f),Chalk,14.f*E,false,3);
+
+    // Title in two lines with the year on an accent plate.
+    const float Head=Size(5.4f),Line1=L.top+.13f*Tall+2.565f*E,Line2=Line1+5.13f*E;
+    const float TitleX=L.left+3.f*E;
+    // The two words are translated. Long ones are fitted to the left half.
+    const FString Words[]={Local(TEXT("Solaranlage")),Local(TEXT("Simulator"))};
+    const float Year=Size(3.348f),YearW=FaceWidth(TEXT("2027"),Year,3);
+    const float PlateW=YearW+.94f*E,PlateH=3.18f*E;
+    const float Room[]={FMath::Min(40.f*E,L.right-TitleX-3.f*E),FMath::Min(40.f*E,L.right-TitleX-3.f*E)-PlateW-1.15f*E};
+    for(int I=0;I<2;++I)
+    {
+        const float Mid=I?Line2:Line1;
+        DrawFace(TitleX+.04f*E,Mid-Head*.5f+.3f*E,Words[I],Head,rgb(0x14283c,.26f),Room[I],false,3);
+        DrawFace(TitleX,Mid-Head*.5f,Words[I],Head,Chalk,Room[I],false,3);
+    }
+    const float PlateX=TitleX+FMath::Min(FaceWidth(Words[1],Head,3),Room[1])+1.15f*E;
+    const float PlateY=Line2-1.2f*E;
+    Round(PlateX,PlateY,PlateW,PlateH,.36f*E,Gold);
+    DrawFace(PlateX+PlateW*.5f,PlateY+PlateH*.5f-Year*.5f,TEXT("2027"),Year,OnFill,0.f,true,3);
+
+    // Menu card.
+    Sheet(L.card,1.5f*E);
+    const TCHAR* Names[]={TEXT("Freies Spiel"),TEXT("Herausforderung"),TEXT("Münzen einlösen"),TEXT("Freier Test")};
+    for(int I=0;I<4;++I)
+    {
+        const auto R=L.entry[I];
+        const bool On=P.Choice==I;
+        Round(R.x,R.y,R.w,R.h,.9f*E,On?Gold:rgb(0x005a8c,.07f));
+        if(!On) Hover(R.x,R.y,R.w,R.h,.9f*E);
+        const float Text=Size(On?1.2f:1.12f),Mid=R.mid();
+        Typeface(R.x+(On?1.3f:1.1f)*E,Mid-Text*.5f,Names[I],Text,On?OnFill:Snow,R.w-7.f*E,false,On?1:0);
+        if(I==2)
+            Typeface(R.x+R.w-3.1f*E,Mid-Size(1.12f)*.5f,FString::FromInt(P.Profile.coins),Size(1.12f),On?OnFill:Mint,4.4f*E,true,1);
+        else if(On) Arrow(R.x+R.w-1.9f*E,Mid,.5f*E,OnFill);
+        else
+        {
+            const float X=R.x+R.w-1.5f*E;
+            Line(X-.26f*E,Mid-.3f*E,X,Mid,.11f*E,Soft);
+            Line(X-.26f*E,Mid+.3f*E,X,Mid,.11f*E,Soft);
+        }
+    }
+
+    // Latest save beside the card.
+    if(P.ArchiveLatest>=0)
+    {
+        const auto R=L.quick;
+        Sheet(R,1.2f*E);
+        Hover(R.x,R.y,R.w,R.h,1.2f*E);
+        Label(R.x+1.1f*E,R.y+.85f*E,P.SlotBackup[P.ArchiveLatest]?TEXT("Sicherung   ·   Umschalt + F9"):TEXT("Fortsetzen   ·   Umschalt + F9"),
+            Size(.72f),Soft,R.w-2.2f*E);
+        DrawFace(R.x+1.1f*E,R.y+2.f*E,P.SlotName[P.ArchiveLatest],Size(1.15f),Snow,R.w-2.2f*E,false,1);
+    }
+
+    // Foot: saves and the store link on the left, notices and exit on the right.
+    auto Pill=[&](const solarfront::Rect& R){ Sheet(R,.9f*E); Hover(R.x,R.y,R.w,R.h,.9f*E); };
+    const float Small=Size(.92f);
+    {
+        const auto R=L.load;
+        Pill(R);
+        const float Cap=Key(R.x+R.w-.8f*E,R.mid(),TEXT("F9"),Soft);
+        Typeface(R.x+.95f*E,R.mid()-Small*.5f,P.StartupRequest?TEXT("Wird geladen …"):TEXT("Spielstände 1–10"),Small,Snow,R.w-2.4f*E-Cap,false,0);
+    }
+#if PLATFORM_WINDOWS && UE_BUILD_DEVELOPMENT && !UE_BUILD_SHIPPING
+    if(P.VisibleSiteLinks()==&homeLinksLive)
+    {
+        const auto R=L.quote;
+        Pill(R);
+        Typeface(R.center(),R.mid()-Small*.5f,TEXT("Angebot anfragen ↗"),Small,Mint,R.w-1.6f*E,true,0);
+    }
+#endif
+    {
+        const auto R=L.info;
+        Hover(R.x,R.y,R.w,R.h,.9f*E);
+        // White on the scene: a soft plate keeps it readable on pale plaster.
+        Round(R.x,R.y,R.w,R.h,.9f*E,rgb(0x10283a,.34f));
+        Typeface(R.center(),R.mid()-Small*.5f,TEXT("Impressum & Datenschutz"),Small,Chalk,R.w-1.2f*E,true,0);
+    }
+    Pill(L.quit);
+    Typeface(L.quit.center(),L.quit.mid()-Small*.5f,TEXT("Spiel beenden"),Small,Snow,L.quit.w-1.6f*E,true,0);
+
+    // One strip: settings, radio and language.
+    Sheet(L.bar,.9f*E);
+    const float Strip=Size(.86f);
+    for(const auto& R:{L.settings,solarfront::Rect{L.station.x,L.station.y,L.station.w+L.songs.w,L.station.h},L.language})
+        Hover(R.x,R.y,R.w,R.h,.68f*E);
+    {
+        const auto R=L.settings;
+        const float Cap=Key(R.x+R.w-.5f*E,R.mid(),TEXT("F10"),Soft);
+        Typeface(R.x+.8f*E,R.mid()-Strip*.5f,TEXT("Einstellungen"),Strip,Snow,R.w-1.7f*E-Cap,false,0);
+    }
+    {
+        const auto R=L.station;
+        const auto Tone=P.RadioFailed?Warn:P.RadioPlaying?Mint:Soft;
+        constexpr float Bars[]={.34f,.7f,1.f,.54f,.3f};
+        for(int I=0;I<5;++I)
+            Box(R.x+.62f*E+.21f*E*I,R.mid()-Bars[I]*.48f*E,.11f*E,Bars[I]*.96f*E,Tone);
+    }
+    {
+        const auto R=L.songs;
+        const float Cap=Key(R.x+R.w-.5f*E,R.mid(),TEXT("F6"),Soft);
+        const auto Number=FString::Printf(TEXT("%02d"),P.RadioSong+1);
+        const float Lead=FaceWidth(Number,Strip,0)+.4f*E;
+        DrawFace(R.x+.2f*E,R.mid()-Strip*.5f,Number,Strip,Soft,0.f,false,0);
+        Typeface(R.x+.2f*E+Lead,R.mid()-Strip*.5f,Tracks[P.RadioSong],Strip,P.RadioList?Mint:Snow,R.w-1.2f*E-Lead-Cap,false,0);
+    }
+    DrawFace(L.language.center(),L.language.mid()-Strip*.5f,UTF8_TO_TCHAR(solartext::names[P.Settings.language]),Strip,Snow,L.language.w-.8f*E,true,0);
+}
+
 void ASolarHUD::Home(const ASolarPawn& P)
 {
     using namespace solarui;
     using namespace solarfront;
+    if(homeLayout.modern) { HomeSheet(P); return; }
     const float Gutter=LeftMargin/Unit;
     const float Roof=TopMargin/Unit;
     // Fade only behind the menu. The roof and the horizon stay visible.
-    Shade(-Gutter,-Roof,824+Gutter,810+2*Roof,rgb(0x04192a,.99f),rgb(0x04192a,0.f));
-    Shade(-Gutter,-Roof,1014+Gutter,810+2*Roof,rgb(0x07243b,.86f),rgb(0x07243b,0.f));
+    Shade(-Gutter,-Roof,824+Gutter,810+2*Roof,rgb(0x10283a,.42f),rgb(0x10283a,0.f));
     for(int I=0;I<3;++I)
     {
         const float X=81+I*12,Size=13+I*6;
         Line(X,66,X+Size*.36f,66-Size,7.1f,Gold);
     }
-    Typeface(132,39,TEXT("MINI  POWER"),29,Snow,175,false,1);
+    Typeface(132,39,TEXT("MINI  POWER"),29,Chalk,175,false,1);
     const auto About=solarsettings::homeInfo;
     Chip(About.x,About.y,About.w,About.h,TEXT("Impressum & Datenschutz"),false,false);
 
     // Independent year mark, sized against the condensed display face.
     Typeface(73,119,TEXT("SOLARANLAGE"),150,rgb(0x03111f,.47f),626,false,2);
     Typeface(73,224,TEXT("SIMULATOR"),150,rgb(0x03111f,.47f),489,false,2);
-    Typeface(72,115,TEXT("SOLARANLAGE"),150,Snow,626,false,2);
-    Typeface(72,220,TEXT("SIMULATOR"),150,Snow,489,false,2);
+    Typeface(72,115,TEXT("SOLARANLAGE"),150,Chalk,626,false,2);
+    Typeface(72,220,TEXT("SIMULATOR"),150,Chalk,489,false,2);
     Round(574,260,134,79,17,Gold);
-    Typeface(640,258,TEXT("2027"),80,Ink,111,true,2);
+    Typeface(640,258,TEXT("2027"),80,OnFill,111,true,2);
 
     const TCHAR* Names[]={TEXT("Freies Spiel"),TEXT("Herausforderung"),TEXT("Münzen einlösen"),TEXT("Freier Test")};
-    const auto FirstEntry=entry(0);
-    const auto LastEntry=entry(2);
-    Shade(FirstEntry.x,FirstEntry.y,FirstEntry.w,LastEntry.y+LastEntry.h-FirstEntry.y,
-        rgb(0x07243b,.42f),rgb(0x07243b,.78f));
+    const auto FirstEntry=classicEntry(0);
+    const auto LastEntry=classicEntry(2);
+    Round(FirstEntry.x-10,FirstEntry.y-10,FirstEntry.w+20,LastEntry.y+LastEntry.h-FirstEntry.y+20,24,Ink);
     for(int I=0;I<4;++I)
     {
-        const auto R=entry(I);
+        const auto R=classicEntry(I);
         const bool On=P.Choice==I;
-        const auto Text=On?Ink:Snow;
-        const auto Stroke=On?Ink:Soft;
+        const auto Text=On?OnFill:Snow;
+        const auto Stroke=On?OnFill:Soft;
         if(menuOrder(I)>0) Box(R.x+15,R.y-7,R.w-30,1,Edge);
         if(On) Round(R.x,R.y,R.w,R.h,19,Gold);
         const float X=R.x+33,Y=R.mid();
@@ -580,8 +862,8 @@ void ASolarHUD::Home(const ASolarPawn& P)
         }
         else Coin(X,Y,11,Stroke);
         Typeface(R.x+64,Y-13,Names[I],26,Text,222,false,1);
-        if(I==2) Typeface(R.x+R.w-47,Y-14,FString::FromInt(P.Profile.coins),27,On?Ink:CoinGold,70,true,1);
-        else if(On) Arrow(R.x+R.w-33,Y,11,Ink);
+        if(I==2) Typeface(R.x+R.w-47,Y-14,FString::FromInt(P.Profile.coins),27,On?OnFill:CoinGold,70,true,1);
+        else if(On) Arrow(R.x+R.w-33,Y,11,OnFill);
         else
         {
             Line(R.x+R.w-34,Y-6,R.x+R.w-28,Y,2.f,Soft);
@@ -676,7 +958,7 @@ void ASolarHUD::Wallet(const ASolarPawn& P)
     if(CanBuy) Hover(buy.x,buy.y,buy.w,buy.h,10);
     Typeface(buy.center(),buy.mid()-13,Owned?FString(Park?TEXT("Zum Solarpark"):TEXT("Freigeschaltet")):
           Price==10000?FString::Printf(TEXT("%s   ·   10.000 Münzen"),Perks[P.Item]):
-          FString::Printf(TEXT("Für %d Münzen einlösen"),Price),23,CanBuy?Ink:Soft,418,true,1);
+          FString::Printf(TEXT("Für %d Münzen einlösen"),Price),23,CanBuy?OnAccent:Soft,418,true,1);
 }
 
 FString solarcity::name(int location)
@@ -690,14 +972,17 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
 {
     using namespace solarui;
     const int Selected=P.AppView==8?P.TestBench.city():P.Session.cfg.city;
-    Box(0,0,1440,810,rgb(0x091d2c));
-    Box(0,0,1440,95,Panel);
+    Box(0,0,1440,810,rgb(0xeef3f7));
+    Box(0,0,1440,95,rgb(0xffffff));
+    Box(0,94,1440,1,Edge);
     Typeface(52,26,TEXT("Standort wählen"),35,Snow,394,false,1);
     const auto Back=solarcity::cancel;
     Chip(Back.x,Back.y,Back.w,Back.h,TEXT("Abbrechen"));
     const auto& Coords=P.CityCoordinates;
     const auto Switch=solarcity::toggle;
     Chip(Switch.x,Switch.y,Switch.w,Switch.h,Coords.entering?TEXT("Städte"):TEXT("Koordinaten"));
+    const auto MapChip=solarcity::mapSwitch;
+    Chip(MapChip.x,MapChip.y,MapChip.w,MapChip.h,Coords.map?TEXT("Städte"):TEXT("Karte"),false,Coords.map);
     Box(52,756,1336,1,Edge);
     Label(52,769,TEXT("Wetterdaten · NASA POWER 2021–2025"),20,Soft,488);
     Label(559,770,TEXT("Typische Tage für München, Berlin und Hamburg · DWD 2005–2024"),18,Soft,829);
@@ -707,8 +992,130 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
         return FString::Printf(TEXT("%.4f° %s    %.4f° %s"),std::abs(Lat),Lat<0.?TEXT("S"):TEXT("N"),
             std::abs(Lon),Lon<0.?TEXT("W"):TEXT("E")).Replace(TEXT("."),TEXT(","));
     };
-    Typeface(664,17,solarcity::name(Selected),24,Mint,405,true,1);
-    Label(664,51,Position(Selected),18,Soft,405,true);
+    Typeface(598,17,solarcity::name(Selected),24,Mint,286,true,1);
+    Label(598,51,Position(Selected),18,Soft,286,true);
+    if(Coords.map)
+    {
+        // Europe on the one-degree weather grid. A click on a land cell or
+        // the arrow keys move the cursor; the two fields on the right take
+        // typed coordinates and follow the cursor.
+        using namespace solarcity;
+        const auto Chart=mapArea;
+        const auto Sea=rgb(0xcfe2f0),Shore=rgb(0xfbfaf5),Fine=rgb(0x16242e,.07f),Strong=rgb(0x16242e,.16f);
+        Round(Chart.x-8,Chart.y-8,Chart.w+16,Chart.h+16,14,rgb(0xffffff));
+        Round(Chart.x,Chart.y,Chart.w,Chart.h,0,Sea);
+        for(int Row=0;Row<europe::rows;++Row)
+            for(int Col=0;Col<europe::columns;)
+            {
+                if(!europe::isLand(Col,Row)) { ++Col; continue; }
+                int End=Col;
+                while(End<europe::columns && europe::isLand(End,Row)) ++End;
+                const auto From=mapCell(Col,Row);
+                Round(From.x,From.y,(End-Col)*mapCellW,mapCellH,0,Shore);
+                Col=End;
+            }
+        // Graticule: every degree faint, every tenth degree marked and named.
+        for(int Col=1;Col<europe::columns;++Col)
+        {
+            const bool Tenth=(europe::west+Col)%10==0;
+            Round(Chart.x+Col*mapCellW-(Tenth?.6f:.4f),Chart.y,Tenth?1.2f:.8f,Chart.h,0,Tenth?Strong:Fine);
+        }
+        for(int Row=1;Row<europe::rows;++Row)
+        {
+            const bool Tenth=(europe::north-Row)%10==0;
+            Round(Chart.x,Chart.y+Row*mapCellH-(Tenth?.6f:.4f),Chart.w,Tenth?1.2f:.8f,0,Tenth?Strong:Fine);
+        }
+        for(int Lon=-10;Lon<=30;Lon+=10)
+            DrawFace(Chart.x+(Lon-europe::west)*mapCellW+4,Chart.y+Chart.h-19,
+                FString::Printf(TEXT("%d° %s"),FMath::Abs(Lon),Lon<0?TEXT("W"):Lon>0?TEXT("E"):TEXT("")).TrimEnd(),13,Soft,60,false,0);
+        for(int Lat=40;Lat<=70;Lat+=10)
+            DrawFace(Chart.x+4,Chart.y+(europe::north-Lat)*mapCellH+3,FString::Printf(TEXT("%d° N"),Lat),13,Soft,60,false,0);
+        // The location in use, when it is a grid cell.
+        if(Selected>=presets && Selected<presets+europe::cells)
+        {
+            const auto Now=mapCell((Selected-presets)%europe::columns,(Selected-presets)/europe::columns);
+            Round(Now.x-2,Now.y-2,Now.w+4,Now.h+4,3,Mint);
+            Round(Now.x,Now.y,Now.w,Now.h,1,Shore);
+        }
+        int OverCol=-1,OverRow=-1;
+        if(mapAt(HotX,HotY,OverCol,OverRow) && europe::isLand(OverCol,OverRow))
+        {
+            const auto Over=mapCell(OverCol,OverRow);
+            Round(Over.x,Over.y,Over.w,Over.h,2,FLinearColor(Gold.R,Gold.G,Gold.B,.30f));
+        }
+        if(Coords.col>=0)
+        {
+            const auto Chosen=mapCell(Coords.col,Coords.row);
+            Round(Chosen.x-3,Chosen.y-3,Chosen.w+6,Chosen.h+6,4,rgb(0xffffff));
+            Round(Chosen.x-1,Chosen.y-1,Chosen.w+2,Chosen.h+2,3,Gold);
+        }
+        // Named cities of the catalogue that lie on the map.
+        for(int I=0;I<presets;++I)
+        {
+            const double Lat=solar::weather::latitudes[I],Lon=solar::weather::longitudes[I];
+            if(Lon<europe::west || Lon>europe::east || Lat<europe::south || Lat>europe::north) continue;
+            const float X=Chart.x+float(Lon-europe::west)*mapCellW,Y=Chart.y+float(europe::north-Lat)*mapCellH;
+            Round(X-4.5f,Y-4.5f,9,9,4.5f,rgb(0xffffff));
+            Round(X-3,Y-3,6,6,3,I==Selected?Mint:Snow);
+        }
+        const auto Side=mapCard;
+        Round(Side.x,Side.y,Side.w,Side.h,18,rgb(0xffffff));
+        Label(806,126,TEXT("Feld an Land anklicken oder Koordinaten eingeben."),18,Soft,558);
+        for(int I=0;I<2;++I)
+        {
+            const auto R=mapInput(I);
+            const bool Focused=Coords.field==I;
+            Label(R.x,R.y-27,I?TEXT("Längengrad"):TEXT("Breitengrad"),18,Focused?Mint:Snow,R.w);
+            Round(R.x,R.y,R.w,R.h,8,Focused?Mint:Edge);
+            Round(R.x+2,R.y+2,R.w-4,R.h-4,6,Sub);
+            Hover(R.x,R.y,R.w,R.h,8);
+            FString Value(UTF8_TO_TCHAR(Coords.values[I].c_str()));
+            Value.ReplaceInline(TEXT("."),TEXT(","));
+            if(Focused && Value.IsEmpty()) Value=TEXT("|");
+            Typeface(R.x+16,R.y+13,Value,28,Snow,R.w-56,false,1);
+            Label(R.x+R.w-30,R.y+13,TEXT("°"),27,Soft,26);
+        }
+        Label(806,258,TEXT("Westen und Süden mit Minuszeichen eingeben."),16,Soft,558);
+        Box(806,294,558,1,Edge);
+        const bool Valid=Coords.station>=0;
+        if(Valid)
+        {
+            Label(806,312,TEXT("Wetterstandort"),18,Soft,558);
+            Typeface(806,338,solarcity::name(Coords.station),32,Mint,558,false,1);
+            Label(806,382,Position(Coords.station),18,Soft,558);
+            // The nearest named city as a reference for an unnamed cell.
+            double Lat=0.,Lon=0.,Km=0.;
+            if(Coordinates::read(Coords.values[0],90.,Lat) && Coordinates::read(Coords.values[1],180.,Lon))
+            {
+                const int Near=europe::nearest(Lat,Lon,solar::weather::latitudes,solar::weather::longitudes,presets,Km);
+                Label(806,430,TEXT("Nächste Stadt"),18,Soft,300);
+                Typeface(806,456,solarcity::name(Near),27,Snow,340,false,1);
+                Label(1264,459,Num(Km,1)+TEXT(" km"),24,Snow,196,true);
+            }
+        }
+        else if(Coords.outside) Label(806,330,TEXT("Für diesen Ort fehlen Wetterdaten. Bitte wähle eine Stadt."),19,Warn,558);
+        else Label(806,330,TEXT("Breite von −90 bis 90, Länge von −180 bis 180."),19,Soft,558);
+        Box(806,520,558,1,Edge);
+        // Legend in the colours of the map.
+        Round(806,541,18,18,3,Edge); Round(807.5f,542.5f,15,15,2,Shore);
+        Label(832,539,TEXT("Land"),17,Soft,120);
+        Round(986,541,18,18,3,Sea);
+        Label(1012,539,TEXT("Meer"),17,Soft,120);
+        Round(1170,544,12,12,6,Snow);
+        Label(1190,539,TEXT("Städte"),17,Soft,160);
+        Label(806,586,TEXT("Pfeiltasten   ·   Feld wählen"),16,Soft,275);
+        Label(1089,586,TEXT("Tab   ·   Eingabefeld"),16,Soft,275);
+        if constexpr(solar::weather::cityCount>solarcity::presets)
+            Label(806,612,TEXT("Bis 5 km gilt der Stadtwert, sonst der regionale Wetterwert."),16,Soft,558);
+        const auto Apply=mapApply;
+        if(Valid) Chip(Apply.x,Apply.y,Apply.w,Apply.h,TEXT("Übernehmen"),true);
+        else
+        {
+            Round(Apply.x,Apply.y,Apply.w,Apply.h,8,Sub);
+            Label(Apply.center(),Apply.mid()-11,TEXT("Übernehmen"),22,Soft,Apply.w-20,true);
+        }
+        return;
+    }
     if(Coords.entering)
     {
         Label(76,111,TEXT("Westen und Süden mit Minuszeichen eingeben."),20,Soft,1295);
@@ -735,7 +1142,7 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
             Label(76,549,TEXT("Entfernung"),21,Soft,302);
             Label(554,543,Num(Coords.distance,1)+TEXT(" km"),27,Snow,342,true);
         }
-        else if(Coords.outside) Label(76,444,TEXT("Für diesen Ort fehlen Wetterdaten. Bitte wähle eine Stadt."),21,rgb(0xffc15e),650);
+        else if(Coords.outside) Label(76,444,TEXT("Für diesen Ort fehlen Wetterdaten. Bitte wähle eine Stadt."),21,Warn,650);
         else Label(76,444,TEXT("Breite von −90 bis 90, Länge von −180 bis 180."),21,Soft,650);
         if constexpr(solar::weather::cityCount>solarcity::presets)
             Label(76,591,TEXT("Bis 5 km gilt der Stadtwert, sonst der regionale Wetterwert."),18,Soft,655);
@@ -778,16 +1185,34 @@ void ASolarHUD::CityPanel(const ASolarPawn& P)
     }
 }
 
+#include "SolarFloorView.inl"
+
 void ASolarHUD::Menu(const ASolarPawn& P)
 {
     using namespace solarui;
     using namespace solarfront;
     using Page=ASolarPawn::Page;
     if(P.Front==Page::Home) {Home(P); return;}
-    Shade(-LeftMargin/Unit,-TopMargin/Unit,712+LeftMargin/Unit,810+TopMargin*2/Unit,rgb(0x08131e,.78f),rgb(0x08131e,0.f));
-    Round(back.x,back.y,back.w,back.h,24,Ink);
-    Hover(back.x,back.y,back.w,back.h,24);
-    Arrow(back.center(),back.mid(),9,Snow,true);
+    if(P.Front==Page::Equipment && solarwidth::active)
+    {
+#include "SolarWidthPanel.inl"
+        return;
+    }
+    if(P.Front==Page::Equipment && solaradvice::ui.view!=solaradvice::Screen::Off)
+    {
+#include "SolarAdvisorPanel.inl"
+        return;
+    }
+    const auto& InteriorPlan=P.Session.houseEdit;
+    if(InteriorPlan.active && InteriorPlan.page>=2 && !InteriorPlan.tools.preview)
+    {
+        const auto& Lot=P.Session.cfg;
+        const solar::FloorDrawing Map(Lot.design,InteriorPlan.tools.view);
+        ArrayMap(Lot,InteriorPlan.tools.technical,-LeftMargin/Unit,-TopMargin/Unit,
+                 1440+LeftMargin*2/Unit,810+TopMargin*2/Unit,1,0,0,float(Map.scale),Map.px(0.),
+                 .5f*(Map.top+Map.py(solar::apartment::front)));
+    }
+    else Shade(-LeftMargin/Unit,-TopMargin/Unit,712+LeftMargin/Unit,810+TopMargin*2/Unit,rgb(0x10283a,.34f),rgb(0x10283a,0.f));
     const bool Shop=P.Front==Page::Wallet;
     const bool First=P.Front==Page::Location;
     const auto& B=P.Session.cfg;
@@ -795,7 +1220,17 @@ void ASolarHUD::Menu(const ASolarPawn& P)
     const int Level=int(B.site);
     const bool Locked=B.park()?!C.parkReady():P.CareerMode && Level>C.unlocked();
     const auto Mode=B.park()?TEXT("Solarpark"):P.CareerMode?TEXT("Herausforderung"):TEXT("Freies Spiel");
-    Typeface(118,48,Shop?TEXT("Zurück"):Mode,23,Snow,First||Shop?300:195,false,1);
+    // Back arrow and mode share one white pill, as on the mock. White text
+    // straight on the sky was hard to read in bright weather.
+    {
+        const FString ModeName=Local(Shop?TEXT("Zurück"):Mode);
+        const float ModeWide=FMath::Min(First||Shop?300.f:190.f,FaceWidth(ModeName,21,1));
+        Round(back.x,back.y+3,back.w+ModeWide+26,back.h+2,26,rgb(0x1e3c5a,.10f));
+        Round(back.x,back.y,back.w+ModeWide+26,back.h,24,Ink);
+        Hover(back.x,back.y,back.w,back.h,24);
+        Arrow(back.center()+2,back.mid(),9,Snow,true);
+        DrawFace(back.x+back.w+6,back.mid()-10.5f,ModeName,21,Snow,ModeWide,false,1);
+    }
     if(Shop) {Wallet(P);return;}
     Box(sheet.x,sheet.y,sheet.w,sheet.h,Ink);
     const bool HousePlan=P.Session.houseEdit.active;
@@ -808,19 +1243,25 @@ void ASolarHUD::Menu(const ASolarPawn& P)
     }
     auto Pick=[&](solarfront::Rect R,const FString& Name,bool On,bool Faded)
     {
-        Round(R.x,R.y,R.w,R.h,6,On?Teal:Faded?Panel:Sub);
-        if(On) Box(R.x+8,R.y+R.h-3,R.w-16,3,Mint);
-        if(!Faded) Hover(R.x,R.y,R.w,R.h,6);
+        Round(R.x,R.y,R.w,R.h,12,On?Teal:Faded?Panel:Sub);
+        if(On) Box(R.x+12,R.y+R.h-3,R.w-24,3,Mint);
+        if(!Faded) Hover(R.x,R.y,R.w,R.h,12);
         Typeface(R.center(),R.mid()-10.2f,Name,19,Faded?Soft:On?Mint:Snow,R.w-15,true,On?1:0);
     };
     auto Input=[&](solarfront::Rect R,int Index,const TCHAR* Caption,FString Value,bool Fixed=false)
     {
         const bool On=P.Row==Index && !Fixed;
-        Label(R.x+1,R.y-24,Caption,16.5f,On?Mint:Soft,R.w-3);
-        Round(R.x,R.y,R.w,R.h,6,On?Teal:Fixed?Panel:Sub);
-        if(On) Box(R.x+8,R.y+R.h-3,R.w-16,3,Mint);
-        if(!Fixed) Hover(HotX<R.center()?R.x:R.center(),R.y,R.w*.5f,R.h,6);
-        Typeface(R.center(),R.mid()-10,Value,19.5f,On?Mint:Snow,R.w-(Fixed?14:53),true,1);
+        FaceTracking=95;
+        DrawFace(R.x+1,R.y-21,SolarShout(Local(Caption)),13.5f,On?Mint:Soft,R.w-3,false,1);
+        FaceTracking=0;
+        Round(R.x,R.y,R.w,R.h,12,On?Teal:Fixed?Panel:Sub);
+        if(On) Box(R.x+12,R.y+R.h-3,R.w-24,3,Mint);
+        if(!Fixed) Hover(HotX<R.center()?R.x:R.center(),R.y,R.w*.5f,R.h,12);
+        // Show the compass bearing even between two named directions.
+        if(Index==4)
+            DrawFace(R.center(),R.mid()-10,Local(Value)+FString::Printf(TEXT("  %03d°"),(B.headingDeg+180)%360),
+                     19.5f,On?Mint:Snow,R.w-53,true,1);
+        else Typeface(R.center(),R.mid()-10,Value,19.5f,On?Mint:Snow,R.w-(Fixed?14:53),true,1);
         if(!Fixed) for(int D:{-1,1})
         {
             const float X=R.center()+D*(R.w*.5f-14);
@@ -835,8 +1276,9 @@ void ASolarHUD::Menu(const ASolarPawn& P)
     }
     const auto LocationBox=First?city:solarcity::equipment;
     if(First) Label(city.x+1,city.y-24,TEXT("Standort"),16.5f,P.Row==11?Mint:Soft,city.w-3);
-    Round(LocationBox.x,LocationBox.y,LocationBox.w,LocationBox.h,6,First && P.Row==11?Teal:Sub);
-    Hover(LocationBox.x,LocationBox.y,LocationBox.w,LocationBox.h,6);
+    if(!First) Round(LocationBox.x,LocationBox.y+3,LocationBox.w,LocationBox.h+2,25,rgb(0x1e3c5a,.10f));
+    Round(LocationBox.x,LocationBox.y,LocationBox.w,LocationBox.h,First?12.f:23.f,First?P.Row==11?Teal:Sub:Ink);
+    Hover(LocationBox.x,LocationBox.y,LocationBox.w,LocationBox.h,First?12.f:23.f);
     Typeface(LocationBox.x+12,LocationBox.mid()-10,solarcity::name(B.city),20,Snow,LocationBox.w-45,false,1);
     Arrow(LocationBox.x+LocationBox.w-18,LocationBox.mid(),7,Mint);
     if(First)
@@ -846,12 +1288,14 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         {
             const auto H=B.house();
             const double W=H.halfWidth*.02,D=(H.back-H.front)*.01;
-            Box(992,560,400,165,Ink);
+            Box(992,560,400,B.canTrimGarden()?234.f:165.f,Ink);
             Label(1013,582,TEXT("Grundfläche"),19,Soft,117);
             Typeface(1138,577,Num(W*D,1)+TEXT(" m²"),28,Mint,107,false,1);
-            Pick(shellReset,TEXT("Standard"),false,!(B.widthStep||B.depthStep));
+            Pick(shellReset,TEXT("Standard"),false,!(B.widthStep||B.depthStep||B.gardenCut()));
             Input(shellWidth,12,TEXT("Hausbreite"),Num(W,2)+TEXT(" m"));
             Input(shellDepth,13,TEXT("Haustiefe"),Num(D,2)+TEXT(" m"));
+            if(B.canTrimGarden())
+                Input(gardenDepth,14,TEXT("Vorgartentiefe"),Num((H.front-B.gardenEdge())*.01,2)+TEXT(" m"));
         }
         if(P.CareerMode)
         {
@@ -895,6 +1339,13 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         Label(82,566,TEXT("Umgebung anzeigen"),20,Snow,270);
         Round(395,565,52,24,12,B.emptyLot?Soft:Mint);
         Round(B.emptyLot?398:426,568,18,18,9,Ink);
+        // Two sceneries on top of the village. A second click on the lit
+        // one returns to the village as built.
+        if(!P.CareerMode)
+        {
+            const TCHAR* Sceneries[]={TEXT("Lindenallee"),TEXT("Streuobstwiese")};
+            for(int I=0;I<2;++I) Pick(scenery(I),Sceneries[I],!B.emptyLot && P.SurroundingsKind()==I+1,B.emptyLot);
+        }
         if(P.CareerMode) Label(77,610,C.best[Level]?Medals[Level]:Locked?TEXT("Noch gesperrt"):TEXT("Auftrag verfügbar"),16.5f,Locked?Warn:Mint,385);
     }
     else
@@ -911,13 +1362,14 @@ void ASolarHUD::Menu(const ASolarPawn& P)
             B.map0KW(),*Num(B.pvLimitW()*.001),*Num(solar::mapSeries::model[B.map0Index()].efficiency)):
             B.solarbankMax()?TEXT("7 kWh   ·   3 MPPT   ·   8–20 Module   ·   10 kWp"):
             B.nep()?TEXT("2 × 250 Wp   ·   600 VA AC   ·   2 MPPT"):
+            B.hiBatteryX()?TEXT("PV 4 × 1000 W · Netz 800 W · Insel 2500 W"):
             B.sunEnergyXT()?TEXT("4 × 625 W PV   ·   800 W AC   ·   5.024 Wh"):
             B.unit==23?TEXT("4 × 750 W PV   ·   800 W AC   ·   2.400 Wh"):
             B.unit==3?TEXT("4 × 660 W PV   ·   800 W AC   ·   1.920 Wh"):
             B.groupedPV()?(B.unit==2?TEXT("4 MPPT   ·   max. 3.600 W PV"):TEXT("4 MPPT   ·   max. 5.000 W PV")):
             B.huawei()?TEXT("15 kW AC   ·   max. 22,5 kWp PV"):
             !B.needsMeter()?TEXT("Spielmodell   ·   insgesamt 800 W AC"):TEXT("Montagesystem");
-        Label(77,462,Info,17,B.solarbankMax() || B.sunEnergyXT() || B.groupedPV() || B.huawei() || !B.needsMeter()?Mint:Soft,385);
+        Label(77,462,Info,17,B.hiBatteryX() || B.solarbankMax() || B.sunEnergyXT() || B.groupedPV() || B.huawei() || !B.needsMeter()?Mint:Soft,385);
         Label(77,492,B.park()?TEXT("Danach 600 Module je PV-Feld"):Mounts[Level],19,Snow,382);
         if(B.count>=1)
         {
@@ -948,11 +1400,15 @@ void ASolarHUD::Menu(const ASolarPawn& P)
                 B.dualHMS()?TEXT("Zwei Mikrowechselrichter · ohne Zähler"):
                 B.map0()?TEXT("HIT und MB0 über die Pfeile am Gerätefeld"):
                 B.unit==21?TEXT("LUNA2000-14-S1   ·   13,8 kWh"):TEXT("Alle Modelle über die Pfeile am Gerätefeld"),
-                16,B.solarbankMax() || SxtParallel || B.branchPairs(3)?Warn:B.groupedPV()?Gold:Soft,345);
+                16,B.solarbankMax() || SxtParallel || B.branchPairs(3)?Warn:B.groupedPV()?Mint:Soft,345);
         }
         if(B.needsMeter())
         {
-            Label(77,528,B.solarbankMax()?TEXT("Smart Meter · nur im Spiel kostenlos"):TEXT("Smart Meter inklusive"),17,Mint,382);
+            const auto SensorPrice=solar::meterprice::initial(B);
+            const FString SensorNote=SensorPrice.open?FString(TEXT("Smart Meter   ·   "))+Local(TEXT("Preis offen")):
+                SensorPrice.separate()?FString(TEXT("Smart Meter   + "))+Euros(SensorPrice.separate()):
+                FString(B.solarbankMax()?TEXT("Smart Meter · nur im Spiel kostenlos"):TEXT("Smart Meter inklusive"));
+            Label(77,528,SensorNote,17,SensorPrice.open?Warn:Mint,382);
             Label(77,553,MeterName(B),20,Snow,382);
         }
         const auto Coins=FString::Printf(TEXT("Münzen einlösen    ·    %d"),C.coins);
@@ -964,7 +1420,7 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         {
             Round(760,653,627,37,8,Ink);
             Label(1073,661,B.maxWallMount()?TEXT("Am Wandsockel sind bis zu 3 BP7000 möglich"):
-                TEXT("Auf dem Boden oder auf einem geeigneten Sockel aufstellen"),17,Gold,597,true);
+                TEXT("Auf dem Boden oder auf einem geeigneten Sockel aufstellen"),17,Mint,597,true);
         }
         InvestmentPreview(P);
     }
@@ -973,9 +1429,9 @@ void ASolarHUD::Menu(const ASolarPawn& P)
         Pick(quickHouse,TEXT("Direkt starten"),false,false);
         Round(customHouse.x,customHouse.y,customHouse.w,customHouse.h,10,Gold);
         Hover(customHouse.x,customHouse.y,customHouse.w,customHouse.h,10);
-        Typeface(customHouse.x+13,customHouse.mid()-11,TEXT("Haus gestalten"),20,Ink,155,false,1);
-        Arrow(customHouse.x+customHouse.w-23,customHouse.mid(),7,Ink);
-        if(!P.SaveOk) Label(69,733,TEXT("Spielstand nicht verfügbar"),18,Gold,395);
+        Typeface(customHouse.x+13,customHouse.mid()-11,TEXT("Haus gestalten"),20,OnFill,155,false,1);
+        Arrow(customHouse.x+customHouse.w-23,customHouse.mid(),7,OnFill);
+        if(!P.SaveOk) Label(69,733,TEXT("Spielstand nicht verfügbar"),18,Mint,395);
         return;
     }
     const bool Blocked=First && Locked;
@@ -983,8 +1439,8 @@ void ASolarHUD::Menu(const ASolarPawn& P)
     if(!Blocked) Hover(go.x,go.y,go.w,go.h,11);
     const auto Action=Blocked?TEXT("Auftrag gesperrt"):First?(P.CareerMode?TEXT("Module auswählen"):TEXT("Haus bearbeiten")):TEXT("Anlage planen");
     Typeface(go.x+17,go.mid()-12,Action,22,Blocked?Soft:Ink,313,false,1);
-    if(!Blocked) Arrow(go.x+go.w-28,go.mid(),8,Ink);
-    if(!P.SaveOk) Label(69,733,TEXT("Spielstand nicht verfügbar"),18,Gold,395);
+    if(!Blocked) Arrow(go.x+go.w-28,go.mid(),8,OnFill);
+    if(!P.SaveOk) Label(69,733,TEXT("Spielstand nicht verfügbar"),18,Mint,395);
 }
 
 void ASolarHUD::Designer(const ASolarPawn& PlayerView)
@@ -1002,7 +1458,10 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     const bool Device=I==B.count && !G.landscaping;
     const auto Total=B.wireLength();
     const bool Ready=B.layoutOK();
-    const bool Valid=Ready && Total>=0.;
+    const auto PVInputs=B.park()?solar::pvplan::Plan{}:G.inputPlan();
+    const bool InputBlocked=PVInputs.unsafe();
+    const bool ACReachable=B.park() || (G.stage!=solar::Stage::BuildPlan && !G.editedAC()) || B.acLeadsFit(B.outletAnchor());
+    const bool Valid=Ready && Total>=0. && ACReachable && !InputBlocked && !G.studyMode();
     auto* PC=GetOwningPlayerController();
     if(!PC) return;
     auto Screen=[&](solar::V V)
@@ -1017,8 +1476,34 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         const float X=float(Point.X),Y=float(Point.Y);
         if(X<-W || X>1440.f+W || Y<-36.f || Y>846.f) return;
         Box(X-W*.5f,Y-17,W,34,Active?(Valid?Gold:Warn):Ink);
-        Label(X,Y-10,Name,19,Active?Ink:Snow,W-5,true);
+        Label(X,Y-10,Name,19,Active?OnAccent:Snow,W-5,true);
     };
+    auto Footprint=[&](const solar::Build& Preview,int Index,auto Tone)
+    {
+        const double H=Preview.panelHeight(Index)*.5, W=Preview.panelWidth(Index)*.5;
+        const FVector2D Corners[]={Screen(Preview.local(Index,-H,-W,1.)),Screen(Preview.local(Index,-H,W,1.)),
+            Screen(Preview.local(Index,H,W,1.)),Screen(Preview.local(Index,H,-W,1.))};
+        for(int K=0;K<4;++K)
+        {
+            const auto P=Corners[K],Q=Corners[(K+1)%4];
+            if(P.X==-300. || Q.X==-300.) continue;
+            Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),4.f,OnAccent);
+            Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),2.3f,Tone);
+        }
+    };
+    // Show the rest of the full surface without adding unconnected
+    // modules to the quote, the wiring, the save or the energy model.
+    const auto& Filled=PlayerView.PlanCapacity;
+    if(Filled.count>B.count && !Device && !G.landscaping && !G.wiring)
+    {
+        auto Preview=B;
+        for(int K=B.count;K<Filled.count;++K)
+        {
+            const auto Place=Filled.slots[K];
+            Preview.locatePanel(0,Place.u,Place.v,Place.turned);
+            Footprint(Preview,0,Mint);
+        }
+    }
     // A blocked pointer can pass over occupied rails. Show the requested
     // footprint, but never move the actual module into an invalid position.
     if(const auto* Motion=PlayerView.PanelMovement(); G.freePlay && Motion && Motion->panel==I &&
@@ -1026,17 +1511,7 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     {
         auto Preview=B;
         if(Motion->blocked) Preview.pose[I]=Motion->wanted;
-        const double H=B.height()*.5, W=B.width()*.5;
-        const auto Tone=Motion->blocked?Warn:Motion->snapped?Mint:Gold;
-        const FVector2D Corners[]={Screen(Preview.local(I,-H,-W,1.)),Screen(Preview.local(I,-H,W,1.)),
-            Screen(Preview.local(I,H,W,1.)),Screen(Preview.local(I,H,-W,1.))};
-        for(int K=0;K<4;++K)
-        {
-            const auto P=Corners[K],Q=Corners[(K+1)%4];
-            if(P.X==-300. || Q.X==-300.) continue;
-            Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),4.f,Ink);
-            Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),2.3f,Tone);
-        }
+        Footprint(Preview,I,Motion->blocked?Warn:Motion->snapped?Mint:Gold);
     }
     const auto WireOwner=G.wiring?solar::routing::downlead(B,I):I;
     if(G.wiring)
@@ -1085,7 +1560,7 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
                 const auto Tone=Port==Input?Gold:Mint;
                 Line(float(At.X),float(At.Y),Position.x,Position.y,2.f,Tone);
                 Box(Position.x-17,Position.y-17,34,34,Port==Input?Gold:Ink);
-                Label(Position.x,Position.y-10,FString::Printf(TEXT("Y%d"),Port+1),19,Port==Input?Ink:Tone,30,true);
+                Label(Position.x,Position.y-10,FString::Printf(TEXT("Y%d"),Port+1),19,Port==Input?OnAccent:Tone,30,true);
             }
         }
         for(int J=0;J<B.lines[I].bends;++J)
@@ -1130,13 +1605,60 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
     Button(help,TEXT("Steuerung"),PlayerView.PlanHelp);
     Button(restore,TEXT("Rückgängig"));
     Button(toggleScene,B.emptyLot?TEXT("Umfeld anzeigen"):TEXT("Umfeld ausblenden"));
-    Button(rotateView,TEXT("Ansicht wechseln"));
+    const bool PanelPlan=Draft && !B.park() && Mode==0;
+    Button(rotateView,PanelPlan?(PlayerView.Plan2D?TEXT("3D-Ansicht"):TEXT("2D-Belegung")):TEXT("Ansicht wechseln"));
     if(Draft && !B.park() && !G.landscaping)
     {
         const auto AC=solar::houseui::outletPlan;
         const auto Place=B.design.acFloor==solar::Face::Auto?TEXT("außen"):B.outletFloor()==solar::Face::EG?TEXT("EG"):TEXT("OG");
-        Button({AC.x,AC.y,AC.w,AC.h},FString::Printf(TEXT("AC-Anschluss   ·   %s   ·   %s m"),Place,
-            *Num(B.acHalfMetres(B.outletAnchor())*.5,1)),B.design.acFloor!=solar::Face::Auto);
+#include "SolarACLeadLabel.inl"
+        const auto Socket=B.outletAnchor();
+        const auto HomeLead=B.acLead(Socket);
+        const auto StoreLead=B.acStoreLead(Socket);
+        const bool ShowStore=B.hasACStore() && HomeLead.allowed() &&
+            (!StoreLead.allowed() || StoreLead.cents>HomeLead.cents ||
+             (!HomeLead.cents && StoreLead.state==solar::aclead::State::Unavailable));
+        const auto& ActiveLead=ShowStore?StoreLead:HomeLead;
+        const bool FixedAC=ActiveLead.state==solar::aclead::State::Fixed;
+        const auto Name=Local(FixedAC?TEXT("AC-Anschluss"):TEXT("Steckdose"))+TEXT(" · ")+Local(Place);
+        const auto Prefix=ShowStore?Local(TEXT("AC-Speicher"))+TEXT(" · "):FString();
+        Round(AC.x,AC.y,AC.w,AC.h,9,Ink);
+        if(!PlayerView.PlanHelp) Hover(AC.x,AC.y,AC.w,AC.h,9);
+        DrawFace(AC.x+13,AC.y+7,Name,18,Mint,164,false,1);
+        Typeface(AC.x+183,AC.y+8,TEXT("Standort ändern"),16,Mint,129,false,1);
+        Arrow(AC.x+AC.w-17,AC.y+18,6,Mint);
+        DrawFace(AC.x+13,AC.y+34,Prefix+Local(ACRoute(ActiveLead))+TEXT(" · ")+Local(ACSummary(ActiveLead)),
+                 17,ACReachable?Snow:Warn,AC.w-26,false,1);
+        const auto Pin=solarrun::LocateSocket(PC,B,PlayerView.PlanningFace);
+        if(Pin.tag.w>0 && !PlayerView.PlanHelp)
+        {
+            const auto& R=Pin.tag;
+            const auto Tone=ACReachable?Mint:Warn;
+            const float X=R.center(),Y=R.mid();
+            Line(X,Y,Pin.x,Pin.y,4.f,Ink);
+            Line(X,Y,Pin.x,Pin.y,2.f,Tone);
+            if(Pin.edge)
+            {
+                const float Length=std::hypot(Pin.x-X,Pin.y-Y);
+                const float DX=(Pin.x-X)/Length,DY=(Pin.y-Y)/Length;
+                for(float S:{-1.f,1.f})
+                {
+                    const float U=Pin.x-10*DX+S*7*DY,V=Pin.y-10*DY-S*7*DX;
+                    Line(Pin.x,Pin.y,U,V,6.f,Ink);
+                    Line(Pin.x,Pin.y,U,V,3.f,Tone);
+                }
+            }
+            else
+            {
+                Round(Pin.x-7,Pin.y-7,14,14,7,Ink);
+                Round(Pin.x-4,Pin.y-4,8,8,4,Tone);
+            }
+            Round(R.x,R.y,R.w,R.h,11,Ink);
+            Hover(R.x,R.y,R.w,R.h,11);
+            Round(X-26,Y-10,20,20,10,Tone);
+            for(float S:{-1.f,1.f}) Round(X-18+S*3.5f,Y-2,4,5,2,Ink);
+            Typeface(X+12,Y-10,TEXT("AC"),18,Tone,29,true,1);
+        }
     }
     if(!G.landscaping && (!G.wiring || B.endsIndoors(WireOwner)) && (B.has(solar::Face::EG) || B.has(solar::Face::OG)))
     {
@@ -1219,17 +1741,52 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
             else if(Motion->snapped) Hint=TEXT("Eingerastet   ·   Umschalt zum Lösen");
             else if(Motion->fine) Hint=FString::Printf(TEXT("Frei   ·   %s / %s cm"),*Num(Height,1),*Num(B.across(I),1));
         }
-        Left=B.ballast()?TEXT("− 15° drehen"):TEXT("Links anlegen");
-        Right=B.ballast()?TEXT("+ 15° drehen"):TEXT("Rechts anlegen");
+        if(PanelPlan && Filled.count>0)
+        {
+            // Surface count and power while the fill is shown. The reason
+            // for a smaller layout stays next to it.
+            const int Surface=FMath::Max(Filled.surface,Filled.count);
+            if(B.count>=Surface) Hint=FString::Printf(TEXT("Fläche: %d Module · %s kWp"),Surface,*Num(Surface*B.watts()*.001,1));
+            else if(B.count>=B.maxCount()) Hint=FString::Printf(TEXT("Fläche: %d Module · Höchstens %d je Anlage"),Surface,B.count);
+            else Hint=FString::Printf(TEXT("Fläche: %d Module · Mit Gerät: %d"),Surface,B.count);
+        }
+        Left=PanelPlan?TEXT("90° drehen"):B.ballast()?TEXT("− 15° drehen"):TEXT("Links anlegen");
+        Right=PanelPlan?TEXT("Fläche füllen"):B.ballast()?TEXT("+ 15° drehen"):TEXT("Rechts anlegen");
     }
-    Label(57,330,G.wiring && B.branchCount(G.leadPort(I))>1?
-          FString::Printf(TEXT("%s   ·   %d/3 Wegpunkte"),WireOwner==I?TEXT("Hauptleitung"):TEXT("Zum Y-Paar"),B.lines[I].bends):
-          Device?*DeviceName(B):G.landscaping?TEXT("Objekt wählen"):Modules[B.panel],17,Soft,340);
+    FString Part=Device?DeviceName(B):FString(G.landscaping?TEXT("Objekt wählen"):Modules[B.panel]);
+    if(G.landscaping && G.prop>=0 && G.prop<B.items && B.decor[G.prop].tree())
+    {
+        Part=TEXT("L + links ziehen   ·   Baum skalieren");
+        const auto& Tree=B.decor[G.prop];
+        Hint=FString::Printf(TEXT("%s m    ·    %d %%"),*Num(Tree.height()*.01,1),Tree.scalePct);
+    }
+    if(!B.park() && !Device && !G.landscaping && I>=0 && I<B.count)
+    {
+        const int Group=solarpvtext::Focus(PVInputs,I);
+        if(G.wiring || InputBlocked || PVInputs.limited() || PVInputs.unknown())
+            Part=solarpvtext::Detail(PVInputs,Group);
+    }
+    if(G.wiring && B.branchCount(G.leadPort(I))>1)
+        Part=FString::Printf(TEXT("%s %d/3 · "),WireOwner==I?TEXT("Hauptleitung"):TEXT("Zum Y"),B.lines[I].bends)+Part;
+    if(G.canStudy() && I<2)
+    {
+        Name=G.studyMode()==1?TEXT("2S · In Reihe"):G.studyMode()==2?TEXT("2P · Parallel"):TEXT("1 × 1 · MPPT");
+        Hint=TEXT("J · Vorschau 1 / 2S / 2P");
+    }
+    Label(57,330,Part,17,Soft,340);
     Button(minus,TEXT("")); Button(plus,TEXT(""));
     Arrow(minus.center(),minus.mid(),7.4f,Snow,true); Arrow(plus.center(),plus.mid(),7.4f,Snow);
     Typeface(226,360,Name,27,Snow,239,true,1);
     Label(226,399,Hint,17.5f,Soft,335,true);
-    Button(adjust(0),Left); Button(adjust(1),Right);
+    if(PanelPlan)
+    {
+        // Rotate and fill are the two things people look for here: real
+        // buttons with their keys, the fill in the accent tint.
+        const auto Turn=adjust(0),Fill=adjust(1);
+        Chip(Turn.x,Turn.y,Turn.w,Turn.h,Local(Left)+TEXT("  ·  T"),false,false);
+        Chip(Fill.x,Fill.y,Fill.w,Fill.h,Local(Right)+TEXT("  ·  M"),false,true);
+    }
+    else { Button(adjust(0),Left); Button(adjust(1),Right); }
     if(B.needsMeter())
     {
         Round(meter.x,meter.y,meter.w,meter.h,9,Draft?Teal:Sub);
@@ -1240,21 +1797,59 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         if(Switchable) Arrow(376,511,7,Mint);
     }
     FString Status;
-    if(!Ready) Status=TEXT("Abstand und Fläche prüfen");
+    if(!ACReachable)
+    {
+        const auto Point=B.outletAnchor();
+        const int Shorten=FMath::Max(B.acLead(Point).shortenCm(),
+            B.hasACStore()?B.acStoreLead(Point).shortenCm():0);
+        Status=Shorten?FString::Printf(TEXT("%d cm zu lang"),Shorten):FString(TEXT("AC-Leitung prüfen"));
+    }
+    else if(!Ready) Status=TEXT("Abstand und Fläche prüfen");
     else if(Total<0.) Status=TEXT("Leitung blockiert");
+    else if(InputBlocked)
+    {
+        const int Group=solarpvtext::Focus(PVInputs);
+        Status=solarpvtext::Input(PVInputs,Group)+TEXT(" · ")+solarpvtext::Advice(PVInputs,Group);
+    }
+    else if(!Draft && G.editedAC())
+    {
+#include "SolarACLeadLabel.inl"
+        const auto Point=B.outletAnchor();
+        const auto Line=B.acLead(Point,solar::retrofit::owns15(G));
+        const auto Rack=B.hasACStore()?B.acStoreLead(Point,solar::retrofit::owns15(G,true)):solar::aclead::Result{};
+        const bool ShowRack=B.hasACStore() && (Rack.cents>Line.cents ||
+            (!Line.cents && Rack.state==solar::aclead::State::Unavailable));
+        const auto& Active=ShowRack?Rack:Line;
+        Status=FString(ShowRack?TEXT("AC-Speicher "):TEXT("AC "))+ACRoute(Active)+TEXT(" · ")+ACSummary(Active);
+    }
     else
     {
         Status=Num(Total*.01,2)+TEXT(" m Kabel");
-        const auto* Year=B.park()?nullptr:solarreturns::PlanningYear(PlayerView);
-        if(Year || B.park()) Status+=TEXT("   ·   ca. ")+Num(Year?Year->generated:G.year(),0)+TEXT(" kWh/Jahr");
+        const solar::energy::InputYear* Loss=nullptr;
+        const auto* Year=B.park()?nullptr:solarreturns::PlanningYear(PlayerView,Loss);
+        if(Loss && Loss->discourage())
+            Status=TEXT("Nicht empfohlen · ")+solarpvtext::Loss(*Loss);
+        else if(Loss && G.wiring && (PVInputs.limited() || Loss->lost()>.001))
+            Status+=TEXT(" · ")+solarpvtext::Loss(*Loss);
+        else if(Year || B.park()) Status+=TEXT("   ·   ca. ")+Num(Year?Year->generated:G.year(),0)+TEXT(" kWh/Jahr");
     }
     Box(56,550,341,1,Edge);
-    if(!Valid) Round(total.x,total.y,total.w,total.h,9,rgb(0x482d29));
-    Typeface(total.center(),total.mid()-11,Status,22,Valid?Mint:Warn,329,true,1);
+    if(!Valid) Round(total.x,total.y,total.w,total.h,9,Panel);
+    if(!ACReachable && Draft && !G.landscaping)
+    {
+        if(!PlayerView.PlanHelp) Hover(total.x,total.y,total.w,total.h,9);
+        DrawFace(total.x+12,total.mid()-10,Local(TEXT("AC-Anschluss wählen"))+TEXT(" · ")+Local(Status),
+                 18,Warn,total.w-48,false,1);
+        Arrow(total.x+total.w-18,total.mid(),7,Warn);
+    }
+    else Typeface(total.center(),total.mid()-11,Status,22,Valid?Mint:Warn,329,true,1);
     Round(order.x,order.y,order.w,order.h,10,Valid?Gold:Sub);
     if(Valid && !PlayerView.PlanHelp) Hover(order.x,order.y,order.w,order.h,10);
-    Typeface(order.x+15,order.mid()-12,Draft?TEXT("Material prüfen"):TEXT("Änderungen übernehmen"),22,Valid?Ink:Soft,268,false,1);
-    Arrow(order.x+order.w-25,order.mid(),8,Valid?Ink:Soft);
+    const auto Action=InputBlocked?FString(TEXT("Anschluss nicht zulässig")):
+        G.studyMode()?FString(TEXT("J · Zurück zur Belegung")):
+        FString(Draft?TEXT("Material prüfen"):TEXT("Änderungen übernehmen"));
+    Typeface(order.x+15,order.mid()-12,Action,22,Valid?OnFill:Soft,268,false,1);
+    Arrow(order.x+order.w-25,order.mid(),8,Valid?OnFill:Soft);
     if(!PlayerView.PlanHelp) Hover(revise.x,revise.y,revise.w,revise.h,6);
     Arrow(revise.x+24,revise.mid(),7,Soft,true);
     Label(revise.center(),revise.mid()-10,Draft?TEXT("Zurück zur Ausstattung"):TEXT("Verwerfen"),
@@ -1266,7 +1861,8 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         Label(473,186,TEXT("Steuerung"),28,Snow,410);
         Label(473,232,G.freePlay && Mode==0?TEXT("Ziehen oder Pfeiltasten   ·   Kanten rasten ein"):
             TEXT("Ziehen oder Pfeiltasten zum Verschieben"),20,Mint,469);
-        Label(473,269,TEXT("Mausrad zum Zoomen, mittlere Taste zum Drehen"),18,Snow,470);
+        Label(473,269,PanelPlan?TEXT("T   90°     M   Fläche füllen     Y   2D / 3D"):
+            TEXT("Mausrad zum Zoomen, mittlere Taste zum Drehen"),18,Snow,470);
         Label(473,306,G.freePlay && Mode==0?TEXT("Tab   Weiter     Umschalt   Frei     Pos1   Zurücksetzen"):
             TEXT("Tab   Weiter     Umschalt   Fein     Pos1   Zurücksetzen"),18,Snow,470);
         Label(473,343,TEXT("U   Gerät     C   Kabel     N   Umgebung     H   Umfeld"),18,Snow,470);
@@ -1275,7 +1871,15 @@ void ASolarHUD::Designer(const ASolarPawn& PlayerView)
         Label(473,380,Tip[Mode],18,Snow,470);
         Label(473,417,Draft && B.meterSwitchable()?TEXT("Z   Zähler      Strg + Z   Rückgängig      Enter   Weiter"):
               TEXT("Strg + Z   Rückgängig      Enter   Weiter"),18,Snow,470);
-        Label(473,460,TEXT("F1 oder klicken zum Schließen"),17,Gold,470);
+        Label(473,460,TEXT("F1 oder klicken zum Schließen"),17,Mint,470);
+    }
+    else if(B.needsMeter() && (meter.hit(HotX,HotY) ||
+        (FParse::Param(FCommandLine::Get(),TEXT("SolarMeterPreview")) && FCString::Stristr(FCommandLine::Get(),TEXT("-SolarCapture=beratung")))))
+    {
+        const float MeterLeft=451.f;
+        const int MeterUnit=B.unit,MeterAC=B.acStore,MeterDock=B.dock;
+        const auto MeterId=B.meterId;
+#include "SolarMeterInfo.inl"
     }
 }
 
@@ -1292,10 +1896,29 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
     Typeface(73,91,TEXT("Material prüfen"),36,Snow,253,false,1);
     if(!B.park() && !B.labModel()) Chip(orderPDF.x,orderPDF.y,orderPDF.w,orderPDF.h,TEXT("Liste als PDF"),false,false);
     const int Y2=B.branchPairs(2),Y3=B.branchPairs(3);
+    FString ACLine=TEXT("Stecker und AC");
+    bool HomeLine=false,RackLine=false;
+    int PaidLeads=0,LeadCents=0;
+    for(int K=0;K<Q.size;++K)
+    {
+        const auto& Item=Q.rows[K];
+        if(Item.kind!=solar::Supply::AC && Item.kind!=solar::Supply::BatteryAC) continue;
+        if(Item.kind==solar::Supply::AC) HomeLine=true;
+        else RackLine=true;
+        if(!Item.byLength() && Item.cents) { PaidLeads+=Item.amount; LeadCents+=Item.cents; }
+    }
+    const bool CheckAC=!HomeLine || (B.hasACStore() && !RackLine);
+    const auto Outlet=B.outletAnchor();
+    const bool NoStock=B.acLead(Outlet).state==solar::aclead::State::Unavailable ||
+        (B.hasACStore() && B.acStoreLead(Outlet).state==solar::aclead::State::Unavailable);
+    if(NoStock) ACLine=TEXT("Kein fertiges AC-Kabel in dieser Länge");
+    else if(CheckAC) ACLine=TEXT("AC-Länge zu prüfen");
+    else if(PaidLeads) ACLine=FString(PaidLeads==1?TEXT("AC 15 m +"):TEXT("AC 2 × 15 m +"))+Euros(LeadCents);
     const FString Summary[]={
         FString::Printf(TEXT("%d × %s"),B.count,Modules[B.panel]),B.wall()?TEXT("LV-B094 · im Spiel geschätzt"):Mounts[int(B.site)],DeviceName(B),
+        NoStock?ACLine:
         Y2+Y3?Num(Q.measured*.01,2)+TEXT(" m Zukauf   ·   Y   ")+solarbranch::pairs(Y2,Y3):
-            Num(Q.measured*.01,2)+TEXT(" m DC-Weg   ·   Stecker und AC")};
+            Num(Q.measured*.01,2)+TEXT(" m DC-Weg   ·   ")+ACLine};
     const int Detail=P.OrderDetail;
     for(int K=0;K<4;++K)
     {
@@ -1320,7 +1943,11 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
         const bool Switchable=B.meterSwitchable();
         if(Switchable) Hover(M.x,M.y,M.w,M.h);
         Label(87,M.y+5,Switchable?TEXT("Z   ·   Passende Zähler wechseln"):TEXT("Im Set enthalten   ·   Zähler festgelegt"),17,Mint,373);
-        Label(87,M.y+27,MeterName(B),19,Snow,373);
+        const auto SensorPrice=solar::meterprice::initial(B);
+        const FString Suffix=SensorPrice.open?FString(TEXT("   ·   "))+Local(TEXT("Preis offen")):
+            SensorPrice.kit?FString(TEXT("   ·   "))+Local(TEXT("im Set")):
+            SensorPrice.separate()?FString(TEXT("   + "))+Euros(SensorPrice.separate()):FString();
+        Label(87,M.y+27,MeterName(B)+Suffix,19,SensorPrice.open?Warn:Snow,353);
         if(Switchable) Arrow(M.x+M.w-23,M.mid(),8,Mint);
     }
     Box(78,510,418,1,Edge);
@@ -1342,17 +1969,25 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
     Round(R.x,R.y,R.w,R.h,10,Q.affordable()?Gold:Sub);
     if(Q.affordable()) Hover(R.x,R.y,R.w,R.h,10);
     const auto Buy=Q.affordable()?TEXT("Im Spiel kaufen   ·   ")+Euros(Q.total):TEXT("Es fehlen   ")+Euros(-Q.remaining());
-    Label(R.center(),R.mid()-13,Buy,23,Q.affordable()?Ink:Warn,394,true);
+    Label(R.center(),R.mid()-13,Buy,23,Q.affordable()?OnAccent:Warn,394,true);
     Hover(cancel.x,cancel.y,cancel.w,cancel.h);
     Arrow(226,cancel.mid(),6,Soft,true);
     Label(304,cancel.mid()-11,TEXT("Plan ändern"),19,Snow,141,true);
     Label(287,729,Y2+Y3?solarbranch::notice(Y3>0):TEXT("Nur im Spiel · Keine Bestellung oder Montageanleitung"),
-        16,Y3?Warn:Y2?Gold:Soft,407,true);
+        16,Y3?Warn:Y2?Mint:Soft,407,true);
     if(B.solarbankMax() && Detail<0)
     {
         Round(760,653,627,37,8,Ink);
         Label(1073,661,B.maxWallMount()?TEXT("Am Wandsockel sind bis zu 3 BP7000 möglich"):
-                TEXT("Auf dem Boden oder auf einem geeigneten Sockel aufstellen"),17,Gold,597,true);
+                TEXT("Auf dem Boden oder auf einem geeigneten Sockel aufstellen"),17,Mint,597,true);
+    }
+    if(B.needsMeter() && meterOrder.hit(HotX,HotY))
+    {
+        const float MeterLeft=544.f;
+        const int MeterUnit=B.unit,MeterAC=B.acStore,MeterDock=B.dock;
+        const auto MeterId=B.meterId;
+#include "SolarMeterInfo.inl"
+        return;
     }
     if(Detail<0) { InvestmentPreview(P); return; }
     auto Matches=[&](int I)
@@ -1377,15 +2012,19 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
         const auto Quantity=Row.byLength()?Num(Row.amount*.5)+TEXT(" m"):FString::Printf(TEXT("%d ×"),Row.amount);
         Label(573,Y,Quantity,18,Mint,76);
         Label(655,Y,LineName(Row,B),19,Snow,390);
-        if(Row.cents==0) Label(1073,Y,Detail==1?TEXT("im Set"):
-            Row.kind==solar::Supply::SmartMeter && B.solarbankMax()?TEXT("0 € im Spiel"):TEXT("inklusive"),18,Gold,117);
+        if(Row.kind==solar::Supply::SmartMeter && solar::meterprice::initial(B).open)
+            Label(1073,Y,TEXT("Preis offen"),18,Warn,117);
+        else if(Row.cents==0) Label(1073,Y,Detail==1?TEXT("im Set"):
+            Row.kind==solar::Supply::SmartMeter && B.solarbankMax()?TEXT("0 € im Spiel"):TEXT("inklusive"),18,Mint,117);
         else Label(1073,Y,Euros(Row.cents),19,Soft,117);
         Y+=Step;
     }
     Box(573,Y+7,616,1,Edge);
     Label(573,Y+25,TEXT("Zwischensumme"),20,Snow,366);
-    Label(1073,Y+25,Euros(Q.groups[Detail]),21,Gold,119);
-    if(Detail==3) Label(573,Y+69,Y2+Y3?TEXT("H1Z2Z2-K · 2 Steckerpaare je Hauptleitung und Verlängerung"):
+    Label(1073,Y+25,Euros(Q.groups[Detail]),21,Mint,119);
+    if(Detail==3) Label(573,Y+69,CheckAC?TEXT("AC-Leitung · Lieferumfang und Länge noch zu prüfen"):
+                            Y2+Y3?TEXT("H1Z2Z2-K · 2 Steckerpaare je Hauptleitung und Verlängerung"):
+                            B.hasACStore()?TEXT("H1Z2Z2-K · 2 Steckerpaare je DC-Weg · 2 AC-Leitungen"):
         TEXT("H1Z2Z2-K · 2 Steckerpaare je DC-Weg · 1 Hausleitung"),17,Soft,615);
     if(Detail==3) Label(573,Y+93,Y2+Y3?TEXT("Spielannahme · 1 m je Modul zum Y-Paar inklusive"):
         TEXT("Werkbank im Spiel · Schere, Abisolier- und Crimpzange, Prüfstift"),17,Mint,615);
@@ -1396,7 +2035,7 @@ void ASolarHUD::OrderSheet(const ASolarPawn& P)
     }
     if(Detail==2 && B.solarbankMax())
         Label(573,Y+93,B.maxWallMount()?TEXT("Am Wandsockel sind bis zu 3 BP7000 möglich"):
-                TEXT("Auf dem Boden oder auf einem geeigneten Sockel aufstellen"),17,Gold,615);
+                TEXT("Auf dem Boden oder auf einem geeigneten Sockel aufstellen"),17,Mint,615);
     if(Detail==2) Label(573,Y+69,B.solarbankMax()?
         FString::Printf(TEXT("%d Stränge · ohne Y-Stecker · 4,6 kW · Festanschluss durch Fachbetrieb"),B.strings()):
         B.groupedPV()?FString::Printf(TEXT("%d Wp   ·   1 Speicher   ·   4 simulierte PV-Gruppen"),B.watts()*B.count):
@@ -1414,57 +2053,73 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
         Box(439,654,562,104,Ink);
         Hover(439,654,562,104,15);
         Round(462,674,64,64,16,Teal);
-        // Delivery van line icon.
-        Round(473,695,26,18,3,Mint);
-        Round(495,700,17,13,3,Mint);
-        Round(499,702,9,5,1.5,Teal);
-        for(float X:{480.f,505.f}) { Round(X-5,708,10,10,5,Teal); Round(X-3,710,6,6,3,Mint); }
-        Label(547,673,TEXT("Spedition"),18,Mint,397);
-        Label(548,702,TEXT("Deine Sendung ist bereit."),24,Snow,351);
+        Label(494,691,TEXT("X"),24,Mint,53,true);
+        Label(547,673,TEXT("Montage überspringen?"),18,Mint,351);
+        Label(548,702,TEXT("X: Direkt starten · M: Selbst montieren"),24,Snow,351);
         Round(921,687,53,37,8,Gold);
-        Label(947,694,TEXT("M"),21,Ink,42,true);
+        Label(947,694,TEXT("M"),21,OnFill,42,true);
         return;
     }
     if(PlayerView.Arrival==2)
     {
+        // Same light screen as the Solar-App: dark bezel, pale display.
         Round(62,191,360,509,40,rgb(0x020910,.16f));
         Round(58,180,360,509,40,rgb(0x6a808e));
         Round(60,182,356,505,38,rgb(0x07121b));
-        Round(66,188,344,493,33,rgb(0x0b2538));
+        Round(66,188,344,493,33,rgb(0xf0f6f7));
         Round(193,196,90,17,8.5f,rgb(0x020811));
-        Label(91,201,TEXT("08:45"),15,Snow);
-        Label(357,201,TEXT("5G"),15,Snow);
-        Label(89,263,TEXT("BESTELLUNG BESTÄTIGT"),15.5f,Gold);
+        DrawFace(91,200,TEXT("08:45"),16,Snow,60,false,1);
+        HandsetStatus(388,208.5f,13,Snow,rgb(0xf0f6f7),true,.82f);
+        Label(89,263,TEXT("BESTELLUNG BESTÄTIGT"),15.5f,Mint);
         Label(89,287,TEXT("Neue Nachricht"),29,Snow,302);
-        Round(86,343,304,151,15,rgb(0xe4faf4));
-        Typeface(101,354,TEXT("Spedition"),19,Ink,206,false,1);
-        Label(323,356,TEXT("Heute"),15,Teal,58);
-        Label(101,389,TEXT("Wir liefern deine Solaranlage"),18.5f,Ink,273);
-        Label(101,416,TEXT("heute per Lkw. Bitte halte die"),18.5f,Ink,273);
-        Label(101,443,TEXT("Einfahrt frei."),18.5f,Ink,273);
+        Round(86,343,304,151,15,rgb(0xffffff));
+        Typeface(101,354,TEXT("Spedition"),19,OnAccent,206,false,1);
+        Label(323,356,TEXT("Heute"),15,Mint,58);
+        Label(101,389,TEXT("Wir liefern deine Solaranlage"),18.5f,OnAccent,273);
+        Label(101,416,TEXT("heute per Lkw. Bitte halte die"),18.5f,OnAccent,273);
+        Label(101,443,TEXT("Einfahrt frei."),18.5f,OnAccent,273);
         Label(91,521,FString::Printf(TEXT("%d %s   ·   4 Pakete"),G.cfg.count,G.cfg.count==1?TEXT("Modul"):TEXT("Module")),18,Soft,289);
         Round(87,583,302,52,10,Gold);
         Hover(87,583,302,52,10);
-        Typeface(105,597,TEXT("Zur Lieferung"),21,Ink,226,false,1);
-        Arrow(358,609,8,Ink);
+        Typeface(105,597,TEXT("Zur Lieferung"),21,OnFill,226,false,1);
+        Arrow(358,609,8,OnFill);
         Round(182,666,112,4,2,Soft);
         return;
     }
     const bool Transit=G.stage==solar::Stage::Delivery;
     const double T=G.freightT;
-    Box(32,28,345,84,Ink);
-    Label(52,41,TEXT("RESTBUDGET     /     BEZAHLT"),16,Mint,301);
-    Label(52,66,Euros(G.balanceCents),28,Snow,301);
+    // Same card language as the install HUD: round card, tracked caps and
+    // the amount in the display face with a quiet currency sign.
+    Round(32,31,345,86,26,rgb(0x1e3c5a,.10f));
+    Round(32,28,345,84,24,Ink);
+    FaceTracking=95;
+    DrawFace(54,43,SolarShout(Local(TEXT("RESTBUDGET     /     BEZAHLT"))),13.5f,Mint,301,false,1);
+    FaceTracking=0;
+    {
+        const FString Amount=Local(Euros(G.balanceCents));
+        FString Digits,Tail;
+        if(solarui::splitReading(Amount,Digits,Tail))
+        {
+            const float Wide=FMath::Min(250.f,FaceWidth(Digits,30,3));
+            DrawFace(53,65,Digits,30,Snow,Wide,false,3);
+            DrawFace(53+Wide+7,76,Tail,18,Soft,40,false,1);
+        }
+        else DrawFace(53,65,Amount,30,Snow,301,false,3);
+    }
     if(Transit)
     {
-        Box(258,673,924,112,Ink);
+        Round(258,676,924,114,30,rgb(0x1e3c5a,.10f));
+        Round(258,673,924,112,28,Ink);
         const TCHAR* StepName=T<.22?TEXT("Der Lkw trifft ein"):T<.32?TEXT("Die Ladeklappe öffnet sich"):
             T<.50?TEXT("Die Ladung rollt auf die Bühne"):T<.64?TEXT("Die Hebebühne senkt sich"):
             T<.82?TEXT("Der Hubwagen setzt zurück"):TEXT("Die Lieferung kommt in den Hof");
         Label(285,692,StepName,25,Snow,640);
         Label(957,694,FString::Printf(TEXT("%.0f %%     /     P   Pause"),T*100.),18,Mint,196);
-        Box(285,743,867,6,Teal);
-        Box(285,743,867.f*float(T),6,Accent);
+        Round(285,743,867,6,3,Teal);
+        {
+            const float Done=867.f*float(FMath::Clamp(T,0.,1.));
+            if(Done>0.f) Round(285,743,Done,6,FMath::Min(3.f,Done*.5f),Accent);
+        }
         return;
     }
     using namespace solarfront;
@@ -1475,14 +2130,15 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
     const auto ModuleCount=FString::Printf(TEXT("%d %s"),Sheets.Count,Sheets.Count==1?TEXT("Modul"):TEXT("Module"));
     int Entries=0;
     for(int I=0;I<Bill.size;++I) if(solartruck::Parcel(Bill.rows[I].kind)==Active) ++Entries;
-    Round(28,133,389,Active?118+41*Entries:246,16,Ink);
+    Round(28,136,389,(Active?118+41*Entries:246)+2,24,rgb(0x1e3c5a,.10f));
+    Round(28,133,389,Active?118+41*Entries:246,22,Ink);
     if(Active==1)
     {
         const auto Dimensions=Num(Sheets.LongSide,1)+TEXT(" × ")+Num(Sheets.ShortSide,1)+TEXT(" cm");
-        Label(49,146,ModuleCount,25,Gold,348);
+        Label(49,146,ModuleCount,25,Mint,348);
         Label(49,178,(Sheets.Count>1?FString(TEXT("Gestapelt   ·   je ")):FString())+Dimensions,17,Soft,348);
     }
-    else Label(49,151,Active?ParcelName(G.cfg,Active-1):TEXT("Lieferung   ·   4 Pakete"),23,Gold,348);
+    else Label(49,151,Active?ParcelName(G.cfg,Active-1):TEXT("Lieferung   ·   4 Pakete"),23,Mint,348);
     if(!Active)
     {
         for(int K=0;K<4;++K)
@@ -1505,8 +2161,8 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
             const bool Selected=PlayerView.FreightRow==I;
             if(Ready)
             {
-                Round(R.x,R.y,R.w,R.h,6,Selected?Teal:Sub);
-                Hover(R.x,R.y,R.w,R.h,6);
+                Round(R.x,R.y,R.w,R.h,10,Selected?Teal:Sub);
+                Hover(R.x,R.y,R.w,R.h,10);
             }
             const auto Quantity=Stock.byLength()?Num(Stock.amount*.5)+TEXT(" m"):FString::Printf(TEXT("%d ×"),Stock.amount);
             Label(R.x+7,R.y+8,Quantity,16,Mint,66);
@@ -1514,12 +2170,13 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
         }
         Label(49,213+41*Rank,Ready?TEXT("Eintrag für Nahansicht wählen"):TEXT("Noch verpackt"),16,Soft,347);
     }
-    Round(26,682,1388,98,15,Ink);
+    Round(26,685,1388,100,28,rgb(0x1e3c5a,.10f));
+    Round(26,682,1388,98,26,Ink);
     for(int K=0;K<=4;++K)
     {
         const auto R=carton(K);
-        Round(R.x,R.y,R.w,R.h,9,K==Active?Teal:Sub);
-        Hover(R.x,R.y,R.w,R.h,9);
+        Round(R.x,R.y,R.w,R.h,14,K==Active?Teal:Sub);
+        Hover(R.x,R.y,R.w,R.h,14);
         const auto Title=FString::Printf(TEXT("%d   %s"),K,K==1?*ModuleCount:K?ParcelName(G.cfg,K-1):TEXT("Übersicht"));
         Label(R.center(),R.y+15,Title,18,K==Active?Mint:Snow,R.w-14,true);
         if(K && G.opening>K-1) Box(R.x+6,R.y+R.h-5,(R.w-12)*float(FMath::Clamp(G.opening-K+1.,0.,1.)),4,Mint);
@@ -1529,7 +2186,7 @@ void ASolarHUD::Delivery(const ASolarPawn& PlayerView)
         FString::Printf(TEXT("E   Paket %d auspacken"),G.boxes+1);
     Chip(unpackNext.x,unpackNext.y,unpackNext.w,unpackNext.h,Action,!Busy,false);
     Chip(unpackReset.x,unpackReset.y,unpackReset.w,unpackReset.h,TEXT("F   Ansicht zurücksetzen"),false,false);
-    Round(28,611,389,48,9,Ink);
+    Round(28,611,389,48,22,Ink);
     Label(222,624,TEXT("Ziehen   Drehen    ·    Mausrad   Zoomen"),17,Snow,366,true);
 }
 
@@ -1547,23 +2204,24 @@ void ASolarHUD::Celebrate(const ASolarPawn& PlayerView)
         const float Y=float(324.+(285.-((I*197)%800))*Age+175.*Age*Age);
         Line(X,Y,X+6.f*FMath::Cos(6.f*float(Age)+I),Y+9.f*FMath::Sin(9.f*float(Age)+I),4.f,Tints[I%4]);
     }
-    if(Seconds<2.35)
+    if(Seconds<solarlook::Scene.BannerSeconds)
     {
         const float Y=189.f+float(65.*std::exp(-Seconds*6.)*std::cos(Seconds*14.));
         const float CX=PlayerView.Session.phone?939.f:720.f;
-        Round(CX-317,Y,634,132,18,Ink);
-        Shade(CX-317,Y,617,3,Gold,rgb(0x00a9ed,.04f));
+        Round(CX-317,Y+4,634,134,32,rgb(0x1e3c5a,.12f));
+        Round(CX-317,Y,634,132,30,Ink);
         const auto& Plant=PlayerView.Session.cfg;
         const bool Finale=PlayerView.CareerMode && PlayerView.Profile.unlocked()>=6 && int(Plant.site)==5;
         Typeface(CX,Y+12,FString::Printf(TEXT("%d Wp    ·    %d %s    ·    %d / 100 Punkte"),
             Plant.watts()*Plant.count,Plant.count,Plant.count==1?TEXT("Modul"):TEXT("Module"),PlayerView.Session.score()),20,Mint,594,true,1);
         Typeface(CX,Y+32,Finale?TEXT("ALLE 6 AUFTRÄGE GESCHAFFT!"):TEXT("DEINE ANLAGE LÄUFT!"),70,Snow,581,true,2);
     }
-    for(int I=0;I<5;++I)
+    const bool Instant=PlayerView.Session.skippedInstallation;
+    for(int I=0;I<(Instant?1:5);++I)
     {
         const double Age=Seconds-I*.44;
         if(Age<0. || Age>1.7) continue;
-        const double X=I%2?614.:1410.,Y=154.+(I%3)*169.;
+        const double X=Instant?720.:I%2?614.:1410.,Y=154.+(I%3)*169.;
         for(int J=0;J<29;++J)
         {
             const double A=(J*360./29.+I*17.)*solar::rad;
@@ -1592,12 +2250,37 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
     if(Access) AccessGuide(PlayerView);
     const bool Aligning=G.step==Step::Align;
     const bool Rising=G.step==Step::Rising;
-    Round(32,28,443,111,15,Ink);
+    // Install HUD after research/art/direction (screen s3): round white
+    // cards, tracked caps for the labels, figures in the display face.
+    const auto Caps=[&](float X,float Y,const FString& Text,float Height,const FLinearColor& Tint,float Width)
+    {
+        FaceTracking=95;
+        DrawFace(X,Y,SolarShout(this->Local(Text)),Height,Tint,Width,false,1);
+        FaceTracking=0;
+    };
+    const auto Figure=[&](float X,float Y,const FString& Reading,float Height,const FLinearColor& Tint,float Width)
+    {
+        const FString Text=this->Local(Reading);
+        FString Digits,Tail;
+        if(!solarui::splitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
+        const float TailHeight=Height*.56f,Gap=Height*.18f;
+        const float Need=FaceWidth(Digits,Height,3)+Gap+FaceWidth(Tail,TailHeight,1);
+        const float Fit=Need>Width && Need>0.f?Width/Need:1.f;
+        const float DigitsWidth=FaceWidth(Digits,Height,3)*Fit;
+        DrawFace(X,Y,Digits,Height,Tint,DigitsWidth,false,3);
+        DrawFace(X+DigitsWidth+Gap*Fit,Y+Height*.36f,Tail,TailHeight,Soft,FaceWidth(Tail,TailHeight,1)*Fit,false,1);
+    };
+    Round(32,31,443,113,26,rgb(0x1e3c5a,.10f));
+    Round(32,28,443,111,24,Ink);
     const bool Inputs=G.linkView() && G.links>=B.count;
-    Label(55,42,Sites[int(B.site)],18,Soft,173);
-    Typeface(342,41,Inputs?FString(TEXT("PV-Eingänge am Gerät")):
-        FString::Printf(TEXT("Modul %d von %d"),solarbranch::routingModule(G),B.count),19,Mint,217,true,1);
-    Typeface(54,69,Task(G),30,Snow,398,false,1);
+    Caps(56,44,Sites[int(B.site)],13.5f,Soft,173);
+    {
+        const FString Which=this->Local(Inputs?FString(TEXT("PV-Eingänge am Gerät")):
+            FString::Printf(TEXT("Modul %d von %d"),solarbranch::routingModule(G),B.count));
+        const float Wide=FMath::Min(217.f,FaceWidth(Which,17.5f,0));
+        DrawFace(451-Wide,42,Which,17.5f,Mint,Wide,false,0);
+    }
+    Typeface(55,68,Task(G),29,Snow,396,false,1);
     const double ItemProgress=(G.index+(G.seated()?.78:G.carrying() && !G.holdingLadder?.57:G.framed()?.32:0.))/(B.count+1.);
     double Progress=G.live()?1.:G.rigging()?.36*G.rig.cursor/G.rig.size:
         G.rig.size?.36+.64*ItemProgress:ItemProgress;
@@ -1609,13 +2292,24 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
             G.step==Step::Receive?.55:G.step==Step::Carry?.65:Aligning?.75:.80+.05*G.fastener;
         Progress=(G.index+Fraction)/(B.count+1.);
     }
-    Box(55,117,396,5,Sub);
-    Box(55,117,396.f*FMath::Clamp(float(Progress),0.f,1.f),5,Accent);
-    Round(1138,28,270,76,13,Ink);
-    Typeface(1156,35,FString::Printf(TEXT("%d Wp"),B.watts()*B.count),28,Snow,120,false,1);
-    Box(1286,40,1,23,Edge);
-    Typeface(1344,35,FString::Printf(TEXT("%02d:%02d"),int(G.elapsed)/60,int(G.elapsed)%60),28,Snow,88,true,1);
-    Label(1156,73,G.paid?TEXT("Restbudget   ")+Euros(G.balanceCents):FString(TEXT("SPIELSIMULATION")),17,Soft,232);
+    Round(55,118,396,4,2,Sub);
+    {
+        const float Done=396.f*FMath::Clamp(float(Progress),0.f,1.f);
+        if(Done>0.f) Round(55,118,Done,4,FMath::Min(2.f,Done*.5f),Accent);
+    }
+    // Three quiet columns: system size, time on the job, budget left.
+    Round(1122,31,286,80,26,rgb(0x1e3c5a,.10f));
+    Round(1122,28,286,78,22,Ink);
+    Caps(1141,42,TEXT("Anlage"),12.5f,Soft,74);
+    Figure(1140,60,FString::Printf(TEXT("%d Wp"),B.watts()*B.count),23,Snow,76);
+    Caps(1227,42,TEXT("Zeit"),12.5f,Soft,52);
+    DrawFace(1226,60,FString::Printf(TEXT("%02d:%02d"),int(G.elapsed)/60,int(G.elapsed)%60),23,Snow,54,false,3);
+    if(G.paid)
+    {
+        Caps(1291,42,TEXT("Restbudget"),12.5f,Soft,102);
+        Figure(1290,60,Euros(G.balanceCents),23,Snow,106);
+    }
+    else Caps(1291,58,TEXT("SPIELSIMULATION"),12.5f,Soft,104);
     if(PlayerView.WorkView.orbiting())
     {
         Round(32,710,226,66,12,Ink);
@@ -1628,9 +2322,11 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
         // visible above the alignment controls and before any early return.
         const float Left=Aligning?498.f:32.f,Top=Aligning?499.f:152.f;
         const int Remaining=B.count-G.index;
-        Box(Left,Top,443,47,Teal);
-        Box(Left+10,Top+7,36,33,Mint);
-        Label(Left+28,Top+11,TEXT("X"),20,Ink,32,true);
+        Round(Left,Top,443,47,16,Teal);
+        // Outlined key cap as on the chips.
+        Round(Left+11,Top+9,32,29,8,FLinearColor(Mint.R,Mint.G,Mint.B,.62f));
+        Round(Left+12.4f,Top+10.4f,29.2f,26.2f,6.6f,Teal);
+        DrawFace(Left+27,Top+14,TEXT("X"),18,Mint,26,true,1);
         Label(Left+61,Top+12,Remaining==1?FString(TEXT("Letztes Modul montieren")):
             FString::Printf(TEXT("Restliche %d Module montieren"),Remaining),19,Snow,367);
     }
@@ -1671,6 +2367,41 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
     {
         const int Lead=G.socketLead();
         if(Lead<0) return;
+        // What matters when two couplers are joined, under the task card.
+        // The close-up is 62 cm wide at the rail; the full card would lie
+        // over its left third, where neighbouring inputs and the arriving
+        // lead are. So it rests as one line that shows the five points in
+        // turn, and unfolds only while the pointer is on it.
+        {
+            const TCHAR* Rules[]={TEXT("Plus an Plus, Minus an Minus"),TEXT("Einschieben, bis es hörbar klickt"),
+                TEXT("Nie unter Last stecken oder trennen"),TEXT("Leitung ohne Zug und ohne Knick führen"),
+                TEXT("Stecker nie auf den Boden oder ins Wasser legen")};
+            static bool Unfolded=false;
+            const solarfront::Rect HintLine{32,152,443,40},HintCard{32,152,443,168};
+            Unfolded=HintLine.hit(HotX,HotY) || (Unfolded && HintCard.hit(HotX,HotY));
+            if(Unfolded)
+            {
+                Round(32,155,443,170,26,rgb(0x1e3c5a,.10f));
+                Round(32,152,443,168,24,Ink);
+                Caps(56,166,TEXT("Beim Stecken beachten"),13.5f,Soft,396);
+                for(int I=0;I<5;++I)
+                {
+                    const float RowY=191.f+I*24.f;
+                    Round(57,RowY+6.5f,7,7,3.5f,Accent);
+                    Typeface(76,RowY,Rules[I],16.5f,Snow,376,false,0);
+                }
+            }
+            else
+            {
+                const double Clock=GetWorld()?GetWorld()->GetRealTimeSeconds():0.;
+                const int Turn=int(Clock/4.5)%5;
+                Round(32,155,443,40,22,rgb(0x1e3c5a,.10f));
+                Round(32,152,443,40,20,Ink);
+                Round(54,168.5f,7,7,3.5f,Accent);
+                Typeface(72,163,Rules[Turn],16.5f,Snow,338,false,0);
+                DrawFace(446,165,FString::Printf(TEXT("%d / 5"),Turn+1),13.5f,Soft,44,true,0);
+            }
+        }
         const int Port=B.separateRacks()?B.inputFor(Lead)+1:G.leadPort(Lead)+1;
         const bool Routing=G.links<B.count;
         const int Ways=B.branchCount(G.leadPort(Lead));
@@ -1679,7 +2410,7 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
         {
             Round(492,28,628,82,14,Ink);
             Label(806,42,FString::Printf(TEXT("%d Wp    ·    %d simulierte Stränge"),B.watts()*B.count,B.strings()),18,Snow,598,true);
-            Label(806,74,TEXT("Nur in Reihe, keine Y-Adapter"),19,Gold,598,true);
+            Label(806,74,TEXT("Nur in Reihe, keine Y-Adapter"),19,Mint,598,true);
         }
         else if(B.groupedPV())
         {
@@ -1699,7 +2430,7 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
             B.separateRacks()?FString::Printf(TEXT("Modul %d  an  Gerät %d   ·   PV %d"),Lead+1,B.stationFor(Lead)+1,Port):
             B.stringInverter()?FString::Printf(TEXT("String %d  an  PV %d"),Port,Port):
             FString::Printf(TEXT("Modul %d  an  PV %d"),Lead+1,Port);
-        Label(303,694,Endpoint,23,Gold,447);
+        Label(303,694,Endpoint,23,Mint,447);
         Label(303,731,Ways>1 && Routing?
             FString::Printf(TEXT("PV %d   ·   + %s      − %s"),Port,G.branchPole>0?TEXT("eingerastet"):TEXT("offen"),
                 G.branchPole<0?TEXT("eingerastet"):TEXT("offen")):
@@ -1731,7 +2462,8 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
     }
     if(PlayerView.Inspect)
     {
-        Box(320,701,800,60,Ink);
+        Round(320,704,800,62,28,rgb(0x1e3c5a,.10f));
+        Round(320,701,800,60,26,Ink);
         Label(720,721,TEXT("Maus / A D   drehen     Mausrad   zoomen     F   zentrieren     V   zurück"),20,Mint,757,true);
         return;
     }
@@ -1748,10 +2480,14 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
             Kind==solar::Part::HandrailHook?TEXT("J-Haken hinten am oberen Modulrahmen befestigen"):
             Kind==solar::Part::Arm?TEXT("Teleskoparm hinten am unteren Modulrahmen befestigen"):
             Kind==solar::Part::ShortRail?TEXT("Profilschiene am Geländer ausrichten"):TEXT("Strebe ausrichten");
-        Box(365,690,710,72,Ink);
+        Round(365,693,710,74,26,rgb(0x1e3c5a,.10f));
+        Round(365,690,710,72,24,Ink);
         Label(720,704,Seat,21,Mint,675,true);
-        Box(394,742,652,4,Teal);
-        Box(394,742,652.f*float(FMath::Clamp((1.-G.placement)/(Kind==solar::Part::RoofHook?1.:.81),0.,1.)),4,Mint);
+        Round(394,742,652,4,2,Teal);
+        {
+            const float Seated=652.f*float(FMath::Clamp((1.-G.placement)/(Kind==solar::Part::RoofHook?1.:.81),0.,1.));
+            if(Seated>0.f) Round(394,742,Seated,4,FMath::Min(2.f,Seated*.5f),Mint);
+        }
         return;
     }
     const bool TeamLift=B.balcony() && (G.step==Step::Receive || G.step==Step::Carry);
@@ -1770,15 +2506,15 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
             X=Local.Y>=0.?1375.f:65.f;
             Y=FMath::Clamp(405.f-float(Local.Z)*.47f,173.f,626.f);
             Box(X-25,Y-25,50,50,Ink);
-            Arrow(X,Y,10,Gold,Local.Y<0.);
+            Arrow(X,Y,10,Mint,Local.Y<0.);
         }
         else
         {
             const FLinearColor Tone=PlayerView.InFocus?Mint:Gold;
             for(float S:{-1.f,1.f})
             {
-                Line(X-15,Y,X,Y+15*S,5,Ink);
-                Line(X+15,Y,X,Y+15*S,5,Ink);
+                Line(X-15,Y,X,Y+15*S,5,OnAccent);
+                Line(X+15,Y,X,Y+15*S,5,OnAccent);
                 Line(X-15,Y,X,Y+15*S,2.7f,Tone);
                 Line(X+15,Y,X,Y+15*S,2.7f,Tone);
             }
@@ -1880,7 +2616,7 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
     {
         const float KeyY=Basics?716.f:721.f;
         Box(PromptX+14,KeyY,36,35,Gold);
-        Typeface(PromptX+32,KeyY+5,Hint.Left(1),24,Ink,29,true,1);
+        Typeface(PromptX+32,KeyY+5,Hint.Left(1),24,OnAccent,29,true,1);
         Typeface(PromptX+65,KeyY+5,Hint.Mid(1).TrimStart(),23,Snow,Width-85,false,1);
     }
     else Label(720,Basics?720:726,Hint,23,Snow,Width-42,true);
@@ -1893,19 +2629,49 @@ void ASolarHUD::Guide(const ASolarPawn& PlayerView)
 
 void ASolarHUD::Hover(float X,float Y,float W,float H,float Radius)
 {
-    if(HotX>=X && HotX<X+W && HotY>=Y && HotY<Y+H)
+    // Round places the wash. Compare against the same docked rectangle.
+    if(solarfront::Rect{X,Y,W,H}.hit(HotX,HotY))
         Round(X,Y,W,H,Radius,solarui::HoverWash);
 }
 
 void ASolarHUD::Chip(float X,float Y,float W,float H,const FString& Title,bool Primary,bool Selected)
 {
     using namespace solarui;
-    const float Corner=Primary?13.f:7.f;
+    // Pill of the art-direction mock: soft round ends, semibold caption, and
+    // a trailing shortcut (" · B", " · F9", " · Tab") in its own key cap.
+    const float Corner=FMath::Min(H*.36f,16.f);
     Round(X,Y,W,H,Corner,Primary?Gold:Selected?Teal:Sub);
-    if(Selected && !Primary) Box(X,Y+H*.25f,3,H*.5f,Mint);
     Hover(X,Y,W,H,Corner);
     const float TextHeight=FMath::Min(H*.45f,Primary?25.f:22.f);
-    Typeface(X+W*.5f,Y+(H-TextHeight)*.5f,Title,TextHeight,Primary?Ink:Selected?Mint:Snow,W-22,true,1);
+    const auto Tint=Primary?OnFill:Selected?Mint:Snow;
+    const int Face=Primary?1:0;
+    const FString Caption=Local(Title);
+    int32 Cut=INDEX_NONE;
+    FString Name,Hint;
+    if(Caption.FindLastChar(TCHAR(0x00b7),Cut) && Cut>0 && Cut<Caption.Len()-1)
+    {
+        Name=Caption.Left(Cut).TrimEnd();
+        Hint=Caption.Mid(Cut+1).TrimStartAndEnd();
+    }
+    const bool Shortcut=!Name.IsEmpty() && ((Hint.Len()==1 && (FChar::IsUpper(Hint[0]) || FChar::IsDigit(Hint[0]))) ||
+        Hint==TEXT("Tab") || Hint==TEXT("Esc") ||
+        (Hint.Len()>=2 && Hint.Len()<=3 && Hint[0]==TEXT('F') && FChar::IsDigit(Hint[1]) && FChar::IsDigit(Hint[Hint.Len()-1])));
+    const float CapText=TextHeight*.72f;
+    const float CapW=Shortcut?FMath::Max(H*.56f,FaceWidth(Hint,CapText,0)+H*.3f):0.f;
+    if(!Shortcut || W<CapW*2.6f)
+    {
+        DrawFace(X+W*.5f,Y+(H-TextHeight)*.5f,Caption,TextHeight,Tint,W-22,true,Face);
+        return;
+    }
+    const float CapH=H*.52f,CapX=X+W-CapW-H*.24f;
+    // Outlined key cap, as on the mock: a thin dark frame around the letter.
+    const float CapY=Y+(H-CapH)*.5f,Frame=FMath::Max(1.2f,H*.03f);
+    Round(CapX,CapY,CapW,CapH,CapH*.26f,Primary?rgb(0x04121c,.62f):Selected?FLinearColor(Mint.R,Mint.G,Mint.B,.62f):rgb(0x16242e,.50f));
+    Round(CapX+Frame,CapY+Frame,CapW-2*Frame,CapH-2*Frame,FMath::Max(0.f,CapH*.26f-Frame),
+          Primary?Gold:Selected?Teal:rgb(0xeef3f7));
+    DrawFace(CapX+CapW*.5f,Y+(H-CapText)*.5f,Hint,CapText,Primary?OnFill:Selected?Mint:Snow,CapW-4,true,1);
+    const float Room=CapX-X-H*.12f;
+    DrawFace(X+Room*.5f+H*.06f,Y+(H-TextHeight)*.5f,Name,TextHeight,Tint,Room-14,true,Face);
 }
 
 void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
@@ -1921,9 +2687,29 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     const double Credit=Year?Year->annual:solar::wholeEuros(Used);
     auto Monthly=[&](int Index){ return Year?Year->monthlyPV[Index]:B.park()?G.kWhMonth(Index):0.; };
     auto Value=[&](double Amount,const TCHAR* Unit){return Available?Num(Amount,0)+Unit:FString(TEXT("…"));};
-    const bool Next=PlayerView.CareerMode && G.score()>=70 && int(B.site)<5;
+    const bool Next=PlayerView.NextJob()>=0;
     auto Button=[&](solarfront::Rect R,const FString& Title,bool Main=false,bool Green=false)
     { Chip(R.x,R.y,R.w,R.h,Title,Main,Green); };
+    // Score card after research/art/direction (screen s4): tracked caps for
+    // the labels, figures in the display face with a quiet unit.
+    const auto Caps=[&](float X,float Y,const FString& Text,float Height,const FLinearColor& Tint,float Width)
+    {
+        FaceTracking=95;
+        DrawFace(X,Y,SolarShout(Local(Text)),Height,Tint,Width,false,1);
+        FaceTracking=0;
+    };
+    const auto Figure=[&](float X,float Y,const FString& Reading,float Height,const FLinearColor& Tint,float Width)
+    {
+        const FString Text=Local(Reading);
+        FString Digits,Tail;
+        if(!solarui::splitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
+        const float TailHeight=Height*.58f,Gap=Height*.2f;
+        const float Need=FaceWidth(Digits,Height,3)+Gap+FaceWidth(Tail,TailHeight,1);
+        const float Fit=Need>Width && Need>0.f?Width/Need:1.f;
+        const float DigitsWidth=FaceWidth(Digits,Height,3)*Fit;
+        DrawFace(X,Y,Digits,Height,Tint,DigitsWidth,false,3);
+        DrawFace(X+DigitsWidth+Gap*Fit,Y+Height*.34f,Tail,TailHeight,Soft,FaceWidth(Tail,TailHeight,1)*Fit,false,1);
+    };
     if(PlayerView.ReviewPage==ASolarPawn::Report::Months)
     {
         Box(52,36,1336,725,Ink);
@@ -1944,18 +2730,18 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
             const float CapHeight=FMath::Min(Height,4.f);
             Round(X-29,471-Height,58,Height,0,Current?Gold:Teal);
             if(!Current) Box(X-29,471-Height,58,CapHeight,Mint);
-            Typeface(X,432-Height,Num(Monthly(I),0),24,Current?Gold:Snow,93,true,1);
-            Label(X,486,Months[I],19,Current?Gold:Soft,89,true);
+            Typeface(X,432-Height,Num(Monthly(I),0),24,Current?Mint:Snow,93,true,1);
+            Label(X,486,Months[I],19,Current?Mint:Soft,89,true);
         }
         Box(84,536,1268,1,Edge);
-        Label(87,561,TEXT("Erzeugung"),20,Soft,253);
-        Label(402,561,TEXT("Eigenverbrauch"),20,Soft,278);
-        Label(716,561,TEXT("Ersparnis"),20,Soft,249);
-        Label(1033,561,TEXT("CO2 vermieden"),20,Soft,280);
-        Label(87,588,Num(Generated,0)+TEXT(" kWh"),41,Snow,282);
-        Label(402,588,Num(Used,0)+TEXT(" kWh"),41,Snow,278);
-        Label(716,588,Num(Credit,Year?2:0)+TEXT(" €"),41,Mint,279);
-        Label(1033,588,Num(Used*solar::kgPerKWh,0)+TEXT(" kg"),41,Snow,272);
+        Caps(87,563,TEXT("Erzeugung"),15,Soft,253);
+        Caps(402,563,TEXT("Eigenverbrauch"),15,Soft,278);
+        Caps(716,563,TEXT("Ersparnis"),15,Soft,249);
+        Caps(1033,563,TEXT("CO2 vermieden"),15,Soft,280);
+        Figure(86,588,Num(Generated,0)+TEXT(" kWh"),42,Snow,282);
+        Figure(401,588,Num(Used,0)+TEXT(" kWh"),42,Snow,278);
+        Figure(715,588,Num(Credit,Year?2:0)+TEXT(" €"),42,Mint,279);
+        Figure(1032,588,Num(Used*solar::kgPerKWh,0)+TEXT(" kg"),42,Snow,272);
         Label(87,688,FString::Printf(TEXT("Monatswerte in kWh    /    Modellbedarf %s kWh pro Jahr    /    NASA POWER 2021–2025    /    Keine Ertragsgarantie"),*Num(Year?Year->annualLoad:solar::energy::annualDemandKWh,0)),18,Soft,1255);
         return;
     }
@@ -1963,8 +2749,8 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     const FString Location=B.park()?FString::Printf(TEXT("SOLARPARK   /   %d FELDER   ·   %d MODULE"),G.farm.groups,G.farm.groups*B.count):
         PlayerView.CareerMode?FString::Printf(TEXT("AUFTRAG %d   /   %s"),int(B.site)+1,Sites[int(B.site)]):
         FString::Printf(TEXT("FREIES SPIEL   /   %s"),Sites[int(B.site)]);
-    Typeface(78,62,Location,17,Mint,291,false,1);
-    Typeface(76,88,TEXT("Anlage in Betrieb"),39,Snow,288,false,1);
+    Caps(78,63,Location,14.5f,Mint,291);
+    DrawFace(76,86,Local(TEXT("Anlage in Betrieb")),40,Snow,290,false,3);
     Label(78,141,FString::Printf(TEXT("%d × %d Wp    /    %s"),B.count,B.watts(),*solarcity::name(B.city)),18,Soft,285);
     // A single mesh for the score, with a gap under the denominator.
     const int Score=G.score();
@@ -1994,14 +2780,13 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
     PaintScoreArc(0.,Fill,ScoreTint);
     PaintScoreArc(Fill,1.,Sub);
     solarui::Translucent(Canvas,MoveTemp(Gauge));
-    Typeface(426,88,FString::FromInt(Score),44,Snow,72,true,1);
+    DrawFace(426,90,FString::FromInt(Score),41,Snow,72,true,3);
     Label(427,133,TEXT("von 100"),15,Soft,61,true);
     Box(78,186,398,1,Edge);
-    Box(274,208,1,122,Edge);
-    auto Stat=[&](float X,float Y,const TCHAR* Caption,const FString& Reading)
+    auto Stat=[&](float X,float Y,const TCHAR* Caption,const FString& Reading,bool Highlight=false)
     {
-        Label(X,Y,Caption,17,Soft,184);
-        Typeface(X,Y+21,Reading,32,Snow,184,false,1);
+        Caps(X,Y+2,Caption,13.5f,Soft,184);
+        Figure(X-1,Y+21,Reading,32,Highlight?Mint:Snow,184);
     };
     Stat(78,213,B.park()?TEXT("Ertrag je Feld / Jahr"):TEXT("Erzeugung / Jahr"),Value(Generated,TEXT(" kWh")));
     Stat(287,213,TEXT("Selbst genutzt"),Value(Used,TEXT(" kWh")));
@@ -2010,29 +2795,26 @@ void ASolarHUD::ScoreCard(const ASolarPawn& PlayerView)
         Stat(287,291,TEXT("Parkguthaben"),Num(G.farm.budget,0)+TEXT(" Punkte"));
     }else{
         Stat(78,291,TEXT("CO2 vermieden"),Value(Used*solar::kgPerKWh,TEXT(" kg")));
-        Stat(287,291,TEXT("Ersparnis / Jahr"),Available?Num(Credit,2)+TEXT(" €"):FString(TEXT("…")));
+        Stat(287,291,TEXT("Ersparnis / Jahr"),Available?Num(Credit,2)+TEXT(" €"):FString(TEXT("…")),true);
     }
-    Label(78,355,TEXT("Schätzung im Spiel, keine Messwerte"),16,Soft,396);
     Box(78,389,398,1,Edge);
     Coin(93,420,12,CoinGold);
     Typeface(119,408,PlayerView.CareerMode && Score>=70?Medals[int(B.site)]:TEXT("Münzen verdient"),21,Snow,250,false,1);
-    Label(432,402,FString::Printf(TEXT("+%d"),PlayerView.Award),32,CoinGold,86,true);
+    DrawFace(432,401,FString::Printf(TEXT("+%d"),PlayerView.Award),32,CoinGold,86,true,3);
     const TCHAR* Tip=!PlayerView.SaveOk?TEXT("Spielstand konnte nicht gespeichert werden."):
         G.score()<70?TEXT("Ab 70 Punkten gibt es Münzen."):
         PlayerView.CareerMode && int(B.site)==5?TEXT("Alle sechs Aufträge geschafft."):
         TEXT("Nur der Zuwachs zählt als Belohnung.");
     Label(78,452,Tip,15,PlayerView.SaveOk?Soft:Warn,394);
-    Round(simulate.x,simulate.y,simulate.w,simulate.h,14,Gold);
-    Hover(simulate.x,simulate.y,simulate.w,simulate.h,14);
+    Round(simulate.x,simulate.y,simulate.w,simulate.h,16,Gold);
+    Hover(simulate.x,simulate.y,simulate.w,simulate.h,16);
     Typeface(simulate.x+18,simulate.mid()-12,B.park()?TEXT("Musterfeld simulieren"):
-        TEXT("Dauerbetrieb starten"),24,Ink,310,false,1);
-    Arrow(simulate.x+simulate.w-29,simulate.mid(),9,Ink);
-    for(const auto& R:{day,phone,annual}) Hover(R.x,R.y,R.w,R.h,6);
-    Typeface(day.center(),day.mid()-11,TEXT("Sonnenlauf & Vergleich"),22,Snow,day.w-20,true,1);
-    Box(78,599,398,1,Edge);
-    Box(277,610,1,32,Edge);
-    Typeface(phone.center(),phone.mid()-10,TEXT("Solar-App"),20,Snow,phone.w-12,true,1);
-    Typeface(annual.center(),annual.mid()-10,TEXT("12 Monate"),20,Snow,annual.w-12,true,1);
+        TEXT("Dauerbetrieb starten"),24,OnFill,310,false,1);
+    Arrow(simulate.x+simulate.w-29,simulate.mid(),9,OnFill);
+    // Secondary actions as quiet pills, as on the mock.
+    Button(day,TEXT("Sonnenlauf & Vergleich"));
+    Button(phone,TEXT("Solar-App"));
+    Button(annual,TEXT("12 Monate"));
     Button(newPlan,B.park()?FString(TEXT("Nächstes Betriebsjahr   ·   Enter")):
         Next?FString::Printf(TEXT("Weiter  ·  %s"),Sites[int(B.site)+1]):FString(TEXT("Zur Anlage")));
     Button(saveLab,TEXT("Testen   ·   L"));
@@ -2053,26 +2835,46 @@ void ASolarHUD::TimePanel(const ASolarPawn& PlayerView)
     const auto& Curve=R.curves[R.model];
     auto Button=[&](solarfront::Rect Rct,const FString& Title,bool Main=false,bool Green=false)
     { Chip(Rct.x,Rct.y,Rct.w,Rct.h,Title,Main,Green); };
+    // Same card language as the score card: tracked caps, display figures.
+    const auto Caps=[&](float X,float Y,const FString& Text,float Height,const FLinearColor& Tint,float Width)
+    {
+        FaceTracking=95;
+        DrawFace(X,Y,SolarShout(Local(Text)),Height,Tint,Width,false,1);
+        FaceTracking=0;
+    };
+    const auto Figure=[&](float X,float Y,const FString& Reading,float Height,const FLinearColor& Tint,float Width)
+    {
+        const FString Text=Local(Reading);
+        FString Digits,Tail;
+        if(!solarui::splitReading(Text,Digits,Tail)) { DrawFace(X,Y,Text,Height,Tint,Width,false,3); return; }
+        const float TailHeight=Height*.62f,Gap=Height*.2f;
+        const float Need=FaceWidth(Digits,Height,3)+Gap+FaceWidth(Tail,TailHeight,1);
+        const float Fit=Need>Width && Need>0.f?Width/Need:1.f;
+        const float DigitsWidth=FaceWidth(Digits,Height,3)*Fit;
+        DrawFace(X,Y,Digits,Height,Tint,DigitsWidth,false,3);
+        DrawFace(X+DigitsWidth+Gap*Fit,Y+Height*.30f,Tail,TailHeight,Soft,FaceWidth(Tail,TailHeight,1)*Fit,false,1);
+    };
     Box(48,33,455,741,Ink);
     Round(done.x,done.y,done.w,done.h,23,Sub);
+    Hover(done.x,done.y,done.w,done.h,23);
     Arrow(done.center(),done.mid(),8,Snow,true);
-    Label(134,64,TEXT("Sonnenlauf"),25,Snow,166);
+    DrawFace(134,63,Local(TEXT("Sonnenlauf")),27,Snow,166,false,3);
     Button(compare,TEXT("Vergleich"),false,true);
     Round(playClock.x,playClock.y,playClock.w,playClock.h,26,Gold);
     if(R.running)
         for(float X:{92.f,103.f}) Box(X,137,6,20,Ink);
     else
         for(int I=0;I<16;++I) Box(94+I,136+I*.67f,1.2f,22-I*1.34f,Ink);
-    Label(141,120,solarui::Time(R.hour),43,Snow,180);
+    DrawFace(141,118,solarui::Time(R.hour),45,Snow,180,false,3);
         const TCHAR* Rates[]={TEXT("28 s/h"),TEXT("7 s/h"),TEXT("2 s/h"),TEXT("0,5 s/h"),TEXT("10.800×"),TEXT("36.000×"),TEXT("108.000×")};
     static_assert(UE_ARRAY_COUNT(Rates)==solar::Review::rateCount);
     Button(speed,Rates[R.rate]);
-    Label(75,195,TEXT("AC jetzt"),16,Soft,105);
-    Label(202,195,TEXT("PV gesamt"),16,Soft,122);
-    Label(354,195,TEXT("Ersparnis"),16,Soft,122);
-    Label(75,219,FString::Printf(TEXT("%.0f W"),R.now[R.model]),23,Mint,118);
-    Label(202,219,Num(R.today().ac+R.today().captured,2)+TEXT(" kWh"),23,Snow,140);
-    Label(354,219,Num(R.today().used*solar::euroPerKWh,2)+TEXT(" €"),23,Gold,120);
+    Caps(75,197,TEXT("AC jetzt"),13.5f,Soft,105);
+    Caps(202,197,TEXT("PV gesamt"),13.5f,Soft,122);
+    Caps(354,197,TEXT("Ersparnis"),13.5f,Soft,122);
+    Figure(74,217,FString::Printf(TEXT("%.0f W"),R.now[R.model]),26,Mint,118);
+    Figure(201,217,Num(R.today().ac+R.today().captured,2)+TEXT(" kWh"),26,Snow,140);
+    Figure(353,217,Num(R.today().used*solar::euroPerKWh,2)+TEXT(" €"),26,Mint,120);
     const auto SunHours=solarui::Time(Curve.dawn)+TEXT(" – ")+solarui::Time(Curve.dawn+Curve.steps*Curve.spacing);
     Label(75,269,TEXT("Tageslicht   ")+SunHours,16,Soft,220);
     Label(303,269,Num(R.today().used,2)+TEXT(" kWh genutzt"),16,Mint,174);
@@ -2105,8 +2907,11 @@ void ASolarHUD::TimePanel(const ASolarPawn& PlayerView)
         if(M>=B.count) break;
         const float Y=490.f+I*33.f;
         Label(75,Y,FString::Printf(TEXT("Modul %d"),M+1),17,Soft,88);
-        Box(165,Y+6,91,7,Teal);
-        Box(165,Y+6,91.f*float(FMath::Clamp(R.module[M]/B.watts(),0.,1.)),7,Mint);
+        Round(165,Y+6,91,7,3.5f,Teal);
+        {
+            const float Part=91.f*float(FMath::Clamp(R.module[M]/B.watts(),0.,1.));
+            if(Part>0.f) Round(165,Y+6,Part,7,FMath::Min(3.5f,Part*.5f),Mint);
+        }
         Label(271,Y,Num(R.module[M],0)+TEXT(" W"),17,Snow,77);
         Label(356,Y,Num(R.moduleWh[M]*.001,2)+TEXT(" kWh"),17,Snow,121);
     }
@@ -2146,22 +2951,24 @@ void ASolarHUD::Compare(const ASolarPawn& PlayerView)
     const TCHAR* Names[]={TEXT("Jolywood JW-HD108N-R2"),TEXT("AIKO A480-MCE54Db"),TEXT("Ulica UL-450M-108BDGN"),TEXT("RENEPV RFMM10NH6-250")};
     const FLinearColor Tones[]={rgb(0x54b8ff),Mint,Gold,rgb(0xd0aafc)};
     Box(66,39,1308,727,Ink);
-    Label(99,64,TEXT("Module im Vergleich"),35,Snow,570);
+    DrawFace(99,62,Local(TEXT("Module im Vergleich")),37,Snow,570,false,3);
     Label(709,73,Period(R)+TEXT("     /     ")+Months[R.month]+TEXT("     /     ")+solarui::Time(R.hour),22,Mint,613);
     Label(100,119,FString::Printf(TEXT("%s   /   %d Module   /   %.0f°   /   gleiche Ausrichtung je Platz   /   Limit %.0f W   /   %s   /   %s"),
         *solarcity::name(B.city),B.count,B.tilt(),B.acLimitW(),*DeviceName(B),Policies[B.storage()>0.?int(G.meter.policy):2]),18,Soft,1231);
     const TCHAR* Heads[]={TEXT("Modell"),TEXT("Wp je Modul"),TEXT("AC jetzt · W"),TEXT("AC · kWh"),TEXT("PV/Jahr · kWh"),
                           TEXT("kWh / kWp"),TEXT("Eigen · kWh/a"),TEXT("Wert · €/a")};
     const float Cols[]={100,405,551,682,812,954,1090,1241,1355};
-    for(int I=0;I<8;++I) Label(Cols[I],166,Heads[I],17,Soft,Cols[I+1]-15);
+    // Units stay in their own case, so the heads are not set in capitals.
+    for(int I=0;I<8;++I) DrawFace(Cols[I],167,Local(Heads[I]),15.5f,Soft,Cols[I+1]-Cols[I]-12,false,1);
+    Box(96,187,1246,1,Edge);
     for(int I=0;I<4;++I)
     {
         const float Y=201.f+I*50.f;
-        if(I==R.model) Box(88,Y-10,1262,43,Teal);
+        if(I==R.model) Round(88,Y-11,1262,43,12,Teal);
         const auto& Curve=R.estimate[I];
         const double Vals[]={double(R.nameplate[I]),R.now[I],R.windowWh[I]*.001,Curve.generated(Q),
             Curve.generated(Q)*1000./(B.count*R.nameplate[I]),Curve.usedKWh[Q],Curve.usedKWh[Q]*solar::euroPerKWh};
-        Box(96,Y,5,21,Tones[I]);
+        Round(96,Y,5,21,2.5f,Tones[I]);
         Label(111,Y,Names[I],19,Snow,282);
         for(int J=0;J<7;++J) Label(Cols[J+1],Y,Num(Vals[J],J==2 || J==6?2:0),20,I==R.model?Mint:Snow,Cols[J+2]-18);
     }
@@ -2268,7 +3075,7 @@ void ASolarHUD::MeterSetup(const ASolarPawn& PlayerView)
             Box(X+55,Y+39,34,1,Muted);
             Box(X+32,Y+44,57,20,Muted);
             Box(X+34,Y+46,53,16,Lcd);
-            if(On) Label(X+60,Y+45,TEXT("kWh"),13,Ink,48,true);
+            if(On) Label(X+60,Y+45,TEXT("kWh"),13,OnAccent,48,true);
             Box(X+41,Y+72,3,3,Blue);
             for(int I=0;I<3;++I) Box(X+20,Y+48+I*6,9,1,Muted);
             for(int I=0;I<3;++I) Box(X+47+14*I,Y+68,10,7,Blue);
@@ -2347,9 +3154,9 @@ void ASolarHUD::MeterSetup(const ASolarPawn& PlayerView)
         Instrument(987,335,true);
         Label(381,466,TEXT("PV    300 W"),23,Mint,250,true);
         Label(712,466,TEXT("Haus    420 W"),23,Snow,250,true);
-        Label(1042,466,TEXT("Netz    ?"),23,Gold,260,true);
+        Label(1042,466,TEXT("Netz    ?"),23,Mint,260,true);
         Label(720,518,G.wrongReading?TEXT("Das Haus benötigt 120 W mehr, als die Anlage liefert. Versuche es noch einmal."):
-            TEXT("Beispielwerte zur Prüfung    ·    Batterie im Ruhezustand"),18,G.wrongReading?Gold:Soft,1014,true);
+            TEXT("Beispielwerte zur Prüfung    ·    Batterie im Ruhezustand"),18,G.wrongReading?Mint:Soft,1014,true);
     }
     if(S>0)
     {
@@ -2363,7 +3170,7 @@ void ASolarHUD::MeterSetup(const ASolarPawn& PlayerView)
     }
     else
     {
-        Box(714,597,548,68,Accent); Label(988,618,Actions[S],22,Ink,507,true);
+        Box(714,597,548,68,Accent); Label(988,618,Actions[S],22,OnAccent,507,true);
     }
     Label(178,692,TEXT("Schematische Darstellung im Spiel     /     Arbeiten im Zählerschrank nur durch eine Elektrofachkraft."),17,Soft,1081);
 }
@@ -2384,6 +3191,23 @@ void ASolarHUD::DrawHUD()
     Unit=FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f);
     LeftMargin=(Canvas->SizeX-Unit*1440.f)*.5f;
     TopMargin=(Canvas->SizeY-Unit*810.f)*.5f;
+    static const bool Classic=FParse::Param(FCommandLine::Get(),TEXT("SolarClassicHome"));
+    solarfront::homeLayout=solarfront::planHome(float(Canvas->SizeX),float(Canvas->SizeY),Classic);
+    // Live overview: dashboard to the top left, actions to the top right,
+    // view switch and the tab bar to the bottom centre. Other pages and all
+    // dialogs keep the plain frame until each has been laid out.
+    solarfront::DockPlan LiveDock;
+    LiveDock.scale=Classic?1.f:solarfront::dockScale(float(Canvas->SizeX),float(Canvas->SizeY));
+    LiveDock.left=-LeftMargin/Unit; LiveDock.right=1440.f+LeftMargin/Unit;
+    LiveDock.top=-TopMargin/Unit; LiveDock.bottom=810.f+TopMargin/Unit;
+    LiveDock.count=4;
+    LiveDock.groups[0]={-4000.f,-4000.f,470.f,705.f,0.f,0.f};
+    LiveDock.groups[1]={500.f,-4000.f,5000.f,230.f,1.f,0.f};
+    LiveDock.groups[2]={470.f,590.f,5000.f,5000.f,.5f,1.f};
+    LiveDock.groups[3]={-4000.f,705.f,5000.f,5000.f,.5f,1.f};
+    const bool LiveSheet=PlayerView->Life.active && PlayerView->AppView==0 && !PlayerView->UpgradeComparing;
+    solarfront::dockPlan=LiveSheet && !PlayerView->SettingsOpen && !PlayerView->MaterialsOpen &&
+        PlayerView->CityChoice<0 && !PlayerView->StartTime.open?LiveDock:solarfront::DockPlan{};
     float MX=-1.f,MY=-1.f;
     auto* PC=GetOwningPlayerController();
     const bool Pointing=PC && PC->bShowMouseCursor && solarrun::Pointer(PC,MX,MY);
@@ -2402,7 +3226,13 @@ void ASolarHUD::DrawHUD()
     {
         HotX=HotY=-1.f;
         if(PlayerView->AppView==8) TestBenchPanel(*PlayerView);
-        else LifeScreen(*PlayerView);
+        else
+        {
+            // The dashboard behind the dialog keeps its docked size.
+            if(LiveSheet) solarfront::dockPlan=LiveDock;
+            LifeScreen(*PlayerView);
+            solarfront::dockPlan=solarfront::DockPlan{};
+        }
         HotX=Pointing?MX:-1.f;
         HotY=Pointing?MY:-1.f;
         StartTimePanel(*PlayerView);
@@ -2426,6 +3256,23 @@ void ASolarHUD::DrawHUD()
         return;
     }
     const auto& G=PlayerView->Session;
+    if(PlayerView->NextJobPrompt && PlayerView->NextJob()>=0)
+    {
+        using namespace solarfront;
+        dockPlan=DockPlan{};
+        if(G.celebration>0.) Celebrate(*PlayerView);
+        const auto& Card=jobPrompt;
+        Round(Card.x,Card.y,Card.w,Card.h,24,Ink);
+        const int Destination=PlayerView->NextJob();
+        const FString Completed=Local(TEXT("Auftrag abgeschlossen"))+
+            FString::Printf(TEXT("   ·   %d / 100 "),G.score())+Local(TEXT("Punkte"));
+        DrawFace(Card.center(),Card.y+20,Completed,19,Mint,Card.w-52,true,1);
+        Typeface(Card.center(),Card.y+51,TEXT("Zum nächsten Auftrag wechseln?"),30,Snow,Card.w-52,true,1);
+        Chip(jobStay.x,jobStay.y,jobStay.w,jobStay.h,TEXT("Dauerbetrieb"),false,false);
+        const FString ContinueText=Local(TEXT("Weiter"))+TEXT("   ·   ")+Local(Sites[Destination]);
+        Chip(jobContinue.x,jobContinue.y,jobContinue.w,jobContinue.h,ContinueText,true,false);
+        return;
+    }
     if(G.crewLeft>0. && !PlayerView->Paused)
     {
         const TCHAR* TaskName=G.canFinishPanels()?TEXT("Module platzieren"):G.rigging()?PieceName(G.rig.active().type):
@@ -2474,8 +3321,10 @@ void ASolarHUD::DrawHUD()
     else if(PlayerView->Session.phone) Phone(*PlayerView);
     else if(PlayerView->Session.finished()) TimePanel(*PlayerView);
     else Guide(*PlayerView);
-    if(PlayerView->Session.celebration>0. && !PlayerView->ParkDashboard() && !PlayerView->Session.editing && !PlayerView->Session.review.compare &&
-       !PlayerView->Life.active && PlayerView->ReviewPage==ASolarPawn::Report::Score)
+    const bool InstantShow=G.skippedInstallation &&
+        ((PlayerView->Life.active && PlayerView->AppView==0) || G.step==solar::Step::Manage);
+    if(G.celebration>0. && !G.editing && !G.review.compare && PlayerView->ReviewPage==ASolarPawn::Report::Score &&
+       (InstantShow || (!PlayerView->ParkDashboard() && !PlayerView->Life.active)))
         Celebrate(*PlayerView);
     const bool WiringBanner=G.linkView() && (G.cfg.groupedPV() || G.cfg.solarbankMax());
     if(!G.acView() && !PlayerView->Session.meterPending() && !PlayerView->Session.cablePending() &&
@@ -2487,7 +3336,8 @@ void ASolarHUD::DrawHUD()
         const auto& Site=Links->website;
         const auto& Quote=Links->quote;
         if(Site.w>0.f) Chip(Site.x,Site.y,Site.w,Site.h,TEXT("Mini Power ↗"),false,false);
-        Chip(Quote.x,Quote.y,Quote.w,Quote.h,TEXT("Angebot anfragen ↗"),false,true);
+        // The art-direction home screen draws its own pill for this link.
+        if(Links!=&solarfront::homeLinksLive) Chip(Quote.x,Quote.y,Quote.w,Quote.h,TEXT("Angebot anfragen ↗"),false,true);
     }
 #endif
     const bool NoticeInHeader=PlayerView->Life.active && PlayerView->AppView==10;
@@ -2521,6 +3371,9 @@ void ASolarHUD::DrawHUD()
         using namespace solarfront;
         const auto& P=*PlayerView;
         // The entire sound and graphics strip sits on a single surface.
+        // The art-direction home screen has already drawn its compact strip.
+        if(P.Paused || !homeLayout.modern)
+        {
         Round(graphics.x,graphics.y,louder.x+louder.w-graphics.x,graphics.h,10,Ink);
         for(const auto& R:{graphics,songs,station,quieter,louder})
         {
@@ -2552,6 +3405,7 @@ void ASolarHUD::DrawHUD()
             FString(TEXT("Radio an  ·  F6")),20,RadioTint,station.w-49,false,1);
         for(const auto& R:{quieter,louder}) Box(R.center()-7,R.mid()-1,14,2,Snow);
         Box(louder.center()-1,louder.mid()-7,2,14,Snow);
+        }
         if(P.RadioList)
         {
             Box(968,91,436,522,Ink);
@@ -2598,11 +3452,13 @@ void ASolarHUD::StageBar(const ASolarPawn& Pawn)
     const auto Stage=Pawn.Session.stage;
     const int Current=int(Stage);
     const TCHAR* Stages[]={TEXT("Entwurf"),TEXT("Einkauf"),TEXT("Anlieferung"),TEXT("Auspacken"),TEXT("Montage")};
-    Round(598,28,244,61,12,Ink);
-    Typeface(635,34,FString::Printf(TEXT("%02d"),Current+1),35,Gold,42,true,2);
-    Box(664,40,1,24,Edge);
+    // Stage pill of the mock: number on a blue tile, stage name beside it.
+    Round(598,31,244,63,24,rgb(0x1e3c5a,.10f));
+    Round(598,28,244,61,22,Ink);
+    Round(611,37,46,30,10,Gold);
+    DrawFace(634,41,FString::Printf(TEXT("%02d"),Current+1),22,OnFill,40,true,3);
     Typeface(748,40,Stages[Current],23,Snow,144,true,1);
-    for(int I=0;I<5;++I) Box(617+I*42.f,74,38,4,I==Current?Gold:I<Current?Mint:Sub);
+    for(int I=0;I<5;++I) Round(617+I*42.f,75,38,4,2,I==Current?Gold:I<Current?Mint:Sub);
 }
 
 void ASolarHUD::Compass(const ASolarPawn& Pawn)

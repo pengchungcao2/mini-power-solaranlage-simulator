@@ -3,6 +3,7 @@
 #include "../Source/Solarwerk/SolarReview.h"
 #include <cassert>
 #include <cstdio>
+#include <string_view>
 
 namespace
 {
@@ -37,7 +38,9 @@ void check(const Build& b,const Life& t,double initialWh=0.)
     const auto& a=t.total;
     nearValue(a.used+a.unmet+a.gridIn,a.load);
     nearValue(a.used+a.gridOut+a.charge,a.pv+a.discharge);
-    nearValue(initialWh*.001+a.charge*.95-a.discharge/.95,t.stored*.001);
+    nearValue(initialWh*.001+(t.acceptedWh-t.withdrawnWh)*.001,t.stored*.001);
+    assert(t.acceptedWh<=a.charge*1000.+1.e-7 && t.withdrawnWh+1.e-7>=a.discharge*1000.);
+    if(!b.spec().storage.count && !b.spec().storage.thermal) nearValue(initialWh*.001+a.charge*.95-a.discharge/.95,t.stored*.001);
     nearValue(a.euro(),a.used*.3797);
     nearValue(a.co2(),a.used*.344);
 }
@@ -78,7 +81,7 @@ void dispatch()
     Life t;
     t.begin(b,self,2027,1,1,0.);
     // Isolate telemetry from the separate weather and utility scenarios.
-    t.toggleEvents();
+    assert(!t.autoEvents);
     assert(t.trigger(Fault::Offline));
     t.advance(b,self,365.*24.);
     assert(t.incidents==1 && t.faulted && t.fault==Fault::Offline);
@@ -193,17 +196,17 @@ void fastPlayback()
     for(int m:{3,11})
     {
         t.begin(b,self,2027,m,1,8.);
+        t.toggleEvents();
         t.rate=8;
-        t.advance(b,self,41.*24.);
+        t.advance(b,self,59.*24.);
         t.tick(b,self,.016); // telemetry at exactly the first 48-hour chunk end
-        assert(t.running && t.days==43 && t.hour==8. && t.communication() && t.effectiveSpeed()>0.);
+        assert(t.running && t.days==61 && t.hour==8. && t.communication() && t.effectiveSpeed()>0.);
         assert(t.repair(Fault::Offline));
         t.running=true;
-        t.advance(b,self,47.*24.);
+        const int gridDay=m==3?122:121; // November crosses leap February.
+        t.advance(b,self,(gridDay-61.)*24.);
         t.tick(b,self,.01);
-        assert(t.running && t.days==91 && t.hour==14. && t.incidents==2);
-        if(m==3) assert(t.lastHailDay==90 && !t.hail);
-        else assert(t.lastSnowDay==90 && t.snow);
+        assert(!t.running && t.days==gridDay && t.hour==18. && t.outage() && t.repairMinutes==360.);
         check(b,t);
     }
 }
@@ -240,6 +243,7 @@ void calendarAndLoads()
     t.begin(b,self,2027,3,31,9.5);
     assert(!t.skipMonth(b,self) && t.month==4 && t.day==30 && t.days==30);
     t.begin(b,self,2027,12,17,11.25);
+    t.toggleEvents();
     Life daily=t;
     for(int i=0;i<31;++i) daily.skipDay(b,self);
     assert(!t.skipMonth(b,self) && t.year==2028 && t.month==1 && t.day==17);
@@ -248,9 +252,11 @@ void calendarAndLoads()
     nearValue(t.stored,daily.stored);
     assert(t.skipMonth(b,self) && t.communication() && t.days==62);
     nearValue(t.hour,11.25);
-    assert(t.skipMonth(b,self) && t.pendingConnection() && t.outage() && t.days==90);
+    assert(!t.skipMonth(b,self) && t.communication() && t.days==91);
+    assert(!t.skipMonth(b,self) && t.communication() && t.days==122);
+    assert(t.skipMonth(b,self) && t.pendingConnection() && t.outage() && t.days==122 && t.hour==18.);
     t.advance(b,self,6.);
-    assert(t.communication() && t.days==91);
+    assert(t.communication() && t.days==123);
     static_assert(Life::speeds[4]==10800. && Life::speeds[5]==36000. && Life::speeds[6]==108000.);
     t.begin(b,self,2027,1,31,20.25);
     t.rate=6;
@@ -338,6 +344,8 @@ void restartClock()
     assert(t.setEV(cfg));
     t.advance(b,self,38.);
     assert(t.total.pv>0. && t.stored>0. && t.ev.total.trips>0);
+    assert(!t.autoEvents);
+    t.toggleEvents();
     assert(t.trigger(Fault::Trip) && t.callRepair());
     const auto old=t;
     assert(!t.restart(b,self,2100,2,29,12.) && !t.restart(b,self,2028,4,31,12.) &&
@@ -359,9 +367,9 @@ void restartClock()
     t.advance(b,self,1./60.);
     assert(t.year==2028 && t.month==3 && t.day==1 && t.days==1);
     nearValue(t.hour,0.);
-    assert(t.skipPeriod(b,self,90) && t.days==90 && t.incidents==2 && t.hail && t.pendingConnection());
-    nearValue(t.hour,14.);
-    t.advance(b,self,.5);
+    assert(t.autoEvents && t.skipPeriod(b,self,121) && t.days==121 && t.incidents==2 && t.outage() && t.pendingConnection());
+    nearValue(t.hour,18.);
+    t.advance(b,self,6.);
     assert(t.communication());
     assert(t.restart(b,self,2000,2,29,12.5) && t.pv>0. && !t.incident());
     assert(t.restart(b,self,2027,12,31,23.5));
@@ -390,7 +398,7 @@ void blackout()
     t.cycle(5); t.cycle(5); // shed cooker
     assert(!t.overloaded() && t.unmet==t.load);
     t.backup=true;
-    const double start=.1*b.storage()+t.load*.25/.95;
+    const double start=.1*b.storage()+t.load*.25/t.dischargeEfficiency();
     t.stored=start;
     t.tick(b,self,0.);
     nearValue(t.minutesLeft(),15.);
@@ -414,6 +422,8 @@ void blackout()
 
 void maxBackup()
 {
+    // Exercise the equipment nameplate without weather-dependent throttling.
+    storagecycle::setTemperatureEnabled(false);
     for(int id:{solarbankMaxUnit,0,bdm600x}) for(int packs=0;packs<=5;++packs)
     {
         const bool ac=id!=solarbankMaxUnit;
@@ -421,7 +431,7 @@ void maxBackup()
         if(ac) b.acStore=solarbankMaxAC;
         if(packs) { b.pack=bp7000Pack; b.packs=packs; }
         b.resetPose();
-        const double capacityWh=(packs+1)*7000.,leg=b.spec().batteryLeg;
+        const double capacityWh=(packs+1)*7000.,leg=std::sqrt(ac?.838:.915);
         const double grid=ac?(id==bdm600x?600.:800.):packs?4600.:3500.;
         assert(b.storage()==capacityWh && b.spec().backupLimitW==3500.);
         auto other=b.spec();
@@ -505,6 +515,7 @@ void maxBackup()
     assert(t.trigger(Fault::Trip) && t.toggleBackup() && !t.ev.watts);
     nearValue(t.discharge,home);
     nearValue(t.minutesLeft(),minutes);
+    storagecycle::setTemperatureEnabled(true);
     std::puts("MAX backup OK: AE111 / A17E2, 0-5 packs, separate grid, socket, overload, reserve and EV");
 }
 
@@ -543,10 +554,8 @@ void continuity()
     {
         Life t;
         t.begin(b,self,2027,7,1,8.);
-        assert(t.autoEvents);
+        assert(!t.autoEvents);
         Life reference=t;
-        reference.toggleEvents();
-        t.toggleEvents();
         assert(t.trigger(Fault::Offline,link) && !t.needsService());
         t.rate=8;
         t.tick(b,self,.01);
@@ -561,24 +570,25 @@ void continuity()
         assert(!reference.incident() && t.incidents==1 && t.repaired==0);
         assert(t.repair(Fault::Offline) && !t.communication() && t.repaired==1);
         reference.toggleEvents();
-        reference.advance(b,self,42.*24.);
+        reference.advance(b,self,61.*24.);
         assert(!reference.incident());
         reference.advance(b,self,24.);
         assert(reference.communication() && reference.incidents==1);
     }
     Life t;
     t.begin(b,self,2027,7,1,8.);
-    t.advance(b,self,43.*24.);
+    t.toggleEvents();
+    t.advance(b,self,62.*24.);
     assert(t.repair(Fault::Offline));
-    t.advance(b,self,47.*24.);
+    t.advance(b,self,61.*24.);
     t.rate=8;
     t.tick(b,self,.01);
-    assert(!t.running && t.outage() && t.needsService() && t.day==29 && t.hour==18.);
+    assert(!t.running && t.outage() && t.needsService() && t.month==11 && t.day==1 && t.hour==18.);
     assert(!t.called && t.repairMinutes==360.);
     Life delayed=t;
     delayed.running=true;
     delayed.tick(b,self,.002);
-    assert(!delayed.incident() && delayed.running && delayed.days==91 && delayed.hour==0.);
+    assert(!delayed.incident() && delayed.running && delayed.days==124 && delayed.hour==0.);
     assert(t.callRepair() && t.repairMinutes==90.);
     t.advance(b,self,1.5);
     assert(!t.incident());
@@ -601,22 +611,23 @@ void parallelEvents()
     {
         Life t;
         t.begin(b,self,2027,1,1,9.);
+        t.toggleEvents();
         t.setInvestment(80000,0);
         Life normal=t;
-        normal.advance(b,self,43.*24.);
+        normal.advance(b,self,59.*24.);
         assert(normal.communication() && normal.repair(Fault::Offline));
-        if(link==Link::Wifi) t.advance(b,self,43.*24.);
+        if(link==Link::Wifi) t.advance(b,self,59.*24.);
         else
         {
             t.toggleEvents();
-            t.advance(b,self,43.*24.);
-            assert(t.trigger(Fault::Offline,link));
+            t.advance(b,self,59.*24.);
             t.toggleEvents();
+            assert(t.trigger(Fault::Offline,link));
         }
         t.diagnosed=true;
         Life unattended=t;
         int outages=0,snow=0,hail=0;
-        for(int i=0;i<(677-43)*24;++i)
+        for(int i=0;i<(677-59)*24;++i)
         {
             const bool dark=t.outage(),cold=t.snow,ice=t.hail;
             t.advance(b,self,1.);
@@ -631,7 +642,7 @@ void parallelEvents()
             if(t.hail && !ice) { ++hail; assert(t.month>=5 && t.month<=8); }
             if(!t.snow && !t.hail && !t.outage()) assert(t.communication());
         }
-        unattended.advance(b,self,(677-43)*24.);
+        unattended.advance(b,self,(677-59)*24.);
         assert(t.communication() && t.days==677 && t.repaired==outages);
         assert(outages>0 && snow>0 && hail>0 && t.incidents==1+outages+snow+hail);
         assert(t.incidents==unattended.incidents && unattended.communication() && unattended.diagnosed);
@@ -659,18 +670,23 @@ void incidents()
 {
     const Build b{Site::Tile,0,15,40};
     Life t;
+    t.begin(b,self,2026,12,31,9.);
+    assert(!t.autoEvents && !t.skipPeriod(b,self,365) && !t.incident());
+    t.toggleEvents();
+    assert(!t.skipPeriod(b,self,59) && t.month==2 && t.day==28);
+    assert(t.skipPeriod(b,self,1) && t.day==29 && t.communication());
     t.begin(b,self,2026,12,24,10.5);
+    t.toggleEvents();
     assert(!t.skipPeriod(b,self,30));
     double prior=10.5;
     bool snowy=false,icy=false,shaded=false,trip=false,hot=false;
     for(int k=0;k<16;++k)
     {
-        if(!k) assert(t.skipPeriod(b,self,13));
-        else for(int i=0;i<3 && !t.incident();++i) t.skipPeriod(b,self,30);
+        for(int i=0;i<126 && !t.incident();++i) t.skipPeriod(b,self,1);
         assert(t.incident());
         const double now=t.days*24.+t.hour;
-        assert(now-prior>=35.*24. && now-prior<=90.*24.);
-        if(k==0) nearValue(now-prior,43.*24.);
+        assert(now-prior>=58.*24. && now-prior<=126.*24.);
+        if(k==0) nearValue(now-prior,62.*24.);
         prior=now;
         const char* type=t.snow?"snow":t.hail?"hail":t.outage()?"outage":
             t.fault==Fault::Offline?"wifi":t.fault==Fault::Heat?"heat":"shade";
@@ -722,10 +738,16 @@ void incidents()
 }
 }
 
-int main()
+int main(int argc,char** argv)
 {
+    // The reference figures below describe conversion alone. The storage's
+    // own draw has its own test, StandbyTests.
+    solar::storagecycle::setOwnDrawEnabled(false);
     dispatch();
-    calendarWeather();
+    // The full suite includes a separate all-station weather audit.
+    if(argc==2 && std::string_view(argv[1])=="--faults")
+        std::puts("Fault scenarios: separate all-station weather audit skipped");
+    else calendarWeather();
     fastPlayback();
     calendarAndLoads();
     restartClock();

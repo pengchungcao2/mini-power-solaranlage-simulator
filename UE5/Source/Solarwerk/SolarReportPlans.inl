@@ -135,7 +135,7 @@ Text material(const Build& b,Site site)
         for(int i=0;i<b.count;++i) if(b.panelSite(i)==site)
         {
             hooks+=b.joints(i,Step::Bolts);
-            if(b.adjacentCount(i,-1)%2==0) rails+=2;
+            if(b.railStart(i)) rails+=2;
             if(b.sleeve(i)) joins+=2;
             for(int j=0;j<b.clampCount(i);++j)
             {
@@ -460,7 +460,12 @@ void Book::cabling()
     double reels=0.,cuts=0.,extra=0.,ac=0.;
     for(int k=0;k<schedule.rolls;++k) reels+=100.*schedule.rollM[k];
     for(int k=0;k<schedule.runs;++k) cuts+=schedule.cutCm[k];
-    for(int k=0;k<g.receipt.size;++k) if(g.receipt.rows[k].kind==Supply::AC) ac+=50.*g.receipt.rows[k].amount;
+    for(int k=0;k<g.receipt.size;++k)
+    {
+        const auto& line=g.receipt.rows[k];
+        if(line.kind==Supply::AC)
+            ac=line.byLength()?50.*line.amount:100.*aclead::metres(line.number)*line.amount;
+    }
     int replaced=0;
     for(const auto& q:g.upgrade.history)
     {
@@ -470,13 +475,15 @@ void Book::cabling()
             // The exchange stores the new total route, not the length of
             // the subset that actually needed replacement.
             replaced+=q.newRuns;
-            if(q.acCents) ac=50.*q.acHalfMetres;
+            if(q.historicAC() && q.acCents) ac=50.*q.acHalfMetres;
         }
+        // An exchange can require a new finished lead without moving the base.
+        if(q.acStore<0 && q.bought15()) ac=aclead::longCm;
     }
     auto& p=page("Leitungswege und Belegung","NEUT H1Z2Z2-K 6 mm²    /    Rot und Schwarz    /    Stäubli MC4-Evo 2    /    Längen nach Spielmodell");
     p.text(38,137,"DC je Pol    "+(valid?metres(total):"k. A."),11,175,ink,true);
     p.text(211,137,"Beide Pole    "+(valid?metres(2.*total):"k. A."),11,181,ink,true);
-    p.amount(557,137,"AC bestellt    "+(ac>0.?metres(ac):"k. A."),151,green,true,11);
+    p.amount(557,137,ac>0.?"AC bestellt    "+metres(ac):"AC-Länge offen",151,green,true,11);
     int y=572-int(groups.size())*21;
     wireMap(p,b,wires,groups,y-11);
     p.box(38,y,519,22,ink);
@@ -513,8 +520,21 @@ void Book::cabling()
     p.text(38,652,"Modulzubau    "+metres(extra)+" zusätzlich    ·    Gerätetausch    "+to_string(replaced)+
         (replaced==1?" neues Leitungspaar":" neue Leitungspaare")+"    ·    Aktuelle Länge oben",9.5,519,ink);
     p.text(38,671,"Das Bild zeigt die Projektion der gespeicherten Leitungen. Die Längen berücksichtigen auch Höhenwechsel und Umwege.",9,519,slate);
+    const auto outlet=b.outletAnchor();
+    const auto mainLead=b.acLead(outlet);
+    Text acPaths="AC-Weg zum Haus    "+metres(mainLead.cm);
+    if(mainLead.state==aclead::State::Unavailable) acPaths+=" (kein fertiges Kabel)";
+    if(mainLead.state==aclead::State::Pending) acPaths+=" (Länge zu prüfen)";
+    if(b.hasACStore())
+    {
+        const auto rack=b.acStoreLead(outlet);
+        acPaths+="    /    AC-Weg am Speicher    "+metres(rack.cm);
+        if(rack.state==aclead::State::Unavailable) acPaths+=" (kein fertiges Kabel)";
+        if(rack.state==aclead::State::Pending) acPaths+="    /    Kabellänge zu prüfen";
+    }
+    else if(ac>0.) acPaths+="    /    Oben steht die zuletzt bestellte Länge.";
     p.text(38,686,b.paired() && !b.separateRacks()?"Die Geräte teilen im Modell den Anschlusspunkt. Die Tabelle zeigt die rechnerische Zuordnung.":
-        "Die AC-Länge bezeichnet die zuletzt bestellte Leitung. Eine ausreichend lange Leitung wird weiterverwendet.",9,519,slate);
+        acPaths,9,519,slate);
     // Match the Solarstudio component check: operating current at MPP,
     // not Isc. This flag does not certify any of the other combinations.
     const bool mpp=b.panel==0 && (b.unit==0 || b.unit==1 || b.unit==6 || b.unit==19);

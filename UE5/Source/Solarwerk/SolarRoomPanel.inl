@@ -13,6 +13,10 @@
         auto Key=[&](solarfront::Rect Place,const FString& Title,bool Main=false,bool Active=false)
         { Chip(Place.x,Place.y,Place.w,Place.h,Title,Main,Active); };
         const bool Both=solar::twoStoreys(B);
+        const TCHAR* RoomViews[]={TEXT("3D-Ansicht"),TEXT("2D-Ansicht"),TEXT("Bauplan")};
+        if(!R.editWatts)
+            for(int TabId=0;TabId<3;++TabId)
+                Key(solarfront::roomView(TabId),RoomViews[TabId],false,TabId==Pawn.RoomMap);
         const bool MainFloor=Floor==solar::livingFloor(B);
         auto RoomName=[&](double X,double Y)->const TCHAR*
         {
@@ -45,14 +49,22 @@
                 Box(Add.x,Add.y,Add.w,Add.h,Ink);
                 Label(Add.center(),Add.y+12,TEXT("Alle Plätze belegt"),18,Soft,245,true);
             }
-            if(R.selected>=0) Key(Inspect,R.zoom?TEXT("V    Raumansicht"):TEXT("V    Nahansicht"),false,R.zoom);
-            Key(solarhome::orbitLeft,TEXT("<"));
-            Key(solarhome::orbitReset,TEXT("Ansicht zentrieren"));
-            Key(solarhome::orbitRight,TEXT(">"));
+            if(!Pawn.RoomMap)
+            {
+                if(R.selected>=0) Key(Inspect,R.zoom?TEXT("V    Raumansicht"):TEXT("V    Nahansicht"),false,R.zoom);
+                Key(solarhome::orbitLeft,TEXT("<"));
+                Key(solarhome::orbitReset,TEXT("Ansicht zentrieren"));
+                Key(solarhome::orbitRight,TEXT(">"));
+            }
             Box(30,672,275,29,Ink);
             Label(167,677,TEXT("Tab   auswählen    ·    1–6   Modus"),16,Soft,249,true);
         }
-        if(auto* PC=GetOwningPlayerController();PC && !R.zoom && !R.editWatts && !R.browsing)
+        if(Pawn.RoomMap)
+        {
+            const auto Place=solarfront::roomDrawing;
+            FloorView(B,&L,Floor,Pawn.RoomMap==2,Place.x,Place.y,Place.w,Place.h);
+        }
+        else if(auto* PC=GetOwningPlayerController();PC && !R.zoom && !R.editWatts && !R.browsing)
         {
             // The wireframe follows the mouse without rebuilding room meshes.
             // A heavier edge marks the front of the device.
@@ -68,7 +80,7 @@
                 {
                     FVector2D P,Q;
                     if(!solarhome::project(PC,A,P) || !solarhome::project(PC,Z,Q)) return;
-                    Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),Thickness+2,Ink);
+                    Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),Thickness+2,OnAccent);
                     Line(float(P.X),float(P.Y),float(Q.X),float(Q.Y),Thickness,Tint);
                 };
                 const solar::V Up{0.,0.,D.model().height};
@@ -120,7 +132,7 @@
                     Round(X-13,Y-13,26,26,13,Light);
                     Hover(X-13,Y-13,26,26,13);
                     Label(X,Y-9,D.furniture()?FString::Printf(TEXT("M%d"),I+1-L.installed):FString::FromInt(I+1),
-                          D.furniture()?14.f:17.f,L.on(I)?Ink:Snow,23,true);
+                          D.furniture()?14.f:17.f,L.on(I)?OnAccent:Snow,23,true);
                 }
             }
         }

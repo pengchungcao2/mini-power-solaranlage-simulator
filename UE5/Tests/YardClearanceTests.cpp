@@ -96,6 +96,27 @@ void wallsAndNeighbours()
     check("balcony-window",b,false,b.layoutOK());
     b.mount={Face::Terrace,122.,-153.};
     check("balcony-stand",b,true,b.layoutOK());
+    b=project(Site::Tile,2,4);
+    b.homeStyle=0;
+    b.mount={Face::Facade,b.balconyDeck(),145.};
+    check("before-retrofit",b,true,b.unitOK());
+    b.balconyUnit=0;
+    b.balconyPanels=2;
+    check("retrofit-slab",b,false,b.unitOK());
+    b.mount.u-=84.;
+    check("retrofit-brace",b,false,b.unitOK());
+    b.mount={Face::Ground,-96.,-141.};
+    check("under-retrofit",b,true,b.unitOK());
+    auto other=b.balconySystem();
+    check("retrofit-unit",other,true,other.layoutOK());
+    b.mount=other.mount;
+    check("second-unit-slot",b,false,b.unitOK());
+    b.mount.v=-b.mount.v;
+    check("free-deck-slot",b,true,b.unitOK());
+    other.mount.u=other.house().front-52.;
+    check("retrofit-return",other,false,other.unitOK());
+    other.mount.v=0.;
+    check("inside-return",other,true,other.unitOK());
 }
 void roofAndGround()
 {
@@ -122,6 +143,43 @@ void roofAndGround()
     check("trunk",b,false,b.layoutOK());
     b.decor[0].at.v=633.;
     check("trunk-clear",b,true,b.layoutOK());
+}
+void maxPowerDock()
+{
+    for(auto face:{Face::Ground,Face::Facade,Face::Roof,Face::Rear,Face::Terrace})
+    for(int count:{0,1})
+    {
+        auto b=project(face==Face::Terrace?Site::Balcony:Site::Tile,4,face==Face::Terrace?2:4);
+        if(face==Face::Ground)b.mount={face,-250.,-96.};
+        if(face==Face::Facade)b.mount={face,298.,-425.};
+        if(face==Face::Terrace)b.mount={face,94.,-151.};
+        if(face==Face::Roof || face==Face::Rear)
+        {
+            const auto range=b.limits(face);
+            b.mount={face,(range.lo+range.hi)*.5,-379.};
+        }
+        if(count){ b.pack=2; b.packs=count; }
+        const auto first=b.unitPos();
+        const auto original=b.wireFinish(0);
+        const double length=b.wireLength();
+        b.peer=solarbankMaxUnit;
+        b.dock=0;
+        check("max-stand",b,true,b.unitOK());
+        check("max-retain-4pro",b,true,(b.unitPos()-first).size()<1.e-6 &&
+              (b.wireFinish(0)-original).size()<1.e-6 && std::abs(b.wireLength()-length)<1.e-6);
+        const auto tray=b.maxDockAt(0.,0.,maxbank::base);
+        const auto other=b.maxDockAt(14.,0.,maxbank::base);
+        // 22.45 cm is the dock half-width including the round covers.
+        // The right-hand outlet also needs room for its attached plug.
+        check("max-level-tray",b,true,std::abs(tray.z-other.z)<1.e-6 &&
+              std::abs(tray.y-first.y)*.5>22.45+maxbank::ac(false).y+4.2);
+        if(face==Face::Roof || face==Face::Rear)
+            for(double x:{-14.,14.})
+            {
+                const auto foot=b.maxDockAt(x,0.,-maxbank::clearance(b.inclination(face),x));
+                check("max-level-feet",b,true,std::abs(foot.z-b.house().roofZ(foot.x))<1.e-6);
+            }
+    }
 }
 void transaction()
 {
@@ -157,6 +215,7 @@ int main()
     buildings();
     wallsAndNeighbours();
     roofAndGround();
+    maxPowerDock();
     transaction();
     std::printf("YardClearance %d/%d (%.2f%%)\n",passed,checks,100.*passed/checks);
     return passed==checks?0:1;

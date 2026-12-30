@@ -107,14 +107,15 @@ struct FPanelPlanFrame
         Result={B.panelFace(I),B.panelVertical(I)?P.Z:P.X,P.Y};
         return Limits.inside(Result);
     }
-    int Hit(const solar::Build& B,const solar::UpgradeOffer& O,double X,double Y) const
+    int Hit(const solar::Build& B,const solar::UpgradeOffer& O,double X,double Y,bool Installed=false) const
     {
         using namespace solarpaint;
         const auto R=Ray(X,Y);
         int Best=-1;
         double Near=1.e7;
-        for(int K=0;K<O.quantity;++K){
-            const int I=O.panels+K;
+        for(int K=0;K<(Installed?B.count:O.quantity);++K){
+            const int I=Installed?K:O.panels+K;
+            if(Installed && B.panelSite(I)!=O.site) continue;
             const auto N=P(B.normal(I)),Center=P(B.center(I));
             const double Dot=FVector::DotProduct(R,N);
             if(std::abs(Dot)<.001)continue;
@@ -130,9 +131,19 @@ struct FPanelPlanFrame
     }
 };
 
-static bool DraftLayout(const solar::Game& G,solar::Build& View,solar::UpgradeOffer& O)
+static bool DraftLayout(const ASolarPawn& Pawn,solar::Build& View,solar::UpgradeOffer& O)
 {
+    const auto& G=Pawn.Session;
     if(G.upgrade.phase!=solar::UpgradePhase::Idle)return false;
+    if(Pawn.UpgradePlan==solar::movePanelScreen)
+    {
+        View=G.movePreview();
+        O.panels=Pawn.UpgradePanelSlot;
+        if(O.panels<0 || O.panels>=View.count) return false;
+        O.quantity=1;
+        O.site=View.panelSite(O.panels);
+        return true;
+    }
     O=G.panelOffer(G.panelQuantity());
     if(!O.valid() || O.panels!=G.cfg.count || !solar::retrofit::panelPreview(View,O))return false;
     return O.panels+O.quantity==View.count;
@@ -166,14 +177,14 @@ void ReservedAreas(const solar::Build& B)
     }
 }
 
-void PanelPlan(const solar::Build& B,const solar::UpgradeOffer& O,int Slot,bool Review,bool Failed)
+void PanelPlan(const solar::Build& B,const solar::UpgradeOffer& O,int Slot,bool Review,bool Failed,bool Installed=false)
 {
     using namespace solarpaint;
     ReservedAreas(B);
     constexpr int Coral=0xff4a34;
     const int Active=O.panels+std::clamp(Slot,0,O.quantity-1);
     const int Accent=Failed?Coral:Gold;
-    if(B.groupedPV()){
+    if(!Installed && B.groupedPV()){
         // Existing panels may now share a branch with the new ones. Draw
         // their updated short leads and the four trunk routes only once.
         const int Input=B.lines[Active].port%4;
@@ -209,13 +220,15 @@ void PanelPlan(const solar::Build& B,const solar::UpgradeOffer& O,int Slot,bool 
         const bool Focus=I==Active && !Review;
         const auto N=P(B.normal(I)),U=P(B.upAxis(I)),V=P(B.sideAxis(I));
         const double H=B.panelHeight(I)*.5,W=B.panelWidth(I)*.5;
-        Mount(B,I);
-        Module(B,I);
-        for(auto Step:{solar::Step::Bolts,solar::Step::Clamp,solar::Step::WallAnchor,solar::Step::Brace}){
-            if((Step==solar::Step::WallAnchor || Step==solar::Step::Brace) && B.panelSite(I)!=solar::Site::Wall)continue;
-            for(int J=0;J<B.joints(I,Step);++J)Fastener(B,I,J,Step,true);
+        if(!Installed){
+            Mount(B,I);
+            Module(B,I);
+            for(auto Step:{solar::Step::Bolts,solar::Step::Clamp,solar::Step::WallAnchor,solar::Step::Brace}){
+                if((Step==solar::Step::WallAnchor || Step==solar::Step::Brace) && B.panelSite(I)!=solar::Site::Wall)continue;
+                for(int J=0;J<B.joints(I,Step);++J)Fastener(B,I,J,Step,true);
+            }
+            Harness(B,I,Focus || Review,true,0.,false,true);
         }
-        Harness(B,I,Focus || Review,true,0.,false,true);
         auto Edge=[&](double X,double Y){return P(B.local(I,X,Y,4.2));};
         const int Ink=Focus?Accent:Mint;
         for(double S:{-1.,1.}){

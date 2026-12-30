@@ -1,0 +1,26 @@
+id,device,kind,scan,delivered,interval,basis,source,note
+hms800,Hoymiles HMS-800-2WB (HiFlow),microinverter,optional,not stated,not stated,manual,https://www.offgridtec.com/media/product_attachements/Hoymiles_HMS_4WB_User_Manual.pdf,"Manual of the WB series, 5.3.1: readings fluctuate briefly ""when global MPPT is enabled"". Test of the HF-800-WB: global MPPT can be switched on, sweeps the whole curve at regular intervals (https://www.smartzone.de/hoymiles-hf-800-wb-test/)."
+hms1600,Hoymiles HMS-1600-4WB,microinverter,optional,not stated,not stated,manual,https://www.offgridtec.com/media/product_attachements/Hoymiles_HMS_4WB_User_Manual.pdf,"4 MPPT, one input each, 16-60 V. Same note on global MPPT."
+hms2000,Hoymiles HMS-2000-4WB,microinverter,optional,not stated,not stated,manual,https://www.offgridtec.com/media/product_attachements/Hoymiles_HMS_4WB_User_Manual.pdf,"Same manual. The older HMS-1600-4T without W/B: two users report a local tracker only, firmware 2.00.04 made no difference (https://akkudoktor.net/t/hoymiles-hms-1600-4t-haben-keine-globalen-mppt-scan/38844)."
+hb4020x,Hoymiles HiBattery 4020 X,plug-in storage,optional,not stated,not stated,brand,https://www.hoymiles.com/uploadfile/1/202607/b4a49b26c0.pdf,"No statement for the unit. Brand: the HiFlow Pro manual carries the same note on global MPPT."
+hb4020ac,Hoymiles HiBattery 4020 AC,AC storage with paired microinverter,optional,not stated,not stated,brand,https://www.offgridtec.com/media/product_attachements/Hoymiles_HMS_4WB_User_Manual.pdf,"The modules stay on the paired Hoymiles microinverter."
+hit10lg3,HiT 10 kW hybrid,hybrid string inverter,optional,not stated,not stated,group,,"No statement found. Class: string and hybrid inverters offer a sweep of the curve (Huawei, SMA ShadeFix, Solis multi-peak scanning)."
+hit12lg3,HiT 12 kW hybrid,hybrid string inverter,optional,not stated,not stated,group,,Same as hit10lg3.
+hit15lg3,HiT 15 kW hybrid,hybrid string inverter,optional,not stated,not stated,group,,Same as hit10lg3.
+hit20lg3,HiT 20 kW hybrid,hybrid string inverter,optional,not stated,not stated,group,,Same as hit10lg3.
+hit-unassigned,HiT hybrid (other sizes),hybrid string inverter,optional,not stated,not stated,group,,Same as hit10lg3.
+sun2000map0,Huawei SUN2000-5..12K-MAP0,hybrid string inverter,optional,off on the reported unit,set in minutes,user report,https://community.homey.app/t/mppt-scanning-on-huawei-sun2000-modbus-42054-42055/157405,"Register 42054 MPPT multi-peak scanning, 42055 scanning interval in minutes. One owner found it disabled as delivered."
+sun2000mb0,Huawei SUN2000-12..25K-MB0,hybrid string inverter,optional,off on the reported unit,set in minutes,brand,https://community.homey.app/t/mppt-scanning-on-huawei-sun2000-modbus-42054-42055/157405,Same registers across the SUN2000 family.
+luna7s1,Huawei LUNA2000-7-S1,battery on a SUN2000,optional,,,brand,,The modules are on the SUN2000.
+luna14s1,Huawei LUNA2000-14-S1,battery on a SUN2000,optional,,,brand,,The modules are on the SUN2000.
+luna21s1,Huawei LUNA2000-21-S1,battery on a SUN2000,optional,,,brand,,The modules are on the SUN2000.
+sb3pro,Anker SOLIX Solarbank 3 E2700 Pro,plug-in storage,none,,,group,https://akkudoktor.net/t/globalscan-fuer-modulwechselrichter/39471,"No statement by Anker found, the manual pages and tests read do not mention a sweep. Class: a forum regular states that module inverters usually lack a global scan and that it cannot be added later (25 June 2026)."
+sb4pro,Anker SOLIX Solarbank 4 E5000 Pro,plug-in storage,none,,,group,https://akkudoktor.net/t/globalscan-fuer-modulwechselrichter/39471,Same as sb3pro.
+sbmax,Anker SOLIX Solarbank MAX,plug-in storage,none,,,group,https://akkudoktor.net/t/globalscan-fuer-modulwechselrichter/39471,Same as sb3pro.
+sf800pro2,Zendure SolarFlow 800 Pro 2,plug-in storage,none,,,group,https://akkudoktor.net/t/globalscan-fuer-modulwechselrichter/39471,No statement by Zendure found. Class as sb3pro.
+sf2400pro,Zendure SolarFlow 2400 Pro,plug-in storage,none,,,group,https://akkudoktor.net/t/globalscan-fuer-modulwechselrichter/39471,No statement by Zendure found. Class as sb3pro.
+streamultra,EcoFlow STREAM Ultra,plug-in storage,none,,,group,https://manuals.ecoflow.com/eu/product/stream-pro-and-ultra?lang=de_DE,"The manual lists 4 MPPT, 15-60 V, and no sweep or shading function. Class as sb3pro."
+stream5000,EcoFlow STREAM 5000,plug-in storage,none,,,brand,https://manuals.ecoflow.com/eu/product/stream-pro-and-ultra?lang=de_DE,Same family as STREAM Ultra.
+sxt500,SunEnergyXT 500,plug-in storage,none,,,group,https://akkudoktor.net/t/globalscan-fuer-modulwechselrichter/39471,Not searched in detail. Class as sb3pro.
+sxt500pro,SunEnergyXT 500 PRO,plug-in storage,none,,,group,https://akkudoktor.net/t/globalscan-fuer-modulwechselrichter/39471,Not searched in detail. Class as sb3pro.
+bdm600x,NEP BDM-600X,microinverter,none,,,group,https://akkudoktor.net/t/globalscan-fuer-modulwechselrichter/39471,"Data sheet found, no sweep named. Class: module inverters usually lack it."

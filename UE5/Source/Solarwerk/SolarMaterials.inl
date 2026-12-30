@@ -22,7 +22,7 @@ inline const TCHAR* visit(const solarfront::SiteLinks& Links,float X,float Y,boo
 inline bool available(const ASolarPawn& P)
 {
     const auto& G=P.Session;
-    if(P.AppView!=6 || P.UpgradeComparing || P.TigoConfirm || G.replacement.active ||
+    if(P.AppView!=6 || P.UpgradeComparing || P.UpgradeGuide || P.TigoConfirm || G.replacement.active ||
        G.upgrade.phase!=solar::UpgradePhase::Idle || P.UpgradePlan==solarupgrade::placement::screen) return false;
     if(P.UpgradePlan==solarupgrade::catalog::tigo)
     {
@@ -48,7 +48,13 @@ const solarfront::SiteLinks* ASolarPawn::VisibleSiteLinks() const
     if((!SiteEnabled() && !PreviewSites) || Paused || SettingsOpen || MaterialsOpen || StartTime.open || RadioList ||
        ArrayReveal>0. || G.houseEdit.active || G.houseEdit.tools.outlet.active || PlanHelp ||
        G.acView() || G.meterPending() || G.cablePending() || AppView==8 || AppView==9) return nullptr;
-    if(G.step==solar::Step::Select) return Front==Page::Home?&homeLinks:nullptr;
+    if(G.step==solar::Step::Select)
+    {
+        if(Front!=Page::Home) return nullptr;
+        if(!homeLayout.modern) return &homeLinks;
+        homeLinksLive.quote=homeLayout.quote;
+        return &homeLinksLive;
+    }
     if(Life.active) return solarmaterials::available(*this)?&upgradeLinks:nullptr;
     if(!G.paid && G.editing && G.stage==solar::Stage::BuildPlan) return &planLinks;
     if(!G.paid && !G.editing && G.stage==solar::Stage::Order) return &orderLinks;
@@ -75,7 +81,7 @@ void ASolarPawn::ExportMaterials(int Offer,int Optimizer)
     MaterialsOpen=true;
     MaterialsFile.Reset();
     MaterialsStatus.Reset();
-    const auto Data=solar::report::materials(Session,Life,Offer,Optimizer);
+    const auto Data=solar::report::materials(Session,Life,Offer,Optimizer,Settings.language);
     if(Data.empty())
     {
         MaterialsStatus=TEXT("Bitte die Auswahl und den Montageplatz prüfen und dann erneut exportieren.");
@@ -151,8 +157,10 @@ void ASolarHUD::MaterialsPanel(const ASolarPawn& P)
     auto Button=[&](solarfront::Rect R,const TCHAR* Caption,bool Main=false)
     { Chip(R.x,R.y,R.w,R.h,Caption,Main,false); };
     Box(0,0,1440,810,Dim);
-    Round(285,161,870,Links?485.f:293.f,16,Ink);
-    Typeface(323,193,Saved?TEXT("Materialliste gespeichert"):TEXT("Keine Materialliste verfügbar"),34,Snow,796,false,1);
+    // Dialog in the card language of the art direction.
+    Round(285,169,870,Links?485.f:293.f,30,rgb(0x1e3c5a,.14f));
+    Round(285,161,870,Links?485.f:293.f,28,rgb(0xffffff));
+    DrawFace(323,191,Local(Saved?TEXT("Materialliste gespeichert"):TEXT("Keine Materialliste verfügbar")),36,Snow,796,false,3);
     if(Saved)
     {
         Typeface(323,251,FString(TEXT("Saved/Berichte/"))+FPaths::GetCleanFilename(P.MaterialsFile),20,Mint,796,false,1);
@@ -174,17 +182,17 @@ void ASolarHUD::MaterialsPanel(const ASolarPawn& P)
         const auto Products=solarmaterials::products::current(P);
         if(Products.count)
         {
-            Round(285,634,870,Products.count>2?126.f:75.f,16,Ink);
+            Round(285,634,870,Products.count>2?126.f:75.f,26,rgb(0xffffff));
             for(int I=0;I<Products.count;++I)
             {
                 const auto R=Products.button(I);
-                Round(R.x,R.y,R.w,R.h,8,Teal);
-                Hover(R.x,R.y,R.w,R.h,8);
+                Round(R.x,R.y,R.w,R.h,FMath::Min(R.h*.36f,16.f),Teal);
+                Hover(R.x,R.y,R.w,R.h,FMath::Min(R.h*.36f,16.f));
                 DrawFace(R.center(),R.mid()-9.5f,Products.items[I]->title,19,Mint,R.w-18,true,1);
             }
         }
     }
 #endif
     if(!P.MaterialsStatus.IsEmpty())
-        Label(323,Links?609.f:Saved?409.f:268.f,P.MaterialsStatus,18,Gold,796);
+        Label(323,Links?609.f:Saved?409.f:268.f,P.MaterialsStatus,18,Mint,796);
 }

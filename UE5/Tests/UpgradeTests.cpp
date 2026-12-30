@@ -1,4 +1,5 @@
 #include "../Source/Solarwerk/SolarModel.h"
+#include "PVLegacyCases.h"
 #include <cassert>
 #include <cstdio>
 
@@ -34,7 +35,7 @@ struct Live
     Life h;
     int paid=0;
     void begin(int unit,int count=2,bool legacy=false,int funds=baseBudget,Site site=Site::Garden,int panel=0,
-               int houseStep=0)
+               int houseStep=0,Anchor mount={})
     {
         g=Game{};
         g.cfg={site,panel,unit,count};
@@ -44,7 +45,17 @@ struct Live
         if(!legacy)
         {
             g.plan(true);
-            assert(g.reviewOrder() && g.approveOrder());
+            if(mount.face!=Face::Auto)
+            {
+                g.cfg.mount=mount;
+                assert(g.cfg.layoutOK() && g.cfg.acLeadsFit(g.cfg.outletAnchor()));
+            }
+            if(pvlegacy::overCurrent(g.cfg))
+            {
+                pvlegacy::reviewOld(g);
+                pvlegacy::deliverOld(g);
+            }
+            else assert(g.reviewOrder() && g.approveOrder());
             g.stage=Stage::Work; // skip original delivery and installation
         }
         g.step=Step::Finish;
@@ -100,7 +111,12 @@ struct Live
             assert(!g.orderUpgrade(index) && n==u.orders);
             assert(g.confirmPanelPlan() && g.panelPlanConfirmed());
         }
-        assert(g.orderUpgrade(index) && u.offer==q && u.phase==Phase::Mail);
+        if(q.addPanel() && initial.panel==0 && !initial.directStations && initial.stationCount()==1 &&
+           ((Sun500::supports(unit) && initial.count+q.quantity>4) ||
+            ((unit==4 || unit==16) && initial.count+q.quantity>8)))
+            pvlegacy::mailOld(g,index);
+        else assert(g.orderUpgrade(index));
+        assert(u.offer==q && u.phase==Phase::Mail);
         assert(!g.editPanelPlan() && !g.movePanel(0,0.,1.));
         assert(!g.setPanelQuantity(1));
         assert(g.beginUpgrade() && !g.orderUpgrade(index));
@@ -219,9 +235,28 @@ void exchanges()
         if(id==0 && Sun500::supports(to)){ assert(l.find(to)<0); continue; }
         const int i=l.find(to);
         const auto q=g.upgradeOffer(i);
-        assert(q.creditCents==(id==0?6950:id==1?11450:12450));
-        assert(q.dueCents==devicePrices[to]-q.creditCents && q.connections()==g.cfg.count);
+        assert(q.creditCents==(id==0?5250:id==1?10950:12450));
+        assert(q.dueCents==devicePrices[to]+meterprice::exchange(q).extra-q.creditCents && q.connections()==g.cfg.count);
         assert(q.pallet()==(to==4 || to==5 || to==16 || Sun500::supports(to)));
+        if(to==7)
+        {
+            const int cash=g.balanceCents;
+            auto atCurrent=g.cfg;
+            atCurrent.unit=to;
+            const auto lead=atCurrent.acLead(atCurrent.outletAnchor());
+            assert(lead.state==aclead::State::Unavailable && lead.allowed() && !lead.cents && !q.cableCents);
+            assert(g.replacementFits(i,&l.h) && g.balanceCents==cash);
+            assert(g.beginReplacement(i,&l.h));
+            assert(g.replacementQuote()==q);
+            // A legal ground location can still be beyond the 15 m limit.
+            const Anchor far{Face::Ground,-660.,440.};
+            atCurrent.mount=far;
+            assert(atCurrent.layoutOK() && atCurrent.acLead(atCurrent.outletAnchor()).state==aclead::State::TooLong);
+            assert(!g.moveReplacement(far,&l.h) && !g.confirmReplacement(&l.h) && g.balanceCents==cash);
+            assert(g.moveReplacement({Face::Ground,g.cfg.house().front-65.,-460.},&l.h));
+            assert(g.replacement.draft.acLead(g.cfg.outletAnchor()).state==aclead::State::Supplied);
+            assert(g.confirmReplacement(&l.h));
+        }
         l.complete(i);
         assert(g.cfg.unit==to && g.receipt.unit==id && g.cfg.storage()==batteryWh[to]);
         assert(l.h.stored==0. && g.cfg.inputs()==4);
@@ -251,7 +286,11 @@ void packs()
     auto& g=l.g;
     for(int unit:{2,3,4,5,6,7,16,22,23,24}) for(int pack=0;pack<storagePackCount;++pack)
     {
-        l.begin(unit,Sun500::supports(unit)?4:2);
+        // Stack every pack with the close socket. Also exercise the full
+        // stack crossing the 3 m threshold without purchasing an accessory.
+        const bool zendure=unit==3 || unit==23;
+        const Anchor head=zendure?Anchor{Face::Ground,649.,-440.}:Anchor{};
+        l.begin(unit,Sun500::supports(unit)?4:2,false,baseBudget,Site::Garden,0,0,head);
         const int limit=stackLimit(unit,pack);
         assert((l.find(unit,pack)>=0)==(limit>0));
         if(!limit) continue;
@@ -260,7 +299,12 @@ void packs()
         {
             const int i=l.find(unit,pack);
             const auto q=g.upgradeOffer(i);
-            assert(q.priceCents==storagePacks[pack].cents && q.connections()==1);
+            auto enlarged=g.cfg;
+            enlarged.pack=pack; enlarged.packs=k;
+            const auto accessory=enlarged.acLead(enlarged.outletAnchor(),retrofit::owns15(g));
+            if(zendure) assert(accessory.cm<=300. && accessory.state==aclead::State::Supplied && !accessory.cents);
+            assert(accessory.allowed() && q.cableCents==accessory.cents);
+            assert(q.priceCents==storagePacks[pack].cents+accessory.cents && q.connections()==1);
             assert(q.pallet()==(pack==2 || pack==4 || pack==5 || pack==6));
             l.complete(i);
             assert(g.cfg.pack==pack && g.cfg.packs==k && l.h.stored==1500.);
@@ -272,11 +316,32 @@ void packs()
         assert(l.find(unit,pack)<0);
         const double original=l.h.stored;
         const auto start=l.h.total;
+        const double accepted=l.h.acceptedWh, withdrawn=l.h.withdrawnWh;
         l.h.advance(g.cfg,Policy::Self,48.);
         const auto& t=l.h.total;
-        nearValue(l.h.stored,original+1000.*((t.charge-start.charge)*.95-(t.discharge-start.discharge)/.95));
+        nearValue(l.h.stored,original+(l.h.acceptedWh-accepted)-(l.h.withdrawnWh-withdrawn));
+        assert(l.h.acceptedWh-accepted<=1000.*(t.charge-start.charge)+1.e-7);
+        assert(l.h.withdrawnWh-withdrawn+1.e-7>=1000.*(t.discharge-start.discharge));
         nearValue(t.load,t.gridIn+t.used+t.unmet);
         nearValue(t.pv+t.discharge,t.used+t.charge+t.gridOut);
+        if(zendure)
+        {
+            l.begin(unit);
+            const auto startLead=g.cfg.acLead(g.cfg.outletAnchor());
+            assert(startLead.state==aclead::State::Supplied);
+            const int i=l.find(unit,pack);
+            const int before=g.balanceCents;
+            assert(g.setUpgradePacks(i,pack,limit));
+            const auto full=g.upgradeOffer(i);
+            Build preview;
+            assert(g.previewUpgrade(full,preview));
+            const auto raised=preview.acLead(preview.outletAnchor());
+            assert(raised.state==aclead::State::Unavailable && raised.allowed() && raised.cm>300. && raised.cm<=1500.);
+            assert(!raised.cents && !raised.number() && !full.cableCents && !full.bought15());
+            assert(full.dueCents==limit*storagePacks[pack].cents);
+            l.complete(i);
+            assert(g.balanceCents==before-full.dueCents && g.cfg.packs==limit);
+        }
     }
 }
 void pairs()
@@ -512,6 +577,14 @@ void panels()
     // socket free. Do not duplicate its neighbour or rewrite existing leads.
     l.begin(2,2);
     g.cfg.switchPort(0,3);
+    // The test changes a commissioned lead directly. Refresh the household
+    // as a real wiring commit does before ordering the next panel.
+    assert(!l.h.currentBuild(g.cfg));
+    const auto recorded=l.h.total.pv;
+    l.h.applyEnvironment(g.cfg);
+    assert(l.h.currentBuild(g.cfg) && l.h.total.pv==recorded);
+    const auto route=g.cfg.spec().inputs;
+    assert(route.tracker(route.channel[0])==3);
     g.refreshPanelOffer();
     assert(g.upgradeOffer(l.panelIndex()).linePort==0);
     l.complete(l.panelIndex());
@@ -702,6 +775,15 @@ void groupedPanels()
     for(int unit:{20,21})
     {
         l.begin(unit,32,false,baseBudget,Site::Flat);
+        // 33 panels produce four strings. No pairing can put equal
+        // lengths on both trackers. Reject before charging the customer.
+        const int funds=g.balanceCents;
+        assert(g.setPanelQuantity(1) && g.confirmPanelPlan());
+        auto bad=b;
+        assert(retrofit::prepare(bad,g.panelOffer(1)));
+        assert(pvplan::plan(bad).unsafe() && !g.orderUpgrade(0));
+        assert(g.balanceCents==funds && !g.upgrade.orders && b.count==32);
+        assert(g.editPanelPlan());
         assert(b.huawei() && b.acLimitW()==15000. && b.pvLimitW()==22500.);
         assert(g.upgradeCount()==1 && g.panelLimit()==8 && g.setPanelQuantity(8));
         assert(g.panelOffer(8).spareWp==2500 && g.panelOffer(8).spareInputs==0);
@@ -1051,12 +1133,11 @@ void positionedSwap()
         if(cm>g.receipt.schedule.cutCm[i]+1.e-7) cuts[runs++]=cm;
         assert((preview.center(i)-g.cfg.center(i)).size()==0.);
     }
-    const auto ac=preview.acHalfMetres(preview.outletAnchor());
-    const auto oldAC=g.cfg.acHalfMetres(g.cfg.outletAnchor());
-    assert(moved.acHalfMetres==ac && moved.acCents==(ac>oldAC?50*ac:0));
+    const auto ac=preview.acLead(preview.outletAnchor(),retrofit::owns15(g));
+    assert(ac.allowed() && moved.acCents==ac.cents && moved.acHalfMetres==(ac.cents?30:0));
     assert(moved.newRuns==runs && moved.cableCents==moved.acCents+
            (runs?cablePlan(cuts,runs).cents+2*runs*mc4Pair:0));
-    assert(moved.dueCents==standard.dueCents+moved.cableCents && moved.creditCents==standard.creditCents);
+    assert(moved.dueCents==standard.dueCents-standard.cableCents+moved.cableCents && moved.creditCents==standard.creditCents);
     nearValue(moved.cableCm,preview.wireLength());
     assert(g.confirmReplacement(&h) && g.upgradeOffer(choice)==moved && !g.replacement.active);
     assert(g.beginReplacement(choice,&h) && g.replacementQuote()==moved);
@@ -1151,12 +1232,13 @@ void bundledPacks()
     }
 
     l.begin(2);
-    const int cost=l.paid+5*bp.cents;
+    const int cost=l.paid+5*bp.cents+aclead::item10108;
     for(int funds:{cost-1,cost})
     {
         l.begin(2,2,false,funds);
         const int i=l.find(2,1);
         assert(g.setUpgradePacks(i,1,5) && g.previewUpgrade(g.upgradeOffer(i),preview));
+        assert(g.upgradeOffer(i).bought15());
         if(funds<cost)
             assert(!g.orderUpgrade(i) && !g.upgrade.orders && g.balanceCents==funds-l.paid && !g.cfg.packs);
         else { l.complete(i); assert(!g.balanceCents && g.cfg.packs==5); }

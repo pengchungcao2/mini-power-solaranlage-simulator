@@ -1,4 +1,7 @@
 #include "SolarEconomics.h"
+#include "SolarGridCharging.h"
+#include "SolarTariffPlan.h"
+#include "SolarPVStatus.h"
 #include "Async/Async.h"
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +15,7 @@ namespace solarreturns
 using solar::economics::Cache;
 using solar::economics::Report;
 using solar::economics::Delta;
-enum class Kind { Plan, Household, Retrofit, Optimizer, Load };
+enum class Kind { Plan, Household, Retrofit, Optimizer, Load, GridCharging, Auxiliary };
 struct Selection
 {
     explicit Selection(Kind K):Type(K) {}
@@ -22,11 +25,29 @@ struct Selection
     solar::Life::Appliance App{};
     int Slot=-1;
     bool Exact=false;
+    solar::gridcharge::Window Interval{};
+    bool Temperature=solar::storagecycle::temperatureEnabled();
 };
 struct Estimate
 {
     Report Totals{};
     Delta Change{};
+    solar::pvplan::Plan Inputs{};
+    solar::energy::InputYear Loss{};
+    bool CheckInputs=false;
+    solar::gridcharge::Comparison Charging{};
+
+    // Run on the same worker as the household forecast. The selected
+    // cable is not a cache key; selecting another panel reuses these totals.
+    void Check(const solar::Build& B,solar::Policy Policy,const solar::Game* Study=nullptr)
+    {
+        if(B.park()) return;
+        CheckInputs=true;
+        auto Spec=B.spec();
+        if(Study && Study->studyMode()) Spec.inputs=Study->inputPlan();
+        Inputs=Spec.inputs;
+        if(!Inputs.unsafe()) Loss=solar::energy::inputYear(Spec,B.column(Policy));
+    }
 };
 
 struct Snapshot
@@ -35,6 +56,7 @@ struct Snapshot
     solar::Life L;
     Selection Q;
     std::uint64_t Revision;
+    unsigned PowerVersion=solar::powercontrol::revision();
     // Exclude the lazy annual cache. Other views can populate it while
     // the same layout is still being displayed.
     unsigned char LayoutBytes[offsetof(solar::Build,cache)]{};
@@ -54,13 +76,16 @@ struct Snapshot
     }
     bool Matches(const ASolarPawn& P,const Selection& In) const
     {
+        if(PowerVersion!=solar::powercontrol::revision()) return false;
         const auto& Game=P.Session;
         if(Q.Type!=In.Type || G.stage!=Game.stage || G.finished()!=Game.finished() || G.paid!=Game.paid || G.budgetCents!=Game.budgetCents ||
            G.balanceCents!=Game.balanceCents || G.receipt.total!=Game.receipt.total ||
            G.upgrade.spentCents!=Game.upgrade.spentCents || G.settledPolicy!=Game.settledPolicy ||
            std::memcmp(LayoutBytes,&Game.cfg,sizeof(LayoutBytes))!=0) return false;
-        if(Q.Type==Kind::Plan) return solar::Life::samePlanLoads(G.cfg,Game.cfg);
-        if(Q.Type==Kind::Retrofit && !(Q.Offer==In.Offer)) return false;
+        if(Q.Type==Kind::Plan)
+            return G.studyMode()==Game.studyMode() && G.meter.policy==Game.meter.policy && solar::Life::samePlanLoads(G.cfg,Game.cfg);
+        if(Q.Type==Kind::GridCharging && (Q.Interval!=In.Interval || Q.Temperature!=In.Temperature)) return false;
+        if((Q.Type==Kind::Retrofit || Q.Type==Kind::Auxiliary) && !(Q.Offer==In.Offer)) return false;
         if(Q.Type==Kind::Optimizer && (Q.Tigo.mask!=In.Tigo.mask || Q.Tigo.priceCents!=In.Tigo.priceCents)) return false;
         if(Q.Type==Kind::Load && (Q.Slot!=In.Slot || !SameDevice(Q.App,In.App))) return false;
         const auto& Home=P.Life;
@@ -79,6 +104,7 @@ struct Snapshot
         switch(Q.Type)
         {
             case Kind::Plan:
+                E.Check(G.cfg,G.finished()?G.settledPolicy:G.meter.policy,&G);
                 if(G.finished() || G.paid)
                     E.Totals=Model.projection(G.cfg,G.finished()?G.settledPolicy:solar::Policy::Self);
                 else
@@ -86,7 +112,38 @@ struct Snapshot
                         G.receipt:solar::quote(G.cfg,G.budgetCents));
                 break;
             case Kind::Household: E.Totals=Model.live(G,G.settledPolicy,L);break;
-            case Kind::Retrofit: E.Change=Model.upgrade(G,G.settledPolicy,L,Q.Offer);break;
+            case Kind::Auxiliary:
+            {
+                auto Next=G.cfg;
+                solar::auxiliary::configure(Next,Q.Offer);
+                const auto Mode=!G.cfg.totalStorage() && Next.totalStorage()>0.?solar::Policy::Self:G.settledPolicy;
+                E.Change=Model.auxiliary(G,Mode,L,Next,Q.Offer.dueCents);
+                break;
+            }
+            case Kind::GridCharging:
+            {
+                if(!G.cfg.powerDock())
+                {
+                    E.Charging=solar::gridcharge::annual(G.cfg,L,Q.Interval);
+                    break;
+                }
+                // A Dock's available heads and their efficiencies change with SOC.
+                // Use the lab's hourly replay, not the single-head evening bids.
+                const auto Year=solar::tariff::annual(G.cfg,L,solar::tariff::Plan::Awattar,Q.Interval);
+                E.Charging.valid=Year.valid && Year.supported;
+                E.Charging.window=Q.Interval;
+                E.Charging.count=E.Charging.valid?solar::tariff::strategyCount:0;
+                for(int I=0;I<E.Charging.count;++I) E.Charging.rows[I]=Year.rows[I].energy;
+                break;
+            }
+            case Kind::Retrofit:
+            {
+                solar::Build Next;
+                if(G.previewUpgrade(Q.Offer,Next) && solar::pvplan::plan(Next)!=solar::pvplan::plan(G.cfg))
+                    E.Check(Next,G.settledPolicy);
+                E.Change=Model.upgrade(G,G.settledPolicy,L,Q.Offer);
+                break;
+            }
             case Kind::Optimizer: E.Change=Model.tigo(G,G.settledPolicy,L,Q.Tigo);break;
             case Kind::Load: E.Change=Model.appliance(G,G.settledPolicy,L,Q.App,Q.Slot);break;
         }
@@ -118,10 +175,16 @@ inline const Estimate* Read(const ASolarPawn& P,const Selection& Q)
     return nullptr;
 }
 // One cached dispatch for the route, checkout and post-installation chart.
-const Report* PlanningYear(const ASolarPawn& Pawn)
+const Report* PlanningYear(const ASolarPawn& Pawn,const solar::energy::InputYear*& Loss)
 {
     const auto* E=Read(Pawn,Selection(Kind::Plan));
+    Loss=E && E->CheckInputs && E->Loss.reference>0.?&E->Loss:nullptr;
     return E && E->Totals.valid?&E->Totals:nullptr;
+}
+const Report* PlanningYear(const ASolarPawn& Pawn)
+{
+    const solar::energy::InputYear* Ignored=nullptr;
+    return PlanningYear(Pawn,Ignored);
 }
 inline FString Money(double Value,bool Sign=false)
 {
@@ -136,6 +199,13 @@ FString PhoneSavings(const ASolarPawn& Pawn)
     if(!E) return TEXT("Berechnung …");
     if(!E->Totals.valid) return TEXT("Nicht verfügbar");
     return Money(E->Totals.annual);
+}
+const solar::gridcharge::Comparison* GridYear(const ASolarPawn& Pawn)
+{
+    Selection Query(Kind::GridCharging);
+    Query.Interval=Pawn.PhoneUI.interval;
+    const auto* E=Read(Pawn,Query);
+    return E?&E->Charging:nullptr;
 }
 inline FString Duration(double Years)
 {
@@ -157,9 +227,33 @@ void ASolarHUD::InvestmentPreview(const ASolarPawn& Pawn)
     // extends to y=689 on the same 1440 × 810 canvas.
     constexpr float X=545.f,Y=696.f,Width=842.f,Pitch=202.f;
     Round(X,Y,Width,94,15,Ink);
-    Typeface(X+21,Y+8,G.cfg.park()?TEXT("Pro Musterfeld   ·   Simulation"):
-        TEXT("Wirtschaftlichkeit   ·   Simulation"),19,Mint,385,false,1);
-    Label(X+437,Y+9,TEXT("Modellhaushalt   ·   keine Ertragsgarantie"),16,Soft,381);
+    FString Heading=G.cfg.park()?TEXT("Pro Musterfeld   ·   Simulation"):TEXT("Wirtschaftlichkeit   ·   Simulation");
+    FString Note=TEXT("Modellhaushalt   ·   keine Ertragsgarantie");
+    if(E && E->CheckInputs)
+    {
+        const auto& Routes=E->Inputs;
+        const int K=solarpvtext::Focus(Routes);
+        if(Routes.unsafe())
+        {
+            Heading=TEXT("Nicht zulässig · ")+solarpvtext::Advice(Routes,K);
+            Note=solarpvtext::Detail(Routes,K);
+        }
+        else
+        {
+            if(E->Loss.discourage())
+                Heading=TEXT("Nicht empfohlen · ")+solarpvtext::Advice(Routes,K);
+            else if(Routes.limited() || Routes.unknown())
+                Heading=solarpvtext::Detail(Routes,K);
+            if(E->Loss.discourage() || E->Loss.lost()>.001 || Routes.limited())
+            {
+                Note=solarpvtext::Loss(E->Loss);
+                if(E->Loss.discourage()) Note+=TEXT(" · ")+solarpvtext::Detail(Routes,K);
+                else if(Routes.unknown()) Note+=TEXT(" · Daten fehlen");
+            }
+        }
+    }
+    Typeface(X+21,Y+8,Heading,19,Mint,385,false,1);
+    Label(X+437,Y+9,Note,16,Soft,381);
     if(!E || !E->Totals.valid){
         Label(X+21,Y+45,E?TEXT("Bitte die Planung prüfen."):TEXT("Jahreswerte werden berechnet …"),20,Soft,Width-42);
         return;
@@ -169,7 +263,7 @@ void ASolarHUD::InvestmentPreview(const ASolarPawn& Pawn)
         const float OriginX=X+21+Column*Pitch;
         if(Column) Box(OriginX-14,Y+37,1,42,Edge);
         Label(OriginX,Y+34,Caption,17,Soft,Pitch-21);
-        Typeface(OriginX,Y+54,Reading,27,Strong?Gold:Snow,Pitch-22,false,1);
+        Typeface(OriginX,Y+54,Reading,27,Strong?Mint:Snow,Pitch-22,false,1);
     };
     Metric(0,TEXT("Investition"),Money(S.invested));
     Metric(1,TEXT("Erzeugung / Jahr"),Num(S.generated,0)+TEXT(" kWh"));
@@ -187,7 +281,7 @@ void ASolarHUD::InvestmentPanel(const ASolarPawn& Pawn)
     // The global message would cover this caption after exporting a PDF.
     // Reserve its own line in the header without moving the data cards.
     const bool WithNotice=Pawn.NoticeTime>0.f;
-    if(WithNotice) Label(660,184,Pawn.Notice,20,Gold,716);
+    if(WithNotice) Label(660,184,Pawn.Notice,20,Mint,716);
     Label(WithNotice?660.f:772.f,WithNotice?214.f:200.f,
         TEXT("Spielsimulation   ·   Beträge in Euro   ·   I zum Schließen"),18,Soft,598);
     if(!E || !E->Totals.valid){
@@ -211,7 +305,7 @@ void ASolarHUD::InvestmentPanel(const ASolarPawn& Pawn)
     Label(80,268,TEXT("Seit Simulationsbeginn"),22,Mint,579);
     Row(80,311,TEXT("Erstkauf"),Money(R.initial),Snow);
     Row(80,346,TEXT("Nachrüstungen abzüglich Gutschriften"),Money(R.upgrades),Snow);
-    Row(80,381,TEXT("Gesamtinvestition"),Money(R.invested),Gold);
+    Row(80,381,TEXT("Gesamtinvestition"),Money(R.invested),Mint);
     Row(80,416,TEXT("Stromkosten gespart"),Money(Saved),Mint);
     Row(80,451,TEXT("Strom aus dem Netz bezahlt"),Money(Pawn.Life.total.gridCost()),Snow);
     Box(80,489,600,1,Edge);
@@ -252,9 +346,17 @@ void ASolarHUD::UpgradeReturns(const ASolarPawn& Pawn)
        (Pawn.UpgradeSpot>=0 && (!Q.Offer.expansion() || Q.Offer.station!=Pawn.UpgradeSpot)) ||
        (Q.Offer.includesMeter() && !G.replacementFits(Pawn.UpgradeChoice,&Pawn.Life))) return;
     const auto* E=Read(Pawn,Q);
-    Round(369,568,638,126,12,Ink);
+    Round(369,571,638,128,26,rgb(0x1e3c5a,.10f));
+    Round(369,568,638,126,24,Ink);
     const auto R=solarupgrade::catalog::compare;
     Chip(R.x,R.y,R.w,R.h,TEXT("Vergleichen   ·   V"),false,true);
+    if(E && E->CheckInputs && E->Inputs.unsafe())
+    {
+        const int K=solarpvtext::Focus(E->Inputs);
+        Label(389,603,TEXT("Nicht zulässig · ")+solarpvtext::Detail(E->Inputs,K)+TEXT(" · ")+
+              solarpvtext::Advice(E->Inputs,K),21,Soft,595);
+        return;
+    }
     if(!E || !E->Change.valid){
         Label(389,603,E?TEXT("Kein Vergleich für diese Konfiguration."):TEXT("Jahresvergleich wird berechnet …"),21,Soft,595);
         return;
@@ -262,19 +364,25 @@ void ASolarHUD::UpgradeReturns(const ASolarPawn& Pawn)
     const auto& D=E->Change;
     const auto Tone=D.annual<-.005?rgb(0xff9f73):Mint;
     auto Column=[&](float X,const TCHAR* Caption,const FString& Value,const FLinearColor& Tint){
-        Label(X,577,Caption,19,Snow,190,true);
-        Label(X,601,Value,25,Tint,190,true);
+        // Tracked caps over a figure in the display face, as on the cards.
+        FaceTracking=95;
+        DrawFace(X,580,SolarShout(Local(Caption)),13.5f,Soft,190,true,1);
+        FaceTracking=0;
+        DrawFace(X,600,Local(Value),26,Tint,190,true,3);
     };
     Column(477,TEXT("Nettokosten"),Money(D.cost),Snow);
     Column(686,TEXT("Mehrersparnis/Jahr"),Money(D.annual,true),Tone);
-    Column(894,TEXT("Amortisation"),D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Gold);
+    Column(894,TEXT("Amortisation"),D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),Mint);
     Box(390,633,595,1,Edge);
-    Label(477,639,TEXT("Vorher gespart/Jahr"),18,Soft,190,true);
-    Label(686,639,TEXT("Nachher gespart/Jahr"),18,Soft,190,true);
-    Label(477,662,Money(D.before),23,Snow,190,true);
-    Label(686,662,Money(D.after),23,Mint,190,true);
+    const bool WarnLoss=E->CheckInputs && E->Loss.discourage();
+    const int K=solarpvtext::Focus(E->Inputs);
+    Label(477,639,WarnLoss?TEXT("Nicht empfohlen"):TEXT("Vorher gespart/Jahr"),18,Soft,190,true);
+    Label(686,639,WarnLoss?solarpvtext::Advice(E->Inputs,K):FString(TEXT("Nachher gespart/Jahr")),18,Soft,190,true);
+    Label(477,662,WarnLoss?solarpvtext::Detail(E->Inputs,K):Money(D.before),23,Snow,190,true);
+    Label(686,662,WarnLoss?solarpvtext::Loss(E->Loss):Money(D.after),23,Mint,190,true);
 }
 
+#include "SolarLabControls.h"
 #include "SolarUpgradeComparison.inl"
 
 void ASolarHUD::OptimizerReturns(const ASolarPawn& Pawn,const solar::TigoOffer& Offer)
@@ -292,7 +400,7 @@ void ASolarHUD::OptimizerReturns(const ASolarPawn& Pawn,const solar::TigoOffer& 
     Label(985,460,TEXT("Mehrersparnis/Jahr"),19,Soft,189);
     Label(1280,458,Money(D.annual,true),23,D.annual<-.005?rgb(0xff9f73):Mint,191,true);
     Label(985,488,TEXT("Amortisation Tigo"),19,Soft,189);
-    Label(1280,486,D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),23,Gold,191,true);
+    Label(1280,486,D.years<0.?FString(TEXT("Nicht erreicht")):Duration(D.years),23,Mint,191,true);
 }
 
 void ASolarHUD::ApplianceReturns(const ASolarPawn& Pawn)
@@ -324,6 +432,6 @@ void ASolarHUD::ApplianceReturns(const ASolarPawn& Pawn)
     };
     Row(599,TEXT("Verbrauch"),(D.loadDelta>=.05?FString(TEXT("+")):FString())+Num(D.loadDelta,1)+TEXT(" kWh"),Snow);
     Row(623,TEXT("PV-Ersparnis"),Money(D.annual,true),Snow);
-    Row(647,TEXT("Stromrechnung"),Money(D.billDelta,true),D.billDelta>0.?Gold:Mint);
+    Row(647,TEXT("Stromrechnung"),Money(D.billDelta,true),D.billDelta>0.?Mint:Mint);
     Label(45,675,TEXT("Ohne Kaufpreis des Geräts"),15,Soft,245);
 }

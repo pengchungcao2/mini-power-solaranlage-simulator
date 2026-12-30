@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SolarDesign.h"
+#include "SolarACLead.h"
 #include "SolarMeterChoice.h"
 #include <vector>
 
@@ -52,8 +53,12 @@ inline constexpr Interconnect interconnects[]={
 // https://www.ankersolix.com/de/products/a17c5-multisystem
 // https://de.ecoflow.com/products/stream-gateway
 // https://de.ecoflow.com/products/stream-parallel-cable
+// One specific storage-only retrofit. The existing 4 Pro keeps its PV
+// inputs. This is neither a reverse pairing nor a new MAX string array.
+constexpr bool maxDockPair(int unit,int peer) { return unit==4 && peer==solarbankMaxUnit; }
 constexpr int connectionFor(int unit,int peer)
 {
+    if(maxDockPair(unit,peer)) return 0;
     if((unit==2 || unit==4) && (peer==2 || peer==4)) return 0;
     if(unit==16 && peer==16) return 1;
     if(unit==7 && peer==7) return 2;
@@ -88,6 +93,18 @@ constexpr int yPairCents(int ways) { return ways==2?990:ways==3?1490:0; }
 // Trade-in is available for a single bare microinverter only. AC coupling
 // keeps every existing inverter, including both heads of a dual-HMS set.
 constexpr bool replaceableHMS(int unit) { return unit==0 || unit==1 || unit==17; }
+namespace retrofit
+{
+// Complete direct-PV kits only. An AC-only battery keeps its microinverter.
+struct Replacement { int unit, grams; };
+inline constexpr Replacement swaps[]={{2,33000},{3,26000},{4,55000},{5,47000},{7,27000},{16,51000},
+                                       {22,58000},{23,27800},{24,58000}};
+constexpr bool storageHead(int id)
+{
+    for(const auto& item:swaps) if(item.unit==id) return true;
+    return false;
+}
+}
 inline constexpr int bdm600x=25,solarbankMaxAC=3;
 constexpr bool acceptsACStore(int unit,int model=solarbankMaxAC)
 {
@@ -117,6 +134,7 @@ constexpr int acStackLimit(int model,int pack)
     return model==solarbankMaxAC && pack==bp7000Pack?maxbank::floorPacks:0;
 }
 inline constexpr int maxACDedicatedW=3500;
+inline constexpr int moveOfferIndex=-2, movePanelScreen=5;
 struct PanelSlot
 {
     double up=0., across=0.;
@@ -151,18 +169,29 @@ struct UpgradeOffer
     int y2=0, y3=0, yCents=0; // New pairs only. yCents is included in cableCents.
     int kits=0, stones=0, straps=0, rails=0, midClamps=0, endClamps=0, roofHooks=0, railJoins=0;
     PanelSlot panelSlots[maxPanelBatch]{};
+    // A separate circuit has no station on the original DC bus. It uses
+    // the same invoice fields and order record as any other addition.
+    bool auxiliary() const { return station==-1 && site==Site::Balcony; }
     bool panelIndex(int i) const { return addPanel() && i>=0 && i<quantity && i<maxPanelBatch; }
     int panelStation(int i) const { return panelIndex(i)?panelSlots[i].station:-1; }
     int panelPort(int i) const { return panelIndex(i)?panelSlots[i].port:-1; }
     int panelLinePort(int i) const { return panelIndex(i)?panelSlots[i].linePort:-1; }
-    bool addPanel() const { return panel>=0; }
-    bool addAC() const { return acStore>=0 && acStore<acStoreCount && !expansion(); }
+    bool addPanel() const { return panel>=0 && !auxiliary(); }
+    // A mounting order for an existing module adds no PV capacity. The
+    // same physical line identifies it even when a string has been split.
+    bool movesPanel() const { return addPanel() && quantity==0; }
+    bool addAC() const { return acStore>=0 && acStore<acStoreCount && !expansion() && !auxiliary(); }
     bool extendAC() const { return acStore==solarbankMaxAC && expansion(); }
     bool expansion() const { return pack>=0; }
     bool pair() const { return dock>=0; }
-    // The existing replacement tour uses includesMeter() as its trade-in
-    // gate. A separate AC branch receives a meter without removing a head.
-    bool includesMeter() const { return replaceableHMS(from) && !addAC() && !addPanel() && !pair() && !expansion() && afterWh>0; }
+    // Both kinds of head exchange include a compatible meter. Only a bare
+    // HMS has a trade-in price. AC swaps never remove the PV head.
+    bool includesMeter() const
+    {
+        return !auxiliary() && (replaceableHMS(from) || retrofit::storageHead(from)) && from!=unit &&
+               !addAC() && !addPanel() && !pair() && !expansion() && afterWh>0;
+    }
+    bool replacesStorage() const { return beforeWh>0 && (includesMeter() || addAC()); }
     bool commissionsMeter() const { return includesMeter() || addAC(); }
     int meterProfile() const { return meterchoice::profile(unit,acStore); }
     meterchoice::Id proposedMeter() const
@@ -173,18 +202,54 @@ struct UpgradeOffer
     int newPack() const { return expansion()?pack:extraPack; }
     int newPacks() const { return expansion()?quantity:extraPacks; }
     bool maxExpansion() const { return unit==solarbankMaxUnit && pack==bp7000Pack && acStore==-1; }
+    // The existing archive only serializes acCents on a relocation or a
+    // MAX DC extension. All other storage orders have no DC reel charge,
+    // so the single cableCents slot already holds the whole accessory.
+    bool bought15() const
+    {
+        if(auxiliary()) return false;
+        if(addPanel() || pair()) return false;
+        return relocated || maxExpansion()?acCents==aclead::item10108:cableCents==aclead::item10108;
+    }
+    bool historicAC() const { return (relocated || maxExpansion()) && acHalfMetres>0 && !bought15(); }
     int packCents() const { return expansion()?priceCents-cableCents:extraCents; }
     int connections() const { return addPanel()?quantity:newDock()?2:pair() || expansion() || addAC()?1:panels; }
     bool pallet() const { return grams>=40000 || dockGrams>=40000; }
     bool valid() const
     {
+        if(pair() && unit==solarbankMaxUnit)
+            return maxDockPair(from,unit) && dock==0 && station==1 && panels>=1 && panels<=12 &&
+                   beforeWh>0 && afterWh>beforeWh && afterWh-beforeWh==7000 && priceCents==dueCents && !creditCents &&
+                   dockCents>0 && priceCents>dockCents && dockGrams>0 && grams>0 && !relocated &&
+                   meterId==meterchoice::Id::Legacy && acStore==-1 && !acStoreOffset &&
+                   panel==-1 && pack==-1 && quantity==1 && !maxPacks && extraPack==-1 && !extraPacks &&
+                   !extraCents && !panelCents && !mountingCents && !freightCents && !cableCents &&
+                   !acHalfMetres && !acCents && !newRuns && !cableCm;
+        if(movesPanel())
+        {
+            const auto& at=panelSlots[0];
+            return unit>=0 && from==unit && beforeWh==afterWh && !pair() && !expansion() && acStore==-1 &&
+                !relocated && !locked && !extraPacks && !newDock() && meterId==meterchoice::Id::Legacy &&
+                !creditCents && !panelCents && !freightCents && !yCents && !grams && panels>0 && watts>0 &&
+                site>=Site::Fence && site<Site::Park && station>=0 && linePort>=0 && port>=0 &&
+                at.linePort==linePort && at.station==station && at.port==port &&
+                at.yaw>=0 && at.yaw<360 && std::abs(at.up)<=5000. && std::abs(at.across)<=5000. &&
+                kits==1 && straps==(site==Site::Fence?12:0) && stones==0 && mountingCents>0 &&
+                cableCm>=0. && cableCm<1.e6 && cableCents>=0 && (cableCm>0.)==(cableCents>0) &&
+                dueCents==priceCents && priceCents==mountingCents+cableCents;
+        }
         if(meterId!=meterchoice::Id::Legacy &&
            (!commissionsMeter() || !meterchoice::allowed(meterProfile(),-1,meterId))) return false;
+        if(bought15() && (acStore!=-1?!aclead::storeRule(acStore).longLead:!aclead::unitRule(unit).longLead)) return false;
+        if(!relocated && !maxExpansion() && !addPanel() &&
+           (acHalfMetres || acCents || (cableCents && !bought15()))) return false;
+        if((relocated || maxExpansion()) && (acHalfMetres<0 || acHalfMetres>100000 || acCents<0 ||
+            acCents>cableCents || (bought15()?acHalfMetres!=30:acCents && acCents!=50*acHalfMetres))) return false;
         if(acStore!=-1)
         {
             if((!addAC() && !extendAC()) || !acceptsACStore(from,acStore) || unit!=from || panels<1 ||
                station || creditCents || relocated || priceCents<=0 || priceCents!=dueCents || grams<=0 ||
-               panel!=-1 || dock!=-1 || dockCents || dockGrams || cableCents || panelCents || mountingCents || freightCents)
+               panel!=-1 || dock!=-1 || dockCents || dockGrams || panelCents || mountingCents || freightCents || cableCents>=priceCents)
                 return false;
             const int limit=acStackLimit(acStore,newPack());
             if(extendAC())
@@ -192,15 +257,14 @@ struct UpgradeOffer
                        !extraPacks && !extraCents && beforeWh>=acStores[acStore].wh &&
                        afterWh>beforeWh && afterWh<=acStores[acStore].wh+limit*storagePacks[pack].wh &&
                        afterWh-quantity*storagePacks[pack].wh==beforeWh;
-            return !beforeWh && quantity==1 && pack==-1 && !maxPacks &&
+            return beforeWh>=0 && quantity==1 && pack==-1 && !maxPacks &&
                    (extraPacks?limit>0:extraPack==-1) && extraPacks>=0 && extraPacks<=limit &&
                    extraCents>=0 && extraCents<priceCents && bool(extraPacks)==bool(extraCents) &&
                    afterWh==acStores[acStore].wh+(extraPacks?extraPacks*storagePacks[extraPack].wh:0);
         }
         if(acStoreOffset) return false;
         if(maxExpansion() && (cableCents<0 || cableCents>=priceCents ||
-           acHalfMetres<0 || acHalfMetres>100000 || acCents<0 || acCents>cableCents ||
-           (acCents && (acHalfMetres<2 || acCents!=50*acHalfMetres)) ||
+           (acCents && acHalfMetres<2) ||
            newRuns<0 || newRuns>maxbank::mppts || bool(newRuns)!=(cableCents>acCents) ||
            (newRuns?!(cableCm>0. && cableCm<=1.e6):cableCm!=0.))) return false;
         if(extraPacks<0 || extraPack< -1 || extraPack>=storagePackCount || extraCents<0 ||
@@ -210,6 +274,9 @@ struct UpgradeOffer
            (extraPacks && extraPack==-1) ||
            (expansion() && (quantity<1 || quantity>stackLimit(unit,pack))) ||
            (!expansion() && !addPanel() && quantity!=1)) return false;
+        if(replacesStorage())
+            return retrofit::storageHead(from) && retrofit::storageHead(unit) && !station && !creditCents &&
+                   priceCents==dueCents && dueCents>0 && grams>0 && panels>0;
         return unit>=0 && dueCents>0 && grams>0 && (addPanel()?
             !pair() && !expansion() && watts>0 && port>=0 && afterWh==beforeWh &&
             quantity>=1 && quantity<=maxPanelBatch && kits==quantity && mountingCents>0 &&
@@ -235,11 +302,13 @@ struct Upgrade
     unsigned int panelSites=0;
     int acStoreOffset=0; // recommended position, recomputed when the layout changes
     int maxACOffset=0; // the wider Max AC has a separate meter post
+    int zendureOffset[2]{}; // different AC sockets, cache slots outside the archive
     UpgradeOffer confirmedPanel{};
     int meterProfile=-1;
     meterchoice::Id selectedMeter=meterchoice::Id::Legacy;
     int packOffer=-1,selectedPack=-1,selectedPacks=0;
     bool ready=false;
+    bool swapCatalog=false; // transient selection, never an archive field
     unsigned int lockedUnits=0; // zero for model-only sessions
     int orders=0, spentCents=0, links=0;
     int tigoCents=0; // included in spentCents; on-site service, no delivery

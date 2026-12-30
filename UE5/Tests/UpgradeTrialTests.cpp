@@ -15,9 +15,10 @@ struct Trial
     TestBench bench;
     economics::Delta expected;
 
-    Trial(int unit,int panels,Site site=Site::Garden)
+    Trial(int unit,int panels,Site site=Site::Garden,bool upstairs=false)
     {
         g.cfg={site,0,unit,panels};
+        if(upstairs) g.cfg.homeStyle=0;
         if(g.cfg.roof()) g.cfg.widthStep=g.cfg.depthStep=1;
         g.cfg.resetPose();
         g.plan(true);
@@ -97,6 +98,50 @@ struct Trial
     }
 };
 
+void movedPanel()
+{
+    Trial t(1,4,Site::Tile,true);
+    auto& g=t.g;
+    const auto at=g.cfg.panelAnchor(0);
+    const int balance=g.balanceCents;
+    const auto other=g.cfg.center(1);
+    assert(!g.moveInstalled(0,at.u,other.y));
+    assert(!g.moveInstalled(0,at.u,10000.) && !g.panelMove.offer.valid());
+    assert(g.moveInstalled(0,at.u,at.v-50.));
+    assert(g.panelMove.offer.movesPanel() && !g.panelMove.offer.panelCents);
+    assert(g.panelMove.offer.mountingCents==mountingPrices[int(Site::Tile)]);
+    assert(!g.moveInstalled(1,at.u,at.v));
+    t.compare(moveOfferIndex);
+    const auto oldQuote=g.panelMove.offer;
+    assert(g.rotateInstalled(0));
+    assert(!g.movePreview().portrait(0) && g.cfg.portrait(0));
+    assert((other-g.movePreview().center(1)).size()<.001);
+    Build next;
+    assert(!g.previewUpgrade(oldQuote,next));
+    t.compare(moveOfferIndex);
+    assert(g.switchInstalled(0,Site::Balcony));
+    const auto order=g.panelMove.offer;
+    assert(order.mountingCents==mountingPrices[int(Site::Balcony)] && !order.panelCents);
+    assert(g.previewUpgrade(order,next));
+    assert(next.panelSite(0)==Site::Balcony && next.retroBalcony());
+    assert(next.center(0).z>next.balconyDeck() && next.center(0).x<next.balconyFront());
+    assert(next.route(0).valid && next.lines[0].port==g.cfg.lines[0].port);
+    assert(!g.rotateInstalled(0) && g.panelMove.offer==order);
+    t.compare(moveOfferIndex);
+    assert(std::abs(t.expected.prior.pv-t.expected.planned.pv)>.01);
+    const auto time=t.home.hour;
+    const auto saved=t.home.total.euro();
+    assert(!g.orderUpgrade(moveOfferIndex));
+    assert(g.commitInstalled(t.home) && !g.commitInstalled(t.home));
+    assert(g.cfg.count==4 && g.cfg.panelSite(0)==Site::Balcony);
+    assert(g.balanceCents==balance-order.dueCents && retrofit::balanced(g));
+    assert(g.upgrade.orders==1 && g.upgrade.history.back()==order);
+    assert(t.home.hour==time && t.home.total.euro()==saved && t.home.currentBuild(g.cfg));
+    assert(g.switchInstalled(0,Site::Tile) && g.commitInstalled(t.home) && !g.cfg.retroBalcony());
+    assert(g.cfg.panelSite(0)==Site::Tile && g.cfg.count==4);
+    std::puts("Existing panel: drag, collision, rotation, balcony, exact price and two-column forecasts OK.");
+}
+
 void movedStorage()
 {
     Trial t(0,2);
@@ -105,7 +150,8 @@ void movedStorage()
     assert(g.setUpgradePacks(choice,2,3) && g.beginReplacement(choice,&t.home));
     assert(g.replacementFloor(Face::OG,&t.home) && g.confirmReplacement(&t.home));
     const auto q=g.upgradeOffer(choice);
-    assert(q.relocated && q.acHalfMetres>0 && q.extraPacks==3);
+    assert(q.relocated && q.acHalfMetres==(q.acCents?30:0) && q.extraPacks==3);
+    assert(q.acCents==g.replacement.draft.acLead(g.replacement.draft.outletAnchor()).cents);
     assert(t.home.trigger(Fault::Heat));
     t.compare(choice);
     auto& b=t.bench;
@@ -166,6 +212,8 @@ void tigo()
 void dcCapture()
 {
     using Sky=energy::Irradiance;
+    // Isolate DC clipping and exact charge-stop timing from temperature limits.
+    storagecycle::setTemperatureEnabled(false);
     Trial t(2,4);
     auto& b=t.g.cfg;
     auto& l=t.home;
@@ -196,7 +244,7 @@ void dcCapture()
     t.g.cancelEnvironment();
     const int choice=t.find(2,1);
     assert(choice>=0 && t.bench.openUpgrade(t.g,l,6,choice));
-    assert(t.bench.setup(1).spec().dcChargeW==1800.);
+    assert(t.bench.setup(1).spec().dcChargeW==3600.); // Added BP2700
     t.bench.reset();
     t.bench.advance(1.);
     const auto oneHour=l.charge;
@@ -204,13 +252,13 @@ void dcCapture()
     {
         near(t.bench.columns[j].pv,available*.001);
         near(t.bench.columns[j].charge,oneHour*.001);
-        near(t.bench.live(j).stored,oneHour*.95);
+        near(t.bench.live(j).stored,oneHour*std::sqrt(.835));
         near(t.bench.columns[j].exported,0.);
     }
 
     // Stop capturing DC after exactly 15 minutes. No spill to AC.
     auto almost=l;
-    almost.stored=b.storage()-.95*oneHour*.25;
+    almost.stored=b.storage()-std::sqrt(.835)*oneHour*.25;
     almost.advance(b,Policy::Self,1.);
     near(almost.total.pv,(available*.25+ac*.75)*.001);
     near(almost.total.charge,oneHour*.00025);
@@ -257,8 +305,9 @@ void packs()
     assert(!t.g.cfg.paired() && t.bench.setup(1).stationCount()==2);
 }
 
-void berlinExpansion()
+void berlinExpansion(bool thermal)
 {
+    storagecycle::setTemperatureEnabled(thermal);
     // Both systems start empty. The old monthly-average day only released
     // the extra usable capacity once between spring and autumn.
     Trial t(4,8,Site::Flat);
@@ -276,8 +325,25 @@ void berlinExpansion()
     assert(t.bench.setup(0).spec().dcChargeW==t.bench.setup(1).spec().dcChargeW);
     // At 10% reserve, only 90% of added nameplate energy can be
     // delivered in one cycle, before the one-way discharge loss.
-    const double cycle=(b.wh-a.wh)*.001*.9*Life::efficiency;
-    assert(b.discharge-a.discharge>cycle);
+    const double cycle=(b.wh-a.wh)*.001*.9*std::max(.931,std::sqrt(.843));
+    // The light-load house does not necessarily empty its original pack.
+    // Keep an exact cell and cash ledger here. Exercise the extra capacity
+    // with an explicit overnight load below, with and without temperature.
+    for(int col=0;col<2;++col)
+    {
+        const auto& live=t.bench.live(col);
+        const auto& row=t.bench.columns[col];
+        assert(t.bench.setup(col).spec().storage.thermal==thermal);
+        assert(std::abs(live.stored-row.startWh-live.acceptedWh+live.withdrawnWh)<1.e-5);
+        if(!thermal)
+        {
+            // Solarbank 4: nominal-output calibration fixes the one-way
+            // output coefficient at .931 and the PV cycle at .843.
+            assert(std::abs(live.stored*.001-row.charge*(.843/.931)+row.discharge/.931)<1.e-7);
+        }
+    }
+    std::printf("Berlin thermal=%d, starter delta discharge %.6f kWh, one cycle %.6f kWh\n",
+        int(thermal),b.discharge-a.discharge,cycle);
     assert(std::abs((b.used-a.used)*Life::tariff-(b.saved-a.saved))<1.e-7);
     const auto improvement=b.saved-a.saved;
     auto& load=t.home.apps[t.home.installed++];
@@ -287,17 +353,32 @@ void berlinExpansion()
     t.compare(offer);
     assert(std::abs(t.bench.columns[0].demand-4076.)<1.e-6);
     assert(t.expected.annual>improvement);
+    // Same installation, same weather and capacity. The added 300 W
+    // overnight consumer must use the expansion on repeated cycles.
+    const auto& loadedA=t.bench.columns[0];
+    const auto& loadedB=t.bench.columns[1];
+    assert(loadedB.discharge-loadedA.discharge>cycle);
+    assert(std::abs((loadedB.used-loadedA.used)*Life::tariff-(loadedB.saved-loadedA.saved))<1.e-7);
     std::printf("Berlin 8 x 500 Wp BP2700: %.4f EUR extra saved, with 300 W overnight %.4f EUR\n",improvement,t.expected.annual);
 }
 }
 
 int main()
 {
+    // These checks follow the installation's exact trace: no ageing of storage or modules.
+    solar::TestBench::agingDefault=false;
+
+    // The reference figures below describe conversion alone. The storage's
+    // own draw has its own test, StandbyTests.
+    solar::storagecycle::setOwnDrawEnabled(false);
+    movedPanel();
     dcCapture();
+    solar::storagecycle::setTemperatureEnabled(true);
     movedStorage();
     panels();
     tigo();
     packs();
-    berlinExpansion();
+    berlinExpansion(false);
+    berlinExpansion(true);
     std::puts("Upgrade trial: all prices, annual savings, geometry, controls and original ledgers agree.");
 }

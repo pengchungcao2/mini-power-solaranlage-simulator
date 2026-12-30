@@ -1,0 +1,117 @@
+id,brand,name,kind,ac_roundtrip_filled_pct,basis,crosscheck_800w_pct,crosscheck_source,sources,checked,notes
+sb1,Anker SOLIX,Anker SOLIX Solarbank E1600 (A17C03A2),dc,,"DC-Pfad, offen",,,,2026-12-29,直流缓冲式设备，交流端效率取决于后接的微型逆变器；查到的测评都没有给出充放电实测。
+sb2pro,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Pro (A17C1),integrated,80.9,Markenmittel,,,5 gemessene Anker-Geräte,2026-12-29,
+sb2plus,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 Plus (A17C3),integrated,80.9,Markenmittel,,,5 gemessene Anker-Geräte,2026-12-29,
+sb2ac,Anker SOLIX,Anker SOLIX Solarbank 2 E1600 AC (A17C2),integrated,78.4,gemessen,,,SMARTzone,2026-12-29,
+sb3pro,Anker SOLIX,Anker SOLIX Solarbank 3 E2700 Pro (A17C5),integrated,81.3,gemessen,,,"EnergieMagazin, Energienerds, SMARTzone",2026-12-29,
+sb4pro,Anker SOLIX,Anker SOLIX Solarbank 4 E5000 Pro (AE103),integrated,77,gemessen,,,"CHIP, SMARTzone",2026-12-29,
+sbmax,Anker SOLIX,Anker SOLIX Solarbank Max (AE111),integrated,84.2,gemessen,,,COMPUTER BILD,2026-12-29,
+sbmaxac,Anker SOLIX,Anker SOLIX Solarbank Max AC (A17E2),ac,83.8,gemessen,,,"COMPUTER BILD, Energienerds, Tweakers",2026-12-29,
+stream5000,EcoFlow,EcoFlow STREAM 5000,integrated,65.1,gemessen,,,CHIP,2026-12-29,
+streamac5000,EcoFlow,EcoFlow STREAM AC 5000,ac,78.1,gemessen,,,"COMPUTER BILD, Energienerds, Tweakers",2026-12-29,
+sf800plus,Zendure,Zendure SolarFlow 800 Plus (ZDSF800PLS),integrated,84.1,gemessen,,,"Energienerds, SMARTzone",2026-12-29,
+sf1600acplus,Zendure,Zendure SolarFlow 1600 AC+,ac,86.5,gemessen,85.5,https://techtest.org/ac-batteriespeicher-effizienz-8-modelle-im-round-trip-test/,"Energienerds, Techtest.org",2026-12-29,
+sf2400ac,Zendure,Zendure SolarFlow 2400 AC + 1 × AB3000X,ac,84,gemessen,,,Energienerds,2026-12-29,
+sf2400acplus,Zendure,Zendure SolarFlow 2400 AC+ (ZDSF2400AC+),ac,86.4,gemessen,84.5,https://techtest.org/ac-batteriespeicher-effizienz-8-modelle-im-round-trip-test/,"Energienerds, Techtest.org, Tweakers",2026-12-29,
+sf2400pro,Zendure,Zendure SolarFlow 2400 Pro (ZDSF2400P),integrated,84.9,gemessen,,,"CHIP, Energienerds, SMARTzone",2026-12-29,
+sf3000mixacplus,Zendure,Zendure SolarFlow 3000 Mix AC+ (ZDA2601),ac,85.4,gemessen,,,"Energienerds, Olaf Marzocchi, Tweakers",2026-12-29,
+sf4000mixacplus,Zendure,Zendure SolarFlow 4000 Mix AC+ (ZDA2502),ac,86.8,gemessen,,,Energienerds,2026-12-29,
+sf4000mixpro,Zendure,Zendure SolarFlow 4000 Mix Pro (ZDA2501),integrated,85.8,gemessen,,,"Energienerds, SMARTzone",2026-12-29,
+hb4020x,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),integrated,82.6,gemessen,,,"SMARTzone, Tweakers",2026-12-29,
+hb4020ac,Hoymiles,Hoymiles HiBattery 4020 AC (HB-4020-AC),ac,83.8,Markenmittel,,,2 gemessene Hoymiles-Geräte,2026-12-29,
+hb1920ac,Hoymiles,Hoymiles HiBattery 1920 AC (HB-1920-AC-SV),ac,85,gemessen,,,"Energienerds, SMARTzone",2026-12-29,
+streamacpro,EcoFlow,EcoFlow STREAM AC Pro,ac,74.3,Markenmittel,,,4 gemessene EcoFlow-Geräte,2026-12-29,
+streamultra,EcoFlow,EcoFlow STREAM Ultra,integrated,73.9,gemessen,,,CHIP,2026-12-29,
+streamultrax,EcoFlow,EcoFlow STREAM Ultra X,integrated,80,gemessen,,,"Energienerds, SMARTzone",2026-12-29,
+sf800,Zendure,Zendure SolarFlow 800 + 1 × AB2000X,integrated,85.2,Markenmittel,,,9 gemessene Zendure-Geräte,2026-12-29,
+sf800pro,Zendure,Zendure SolarFlow 800 Pro (ZDSF800P),integrated,82.8,gemessen,,,SMARTzone,2026-12-29,
+sf800pro2,Zendure,Zendure SolarFlow 800 Pro 2 (ZDA2503),integrated,85.2,Markenmittel,,,9 gemessene Zendure-Geräte,2026-12-29,
+hyper2000,Zendure,Zendure Hyper 2000 + 1 × AB2000X,integrated,85.2,Markenmittel,,,9 gemessene Zendure-Geräte,2026-12-29,
+aio2400,Zendure,Zendure AIO 2400,dc,,"DC-Pfad, offen",,,,2026-12-29,直流缓冲式设备，交流端效率取决于后接的微型逆变器；查到的测评都没有给出充放电实测。
+sxt500,SunEnergyXT,SunEnergyXT 500,integrated,82,Klassenmittel,,,23 gemessene Steckerspeicher,2026-12-29,
+sxt500pro,SunEnergyXT,SunEnergyXT 500 PRO,integrated,82,Klassenmittel,,,23 gemessene Steckerspeicher,2026-12-29,
+aura5000,Growatt,Growatt AURA 5000 AC,ac,82,Klassenmittel,,,23 gemessene Steckerspeicher,2026-12-29,
+msa2,Hoymiles,Hoymiles MicroStorage MS-A2,ac,83.8,Markenmittel,,,2 gemessene Hoymiles-Geräte,2026-12-29,
+b2500d,Marstek,Marstek SATURN B2500-D,dc,,"DC-Pfad, offen",,,,2026-12-29,直流缓冲式设备，交流端效率取决于后接的微型逆变器；查到的测评都没有给出充放电实测。
+jupiterc,Marstek,Marstek JUPITER C,integrated,83.7,Markenmittel,,,3 gemessene Marstek-Geräte,2026-12-29,
+jupitere,Marstek,Marstek JUPITER E,integrated,83.7,Markenmittel,,,3 gemessene Marstek-Geräte,2026-12-29,
+jupitercplus,Marstek,Marstek JUPITER C Plus (MST-HIE2.5-0800),integrated,83.7,Markenmittel,,,3 gemessene Marstek-Geräte,2026-12-29,
+venusa,Marstek,Marstek VENUS A,integrated,84,gemessen,,,Energienerds,2026-12-29,
+venusc,Marstek,Marstek VENUS C,ac,83.7,Markenmittel,,,3 gemessene Marstek-Geräte,2026-12-29,
+venuse2,Marstek,Marstek VENUS E 2.0,ac,83.7,Markenmittel,,,3 gemessene Marstek-Geräte,2026-12-29,
+venuse3,Marstek,Marstek VENUS E 3.0,ac,84,gemessen,84.8,https://techtest.org/ac-batteriespeicher-effizienz-8-modelle-im-round-trip-test/,"Energienerds, SMARTzone, Techtest.org, Tweakers",2026-12-29,
+bp1600,Anker SOLIX,Anker SOLIX BP1600 (A17C13Z1-85),expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+bp2700,Anker SOLIX,Anker SOLIX BP2700 (A17C53Z1-85),expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+bp5000,Anker SOLIX,Anker SOLIX BP5000 (AE1033Z1-85),expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+bp7000,Anker SOLIX,Anker SOLIX BP7000 (A17E23Z1-80),expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+stream5000ext,EcoFlow,EcoFlow STREAM Erweiterungsbatterie 5000,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+ab2000x,Zendure,Zendure AB2000X (ZDAB2000X),expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+ab2000l,Zendure,Zendure AB2000L,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+ab3000x,Zendure,Zendure AB3000X,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+ab3000l,Zendure,Zendure AB3000L (ZDB2503),expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+hb4020s,Hoymiles,Hoymiles HiBattery 4020 S (HB-4020-S),expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+sxtb500,SunEnergyXT,SunEnergyXT B500,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+jupitercplusext,Marstek,Marstek JUPITER C Plus Zusatzakku (MST-E2.5ST),expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+lb16dg3,Hoymiles,Hoymiles LB-16D-G3,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+lb15dg3,Hoymiles,Hoymiles LB-15D-G3,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+lb6dg3,Hoymiles,Hoymiles LB-6D-G3,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+hione8bg3,Hoymiles,Hoymiles HiOne-8B-G3,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+luna1071s11,Huawei,Huawei LUNA2000-107-1S11,ac,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+luna1612s11,Huawei,Huawei LUNA2000-161-2S11,ac,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+luna2152s10,Huawei,Huawei LUNA2000-215-2S10,ac,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+luna5s0,Huawei,Huawei LUNA2000-5-S0,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+luna7s1,Huawei,Huawei LUNA2000-7-S1,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+luna10s0,Huawei,Huawei LUNA2000-10-S0,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+luna14s1,Huawei,Huawei LUNA2000-14-S1,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+luna15s0,Huawei,Huawei LUNA2000-15-S0,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+luna21s1,Huawei,Huawei LUNA2000-21-S1,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+luna5e0,Huawei,Huawei LUNA2000-5-E0,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+luna7e1,Huawei,Huawei LUNA2000-7-E1,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+luna5e1,Huawei,Huawei LUNA2000-5-E1,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+fla48206wg1eu,Felicity,Felicity FLA48206WG1-EU,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+flb48230wg1h,Felicity,Felicity FLB48230WG1-H,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+flb48100wg1h,Felicity,Felicity FLB48100WG1-H,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+fla48230eu,Felicity,Felicity FLA48230-EU,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+fla48280tg2eu,Felicity,Felicity FLA48280TG2-EU,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+fla48460tg2eu,Felicity,Felicity FLA48460TG2-EU,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+flb48314tg1h,Felicity,Felicity FLB48314TG1-H,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+fla48280eu,Felicity,Felicity FLA48280-EU,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+flb48314tg1,Felicity,Felicity FLB48314TG1,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+luxe48100lg04,Felicity,Felicity LUX-E-48100LG04,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+us3000c,Pylontech,Pylontech US3000C,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+us2000c,Pylontech,Pylontech US2000C,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+us5000c,Pylontech,Pylontech US5000C,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+sef5proc,Deye,Deye SE-F5 Pro-C,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+seg51prob,Deye,Deye SE-G5.1 Pro-B,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+bosg51pro,Deye,Deye BOS-G Pack 5.1 Pro,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+sbr096,Sungrow,Sungrow SBR096,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+tbat58v2,SolaX,SolaX T-BAT H 5.8 V2 Master,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+hv11550v2,SolaX,SolaX HV11550 V2 Slave,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+tbhs51,SolaX,SolaX TB-HS51,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+axe50l,Growatt,Growatt AXE 5.0L,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+apx5p,Growatt,Growatt APX 5.0P mit 98034-P2,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+apx10p,Growatt,Growatt APX 10.0P mit 98034-P2,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+apx15p,Growatt,Growatt APX 15.0P mit 98034-P2,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+apx50pb1,Growatt,Growatt APX 5.0P-B1 · Einzelmodul,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+hbp80,Haier,Haier Smart Cube HBP-8.0,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+hbp50,Haier,Haier Smart Cube HBP-5.0,rack,90.25,Klassenmittel HTW 2025 bestätigt Modellwert,,,https://solar.htw-berlin.de/wp-content/uploads/HTW-Stromspeicher-Inspektion-2025.pdf,2026-12-29,没有该型号的独立实测。HTW 2025 的 22 套系统平均电池效率 95.7%、平均 BAT2AC 95.7%，两者相乘 91.6%，再计入光伏充电路径后与现用模型值 90.25 一致，保留。
+venusd,Marstek,Marstek VENUS D (MST-HI-2200),integrated,82.9,gemessen,,,"Energienerds, SMARTzone",2026-12-29,
+venusdext,Marstek,Marstek VENUS D MST-E2.5ST-D,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+ab1000,Zendure,Zendure SolarFlow AB1000 (ZDAB1000),expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+ab2000,Zendure,Zendure SolarFlow AB2000 (ZDAB2000),expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+ab2000s,Zendure,Zendure SolarFlow AB2000S (ZDAB2000S),expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+pvhub1200,Zendure,Zendure SolarFlow PVHub 1200 + AB1000,dc,,"DC-Pfad, offen",,,,2026-12-29,直流缓冲式设备，交流端效率取决于后接的微型逆变器；查到的测评都没有给出充放电实测。
+pvhub1200ab2000,Zendure,Zendure SolarFlow PVHub 1200 + AB2000,dc,,"DC-Pfad, offen",,,,2026-12-29,直流缓冲式设备，交流端效率取决于后接的微型逆变器；查到的测评都没有给出充放电实测。
+pvhub2000ab1000,Zendure,Zendure SolarFlow PVHub 2000 + AB1000,dc,,"DC-Pfad, offen",,,,2026-12-29,直流缓冲式设备，交流端效率取决于后接的微型逆变器；查到的测评都没有给出充放电实测。
+pvhub2000,Zendure,Zendure SolarFlow PVHub 2000 + AB2000,dc,,"DC-Pfad, offen",,,,2026-12-29,直流缓冲式设备，交流端效率取决于后接的微型逆变器；查到的测评都没有给出充放电实测。
+pvhub2000s,Zendure,Zendure SolarFlow PVHub 2000 + 2 × AB2000S,dc,,"DC-Pfad, offen",,,,2026-12-29,直流缓冲式设备，交流端效率取决于后接的微型逆变器；查到的测评都没有给出充放电实测。
+venusaext,Marstek,Marstek VENUS A MST-E2.0ST,expansion,,wie Hauptgerät,,,,2026-12-29,扩展包没有自己的逆变路径，效率随主机。
+solakonone,Solakon,Solakon ONE,integrated,81,gemessen,,,https://techtest.org/ac-batteriespeicher-effizienz-8-modelle-im-round-trip-test/,2026-12-29,Techtest.org 800 W AC-AC
+maxxicharge5v2,Maxxisun,Maxxisun Maxxicharge 5.0 V2 + CCU V2,integrated,78.1,gemessen,,,https://techtest.org/ac-batteriespeicher-effizienz-8-modelle-im-round-trip-test/,2026-12-29,Techtest.org 800 W AC-AC，测的是 M-5.0 V2+；游戏现用 85.2 是 DC-AC 路径，口径不同
+hallhyper2000,Zendure,Zendure Hyper 2000 + AB2000,integrated,79.23,gemessen,,,,2026-12-29,SMARTzone AC-AC 400 W（取自 SolarLabModels.h）
+hp2000ultra,Jackery,Jackery HomePower 2000 Ultra,integrated,80.1,Markenmittel,,,https://techtest.org/ac-batteriespeicher-effizienz-8-modelle-im-round-trip-test/,2026-12-29,同品牌只有一个实测，且是另一型号 SolarVault 3 Pro Max AC（Techtest.org 800 W AC-AC）。
+avocadoorbitm,priwatt,priwatt Avocado Orbit M · Fox ESS,integrated,82.04,Klassenmittel,,,,2026-12-29,没有找到独立实测，取原表 23 个实测插电式储能的平均。
+conowcbe2000pro,CONOW,CONOW CBE2000 Pro,integrated,82.04,Klassenmittel,,,,2026-12-29,没有找到独立实测，取原表 23 个实测插电式储能的平均。
+conowlyra2500pro,CONOW,CONOW Lyra 2500 Pro,integrated,82.04,Klassenmittel,,,,2026-12-29,没有找到独立实测，取原表 23 个实测插电式储能的平均。
+indevolt3000pro,Indevolt,Indevolt SolidFlex 3000 Hybrid Pro,integrated,82.04,Klassenmittel,,,,2026-12-29,没有找到独立实测，取原表 23 个实测插电式储能的平均。
+solmate3,EET,EET SolMate 3,ac,82.04,Klassenmittel,,,,2026-12-29,没有找到独立实测，取原表 23 个实测插电式储能的平均。

@@ -4,46 +4,11 @@
 static constexpr double YCommonReach=7.8;
 static constexpr double YJacketJoin=13.7;
 
-void YHousing(FVector Face,FQuat Q,double Direction,bool Male,double Scale,int Status=0)
+void YHousing(FVector Face,FQuat Q,double Direction,bool Male,double Scale,int Status=0,int Polarity=0)
 {
-    using namespace solarpaint;
-    constexpr int Resin=0x202327,Cap=0x111315,Grip=0x34383c;
-    const auto Out=Q.RotateVector(FVector::UpVector)*Direction;
-    const auto Side=Q.RotateVector(FVector::ForwardVector);
-    const auto Top=Q.RotateVector(FVector::RightVector);
-    auto Ring=[&](double A,double Z,double D,int Tone){
-        Beam(Face+Out*(A*Scale),Face+Out*(Z*Scale),D*Scale,Tone,true);
-    };
-    const double L=HMSLength(Male);
-    // Black compression nut with longitudinal flutes and a recessed seam.
-    Ring(-L-.08,-L+.29,1.3,Cap);
-    Ring(-L+.23,-L+1.54,1.67,Resin);
-    for(double S:{-1.,1.})for(double T:{-1.,1.}){
-        const auto Rib=Face+(Side*(S*.42)+Top*(T*.71))*Scale;
-        Beam(Rib-Out*((L-.44)*Scale),Rib-Out*((L-1.42)*Scale),.14*Scale,Grip,true);
-    }
-    Ring(-L+1.46,-L+1.72,1.32,Cap);
-    Ring(-L+1.69,-.32,1.56,Resin);
-    Ring(-.38,0.,1.71,Status?Status:Resin);
-    if(Male){
-        Ring(-.02,1.43,.81,Cap);
-        Ring(.13,.29,1.03,0x99392a);
-        Ring(1.41,1.46,.49,0x08090a);
-        for(double S:{-1.,1.}){
-            const auto Tab=Face+Side*(S*.86*Scale);
-            Part(Tab-Out*(.12*Scale),FVector(.18,.58,1.6)*Scale,Grip,Q);
-            Part(Tab+Out*(.63*Scale),FVector(.34,.58,.23)*Scale,Resin,Q);
-        }
-    }else{
-        // Recesses for the spring ears, distinct from the projecting nose.
-        Ring(-2.39,-2.16,1.66,Grip);
-        for(double S:{-1.,1.}){
-            const auto Lip=Face+Side*(S*.79*Scale);
-            Part(Lip-Out*(.88*Scale),FVector(.19,.62,1.13)*Scale,Cap,Q);
-            Part(Lip-Out*(.18*Scale),FVector(.34,.72,.28)*Scale,Grip,Q);
-        }
-        Ring(-.035,.035,1.09,0x08090a);
-    }
+    // Same coupler as on the device leads, in the thicker adapter moulding.
+    MC4Half(Face,Q.RotateVector(FVector::UpVector)*Direction,Q.RotateVector(FVector::ForwardVector),
+            Male,true,Scale,Status,0,Polarity);
 }
 
 void YConnector(FVector Origin,FQuat Rotation,int Inputs,int Polarity,double Scale=1.)
@@ -59,7 +24,7 @@ void YConnector(FVector Origin,FQuat Rotation,int Inputs,int Polarity,double Sca
         Beam(Point(0.,0.,A),Point(0.,0.,Z),D*Scale,Tone,true);
     };
     // A single, short, black pigtail leaves the moulded junction.
-    YHousing(Point(0.,0.,-YCommonReach),Rotation,-1.,!Male,Scale);
+    YHousing(Point(0.,0.,-YCommonReach),Rotation,-1.,!Male,Scale,0,Polarity);
     Barrel(-YCommonReach+HMSLength(!Male)-.1,-1.45,.65,Rubber);
     Barrel(-1.59,-.76,1.29,0x191b1c);
     Barrel(-.96,-.36,1.65,0x202326);
@@ -82,7 +47,7 @@ void YConnector(FVector Origin,FQuat Rotation,int Inputs,int Polarity,double Sca
         // Stranded insulated leads bow out from the overmould and run
         // parallel again immediately before the ribbed glands.
         SolixCurve(Root,Root+Axis*(1.9*Scale),Boot-Axis*(1.68*Scale),Boot,.61*Scale,Rubber,5);
-        YHousing(Pin,Rotation,1.,Male,Scale);
+        YHousing(Pin,Rotation,1.,Male,Scale,0,Polarity);
         // Permanent polarity bands stay visible when the moving collar seats.
         Beam(Boot+Axis*(.28*Scale),Boot+Axis*(.72*Scale),1.72*Scale,
              Polarity>0?0xba372b:0x596672,true);
