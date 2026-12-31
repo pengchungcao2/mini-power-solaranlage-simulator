@@ -53,8 +53,8 @@ void YLeg(const solar::Build& B,const solar::routing::JacketClearance& Clearance
         const auto Offset=P(Pair.jacket(Slot,Pole));
         const double Open=SeatedPole==Pole?0.:Gap;
         const int Band=Open>0. || (Active && SeatedPole!=Pole)?Gold:Mint;
-        const int Ink=!Line.valid?0xb9553c:Active && Plan?(Draft?Gold:0x438472):Pole>0?0xa03223:Rubber;
-        const double D=Plan && Active?.85:.71;
+        const int Ink=PVJacket(Pole);
+        const double D=Plan && Active?(Draft?.86:.78):.64;
         for(int J=1;J<Line.size;++J){
             if(J==Line.rail)continue;
             const auto A=P(Line.points[J-1])+Offset,Z=P(Line.points[J])+Offset;

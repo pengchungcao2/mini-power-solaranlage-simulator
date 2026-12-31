@@ -26,7 +26,7 @@ constexpr const char* units[]={"Hoymiles HMS-800-2WB","Hoymiles HMS-1600-4WB","A
     "2 × Hoymiles HMS-2000-4WB","Hoymiles HMS-800 + HMS-2000","Huawei SUN2000-15K-MB0",
     "Huawei SUN2000-15K-MB0 + LUNA2000-14-S1","SunEnergyXT 500","Zendure SolarFlow 2400 Pro","SunEnergyXT 500 PRO","NEP BDM-600X",
     "Huawei SUN2000-MAP0","Huawei SUN2000-MAP0 + LUNA2000-7-S1","Huawei SUN2000-MAP0 + LUNA2000-14-S1","Huawei SUN2000-MAP0 + LUNA2000-21-S1",
-    "Anker SOLIX Solarbank MAX (AE111)"};
+    "Anker SOLIX Solarbank MAX (AE111)","Hoymiles HMS-400-1T"};
 constexpr const char* appliances[]={"Kühlschrank","Fernseher","Geschirrspüler","Waschmaschine","Stehlampe","Herd",
     "Computer","Ventilator","Trockner","Sofa","Bücherregal","Beistelltisch",
 #define SOLAR_APPLIANCE(Key,Label,...) Label,
@@ -85,7 +85,10 @@ Text initialPart(const PurchaseLine& line,const Order& o,Site site)
     static_assert(std::size(parts)==int(Supply::Device));
     switch(line.kind)
     {
-    case Supply::Panel: return modules[o.panel];
+    case Supply::Panel:
+        if(o.unit==hms400 && o.panel==3 && line.amount==1)
+            return "2 × RENEPV 250 Wp   ·   1 montiert · 1 Reserve";
+        return modules[o.panel];
     case Supply::Mount: return Text("Montageset  /  ")+kits[int(site)];
     case Supply::Device: return unitName(o.unit==18 || o.unit==19?line.number:o.unit,line.number);
     case Supply::Inverter: return units[1];
@@ -552,9 +555,19 @@ struct Book
                 " = "+to_string(target->count)+" Module";
         newPage(true);
         row({materialsOnly?(g.paid?"Bestand im Spiel    /    Erstkauf":"Geplante Anlage"):"Erstbestellung","","",openInitial?"Kosten offen":cash(original.total),true});
+        // A stored standalone NEP receipt must keep its old line items. Only
+        // combine the panel and head split for the actual two-panel kit.
+        const bool nepSet=original.unit==bdm600x && original.panel==3 && originalCount(original)==2 &&
+            original.groups[0]+original.groups[2]==flexkit::nepCents;
         for(int i=0;i<original.size;++i)
         {
             const auto& part=original.rows[i];
+            if(nepSet && part.kind==Supply::Device) continue;
+            if(nepSet && part.kind==Supply::Panel)
+            {
+                row({"NEP BDM-600X + 2 × RENEPV 250 Wp + AC 3 m","1",cash(flexkit::nepCents),cash(flexkit::nepCents)});
+                continue;
+            }
             const double quantity=part.amount*(part.byLength()?.5:1.);
             const bool separate=part.kind==Supply::SmartMeter && (original.unit==solarbankMaxUnit || part.cents>0);
             const bool open=part.kind==Supply::SmartMeter && openInitial;
@@ -587,7 +600,16 @@ struct Book
                 if(order.mountingCents) add(Text("Montagepaket ")+kits[int(Site::Balcony)]+" / "+locations[int(Site::Balcony)],
                                              order.quantity,order.mountingCents);
                 const int devices=order.priceCents-order.freightCents-order.panelCents-order.mountingCents-order.cableCents;
-                if(head && ac && devices!=devicePrices[order.unit]+acStores[order.acStore].cents)
+                const int oldHeads=streamACHeads(sharedStore),heads=streamACHeads(order.acStore);
+                const int added=heads-(oldHeads<heads?oldHeads:0);
+                const int hub=heads>1 && oldHeads<2?interconnects[1].cents:0;
+                if(ac && heads>1 && devices==(head?devicePrices[order.unit]:0)+added*acStores[0].cents+hub)
+                {
+                    if(head) add(units[order.unit],1,devicePrices[order.unit]);
+                    add(acStores[0].name,added,added*acStores[0].cents);
+                    if(hub) add(interconnects[1].name,1,hub);
+                }
+                else if(head && ac && devices!=devicePrices[order.unit]+acStores[order.acStore].cents)
                 {
                     // A historical package price cannot be split accurately
                     // using a later price list. Keep the paid bundle together.
@@ -622,13 +644,27 @@ struct Book
             {
                 const auto sensor=meterprice::exchange(order);
                 const int hardware=order.priceCents-order.freightCents-order.extraCents-order.cableCents;
-                const bool current=hardware==acStores[order.acStore].cents+sensor.extra;
-                const int separate=current?sensor.separate():0;
-                add(acStores[order.acStore].name,1,hardware-separate);
-                if(order.newPacks()) add(Text("AC / ")+order.packName(),order.newPacks(),order.packCents());
-                const auto* name=meterchoice::name(order.meterProfile(),order.proposedMeter());
-                if(sensor.open) lines.push_back({name,"1","","Preis offen"});
-                else add(name,1,separate,separate>0);
+                const int heads=streamACHeads(order.acStore);
+                const int hub=order.streamACGateway()?interconnects[1].cents:0;
+                const int goods=heads>1?order.quantity*acStores[0].cents+hub:acStores[order.acStore].cents;
+                const bool current=hardware==goods+(order.commissionsMeter()?sensor.extra:0);
+                const int separate=current && order.commissionsMeter()?sensor.separate():0;
+                const bool kit=order.legacyACSet();
+                if(heads>1)
+                {
+                    add(acStores[0].name,order.quantity,hardware-separate-hub);
+                    if(hub) add(interconnects[1].name,1,hub);
+                }
+                else if(kit)
+                    add(retrofit::legacyACVariant(order.extraPacks).name,1,hardware+order.extraCents-separate);
+                else add(acStores[order.acStore].name,1,hardware-separate);
+                if(!kit && order.newPacks()) add(Text("AC / ")+order.packName(),order.newPacks(),order.packCents());
+                if(order.commissionsMeter())
+                {
+                    const auto* name=meterchoice::name(order.meterProfile(),order.proposedMeter());
+                    if(sensor.open) lines.push_back({name,"1","","Preis offen"});
+                    else add(name,1,separate,separate>0);
+                }
             }
             else
             {

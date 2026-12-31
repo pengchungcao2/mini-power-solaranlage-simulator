@@ -2,6 +2,7 @@
 #include "../Source/Solarwerk/SolarInstallView.h"
 #include "../Source/Solarwerk/SolarEconomics.h"
 #include "../Source/Solarwerk/SolarFreightRoute.h"
+#include "../Source/Solarwerk/SolarSelection.h"
 #include <cassert>
 #include <cstdio>
 #include <cwchar>
@@ -131,6 +132,7 @@ struct ASolarPawn
     float PairLift=0.f;
     solar::InstallView WorkView;
     solar::Game Session;
+    solar::Selection Library;
     solar::Life Life;
     int AppView=6,UpgradeChoice=0,UpgradeSpot=-1,UpgradePlan=0,UpgradePanelSlot=0,UpgradeTask=0;
     double UpgradeT=0.;
@@ -483,7 +485,7 @@ void complete(ASolarPawn& p,int index,bool keyboard=false,bool expectRefusal=fal
     const bool branches=q.y2 || q.y3;
     const auto yPairs=FString(L"Y-Paare (+/−)   ")+solarbranch::pairs(q.y2,q.y3);
     assert(q.valid() && q.dueCents<=start);
-    const auto target=q.extendAC()?FString(L"Max AC"):FString::Printf(L"Gerät %d",q.station+1);
+    const auto target=q.extendAC()?FString(catalog::rackTitle(q.acStore)):FString::Printf(L"Gerät %d",q.station+1);
     if(q.addAC())
     {
         const int first=catalog::first(g,1);
@@ -1372,6 +1374,79 @@ void batteryBundles()
     assert(!p.UpgradeConfirm && !p.Session.upgrade.orders);
     std::puts("Upgrade comparison: 4 battery orders, 1 Tigo selection and 1 PV layout; net investment, annual savings and ROI delta OK");
 }
+void libraryQuotes()
+{
+    using namespace solar;
+    auto owner=std::make_unique<ASolarPawn>();
+    auto& p=*owner;
+    prepare(p,0);
+    auto& g=p.Session;
+    const int first=catalog::first(g,1),balance=g.balanceCents;
+    const auto baseline=auxiliary::initial(g.cfg);
+    assert(first>=0 && addon::initial(g.cfg,p.Library)==baseline);
+    auto trial=[&](std::vector<std::string> tokens,int expected,int extra=0)
+    {
+        g.clearUpgradePacks();
+        p.Library.restore(tokens,Career{});
+        assert(p.Library.keys==tokens);
+        p.UpgradeGuide=true;
+        const auto page=screen(p);
+        assert(ways::choose(p,ways::Storage));
+        const auto q=g.upgradeOffer(p.UpgradeChoice);
+        assert(q.addAC() && q.acStore==expected && q.extraPacks==extra && !p.UpgradeError);
+        assert(page.has(solarui::Euros(q.dueCents)));
+        assert(g.balanceCents==balance && !g.upgrade.orders && !p.UpgradeConfirm && g.cfg.acStore<0);
+        screen(p);
+        return q;
+    };
+    for(int id=0;id<acStoreCount;++id)
+    {
+        const auto q=trial({std::string(addon::storeKeys[id])},id);
+        const auto choice=addon::initial(g.cfg,p.Library);
+        assert(choice.store==id && !choice.quantity && q.afterWh==acStores[id].wh);
+        auto b=g.cfg;
+        b.sharedStore=3;
+        assert(addon::initial(b,p.Library).store==3);
+        b.sharedStore=-1;
+        b.acStore=0;
+        assert(addon::initial(b,p.Library).store<0);
+    }
+    for(int n=2;n<=4;++n)
+    {
+        const auto key="sf2400ac"+std::to_string(n);
+        const auto q=trial({"streamac5000",key},1,n-1);
+        assert(q.extraPack==addon::ab3000x && q.afterWh==2880*n && q.legacyACSet());
+        assert(q.extraCents+acStores[1].cents==labModels[labIndex(key)].cents);
+        assert(screen(p).has(FString::Printf(L"Zendure 2400 AC + %d × AB3000X",n)));
+        assert(addon::initial(g.cfg,p.Library).store<0 && addon::kitShortcut(g,p.Library)==n);
+        press(p,catalog::amount(0));
+        catalog::openGroup(p,first);
+        assert(!g.upgradeOffer(p.UpgradeChoice).extraPacks && g.balanceCents==balance && !g.upgrade.orders);
+    }
+    trial({"pack-9"},1);
+    trial({"dock-1"},6);
+    trial({"dock-1","streamac5000x3","streamac5000"},7);
+    assert(addon::initial(g.cfg,p.Library).store==7);
+    for(int n=0;n<=6;++n)
+    {
+        press(p,catalog::amount(n,6));
+        const auto q=g.upgradeOffer(p.UpgradeChoice);
+        assert(q.valid() && q.extraPacks==n && q.afterWh==(3+n)*5024);
+        assert(g.balanceCents==balance && !g.upgrade.orders && screen(p).has(solarui::Euros(q.dueCents)));
+    }
+    trial({},0);
+    trial({"pack-6","dock-0"},0);
+    assert(addon::initial(g.cfg,p.Library)==baseline);
+    auto extra=std::make_unique<ASolarPawn>();
+    prepare(*extra,4);
+    extra->Library.restore({"pack-2","dock-0"},Career{});
+    assert(addon::initial(extra->Session.cfg,p.Library)==auxiliary::initial(extra->Session.cfg));
+    assert(addon::initial(extra->Session.cfg,Selection{{"sf2400ac4"}})==auxiliary::initial(extra->Session.cfg));
+    assert(ways::choose(*extra,ways::Packs) && extra->Session.upgradeOffer(extra->UpgradeChoice).pack==2);
+    assert(ways::choose(*extra,ways::Device) && extra->Session.upgradeOffer(extra->UpgradeChoice).dock==0);
+    assert(!extra->Session.upgrade.orders && extra->Session.cfg.unit==4 && !extra->Session.cfg.packs);
+    std::puts("Library quotes OK: eight AC models, three multi-pack kits, 0-6 pack controls, Gateway, fallback, no purchases");
+}
 void acStorage()
 {
     for(int id=0;id<solar::acStoreCount;++id)
@@ -1428,8 +1503,23 @@ void acStorage()
             for(int j=0;j<a.bends;++j)
                 assert(a.via[j].u==b.via[j].u && a.via[j].v==b.via[j].v && a.via[j].face==b.via[j].face);
         }
-        assert((catalog::first(g,1)>=0)==g.cfg.solarbankMaxACStore() && catalog::first(g,0)<0);
+        const bool expandable=id!=4 && id!=5;
+        assert((catalog::first(g,1)>=0)==expandable);
+        assert((catalog::first(g,0)>=0)==(id==0 || id==6));
         assert(screen(p).has(FString(solar::acStores[id].name)));
+        if(id==0 || id==6)
+        {
+            const int cash=g.balanceCents;
+            p.Library.restore({"dock-1","streamac5000x3"},solar::Career{});
+            assert(ways::choose(p,ways::Device));
+            const auto add=g.upgradeOffer(p.UpgradeChoice);
+            assert(add.streamACUpgrade() && add.acStore==7 && !add.commissionsMeter() && !add.replacesStorage());
+            assert(add.quantity==(id==0?2:1) && add.streamACGateway()==(id==0));
+            assert(add.dueCents==add.quantity*129900+(id==0?39900:0)+add.cableCents);
+            assert(screen(p).has(catalog::acTitle(add)) && g.balanceCents==cash && g.cfg.acStore==id);
+            assert(ways::choose(p,ways::Packs) && g.upgradeOffer(p.UpgradeChoice).pack==5);
+            assert(ways::choose(p,ways::Storage) && g.upgradeOffer(p.UpgradeChoice).replacesStorage());
+        }
         if(id==solar::solarbankMaxAC)
         {
             const auto meter=g.cfg.meterId;
@@ -1464,7 +1554,7 @@ void acStorage()
     assert(screen(low).has(L"Guthaben reicht nicht") && screen(low).has(solarui::Euros(1)));
     enter(low);
     assert(!low.UpgradeConfirm && !low.Session.upgrade.orders);
-    std::puts("AC tab OK: 9 replacement rows, four models, Max AC bundle and BP7000 upgrade, single and dual HMS, preserved DC routes, no space and one cent short");
+    std::puts("AC tab OK: 9 replacement rows, eight models, Max AC bundle and BP7000 upgrade, single and dual HMS, preserved DC routes, no space and one cent short");
 }
 void limits()
 {
@@ -1519,6 +1609,7 @@ void limits()
 
 int main()
 {
+    libraryQuotes();
     connectNew();
     waysOverview();
     limits();

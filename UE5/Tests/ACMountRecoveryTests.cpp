@@ -28,6 +28,22 @@ void check(const fs::path& dir,int id,bool balcony)
     b={balcony?Site::Balcony:Site::Garden,1,0,2};
     g.plan(true);
     const auto front=b.house().front;
+    // Multi-head Gateway installations never shipped under the old rules.
+    // Even the archive escape hatch must reject a colliding 103 cm slot.
+    if(streamACHeads(id)>1)
+    {
+        if(!balcony) b.mount={Face::Ground,front-65.,-460.};
+        const auto offset=retrofit::acLocation(b,id);
+        assert(bool(offset)==(!balcony || streamACHeads(id)==2));
+        b.acStore=id;
+        b.acStoreOffset=offset;
+        if(offset) assert(b.acStorePositionOK() && b.legacyACStorePositionOK());
+        b.acStoreOffset=acrack::pitch;
+        b.legacyEquipment=true;
+        assert(!b.acStorePositionOK() && !b.legacyACStorePositionOK() && !b.layoutOK(true));
+        std::printf("PASS model=%d %s, no unsafe legacy slot\n",id,balcony?"balcony":"garden");
+        return;
+    }
     if(!balcony)
     {
         b.mount={Face::EG,front+710.,360.};

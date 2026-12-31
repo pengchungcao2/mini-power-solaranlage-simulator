@@ -105,6 +105,28 @@ struct WeatherHome
     }
 };
 
+void relocated(const fs::path& dir,WeatherHome& a,WeatherHome& b)
+{
+    const auto slot=dir/"Relocated.swa";
+    a.start();
+    const auto legacy=a.g.cfg;
+    assert(a.save(slot));
+    auto location=weatherAt(2);
+    location.source=27;
+    assert(a.g.setInstalledLocation(0,location.source,location));
+    assert(a.g.adjustInstalled(0,1,3,true));
+    assert(a.g.commitInstalled(a.l) && a.save(slot));
+    for(bool warm:{false,true})
+    {
+        b.check(slot,location,warm);
+        assert(b.g.cfg.city==location.source && b.g.cfg.headingDeg==legacy.headingDeg+3);
+        assert(b.g.balanceCents==a.g.balanceCents && !b.g.panelMove.adjusted());
+    }
+    b.check(dir/"Relocated.swa.bak",{});
+    assert(b.g.cfg.city==legacy.city && b.g.cfg.headingDeg==legacy.headingDeg);
+    std::puts("PASS changed operating site and compass with unchanged archive format, legacy backup and warm preview");
+}
+
 void rotation(const fs::path& dir,WeatherHome& a,WeatherHome& b)
 {
     const auto slot=dir/"Weather.swa",backup=dir/"Weather.swa.bak",city=dir/"City.swa";
@@ -224,5 +246,6 @@ int main()
     rotation(dir,*a,*b);
     damaged(dir,*a,*b);
     continued(dir,*a,*b);
+    relocated(dir,*a,*b);
     fs::remove_all(dir);
 }

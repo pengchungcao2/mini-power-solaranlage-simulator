@@ -52,8 +52,17 @@ inline bool Rect::hit(float X,float Y) const
     if(const int G=dockPlan.find(x+w*.5f,y+h*.5f);G>=0) { dockPlan.place(G,U,V); S=dockPlan.scale; }
     return X>=U && X<U+w*S && Y>=V && Y<V+h*S;
 }
-constexpr int menuOrder(int I) { return I<2?I:5-I; }
-constexpr Rect classicEntry(int I) { return {76,434.f+75.f*menuOrder(I),378,62}; }
+// Keep the action IDs used by existing captures. The list order also
+// determines keyboard focus, including wraparound above Free Play.
+constexpr int menuLibrary=4,menuCount=5;
+constexpr int menuActions[menuCount]={0,1,3,menuLibrary,2};
+constexpr int menuOrder(int I)
+{
+    for(int K=0;K<menuCount;++K) if(menuActions[K]==I) return K;
+    return 0;
+}
+constexpr Rect classicEntry(int I) { return {76,394.f+66.f*menuOrder(I),378,57}; }
+static_assert(menuOrder(menuLibrary)+1==menuOrder(2));
 // Home screen in the art-direction layout. Lengths are in em. 86 em span a
 // 1920 px wide window, so one em is 22.3 px there. A smaller window keeps at
 // least 78 % of that size and shows less of the scene instead of shrinking
@@ -65,7 +74,7 @@ struct HomeLayout
     bool modern=true;
     float em=16.744f;
     float left=0.f,top=0.f,right=1440.f,bottom=810.f;
-    Rect card{},entry[4]{},quick{},load{},quote{},info{},quit{},bar{},settings{},station{},songs{},language{};
+    Rect card{},entry[menuCount]{},quick{},load{},quote{},info{},quit{},bar{},settings{},station{},songs{},language{};
 };
 inline HomeLayout planHome(float W,float H,bool Classic)
 {
@@ -76,15 +85,21 @@ inline HomeLayout planHome(float W,float H,bool Classic)
     L.left=720.f-W*.5f/Frame; L.right=720.f+W*.5f/Frame;
     L.top=405.f-H*.5f/Frame;  L.bottom=405.f+H*.5f/Frame;
     const float Scale=FMath::Max(FMath::Min(W/1920.f,H/1080.f),.78f);
-    const float E=L.em=Scale*1920.f/86.f/Frame;
+    // Keep the title, fifth action and footer separate on smaller windows.
+    const float E=L.em=FMath::Min(Scale*1920.f/86.f/Frame,
+        FMath::Min((L.bottom-L.top)/41.f,(L.right-L.left)/56.f));
     const float X=L.left+3.f*E;
-    const float First=3.42f*E,Row=3.147f*E,Gap=.5f*E;
-    L.card={X,0.f,25.f*E,2.4f*E+First+3.f*(Row+Gap)};
-    L.card.y=L.bottom-8.2f*E-L.card.h;
-    for(int I=0;I<4;++I)
+    const float ScreenHeight=L.bottom-L.top;
+    const float BottomGap=FMath::Clamp(ScreenHeight-37.f*E,6.35f*E,8.2f*E);
+    const float CardSpace=.87f*ScreenHeight-11.65f*E-BottomGap;
+    const float RowUnit=FMath::Min(E,CardSpace/(2.4f+3.42f+(menuCount-1)*3.647f));
+    const float First=3.42f*RowUnit,Row=3.147f*RowUnit,Gap=.5f*RowUnit;
+    L.card={X,0.f,25.f*E,2.4f*RowUnit+First+(menuCount-1)*(Row+Gap)};
+    L.card.y=L.bottom-BottomGap-L.card.h;
+    for(int I=0;I<menuCount;++I)
     {
         const int K=menuOrder(I);
-        L.entry[I]={X+1.3f*E,L.card.y+1.2f*E+(K?First+Gap+(K-1)*(Row+Gap):0.f),22.4f*E,K?Row:First};
+        L.entry[I]={X+1.3f*E,L.card.y+1.2f*RowUnit+(K?First+Gap+(K-1)*(Row+Gap):0.f),22.4f*E,K?Row:First};
     }
     L.quick={L.left+29.5f*E,L.bottom-12.4f*E,19.f*E,4.2f*E};
     const float Foot=L.bottom-4.9f*E;
@@ -106,6 +121,7 @@ constexpr Rect loadFromHome{76,735,378,48};
 constexpr Rect parkLaunch{474,735,315,48};
 constexpr Rect quitHome{1220,735,182,48};
 constexpr Rect archiveQuick{474,660,315,60};
+static_assert(classicEntry(2).y+classicEntry(2).h+10<loadFromHome.y);
 inline Rect homeLoad() { return homeLayout.modern?homeLayout.load:loadFromHome; }
 inline Rect homeQuit() { return homeLayout.modern?homeLayout.quit:quitHome; }
 inline Rect homeQuick() { return homeLayout.modern?homeLayout.quick:archiveQuick; }
@@ -160,7 +176,7 @@ struct DeviceMenu
             if(Count==4) { Add(18); Add(19); }
             Add(23);
             if(Count<4) { shortcut[0]=3; shortcut[1]=23; }
-            if(Count==2 && FlexUnit>=0) { Add(FlexUnit); shortcut[2]=FlexUnit; }
+            if(Count<=2 && FlexUnit>=0) { Add(FlexUnit); shortcut[2]=FlexUnit; }
         }
         else
         {
@@ -213,6 +229,8 @@ struct DeviceMenu
     int fit(int Unit,int Count,int Hit,bool WithBattery) const
     {
         if(slot(Unit)>=0) return Unit;
+        // Switch incompatible one- and two-panel fence heads with the panel count.
+        if(Count<=2 && shortcut[2]>=0 && !WithBattery) return shortcut[2];
         if(Count>=12) return WithBattery?28:26;
         if(Count<=4) return Unit==18 || Unit==19?17:WithBattery?2:1;
         if(Count<=12 && (Unit<8 || Unit>=16))

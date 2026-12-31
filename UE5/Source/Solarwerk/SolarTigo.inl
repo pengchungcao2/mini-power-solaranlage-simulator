@@ -59,7 +59,7 @@ for(int Pole:{-1,1}){
     auto Prev=Factory[Pole>0?1:0];
     auto Lead=[&](double X,double Y,double Z){
         const auto Next=Local(X,Y,Z);
-        Beam(Prev,Next,.61,Rubber,true);
+        Beam(Prev,Next,.61,PVJacket(Pole),true);
         Prev=Next;
     };
     const double X=Pole>0?4.5:-5.8;
@@ -93,5 +93,5 @@ for(int Pole:{-1,1}){
     Prev=PanelMC4(Prev,RunAxis,AcrossAxis,Pole>0,true,PlugScale);
     Lead(Pole>0?1.7:-5.4,ReturnY,-3.39);
     Lead(Pole>0?2.: -2.4,3.2,-3.91);
-    Lead(Pole*.5,0.,B.panelSite(I)==solar::Site::Fence?-1.:-5.);
+    Beam(Prev,P(B.wireStart(I))+PVSpread(B,I)*Pole,.61,PVJacket(Pole),true);
 }

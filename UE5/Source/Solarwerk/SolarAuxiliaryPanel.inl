@@ -1,5 +1,7 @@
 using namespace solarui;
 using namespace solarfront::auxiliaryUI;
+static_assert(solarupgrade::catalog::kitLink.y>adjust(3,1).y+adjust(3,1).h &&
+              solarupgrade::catalog::kitLink.y+solarupgrade::catalog::kitLink.h<=equipment.y+equipment.h);
 const auto& Choice=Pawn.AuxiliaryChoice;
 const auto& SessionNow=Pawn.Session;
 const auto Draft=solar::auxiliary::plan(SessionNow,Choice,&L);
@@ -38,6 +40,9 @@ Picker(0,TEXT("Balkon"),Balcony?FString::FromInt(Choice.quantity)+TEXT("  ×  ")
 Picker(1,TEXT("Modultyp"),Choice.quantity?FString(Modules[Choice.panel]):FString(TEXT("–")),First && Choice.quantity);
 Picker(2,TEXT("Wechselrichter am Balkon"),Choice.quantity?FString(Units[Choice.unit])+TEXT("   ·   800 W"):FString(TEXT("–")),Choice.quantity>0);
 Picker(3,TEXT("AC-Speicher am Hausnetz"),Ac>=0?FString(UTF8_TO_TCHAR(solar::acStores[Ac].name)):Local(TEXT("Keine")),!B.hasACStore());
+if(const int Kit=solar::addon::kitShortcut(SessionNow,Pawn.Library);Kit>0)
+    ButtonAt(solarupgrade::catalog::kitLink,Local(TEXT("AC-Speicher"))+
+        FString::Printf(TEXT("  ·  2400 AC + %d × AB3000X  →"),Kit),true);
 Heading(684,141,TEXT("Jahresvergleich"),430);
 const solarreturns::Estimate* ResultNow=nullptr;
 if(Draft.ready())

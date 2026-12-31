@@ -17,7 +17,7 @@ sf2400pro,Zendure,Zendure SolarFlow 2400 Pro (ZDSF2400P),integrated,84.9,gemesse
 sf3000mixacplus,Zendure,Zendure SolarFlow 3000 Mix AC+ (ZDA2601),ac,85.4,gemessen,70.3,gemessen,,,87.2,gemessen,"7090 Wh Olaf Marzocchi, 10–100–10 %, 1500 W; 6930 Wh Olaf Marzocchi, 10–100–10 %, 2500 W","Energienerds, Olaf Marzocchi, Tweakers"
 sf4000mixacplus,Zendure,Zendure SolarFlow 4000 Mix AC+ (ZDA2502),ac,86.8,gemessen,74.0,abgeleitet,,,88.2,Markenmittel,,Energienerds
 sf4000mixpro,Zendure,Zendure SolarFlow 4000 Mix Pro (ZDA2501),integrated,85.8,gemessen,78.8,gemessen,92.0,abgeleitet,88.2,Markenmittel,,"Energienerds, SMARTzone"
-hb4020x,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),integrated,82.6,gemessen,50.3,gemessen,89.9,abgeleitet,87.7,gemessen,"3550 Wh SMARTzone; 3500 Wh COMPUTER BILD, 100–10 %","SMARTzone, Tweakers"
+hb4020x,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),integrated,82.6,gemessen,50.3,gemessen,89.9,abgeleitet,88.308,gemessen,"3550 Wh SMARTzone 100–10 %; 3500 Wh COMPUTER BILD nur EPS","SMARTzone, Tweakers"
 hb4020ac,Hoymiles,Hoymiles HiBattery 4020 AC (HB-4020-AC),ac,83.8,Markenmittel,66.8,abgeleitet,,,87.1,Markenmittel,,2 gemessene Hoymiles-Geräte
 hb1920ac,Hoymiles,Hoymiles HiBattery 1920 AC (HB-1920-AC-SV),ac,85.0,gemessen,68.0,abgeleitet,,,82.4,gemessen,1582 Wh SMARTzone,"Energienerds, SMARTzone"
 streamacpro,EcoFlow,EcoFlow STREAM AC Pro,ac,74.3,Markenmittel,57.3,abgeleitet,,,88.3,Klassenmittel,,4 gemessene EcoFlow-Geräte
@@ -31,12 +31,12 @@ aio2400,Zendure,Zendure AIO 2400,dc,,"DC-Pfad, offen",,,,,,,,
 sxt500,SunEnergyXT,SunEnergyXT 500,integrated,82.0,Klassenmittel,65.1,abgeleitet,89.3,abgeleitet,88.3,Klassenmittel,,23 gemessene Steckerspeicher
 sxt500pro,SunEnergyXT,SunEnergyXT 500 PRO,integrated,82.0,Klassenmittel,65.1,abgeleitet,89.3,abgeleitet,88.3,Klassenmittel,,23 gemessene Steckerspeicher
 aura5000,Growatt,Growatt AURA 5000 AC,ac,82.0,Klassenmittel,65.1,abgeleitet,,,88.3,Klassenmittel,,23 gemessene Steckerspeicher
-msa2,Hoymiles,Hoymiles MicroStorage MS-A2,ac,83.8,Markenmittel,88.9,gemessen,,,91.2,gemessen,"2044 Wh SMARTzone, 250 W",2 gemessene Hoymiles-Geräte
+msa2,Hoymiles,Hoymiles MicroStorage MS-A2,ac,88.91,gemessen,88.91,gemessen,,,91.2,gemessen,"2044 Wh / 2299 Wh SMARTzone, 250 W, einziger Messpunkt",SMARTzone
 b2500d,Marstek,Marstek SATURN B2500-D,dc,,"DC-Pfad, offen",,,,,,,,
 jupiterc,Marstek,Marstek JUPITER C,integrated,83.7,Markenmittel,66.7,abgeleitet,91.0,abgeleitet,88.3,Markenmittel,,3 gemessene Marstek-Geräte
 jupitere,Marstek,Marstek JUPITER E,integrated,83.7,Markenmittel,66.7,abgeleitet,91.0,abgeleitet,88.3,Markenmittel,,3 gemessene Marstek-Geräte
-jupitercplus,Marstek,Marstek JUPITER C Plus (MST-HIE2.5-0800),integrated,83.7,Markenmittel,66.7,abgeleitet,91.0,abgeleitet,88.3,Markenmittel,,3 gemessene Marstek-Geräte
-venusa,Marstek,Marstek VENUS A,integrated,84.0,gemessen,67.1,abgeleitet,91.3,abgeleitet,88.3,Markenmittel,,Energienerds
+jupitercplus,Marstek,Marstek JUPITER C Plus (MST-HIE2.5-0800),integrated,83.7,Markenmittel,66.7,abgeleitet,91.0,abgeleitet,85.313,gemessen,"2184 Wh SMARTzone, 10 % Reserve",SMARTzone
+venusa,Marstek,Marstek VENUS A,integrated,84.0,gemessen,67.1,abgeleitet,91.3,abgeleitet,82.547,gemessen,"1750 Wh SMARTzone, 10–11 % Reserve","Energienerds, SMARTzone"
 venusc,Marstek,Marstek VENUS C,ac,83.7,Markenmittel,66.7,abgeleitet,,,88.3,Markenmittel,,3 gemessene Marstek-Geräte
 venuse2,Marstek,Marstek VENUS E 2.0,ac,83.7,Markenmittel,66.7,abgeleitet,,,88.3,Markenmittel,,3 gemessene Marstek-Geräte
 venuse3,Marstek,Marstek VENUS E 3.0,ac,84.0,gemessen,77.1,gemessen,,,87.6,gemessen,4483 Wh SMARTzone,"Energienerds, SMARTzone, Techtest.org, Tweakers"

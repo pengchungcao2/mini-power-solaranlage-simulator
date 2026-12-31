@@ -559,9 +559,14 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
     Cb(0,617,236,214,154,90,Glass);
     // Raked windscreen, rounded nose posts and a roof fairing. Keep the
     // front profile below the cargo body rather than stacking roof boxes.
-    const FQuat Rake(FVector::ForwardVector,.165);
+    using Cab=solartruck::CabTrim;
+    const FQuat Rake(FVector::ForwardVector,Cab::Rake);
     Part(V(0,702,237),{199.,7.,91.},Rubber,Rake);
-    Part(V(0,705,237),{193.,3.,82.},Glass,Rake);
+    const FVector GlassCenter=V(0,Cab::GlassY,Cab::GlassZ);
+    Part(GlassCenter,{193.,Cab::GlassThickness,82.},Glass,Rake);
+    auto Wiper=[&](double A,double Depth){
+        return GlassCenter+Rake.RotateVector(FVector(A,Depth,-33.));
+    };
     Cb(0,712,191,191,7,8,Ink);
     Cb(0,612,288,228,176,15,Paint);
     Cb(0,611,279,226,176,5,Ink);
@@ -589,8 +594,8 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
         Cb(124*S,268,168,2,530,49,Blue);
         Cb(124*S,268,199,2,530,7,0x4abcb1);
         for(double K:{0.,530.}) Cb(121*S,K,237,10,11,266,Alloy);
-        for(double K:{116.,359.}) Cb(121*S,266,K,10,533,7,Alloy);
-        for(int I=1;I<13;I++) Cb(125*S,I*41,123,1,1.1,1.1,Dark);
+        for(double K:{116.,359.}) Cb(Cab::RailX*S,266,K,Cab::RailWidth,533,7,Alloy);
+        for(int I=1;I<13;I++) Cb(123.4*S,I*41,123,1,1.1,1.1,Dark);
         for(double D:{89.,177.,265.,353.,441.}){
             Cb(123.25*S,D,278.,.68,1.1,152.,0xd5dad9);
             Cb(123.25*S,D,134.,.68,1.1,19.,0xd5dad9);
@@ -618,14 +623,15 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
         Beam(V(124.7*S,300.,175.),V(126.9*S,300.,175.),16.,Gold,true);
         Cb(126.*S,270.,152.,1.6,57.,2.7,0x82c4c6);
         Cb(90*S,711,130,38,10,27,Ink);
-        Cb(89*S,716,128,34,2,15,0xe2dfb6);
-        Cb(89*S,717,137,33,2,2,White);
-        Cb(105*S,717,131,5,2,16,Gold);
+        Cb(Cab::LampX*S,716,128,Cab::LampWidth,2,15,0xe2dfb6);
+        Cb(Cab::LampX*S,717,137,Cab::LampWidth-1.,2,2,White);
+        Cb(Cab::SignalX*S,717,131,Cab::SignalWidth,2,16,Gold);
         Cb(88*S,718,95,24,2,9,Ink);
         Cb(88*S,719,95,17,2,5,Alloy);
         Cb(90*S,701,286,15,3,5,0xe2dfb6);
-        Beam(V(73*S,716,192),V(49*S,712,204),2.6,Ink,true);
-        Beam(V(83*S,712,204),V(12*S,712,204),1.9,Ink,true);
+        Beam(V(73*S,714,191),V(73*S,718,191),4.,Trim,true);
+        Beam(V(73*S,718,191),Wiper(49*S,Cab::BladeDepth+1.4),2.6,Ink,true);
+        Beam(Wiper(83*S,Cab::BladeDepth),Wiper(12*S,Cab::BladeDepth),Cab::BladeDiameter,Ink,true);
         Beam(V(108*S,677,265),V(137*S,673,267),4,Trim,true);
         Beam(V(114*S,680,200),V(137*S,673,211),4,Trim,true);
         Cb(138*S,672,240,10,17,60,Ink);
@@ -641,7 +647,7 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
         for(double K:{221.,344.,505.})Cb(116*S,K,71,6,7,48,Dark);
         Cb(106*S,3,87,28,21,21,Ink);
         Cb(106*S,-8,87,26,2,14,Red);
-        for(int I=0;I<6;I++) Cb(125*S,17+93*I,120,2,17,4,Gold);
+        for(int I=0;I<6;I++) Cb(Cab::MarkerX*S,17+93*I,117,Cab::MarkerWidth,17,4,Gold);
         // Rounded tire shoulders, inset steel rims, cooling slots and rotating lug ring.
         for(double Ax:{140.,605.})
         {
@@ -1188,7 +1194,9 @@ void Freight(const solar::Build& B,const solar::Order& Bill,double T,double Open
         double ContactZ=-100.;
         for(const auto& Row:Treads) for(int EdgeIndex:{0,1}){
             const auto SolePoint=Foot.Rotation.RotateVector(FVector(S*Row[EdgeIndex],Row[2],Row[3]));
-            ContactZ=FMath::Max(ContactZ,Ground(Sole+SolePoint)-SolePoint.Z);
+            const FVector TreadPoint=Sole+SolePoint;
+            const double SupportZ=TreadPoint.X<-1000.?Floor+Jack.SoleBase(Y-247.-TreadPoint.Y,Drop):Ground(TreadPoint);
+            ContactZ=FMath::Max(ContactZ,SupportZ-SolePoint.Z);
         }
         const auto AnkleOffset=Foot.Rotation.RotateVector(FVector(0.,-.6,10.7));
         const double AnkleZ=Ground(Sole)+10.74+StepPose.Lift*1.12-AnkleOffset.Z;

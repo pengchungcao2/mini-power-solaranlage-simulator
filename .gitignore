@@ -45,6 +45,12 @@
 !/setup/steam/*.ps1
 !/research/
 /research/*
+!/research/spec/
+/research/spec/*
+!/research/spec/storage-power.md
+!/research/spec/storage-power-evidence.json
+!/research/spec/storage-power-filled.csv
+!/research/spec/storage-power-check.csv
 !/research/licht/
 /research/licht/*
 !/research/licht/stills/

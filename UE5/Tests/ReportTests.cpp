@@ -181,9 +181,9 @@ void mapReport()
     const auto installed=data.find("INSTALLIERT    /    ");
     assert(installed!=std::string::npos);
     const auto title=data.find("Huawei SUN2000-10K-MAP0 + LUNA2000-21-S1",installed);
-    // 95% times 98.1% European efficiency leaves a 6.805% conversion loss.
+    // Same field reference as the microinverters, using MAP0 European efficiency.
     const double pct=100.*(1.-g.cfg.spec().conversion);
-    assert(std::abs(pct-6.805)<1.e-9);
+    assert(std::abs(pct-100.*(1.-.86*98.1/93.888))<1.e-9);
     assert(data.find("Systemverlust    "+report::paper::num(pct,2)+" %")!=std::string::npos);
     assert(data.find("Systemverlust    14 %")==std::string::npos);
     assert(title!=std::string::npos && title<data.find("endstream",installed));
@@ -425,14 +425,15 @@ void independentCircuits()
 }
 void acRetrofit()
 {
-    const char* names[]={"EcoFlow STREAM AC 5000","AB3000X","SolarFlow 2400 AC+","Solarbank Max AC"};
-    const char* costs[]={"1.299,00","547,90","535,00","1.489,00"};
+    const char* names[]={"EcoFlow STREAM AC 5000","AB3000X","SolarFlow 2400 AC+","Solarbank Max AC",
+        "3000 Mix AC+","4000 Mix AC+","EcoFlow STREAM Gateway","EcoFlow STREAM Gateway"};
+    const char* costs[]={"1.299,00","547,90","535,00","1.489,00","1.399,00","1.609,00","2.598,00","3.897,00"};
     static_assert(std::size(names)==acStoreCount && std::size(costs)==acStoreCount);
     for(int id=0;id<acStoreCount;++id)
     {
         Game g;
         Life l;
-        start(g,l,1,2,0,Site::Tile,false,Face::Roof);
+        start(g,l,1,2,0,Site::Tile,false,id>=4?Face::Ground:Face::Roof);
         const int index=g.upgradeCount()-acStoreCount+id;
         if(id) assert(g.switchUpgradeMeter(index));
         if(id==solarbankMaxAC)
@@ -466,7 +467,7 @@ void acRetrofit()
         assert(data.find("Gutschrift f")==std::string::npos);
         if(id)
         {
-            const auto* meter=id==solarbankMaxAC?g.cfg.meterName():"Shelly Pro 3EM";
+            const auto* meter=id>=solarbankMaxAC?g.cfg.meterName():"Shelly Pro 3EM";
             const auto first=data.find(meter);
             assert(first!=std::string::npos && data.find(meter,first+1)!=std::string::npos);
         }
@@ -488,7 +489,7 @@ void acRetrofit()
             save(expanded,"MaxAC-BP7000.pdf");
         }
     }
-    std::puts("AC retrofit reports: original inverter, 4 separate AC sets and prices OK");
+    std::puts("AC retrofit reports: original inverter, 8 AC configurations and prices OK");
 }
 // The DWD input already contains the complete monthly sum. Even a
 // 366-day outlook must report exactly that sum in its February column.
@@ -512,7 +513,11 @@ void localLeapOutlook()
     l.begin(g.cfg,g.settledPolicy,2028,1,1,0.);
     l.autoEvents=false;
     const auto pdf=report::pdf(g,l);
-    assert(pdf.find("Systemverlust    14 %")!=std::string::npos);
+    // Unit 0 uses the Hoymiles cohort (6 units) relative to all 25 microinverters.
+    const double pct=100.*(1.-.86*94.2/93.888);
+    assert(std::abs(100.*(1.-g.cfg.spec().conversion)-pct)<1.e-9);
+    assert(pdf.find("Systemverlust    "+report::paper::num(pct,2)+" %")!=std::string::npos);
+    assert(pdf.find("Systemverlust    14 %")==std::string::npos);
     const auto feb=pdf.find("(02/2028) Tj");
     assert(feb!=std::string::npos);
     const auto march=pdf.find("(03/2028) Tj",feb);
@@ -576,8 +581,8 @@ void trialWeather()
             if(count==1) assert(std::abs(loss)<1.e-8);
             else assert(loss>1.);
             const auto data=report::pdf(g,l);
-            const auto label="Vor AC-Limit    "+report::paper::num(potential)+
-                " kWh    /    Abgeregelt    "+report::paper::num(std::max(0.,loss))+" kWh";
+            const auto label="Basis "+report::paper::num(efficiency::otherFactor,4)+" \xD7 EU  /  Vor AC-Limit "+report::paper::num(potential)+
+                 " kWh  /  Abgeregelt "+report::paper::num(std::max(0.,loss))+" kWh";
             assert(data.find(label)!=std::string::npos);
             assert(data.find("Max. AC-Ausgang    800 W")!=std::string::npos);
             assert((data.find("PV inkl. DC-Ladung")!=std::string::npos)==dc);

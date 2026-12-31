@@ -55,6 +55,12 @@ struct Order
     delivery::Charges pricing(int country) const
     {
         auto shipment=delivery::modules(panel,rows[0].amount);
+        // The exact RENEPV pair travels as a parcel. SKU 82450 uses
+        // the complete-kit tariff. Old invoices retain their own tariff.
+        if(panel==3 && unit==bdm600x && rows[0].amount==2 && groups[0]+groups[2]==19900)
+            shipment.kind=delivery::Contents::CompleteKit;
+        if(panel==3 && unit==hms400 && rows[0].amount==1)
+            shipment.kind=delivery::Contents::Equipment;
         // Shopify rounds the tax on each merchandise line and the shipping
         // line independently. Rounding the grand total can differ by cents.
         int vat=0;
@@ -175,11 +181,28 @@ inline constexpr int devicePrices[deviceCount]={
     24900,49800,24900+10500,212900,778900,129900,64900,134900,4900,
     // Starting prices only. An actual MAP0 quote always uses its selected kW.
     77900,412800,647800,882800,
-    191900 // Solarbank MAX AE111, lab-catalog.json SKU 10121
+    191900, // Solarbank MAX AE111, lab-catalog.json SKU 10121
+    7390 // HMS-400-1T, SKU 11011 without a mains cable
 };
 inline int devicePrice(const Build& b) { return b.map0()?b.map0Price():devicePrices[b.unit]; }
 // Shared by the initial order and matching panel retrofits.
 inline constexpr int modulePrices[panelCount]={7800,11900,7000,9500};
+namespace flexkit
+{
+// DE, 2026-12-30. These are whole offers, not a per-module catalogue
+// price. Keep the spare off the fence, MPPT plan and generation curve.
+inline constexpr int nepCents=19900,pairCents=17900;
+inline bool nep(const Build& b) { return b.nep() && b.flex() && b.count==2; }
+inline bool spare(const Build& b) { return b.unit==hms400 && b.fence() && b.flex() && b.count==1; }
+inline int panelLine(const Build& b)
+{
+    // Allocate the kit across the original receipt groups. Keep the
+    // inverter line at the solo price for replacements and old saves.
+    if(nep(b)) return nepCents-devicePrices[bdm600x];
+    if(spare(b)) return pairCents;
+    return modulePrices[b.panel]*b.count;
+}
+}
 namespace meterprice
 {
 // This kit shares its SKU with the solo E5000 Pro. Only the exact
@@ -203,7 +226,7 @@ constexpr Price lookup(int unit,Id id)
 }
 inline Price initial(const Build& b)
 {
-    return b.needsMeter()?lookup(meterchoice::profile(b.unit,b.acStore),b.meterId):Price{};
+    return b.needsMeter()?lookup(b.meterProfile(),b.meterId):Price{};
 }
 inline Price exchange(const UpgradeOffer& q)
 {
@@ -274,7 +297,7 @@ inline Order quote(const Build& b,int budget)
     result.panel=b.panel;
     result.unit=b.unit;
     result.meterLan=b.needsMeter() && b.unit!=21 && b.meterLan;
-    result.add(0,Supply::Panel,b.count,modulePrices[b.panel]);
+    result.add(0,Supply::Panel,b.count,flexkit::panelLine(b)/b.count);
     if(!b.fence()) result.add(1,Supply::Mount,b.count,mountingPrices[int(b.site)]);
     int straps=0, middle=0, end=0, bolts=0;
     for(int i=0;i<b.count;++i)
@@ -368,7 +391,7 @@ inline Order quote(const Build& b,int budget)
         if(!half) return {};
         result.add(3,Supply::AC,half,50);
     }
-    else if(ac.number()) result.add(3,Supply::AC,1,ac.cents,ac.number());
+    else if(ac.number()) result.add(3,Supply::AC,1,ac.cents+b.acRule().initialCents,ac.number());
     if(b.hasACStore())
     {
         const auto extra=b.acStoreLead(point);

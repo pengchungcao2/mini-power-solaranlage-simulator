@@ -275,7 +275,12 @@ void ACEquipmentLead(const solar::Build& B)
     const bool Mounted=B.unitAnchor().face==solar::Face::Facade;
     auto At=[&](double X,double Y,double Z){return P(B.unitAt(X,Y,Z));};
     constexpr int Jacket=0x242a30;
-    if(Id==0 || Id==1 || Id==17 || Id==solar::bdm600x || (Id==6 && solar::trialac::connected(B)))
+    if(const auto* Model=B.labModel();Model && std::string_view(Model->key)=="sf4000mixpro")
+    {
+        TrialACLead(B,*Model,8.,0.);
+        return;
+    }
+    if(Id==0 || Id==1 || Id==17 || Id==solar::bdm600x || Id==solar::hms400 || (Id==6 && solar::trialac::connected(B)))
     {
         // The microinverter lead already ends in a gland at the mounting foot.
         const auto End=Mounted?At(25.,16.,4.18):At(14.,16.,-1.72);
@@ -340,8 +345,24 @@ void TrialACLead(const solar::Build& B,const solar::LabModel& Model,double Plint
     const auto Grid=solar::labGridPort(Model);
     const bool Wall=B.unitAnchor().face==solar::Face::Facade;
     auto At=[&](double X,double Y,double Z){return P(B.unitAt(X,Offset+Y,Z));};
-    const double Height=Plinth+Grid.height;
-    const auto Port=Grid.side?At(Grid.x,Grid.side*(Model.width*.5+1.42),Height):At(Grid.x+1.12,12.6,Height);
+    const std::string_view Key=Model.key;
+    if(const int Group=solar::trialac::streamGroup(Model);Group>=0){
+        const auto Socket=ACStorePort(Group,B.packs);
+        const double Z=Plinth+Socket.Z,Y=Model.width*.5+5.;
+        const auto Tip=At(Socket.X,Socket.Y,Z),Exit=At(.4,Socket.Y,Z);
+        Beam(Tip,Exit,3.1,Graphite,true);
+        const auto Elbow=At(-6.,Y,Z-6.);
+        UpgradeLead(Exit,At(-8.,Socket.Y,Z),At(-6.,Y,Z),Elbow,1.08,Graphite);
+        Beam(Elbow,At(-6.,Y,2.),1.08,Graphite,true);
+        Beam(At(-6.,Y,2.),Wall?At(25.,Y,2.):At(-6.,Y,-1.72),2.06,Iron,true);
+        return;
+    }
+    const double Height=Plinth+Grid.height+
+        ((Key=="streamac5000" || Key=="sf2400acplus" || Key=="sbmaxac")?solar::packPitch(B.pack)*B.packs:0.);
+    const bool Recessed=solar::standby::trialBase(Key)=="sf2400ac" || Key=="sbmaxac";
+    const double SeatX=Key=="sf4000mixpro"?MixBenchX(B):Recessed?StackBenchX:0.;
+    const double PortY=Key=="sbmaxac"?solar::maxbank::ac(true).y:Grid.side*(Model.width*.5+1.42);
+    const auto Port=Grid.side?At(SeatX+Grid.x,PortY,Height):At(Grid.x+1.12,Key=="streamac5000"?10.1:12.6,Height);
     const auto Axis=At(Grid.side?0.:1.,Grid.side,0.)-At(0.,0.,0.);
     const auto Exit=Port+Axis*3.1;
     Beam(Port,Exit,2.4,Graphite,true);

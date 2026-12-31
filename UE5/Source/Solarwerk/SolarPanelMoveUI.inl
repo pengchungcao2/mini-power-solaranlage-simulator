@@ -25,7 +25,13 @@
     {
         const auto Surface=Layout.panelSite(Slot);
         if(Field==0) return FString::Printf(TEXT("%d°"),Layout.mountTilt(Surface));
-        if(Field==2) return solarcity::place(Layout.city,Layout.localWeather);
+        if(Field==2)
+        {
+            const auto& Point=Layout.localWeather;
+            if(Point.active(Layout.city))
+                return FString::Printf(TEXT("%.4f° N  %.4f° E"),Point.latitude,Point.longitude);
+            return solarcity::place(Layout.city,Point);
+        }
         if(Field==1 || Field==3)
         {
             // Same north-based bearing and eight directions as the home editor.
@@ -39,8 +45,9 @@
     };
     Round(30,30,1036,94,28,Ink);
     key(backTo,Review?TEXT("Plan ändern  ·  Esc"):TEXT("Verwerfen  ·  Esc"),false);
-    DrawFace(294,43,Local(TEXT("Modul versetzen")),27,Snow,458,false,3);
-    Label(294,82,Adjusting?TEXT("Standort und Module ändern"):TEXT("Ziehen oder Pfeiltasten zum Verschieben"),18,Soft,500);
+    DrawFace(294,43,Local(TEXT("Standort und Module ändern")),27,Snow,540,false,3);
+    Label(294,82,Adjusting?Local(TEXT("Jahresvergleich"))+TEXT("  ·  Enter"):
+          Local(TEXT("Ziehen oder Pfeiltasten zum Verschieben")),18,Soft,500);
     Label(880,45,TEXT("Guthaben"),17,Soft,156);
     Label(880,73,Euros(G.balanceCents),22,Mint,156);
     Box(30,173,324,527,Ink);
@@ -102,8 +109,20 @@
             const auto Less=installedStep(Field,-1);
             option(Less,Editable,TEXT("−"));
             option(installedStep(Field,1),Editable,TEXT("+"));
-            Label(192,Less.y,Fields[Field],15,Soft,192,true);
-            Label(192,Less.y+20,ValueAt(View,Field),18,Editable?Mint:Snow,192,true);
+            if(Field==2 && Editable)
+            {
+                const auto R=installedLocation;
+                Round(R.x,R.y,R.w,R.h,10,Teal);
+                Hover(R.x,R.y,R.w,R.h,10);
+                Arrow(R.x+R.w-14,R.mid(),6,Mint);
+            }
+            const bool LocalPoint=Field==2 && View.localWeather.active(View.city);
+            const FString Title=LocalPoint?solarcity::place(View.city,View.localWeather):Local(Fields[Field]);
+            const FString KeyHint=Editable && Field==2?TEXT("  ·  K"):Editable && Field==1?TEXT("  ·  Q/E"):TEXT("");
+            const float CX=Editable && Field==2?183.f:192.f;
+            const float Width=Editable && Field==2?165.f:192.f;
+            Label(CX,Less.y+2,Title+KeyHint,15,Soft,Width,true);
+            Label(CX,Less.y+20,ValueAt(View,Field),18,Editable?Mint:Snow,Width,true);
         }
         const bool Applicable=installedField(View,Slot,4);
         option(installedRear,!Review && Applicable,Local(Fields[4])+TEXT("  ·  ")+ValueAt(View,4),
@@ -123,8 +142,10 @@
         for(int Field=0;Field<5;++Field)
         {
             const float Y=331.f+27.f*Field;
-            Label(1040,Y,Fields[Field],16,Soft,192);
-            Label(1316,Y,ValueAt(B,Field),17,ValueAt(B,Field)!=ValueAt(View,Field)?Mint:Snow,151,true);
+            const bool LocalPoint=Field==2 && B.localWeather.active(B.city);
+            const bool Changed=Field==2?B.city!=View.city || B.localWeather!=View.localWeather:ValueAt(B,Field)!=ValueAt(View,Field);
+            Label(1040,Y,LocalPoint?solarcity::place(B.city,B.localWeather):Local(Fields[Field]),16,Soft,192);
+            Label(1316,Y,ValueAt(B,Field),17,Changed?Mint:Snow,151,true);
         }
         if(!Review)
         {

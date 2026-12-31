@@ -38,8 +38,10 @@
             // A fixed 90 m square was visible at the edges on long plans.
             constexpr int Studio=0xdfe5ea;
             const double StudioSize=Plan::studioSpan(Depth,Width);
-            Slab(Centre,0.,-25.6,StudioSize,StudioSize,2.,Studio);
-            if(Stairwell) Block(Centre,0.,-330.,9000.,9000.,2.,Studio);
+            // The backdrop ends at -24.6 cm, below the stair base (-24.5).
+            // Leave it continuous: splitting the large plane at the opening
+            // produced a hairline across the upper-storey overhead view.
+            Block(Centre,0.,-25.6,StudioSize,StudioSize,2.,Studio);
             Slab(Centre,0.,-1.,Depth+30.,Width+30.,1.,FloorStyle>=3?Iron:Timber);
             if(Custom || FloorStyle!=0)
             {
@@ -160,8 +162,10 @@
                     const int Tone=Upper?(I<4?0x5c4637:I<8?Timber:Oak):Oak;
                     const double Top=Stairwell?(I-10)*1.95:H;
                     const double Bottom=Stairwell?-22.5:0.;
+                    // Seat the full-width edge strip on the step. Embedding it
+                    // left two coplanar side faces per tread in oblique views.
                     Block(X,Y,(Top+Bottom)*.5,Run-.25,105.,Top-Bottom,Tone);
-                    Block(X+Run*.5-1.,Y,Top+(Upper?.1:0.),2.,105.,1.,Upper?Oak:Linen);
+                    Block(X+Run*.5-1.125,Y,Top+.3,2.,105.,.6,Upper?Oak:Linen);
                 }
                 for(double S:{-1.,1.})
                 {

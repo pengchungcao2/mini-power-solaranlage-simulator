@@ -1,26 +1,69 @@
 // The AC branch has no PV input. Its base and meter use a separate rack,
 // and the same grid socket drives placement, reconnection and the lab model.
+#include "SolarLabFlowMix.inl"
+static int ACModule(int Id)
+{
+    return Id==1?9:Id==2?solar::Flow2400::pack:Id==solar::solarbankMaxAC?solar::bp7000Pack:
+        solar::streamACHeads(Id)?5:-1;
+}
+static double ACModuleX(int Id)
+{
+    // Keep the front fascia flush with the narrower expansion module.
+    return solar::streamACHeads(Id)?solar::acrack::streamShift-1.:
+        Id==2?(solar::Flow2400::packDepth-solar::Flow2400::depth)*.5:
+        Id==solar::solarbankMaxAC?solar::maxbank::packOffset(true):0.;
+}
+static double ACStackRise(int Id,int Packs)
+{
+    const int Count=solar::streamACHeads(Id)>1?solar::streamPacksAt(Id,Packs,0):Packs;
+    return Count*solar::packPitch(ACModule(Id));
+}
+static double ACHeadY(int Id,int Index)
+{
+    return (Index-.5*(solar::streamACHeads(Id)-1))*55.;
+}
 static double ACStoreHeight(int Id,int Packs=0)
 {
     if(Id==solar::solarbankMaxAC) return SolarMaxHeight(true,Packs);
-    return Id==0?48.9:Id==1?19.4+8.8:29.4;
+    return ACStackRise(Id,Packs)+(Id==0?48.9:Id==1?19.4+8.8:Id==2?29.4:Id<=5?82.:85.585);
 }
 
 static FVector ACStorePort(int Id,int Packs=0)
 {
     if(Id==solar::solarbankMaxAC) return SolarMaxACPort(true,Packs);
-    // STREAM is rear-fed. Both Zendure models are fed from the left.
-    return Id==0?FVector(14.35+solar::acrack::streamShift,10.1,45.1):
-           Id==1?FVector(-4.9,-20.5,23.62):FVector(7.18,-16.3,19.17);
+    if(Id==4 || Id==5){
+        const auto& Model=solar::labModels[solar::labIndex(Id==4?"sf3000mixacplus":"sf4000mixacplus")];
+        const auto Port=solar::labGridPort(Model);
+        return {Port.x,Model.width*.5,Port.height};
+    }
+    // The local height includes only packs below the plugged head.
+    const double Lift=ACStackRise(Id,Packs);
+    if(solar::streamACHeads(Id)>1)return {4.3,16.4,68.+Lift};
+    return Id==0?FVector(14.35+solar::acrack::streamShift,10.1,45.1+Lift):
+           Id==1?FVector(-4.9,-20.5,23.62+Lift):FVector(7.18,-16.3,19.17+Lift);
 }
 
-void ACStoreUnit(int Id,FVector Base,FQuat Q,bool On,int Packs=0)
+void ACStoreUnit(int Id,FVector Base,FQuat Q,bool On,int Packs=0,bool PackOnly=false)
 {
     using namespace solarpaint;
-    static_assert(solar::acStoreCount==4);
+    static_assert(solar::acStoreCount==8);
     if(Id==solar::solarbankMaxAC) { SolarMaxUnit(Base,Q,true,On,Packs); return; }
+    if(Id==4 || Id==5){
+        MixHousing(solar::labModels[solar::labIndex(Id==4?"sf3000mixacplus":"sf4000mixacplus")],Base,Q,On);
+        return;
+    }
+    if(solar::streamACHeads(Id)>1){
+        StreamGatewayGroup(Id,Base,Q,On,Packs);
+        return;
+    }
     const double H=ACStoreHeight(Id);
     const bool Eco=Id==0,Stack=Id==1;
+    if(!Stack && Packs>0){
+        const int Pack=ACModule(Id);
+        for(int I=0;I<Packs;++I)
+            UpgradeModule(Base+Q.RotateVector({ACModuleX(Id),0.,I*solar::packPitch(Pack)}),Q,Pack,On);
+        Base+=Q.GetAxisZ()*ACStackRise(Id,Packs);
+    }
     const double W=Eco?29.5:Stack?41.:32.6,D=Eco?28.7:Stack?32.:25.1;
     const double Half=W*.5,Front=-D*.5;
     constexpr int Smoked=0x141b24,ScreenOff=0x323d46;
@@ -83,12 +126,17 @@ void ACStoreUnit(int Id,FVector Base,FQuat Q,bool On,int Packs=0)
         // The AC+ is one enclosure, with no separate battery connection.
         const double Joint=Stack?19.4:22.31;
         const double HeadD=Stack?30.36:D,X=Front+HeadD*.5;
-        Shell(0.,(Joint+.42)*.5,D,W,Joint-.62,1.44,Stack?0x8e939d:0xabb1ba);
-        Shell(0.,Joint-.28,D+.05,W+.14,.7,.98,Smoked);
-        Shell(X,(H+Joint)*.5,HeadD,W,H-Joint-.16,1.36,0xb0b5be);
-        Shell(X,H-.19,HeadD+.16,W+.37,.38,1.36,0xc0c4ca);
-        if(Stack)
+        // Stack only the AB3000X shells, never the controller or its grid
+        // lead. The AC+ and a normal installation still use one enclosure.
+        for(int Layer=0;Layer<=(Stack?Packs:0);++Layer)
         {
+            if(Layer>0){
+                Base+=Q.GetAxisZ()*Joint;
+                Shell(0.,.26,D-1.6,W-1.6,.47,.86,Graphite);
+            }
+            Shell(0.,(Joint+.42)*.5,D,W,Joint-.62,1.44,Stack?0x8e939d:0xabb1ba);
+            Shell(0.,Joint-.28,D+.05,W+.14,.7,.98,Smoked);
+            if(!Stack)break;
             for(double A:{-1.,1.}){
                 for(double End:{-1.,1.})Block(-2.+6.2*End,A*(Half+1.63),Joint-1.88,2.,3.47,1.69,0x30b499);
                 Block(-2.,A*(Half+2.97),Joint-1.88,14.4,.81,1.69,0x30b499);
@@ -97,6 +145,15 @@ void ACStoreUnit(int Id,FVector Base,FQuat Q,bool On,int Packs=0)
             Block(Front-.05,0.,Joint-5.3,.12,W-2.6,.34,Graphite);
             Block(Front-.06,0.,5.3,.12,W-2.6,.23,0xcbcfd2);
             DeviceLettering(At,"ZENDURE",Front-.13,0.,9.85,1.41,0.,0xe9ecec);
+        }
+        if(PackOnly){
+            Block(0.,0.,Joint-.11,18.3,19.6,.24,Graphite);
+            return;
+        }
+        Shell(X,(H+Joint)*.5,HeadD,W,H-Joint-.16,1.36,0xb0b5be);
+        Shell(X,H-.19,HeadD+.16,W+.37,.38,1.36,0xc0c4ca);
+        if(Stack)
+        {
             for(int I=-16;I<=16;++I)Block(X,I*1.14,H+.03,HeadD-1.7,.17,.078,0x8e949a);
         }
         else
@@ -146,6 +203,64 @@ void ACStoreUnit(int Id,FVector Base,FQuat Q,bool On,int Packs=0)
     Beam(Port+Out*1.21,Port+Out*1.48,2.46,Smoked,true);
 }
 
+// The Gateway sits behind and above the tallest STREAM. Each rear outlet
+// keeps its own branch and insertion collar, even on an uneven stack.
+struct FStreamLift
+{
+    int Before;
+    double Take,Lock,Traverse,Lower;
+};
+void StreamGatewayGroup(int Id,FVector Base,FQuat Q,bool On,int Packs,const FStreamLift* Lift=nullptr,
+                        int ExistingHeads=0,double Move=1.)
+{
+    using namespace solarpaint;
+    auto At=[&](double X,double Y,double Z){return Base+Q.RotateVector({X,Y,Z});};
+    const int Heads=solar::streamACHeads(Id);
+    auto Rise=[&](int Stack){
+        if(!Lift)return 0.;
+        const int Delta=solar::streamPacksAt(Id,Packs,Stack)-solar::streamPacksAt(Id,Lift->Before,Stack);
+        return Delta>0?(solar::packPitch(5)*Delta+10.)*Lift->Take-10.*Lift->Lock:0.;
+    };
+    const int Installed=Lift?Lift->Before:Packs;
+    double HubZ=72.9;
+    for(int I=0;I<Heads;++I)
+        HubZ=std::max(HubZ,72.9+solar::streamPacksAt(Id,Installed,I)*solar::packPitch(5)+Rise(I));
+    const auto Hub=At(12.,0.,HubZ);
+    for(double S:{-1.,1.}){
+        Part(At(17.85,S*18.6,HubZ*.5),{2.4,2.1,HubZ},Iron,Q);
+        Part(At(17.71,S*18.6,HubZ),{2.14,3.8,8.2},Zinc,Q);
+    }
+    UpgradeDock(Hub,Q,1,Heads,On);
+    for(int I=0;I<Heads;++I){
+        const int Modules=solar::streamPacksAt(Id,Installed,I);
+        const bool Moving=ExistingHeads && Move<1.;
+        const double Travel=Moving && I>=ExistingHeads?1.-UpgradeEase(Move,.32,1.):0.;
+        const double Y=Moving && I<ExistingHeads?
+            FMath::Lerp((I-.5*(ExistingHeads-1))*55.,ACHeadY(Id,I),UpgradeEase(Move,0.,.32)):ACHeadY(Id,I);
+        const auto Seat=At(-38.*Travel,Y,Rise(I)+8.*Travel+18.*std::sin(Travel*UE_PI));
+        ACStoreUnit(0,Seat,Q,On,Modules);
+        if(Moving)continue;
+        if(Lift){
+            const int Incoming=solar::streamPacksAt(Id,Packs,I)-Modules;
+            for(int J=0;J<Incoming;++J)
+                UpgradeModule(At(ACModuleX(0)-54.*(1.-Lift->Traverse),ACHeadY(Id,I),
+                    J*solar::packPitch(5)+5.*(1.-Lift->Lower)),Q,5,false);
+        }
+        const int Port=Heads==3 && I>0?3-I:I;
+        const auto Head=Seat+Q.RotateVector(ACStorePort(0,Modules));
+        const auto Inlet=Hub+Q.RotateVector(UpgradePort(1,Port));
+        const auto F=Q.GetAxisX(),Up=Q.GetAxisZ();
+        const auto Start=Head+F*3.86,End=Inlet-F*3.9;
+        Beam(Head+F*1.41,Start,2.84,Graphite,true);
+        Beam(Start-F*.73,Start,3.03,UpgradeBand(Port),true);
+        Beam(Inlet,End,3.09,Graphite,true);
+        Beam(Inlet-F*.78,Inlet-F*1.48,3.24,UpgradeBand(Port),true);
+        const auto Bend=At(.42,ACHeadY(Id,I)+8.,HubZ-17.5);
+        UpgradeLead(Start,Start+F*2.7+Up*4.,Bend+F*15.,Bend,1.08,Graphite);
+        UpgradeLead(Bend,Bend-F*6.,End-F*8.-Up*3.,End,1.08,Graphite);
+    }
+}
+
 // Illustrative levelling frame only, not a real roof installation detail.
 // The two cross rails carry four jacks. Show the frame passing through
 // the tile covering to the backing, instead of balancing on four tiles.
@@ -184,7 +299,29 @@ void ACStoreRoofFrame(FVector Foot,double Slope)
     }
 }
 
-static FVector ACStoreCradle(){return FVector(5.2,solar::acrack::maxPostY,27.);}
+static double ACPostY(int Id)
+{
+    if(Id==solar::solarbankMaxAC)return solar::acrack::maxPostY;
+    if(solar::streamACHeads(Id)>1)return 27.5*(solar::streamACHeads(Id)-1)+24.;
+    return (Id==1 || Id==2)?-solar::acrack::postY:solar::acrack::postY;
+}
+static FVector ACStoreCradle(int Id=solar::solarbankMaxAC)
+{
+    return FVector(Id==solar::solarbankMaxAC?5.2:1.6,ACPostY(Id),27.);
+}
+static FVector ACStoreMoveToClip(int Id,FVector Start,FVector End,double Park,FVector Front,FVector Up)
+{
+    if(Id==solar::solarbankMaxAC)
+        return FMath::Lerp(Start,End,Park)+Front*(FVector::DotProduct(End-Start,Front)*Park*(1.-Park));
+    // Swing clear of the cabinet before lowering the lead. At the top
+    // keep the STREAM's rear connector behind the head for the first turn.
+    const auto Elbow=End+Up*FVector::DotProduct(Start-End,Up);
+    const double Across=UpgradeEase(Park,0.,.55);
+    const auto Clear=FMath::Lerp(Start,Elbow,Across);
+    const auto Upper=Id==0?Clear+Front*(FVector::DotProduct(Start-Elbow,Front)*
+        (Across-UpgradeEase(Park,.31,.55))):Clear;
+    return FMath::Lerp(Upper,End,UpgradeEase(Park,.55,1.));
+}
 // On tall stacks the inlet is well above the switch. Finish operating
 // the lever before moving the eye, then take hold of the plug.
 static constexpr double ACSwitchOff=.39,ACGraspPlug=.59,ACClearSocket=.75;
@@ -205,9 +342,22 @@ void ACStoreStand(int Id,FVector Foot,FQuat Q,bool Wall,double Isolate,double Pl
     };
     const auto F=Q.GetAxisX(),Side=Q.GetAxisY(),Up=Q.GetAxisZ();
     const bool MaxAC=Id==solar::solarbankMaxAC;
+    const bool Multi=solar::streamACHeads(Id)>1;
+    const double Spread=Multi?ACHeadY(Id,solar::streamACHeads(Id)-1):0.;
     const bool Levelled=MaxAC && Slope!=0.;
     if(Levelled)ACStoreRoofFrame(Foot,Slope);
-    Block(0.,0.,solar::acrack::top-.85,2.*solar::acrack::halfDepth,MaxAC?72.:2.*solar::acrack::halfShelf,1.7,Zinc);
+    Block(0.,0.,solar::acrack::top-.85,2.*solar::acrack::halfDepth,
+        Multi?2.*(Spread+18.):MaxAC?72.:2.*solar::acrack::halfShelf,1.7,Zinc);
+    if(Multi)for(double S:{-1.,1.}){
+        const double FootY=S*(Spread+9.);
+        if(Wall){
+            Block(solar::acrack::wallX-1.7,FootY,27.,3.4,4.,53.,Iron);
+            Beam(At(21.3,FootY,1.56),At(-14.,FootY,5.3),2.73,Zinc);
+        }else{
+            Block(.3,FootY,.89,41.,5.2,1.78,Rubber);
+            Block(.3,FootY,3.54,41.,4.22,3.54,Iron);
+        }
+    }
     for(double A:{-1.,1.}){
         if(Wall && !MaxAC){
             Block(solar::acrack::wallX-1.7,A*16.,27.,3.4,4.,53.,Iron);
@@ -221,17 +371,18 @@ void ACStoreStand(int Id,FVector Foot,FQuat Q,bool Wall,double Isolate,double Pl
         }
     }
     // The outdoor post carries only the AC isolator. Keep the A17E2 side port clear.
-    const double Sign=Id==0 || MaxAC?1.:-1.,Y=MaxAC?solar::acrack::maxPostY:Sign*solar::acrack::postY;
+    const double Y=ACPostY(Id),Sign=Y>0.?1.:-1.;
     const double Shift=MaxAC?-17.:0.;
     Block(17.+Shift,Y,21.,4.,5.4,41.,Zinc);
-    Block(17.+Shift,MaxAC?34.:Sign*28.,4.4,3.8,18.,2.6,Iron);
+    Block(17.+Shift,Multi?Y-6.:MaxAC?34.:Sign*28.,4.4,3.8,18.,2.6,Iron);
     Block(12.9+Shift,Y,31.,7.,10.8,15.2,White);
     Block(9.26+Shift,Y,31.,.6,6.8,10.5,Graphite);
-    if(MaxAC){
+    if(MaxAC || Park>0.){
         // An open clip on the back of the switch post holds the loose
         // plug, well away from the lower, covered outlet on the case.
-        const auto Seat=ACStoreCradle();
-        Block(4.7,Y+1.2,Seat.Z-2.06,5.7,1.8,.84,Iron);
+        const auto Seat=ACStoreCradle(Id);
+        Block(Seat.X-.5,Y+1.2,Seat.Z-2.06,5.7,1.8,.84,Iron);
+        if(!MaxAC)Block(6.,Y+1.2,Seat.Z-2.06,6.8,1.8,.84,Iron);
         for(double K:{-1.,1.})Block(Seat.X+K*2.,Y+1.2,Seat.Z-.78,.65,1.8,1.8,Rubber);
     }
     const auto Lever=At(7.84+Shift,Y,34.-6.*Isolate);
@@ -242,7 +393,7 @@ void ACStoreStand(int Id,FVector Foot,FQuat Q,bool Wall,double Isolate,double Pl
         ReplacementGlove(Lever-F*3.,F,Up,1,Arm,Uphill?-8.:9.);
     }
     if(Plug<0.)return;
-    const auto Axis=Id==0?F:MaxAC?Side:-Side;
+    const auto Axis=Id==0?F:Multi?-F:Side*Sign;
     const auto Port=Foot+Up*solar::acrack::top+Q.RotateVector(ACStorePort(Id,Packs));
     // Disconnect before lifting. The service lead rests behind the switch
     // while the stack moves, independent of the number of incoming packs.
@@ -250,11 +401,11 @@ void ACStoreStand(int Id,FVector Foot,FQuat Q,bool Wall,double Isolate,double Pl
     // axially before descending into the clip. Other sockets project 1.46.
     // Centre the pin while it is still outside the collar. Keep the
     // remaining insertion (and the start of removal) purely axial.
-    const auto Loose=MaxAC?Port+Axis*(5.9*(1.-Plug)):
+    const auto Loose=MaxAC || Multi?Port+Axis*(5.9*(1.-Plug)):
                           Port+Axis*(1.46+2.6*(1.-Plug))+Up*(1.45*(1.-UpgradeEase(Plug,0.,.40)));
-    const auto Dock=Foot+Q.RotateVector(ACStoreCradle());
+    const auto Dock=Foot+Q.RotateVector(ACStoreCradle(Id));
     // Arrive vertically between the two jaws, clear of the outer lip.
-    const auto Tip=FMath::Lerp(Loose,Dock,Park)+F*(FVector::DotProduct(Dock-Loose,F)*Park*(1.-Park));
+    const auto Tip=ACStoreMoveToClip(Id,Loose,Dock,Park,F,Up);
     const auto Exit=Tip+Axis*4.;
     Beam(Tip,Exit,3.1,Graphite,true);
     Beam(Tip+Axis*.4,Tip+Axis*1.14,3.28,Plug>.99?Mint:Gold,true);
@@ -263,14 +414,19 @@ void ACStoreStand(int Id,FVector Foot,FQuat Q,bool Wall,double Isolate,double Pl
     // service loops enter the isolator from below through a separate gland.
     const auto End=At(12.9+Shift,Y,21.8);
     Beam(End-Up*.22,End+Up*1.68,2.1,Iron,true);
-    if(MaxAC){
+    if(Multi){
+        const auto Bend=At(-6.,Y,ACStoreHeight(Id,Packs)+solar::acrack::top-22.);
+        const auto Turn=FMath::Lerp(Bend,At(-6.,Y,15.),UpgradeEase(Park,.55,1.));
+        UpgradeLead(Exit,Exit-F*8.,Turn+Up*(1.-Park)*7.,Turn,1.12,Graphite);
+        UpgradeLead(Turn,Turn-Up*7.,End-Up*12.,End,1.12,Graphite);
+    }else if(MaxAC){
         // Pass around the outside edge of the switch post. A straight
         // return to the gland would run through the steel upright.
         const auto Turn=At(0.,Y+4.7,14.);
         UpgradeLead(Exit,Exit+Side*(1.6+5.4*Plug),Turn+F*5.,Turn,1.12,Graphite);
         UpgradeLead(Turn,Turn-F*4.2,End-Up*8.,End,1.12,Graphite);
     }else{
-        const auto Turn=Id==0?At(13.5,Y-8.,16.):At(-1.,Y+4.,13.);
+        const auto Turn=Id==0?At(13.5,Y-8.,16.):At(-1.,Y-Sign*4.,13.);
         UpgradeLead(Exit,Exit+Axis*(Id==0?1.:3.),Turn-Side*(Sign*5.)-Up*1.5,Turn,1.12,Graphite);
         UpgradeLead(Turn,Turn+Side*(Sign*4.)+Up*1.2,End-Up*9.,End,1.12,Graphite);
     }
@@ -279,7 +435,8 @@ void ACStoreStand(int Id,FVector Foot,FQuat Q,bool Wall,double Isolate,double Pl
     if(Hands && !LeverTask){
         if(Id==0) ReplacementGlove(Exit+F*.35,(Side-Up*.92).GetSafeNormal(),Up,1,
                                    -Side*30.-F*10.+Up*7.,5.);
-        else if(MaxAC){
+        else if(Multi)ReplacementGlove(Exit-F*.65,F,Up,1,-F*31.+Side*7.,5.);
+        else if(MaxAC || Id==4 || Id==5){
             // Grasp the strain relief behind the barrel. Keep the socket
             // and its indicator in view throughout the mating stroke.
             ReplacementGlove(Exit+Side*3.4-F*.72-Up*1.1,(-Side+F*.17-Up*.14).GetSafeNormal(),
@@ -340,7 +497,7 @@ static void ACStoreWorkSite(solar::Build& B)
 static bool ACStoreMeterTask(const ASolarPawn& Pawn)
 {
     const auto& U=Pawn.Session.upgrade;
-    return U.offer.addAC() && U.phase==solar::UpgradePhase::Place && Pawn.UpgradeTask==1;
+    return U.offer.addAC() && U.offer.commissionsMeter() && U.phase==solar::UpgradePhase::Place && Pawn.UpgradeTask==1;
 }
 static FVector ACStoreMeterCenter(){return FVector(0.,0.,5000.);}
 void ACStoreMeterCabinet(solar::meterchoice::Id Model,double T)
@@ -373,17 +530,17 @@ void ACStoreMeterCabinet(solar::meterchoice::Id Model,double T)
 
 // Temporary lifting tackle in the installation animation only. The lower
 // carrier enters from the front so it never passes through the raised head.
-void ACStoreLift(FVector Base,FQuat Q,double Height,bool LowerCarrier=false)
+void ACStoreLift(FVector Base,FQuat Q,double Height,bool LowerCarrier=false,double Half=33.5)
 {
     using namespace solarpaint;
     auto At=[&](double X,double Y,double Z){return Base+Q.RotateVector({X,Y,Z});};
     constexpr int Paint=0xe6a026;
-    constexpr double Jaw=34.78;
+    const double Jaw=Half+1.28;
     const double Grip=Height-12.,Bar=Height+9.;
     for(double K:{-1.,1.})
     {
         const double Y=Jaw*K;
-        Part(At(-6.,K*33.8,Grip),{8.,.6,7.},Rubber,Q);
+        Part(At(-6.,K*(Half+.3),Grip),{8.,.6,7.},Rubber,Q);
         Part(At(-6.,Y,Grip),{7.,1.36,6.},Paint,Q);
         if(LowerCarrier)
         {
@@ -396,11 +553,11 @@ void ACStoreLift(FVector Base,FQuat Q,double Height,bool LowerCarrier=false)
             Part(At(-6.,Y,(Bar+Grip)*.5),{3.3,1.3,Bar-Grip},Iron,Q);
             Beam(At(-6.,Y,Bar),At(-6.,K*2.,Bar+15.),.8,Graphite,true);
         }
-        Beam(At(-6.,Y,Grip),At(-6.,K*35.68,Grip),1.85,Zinc,true);
+        Beam(At(-6.,Y,Grip),At(-6.,K*(Jaw+.9),Grip),1.85,Zinc,true);
     }
     if(!LowerCarrier)
     {
-        Part(At(-6.,0.,Bar),{3.6,71.,2.9},Paint,Q);
+        Part(At(-6.,0.,Bar),{3.6,2.*Half+4.,2.9},Paint,Q);
         Part(At(-6.,0.,Bar+15.),{3.,5.,4.},Iron,Q);
         Beam(At(-6.,0.,Bar+17.),At(-6.,0.,Bar+260.),.85,Graphite,true);
     }
@@ -457,7 +614,22 @@ bool ACStoreUpgrade(const ASolarPawn& Pawn)
         const auto Box=Ground+FVector(0.,0.,O.pallet()?12.:0.);
         UpgradeCarton(Box,FQuat::Identity,O,T);
         const auto Bottom=Box+FVector(0.,0.,2.6);
-        if(O.extendAC()) UpgradeIncoming(O,Bottom,false);
+        if(solar::streamACHeads(O.acStore)>1){
+            const int Columns=ACDeliveryColumns(O),Incoming=O.addAC()?O.quantity:0;
+            for(int I=0;I<Columns;++I){
+                const int Layers=O.newPacks()/Columns+int(I<O.newPacks()%Columns);
+                const auto Seat=Bottom+FVector(0.,(I-.5*(Columns-1))*33.5,0.);
+                if(I<Incoming)ACStoreUnit(0,Seat,FQuat::Identity,false,Layers);
+                else for(int J=0;J<Layers;++J)
+                    UpgradeModule(Seat+FVector(0.,0.,J*solar::packPitch(5)),FQuat::Identity,5,false);
+            }
+            if(O.streamACGateway()){
+                const double Lift=((O.newPacks()+Columns-1)/Columns)*solar::packPitch(5);
+                Part(Bottom+FVector(0.,0.,54.56+Lift),{26.,46.,11.31},0xd8bc90);
+                UpgradeDock(Bottom+FVector(0.,0.,72.9+Lift),FQuat::Identity,1,0.,false);
+            }
+        }
+        else if(O.extendAC()) UpgradeIncoming(O,Bottom,false);
         else ACStoreUnit(O.acStore,Bottom,FQuat::Identity,false,O.newPacks());
         ACStoreUnwrap(O,Box,T);
         return true;
@@ -465,7 +637,7 @@ bool ACStoreUpgrade(const ASolarPawn& Pawn)
     auto Work=B;
     ACStoreWorkSite(Work);
     if(solar::Build::indoor(B.unitAnchor().face)) DeviceBody(Work,&G,true,nullptr);
-    const bool Replacing=O.replacesStorage() && S==Stage::Isolate;
+    const bool Replacing=(O.replacesStorage() || O.streamACUpgrade()) && S==Stage::Isolate;
     if(!Replacing)
     {
         Work.acStore=O.acStore;
@@ -495,7 +667,9 @@ bool ACStoreUpgrade(const ASolarPawn& Pawn)
         if(B.solarbankMaxACStore()) ACStoreSupport(Foot,Q,Wall,B.packs,true);
         return true;
     }
-    const int Packs=(O.extendAC()?B.packs:0)+O.newPacks();
+    const int Packs=((O.extendAC() || O.streamACUpgrade())?B.packs:0)+O.newPacks();
+    const int Heads=solar::streamACHeads(O.acStore);
+    const double Half=O.acStore==solar::solarbankMaxAC?33.5:Heads?14.75:O.acStore==1?20.5:O.acStore==2?16.3:23.1;
     ACStoreStand(O.acStore,Foot,Q,Wall,Disconnect?UpgradeEase(T,.06,ACSwitchOff):S==Stage::Isolate?Move:1.,Plug,
         Hands && (S==Stage::Isolate || S==Stage::Reconnect),Disconnect?B.packs:Packs,Slope,Park,AtLever);
     // On the rear pitch the approach from -X runs uphill. Lift the
@@ -507,28 +681,58 @@ bool ACStoreUpgrade(const ASolarPawn& Pawn)
         // original microinverters remain on their own brackets throughout.
         const FUpgradeLiftPose Lift(S==Stage::Place?T:0.);
         const auto Seat=Foot+Up*solar::acrack::top;
-        ACStoreSupport(Foot,Q,Wall,Lift.Take>0.?Packs:B.packs,Lift.Take==0. || Lift.Lock>=1.);
         const double Run=54.*(1.-Lift.Traverse);
+        if(Heads>1){
+            if(S==Stage::Isolate) ACStoreUnit(O.acStore,Seat,Q,false,B.packs);
+            else{
+                const FStreamLift Pose{B.packs,Lift.Take,Lift.Lock,Lift.Traverse,Lift.Lower};
+                StreamGatewayGroup(O.acStore,Seat,Q,false,Packs,&Pose);
+                for(int I=0;I<Heads;++I){
+                    const int Existing=solar::streamPacksAt(O.acStore,B.packs,I);
+                    const int Added=solar::streamPacksAt(O.acStore,Packs,I)-Existing;
+                    if(!Added)continue;
+                    const auto Tower=Seat+Side*ACHeadY(O.acStore,I);
+                    const double Rise=Added*solar::packPitch(5);
+                    if(Lift.Lock<1.)ACStoreLift(Tower+Up*Lift.HeadRise(Rise),Q,ACStoreHeight(0,Existing),true,Half);
+                    if(Lift.Lower<1.)ACStoreLift(Tower+F*(ACModuleX(0)-Run)+Up*(5.*(1.-Lift.Lower)),Q,Rise,true,Half);
+                }
+            }
+            return true;
+        }
+        if(Work.solarbankMaxACStore())ACStoreSupport(Foot,Q,Wall,Lift.Take>0.?Packs:B.packs,Lift.Take==0. || Lift.Lock>=1.);
         const auto Raised=Seat+Up*(Lift.HeadRise(UpgradeAddedHeight(O))+Approach*Run*Lift.Take);
-        SolarMaxUnit(Raised,Q,true,false,B.packs);
+        ACStoreUnit(O.acStore,Raised,Q,false,B.packs);
         if(S==Stage::Place)
         {
-            const auto Added=Seat+F*(solar::maxbank::packOffset(true)-Run)+Up*(5.*(1.-Lift.Lower)+Approach*Run);
-            if(Lift.Lock<1.)ACStoreLift(Raised,Q,SolarMaxHeight(true,B.packs));
-            if(Lift.Lower<1.)ACStoreLift(Added,Q,O.newPacks()*solar::maxbank::pitch,true);
+            const auto Added=Seat+F*(ACModuleX(O.acStore)-Run)+Up*(5.*(1.-Lift.Lower)+Approach*Run);
+            if(Lift.Lock<1.)ACStoreLift(Raised,Q,ACStoreHeight(O.acStore,B.packs),false,Half);
+            if(Lift.Lower<1.)ACStoreLift(Added,Q,UpgradeAddedHeight(O),true,Half);
             for(int I=0;I<O.newPacks();++I)
-                SolarMaxPack(Added+Up*(I*solar::maxbank::pitch),Q,false,I+1==O.newPacks() && Lift.Lock<.7);
+                UpgradeModule(Added+Up*(I*UpgradePitch(O.newPack())),Q,O.newPack(),false,I+1==O.newPacks() && Lift.Lock<.7);
         }
         return true;
     }
     if(Work.solarbankMaxACStore())
         ACStoreSupport(Foot,Q,Wall,Packs,S>=Stage::Place && (!Mount || Move>=1.));
     if(S>=Stage::Place){
+        if(Mount && O.streamACUpgrade() && Move<1.){
+            const int Existing=O.streamACPrevious();
+            StreamGatewayGroup(O.acStore,Foot+Up*solar::acrack::top,Q,false,Packs,nullptr,Existing,Move);
+            const auto Added=Foot+Q.RotateVector(ACStoreLanding(1.-UpgradeEase(Move,.32,1.),0.));
+            for(int I=Existing;I<Heads;++I)
+                ACStoreLift(Added+Side*ACHeadY(O.acStore,I),Q,ACStoreHeight(0,solar::streamPacksAt(O.acStore,Packs,I)),true,Half);
+            return true;
+        }
         const double Travel=Mount?1.-Move:0.;
         const auto Base=Foot+Q.RotateVector(ACStoreLanding(Travel,Approach));
         ACStoreUnit(O.acStore,Base,Q,false,Packs);
-        if(Mount && Work.solarbankMaxACStore()){
-            if(Move<1.)ACStoreLift(Base,Q,SolarMaxHeight(true,Packs));
+        if(Mount && (Work.solarbankMaxACStore() || O.acStore>=4 || Packs)){
+            if(Move<1.){
+                if(Heads>1){
+                    for(int I=0;I<Heads;++I)ACStoreLift(Base+Side*ACHeadY(O.acStore,I),Q,
+                        ACStoreHeight(0,solar::streamPacksAt(O.acStore,Packs,I)),true,Half);
+                }else ACStoreLift(Base,Q,ACStoreHeight(O.acStore,Packs),false,Half);
+            }
         }
         else if(Mount && T<1.)for(int Hand:{-1,1}){
             const double Release=UpgradeEase(T,.88,1.);
@@ -566,7 +770,7 @@ static bool ACStoreCamera(const ASolarPawn& Pawn,FVector& Eye,FRotator& Look,FVe
     }else{
         auto View=G.cfg;
         ACStoreWorkSite(View);
-        const bool Replacing=O.replacesStorage() && S==Stage::Isolate;
+        const bool Replacing=(O.replacesStorage() || O.streamACUpgrade()) && S==Stage::Isolate;
         if(!Replacing)
         {
             View.acStore=O.acStore;
@@ -578,16 +782,19 @@ static bool ACStoreCamera(const ASolarPawn& Pawn,FVector& Eye,FRotator& Look,FVe
         const bool Mount=S==Stage::Place && !Pawn.UpgradeTask;
         const bool Wire=S==Stage::Reconnect;
         const bool MaxAC=View.solarbankMaxACStore();
-        const int Packs=Replacing?View.packs:(O.extendAC()?View.packs:0)+O.newPacks();
-        const double Sign=View.acStore && !MaxAC?-1.:1.;
+        const int Packs=Replacing?View.packs:((O.extendAC() || O.streamACUpgrade())?View.packs:0)+O.newPacks();
+        const double Sign=ACPostY(View.acStore)<0.?-1.:1.;
+        const bool Multi=solar::streamACHeads(View.acStore)>1;
         const double H=ACStoreHeight(View.acStore,Packs);
         const bool Terrace=Face==solar::Face::Terrace,Rear=Face==solar::Face::Rear;
         const double BackPitch=MaxAC && Rear?-std::tan(View.inclination(Face)*solar::rad):0.;
-        const auto OverSocket=FVector(-10.,46.,Terrace?162.:80.);
+        const auto OverSocket=Multi?FVector(-91.,44.,59.):FVector(-10.,46.*Sign,Terrace?162.:80.);
         auto WireTarget=[&](int Stack,bool Disconnect){
             const auto Socket=ACStorePort(O.acStore,Stack)+FVector(0.,Sign*4.,MaxAC?solar::acrack::top:6.);
             if(!O.extendAC())return Socket;
-            return FMath::Lerp(Socket,ACStoreCradle()+FVector(0.,2.,2.),ACStorePark(Pawn.UpgradeT,Disconnect));
+            const double Progress=ACStorePark(Pawn.UpgradeT,Disconnect);
+            return ACStoreMoveToClip(View.acStore,Socket,ACStoreCradle(View.acStore)+FVector(0.,2.,2.),
+                                     Progress,FVector::ForwardVector,FVector::UpVector);
         };
         if(Mount && MaxAC){
             // See over the uphill edge of the rear pitch as well as the
@@ -595,15 +802,18 @@ static bool ACStoreCamera(const ASolarPawn& Pawn,FVector& Eye,FRotator& Look,FVe
             const double Rise=Terrace?162.:std::max(81.,177.*BackPitch+32.);
             Aim=Base+FVector(-11.,0.,H*.5+16.+BackPitch*24.);
             Eye=Aim+FVector(-177.,94.,Rise)*std::max(1.,(H+40.)/115.);
+        }else if(Mount && (O.extendAC() || Multi || View.acStore>=4 || Packs)){
+            Aim=Base+Q.RotateVector({-12.,0.,H*.5+14.});
+            Eye=Aim+Q.RotateVector(FVector(-192.,74.*Sign,104.)*std::max(1.,(H+34.)/118.));
         }else if(Mount){
             const double Travel=1.-UpgradeEase(Pawn.UpgradeT,.06,.88);
             Aim=Base+Q.RotateVector(ACStoreLanding(Travel,0.)+FVector(-7.,0.,H*.68+1.));
             Eye=Aim+Q.RotateVector(Rear?FVector(-118.,Sign*3.,85.):FVector(-120.,Sign*13.,105.));
         }else if(Wire){
             Aim=Base+Q.RotateVector(WireTarget(Packs,false));
-            Eye=Aim+Q.RotateVector(MaxAC?OverSocket:O.acStore?FVector(-25.,-66.,65.):FVector(6.,-52.,75.));
+            Eye=Aim+Q.RotateVector(MaxAC || View.acStore>=4?OverSocket:O.acStore?FVector(-25.,-66.,65.):FVector(6.,-52.,75.));
         }else{
-            Aim=Base+Q.RotateVector({MaxAC?-8.:7.,MaxAC?solar::acrack::maxPostY:Sign*31.,S==Stage::Place?51.:35.});
+            Aim=Base+Q.RotateVector({MaxAC?-8.:7.,ACPostY(View.acStore),S==Stage::Place?51.:35.});
             Eye=Aim+Q.RotateVector(!MaxAC?FVector(-99.,Sign*11.,72.):Rear?FVector(-64.,17.,93.):
                                    FVector(-125.,47.,Terrace?162.:48.));
         }

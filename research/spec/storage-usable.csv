@@ -17,7 +17,7 @@ sf2400pro,catalog,Zendure,Zendure SolarFlow 2400 Pro (ZDSF2400P),plug_in,2400,,p
 sf3000mixacplus,catalog,Zendure,Zendure SolarFlow 3000 Mix AC+ (ZDA2601),plug_in,8038.4,,pending,,87.2,gemessen,6986.667,6986.67,,,86.916,6986.67,measured,1,sf3000mixacplus,T71,Shelly 10→100→10%，500/1500/2500 W 分别 6940/7090/6930 Wh。原表未纳入 500 W。
 sf4000mixacplus,catalog,Zendure,Zendure SolarFlow 4000 Mix AC+ (ZDA2502),plug_in,8038.4,,pending,,88.2,Markenmittel,,,,,90.485,7273.56,brand_mean,5,sf800plus|sf2400pro|sf3000mixacplus|sf4000mixpro|hallhyper2000,,待确认
 sf4000mixpro,catalog,Zendure,Zendure SolarFlow 4000 Mix Pro (ZDA2501),plug_in,8038.4,,pending,,88.2,Markenmittel,7145.75,7145.75,,,88.895,7145.75,measured,1,sf4000mixpro,T3,200/400/800/2500 W 分别 6651/7050/7292/7590 Wh，留 5%。
-hb4020x,catalog,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),plug_in,4020,,pending,,87.7,gemessen,3550,3550,3500,,88.308,3550,measured,1,hb4020x,T16|T17,400/800/2500 W 和动态，留 10%。T17 100→10% 约 922 W 为备电口。
+hb4020x,catalog,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),plug_in,4020,,pending,,88.308,gemessen,3550,3550,3500,,88.308,3550,measured,1,hb4020x,T16|T17,400/800/2500 W 和动态，留 10%。T17 100→10% 约 922 W 为备电口。
 hb4020ac,catalog,Hoymiles,Hoymiles HiBattery 4020 AC (HB-4020-AC),plug_in,4020,,pending,,87.1,Markenmittel,,,,,87.318,3510.19,brand_mean,3,hb4020x|hb1920ac|msa2,,待确认
 hb1920ac,catalog,Hoymiles,Hoymiles HiBattery 1920 AC (HB-1920-AC-SV),plug_in,1920,,pending,,82.4,gemessen,1582,1582,,,82.396,1582,measured,1,hb1920ac,T21,200 W 和动态，留 10%。100 W 仅 1462 Wh，不作为常规组。
 streamacpro,catalog,EcoFlow,EcoFlow STREAM AC Pro,plug_in,1920,,pending,,88.3,Klassenmittel,,,,,90.497,1737.55,brand_mean,2,stream5000|streamultrax,,待确认
@@ -35,8 +35,8 @@ msa2,catalog,Hoymiles,Hoymiles MicroStorage MS-A2,plug_in,2240,,pending,,91.2,ge
 b2500d,catalog,Marstek,Marstek SATURN B2500-D,dc,2240,,pending,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
 jupiterc,catalog,Marstek,Marstek JUPITER C,plug_in,2560,,pending,,88.3,Markenmittel,,,,,87.311,2235.17,brand_mean,3,jupitercplus|venuse3|venusd,,待确认
 jupitere,catalog,Marstek,Marstek JUPITER E,plug_in,5120,,pending,,88.3,Markenmittel,,,,,87.311,4470.33,brand_mean,3,jupitercplus|venuse3|venusd,,待确认
-jupitercplus,catalog,Marstek,Marstek JUPITER C Plus (MST-HIE2.5-0800),plug_in,2560,,pending,,88.3,Markenmittel,2184,2184,,,85.313,2184,measured,1,jupitercplus,T45,400 W 和动态，留 10%，不采带扩展包的 4290 Wh。
-venusa,catalog,Marstek,Marstek VENUS A,plug_in,2120,,pending,,88.3,Markenmittel,,,,,87.311,1851,brand_mean,3,jupitercplus|venuse3|venusd,,待确认
+jupitercplus,catalog,Marstek,Marstek JUPITER C Plus (MST-HIE2.5-0800),plug_in,2560,,pending,,85.313,gemessen,2184,2184,,,85.313,2184,measured,1,jupitercplus,T45,400 W 和动态，留 10%，不采带扩展包的 4290 Wh。
+venusa,catalog,Marstek,Marstek VENUS A,plug_in,2120,,pending,,82.547,gemessen,1750,1750,,,82.547,1750,measured,1,venusa,https://www.smartzone.de/marstek-venus-a-im-test-das-budget-modell-mit-grossartiger-leistung/,SMARTzone 余电 10–11%。
 venusc,catalog,Marstek,Marstek VENUS C,plug_in,2560,,pending,,88.3,Markenmittel,,,,,87.311,2235.17,brand_mean,3,jupitercplus|venuse3|venusd,,待确认
 venuse2,catalog,Marstek,Marstek VENUS E 2.0,plug_in,5120,,pending,,88.3,Markenmittel,,,,,87.311,4470.33,brand_mean,3,jupitercplus|venuse3|venusd,,待确认
 venuse3,catalog,Marstek,Marstek VENUS E 3.0,plug_in,5120,,pending,,87.6,gemessen,4483,4483,,,87.559,4483,measured,1,venuse3,T19,800 W 和动态，留 10%。100 W 仅 4010 Wh。

@@ -56,7 +56,7 @@ cl /nologo /EHsc /std:c++20 /utf-8 /permissive- /W4 /WX /O2 UpgradePanelTests.cp
 if not %errorlevel%==0 exit /b 1
 SolarUpgradePanelTests.exe
 if not %errorlevel%==0 exit /b 1
-for %%S in (ComparisonListTests AuxiliaryEnergyTests MaxDockEnergyTests UsageTests UsageCsvTests WidthTests RecommendationTests CadenceTests JacketTests HouseDimensionsTests HouseEditorTests HouseLifeTests DesignTests PlanningTests SkipInstallTests GridChargingTests TrackerStudyTests RoomScaleTests PhoneTests PhonePanelTests StringCheckTests ACLeadTests PVPlanTests PVYearTests StorageCycleTests StorageYear) do (
+for %%S in (ComparisonListTests AuxiliaryEnergyTests MaxDockEnergyTests UsageTests UsageCsvTests WidthTests RecommendationTests CadenceTests JacketTests HouseDimensionsTests HouseEditorTests HouseLifeTests DesignTests PlanningTests SkipInstallTests GridChargingTests TrackerStudyTests RoomScaleTests PhoneTests PhonePanelTests StringCheckTests ACLeadTests PVPlanTests PVYearTests StorageCycleTests NightDrawTests LunarTests LabDaylightTests LibrarySpecsTests HardwareFinishTests CladdingFinishTests StorageYear) do (
     cl /nologo /EHsc /std:c++20 /utf-8 /permissive- /W4 /WX /O2 %%S.cpp /Fe:Solar%%S.exe
     if errorlevel 1 exit /b 1
     Solar%%S.exe

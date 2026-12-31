@@ -7,6 +7,12 @@ namespace solarmaterials::products
 struct Product { const TCHAR* title; const TCHAR* url; };
 constexpr Product p_bdm600x{TEXT("NEP BDM-600X ↗"),
     TEXT("https://miniminipower.com/products/nep-bdm-600x-mikrowechselrichter")};
+constexpr Product p_nepFlex{TEXT("NEP BDM-600X + 2 × RENEPV 250 Wp ↗"),
+    TEXT("https://miniminipower.com/products/nep-bdm-600x-flexibles-balkonkraftwerk?variant=55609555419483")};
+constexpr Product p_renepv{TEXT("2 × RENEPV 250 Wp ↗"),
+    TEXT("https://miniminipower.com/products/flexible-solarmodule-renepv-450w-2x225w-n-topcon-fuer-balkonkraftwerk?variant=53621135376731")};
+constexpr Product p_hms400{TEXT("Hoymiles HMS-400-1T ↗"),
+    TEXT("https://miniminipower.com/products/hoymiles-hms-400-1t-mikrowechselrichter-ohne-wifi?variant=52670171480411")};
 constexpr Product p_hms{TEXT("Hoymiles HMS-800-2WB ↗"),
     TEXT("https://miniminipower.com/products/hoymiles-hms-800-2wb-hiflow-mikrowechselrichter")};
 constexpr Product p_hms4{TEXT("Hoymiles HMS-1600-4WB ↗"),
@@ -76,7 +82,25 @@ constexpr Product p_sxt500pro{TEXT("SunEnergyXT 500 PRO ↗"),
 constexpr Product p_streamac5000{TEXT("EcoFlow STREAM AC 5000 ↗"),
     TEXT("https://miniminipower.com/products/ecoflow-stream-ac-5000")};
 constexpr Product p_sf2400ac{TEXT("Zendure SolarFlow 2400 AC + 1 × AB3000X ↗"),
-    TEXT("https://miniminipower.com/products/zendure-solarflow-2400-ac-mit-1x-ab3000x")};
+    TEXT("https://miniminipower.com/products/zendure-solarflow-2400-ac-batteriespeicher?variant=50472736555355")};
+constexpr Product p_sf2400ac2{TEXT("Zendure SolarFlow 2400 AC + 2 × AB3000X ↗"),
+    TEXT("https://miniminipower.com/products/zendure-solarflow-2400-ac-batteriespeicher?variant=50472736588123")};
+constexpr Product p_sf2400ac3{TEXT("Zendure SolarFlow 2400 AC + 3 × AB3000X ↗"),
+    TEXT("https://miniminipower.com/products/zendure-solarflow-2400-ac-batteriespeicher?variant=50472736620891")};
+constexpr Product p_sf2400ac4{TEXT("Zendure SolarFlow 2400 AC + 4 × AB3000X ↗"),
+    TEXT("https://miniminipower.com/products/zendure-solarflow-2400-ac-batteriespeicher?variant=50472736653659")};
+constexpr Product p_ab3000x{TEXT("Zendure AB3000X ↗"),
+    TEXT("https://miniminipower.com/products/zendure-solarflow-ab3000x-erweiterungsbatterie-2880wh-lifepo4-add-on?variant=50555106492763")};
+constexpr Product p_msa2{TEXT("Hoymiles MS-A2 ↗"),
+    TEXT("https://miniminipower.com/products/hoymiles-microstorage-ms-a2-2-24-kwh-mit-ac-bidirektionale-ladung-fur-balkonkraftwerke-mit-halterung?variant=50344971993435")};
+constexpr Product p_venusdext{TEXT("MARSTEK MST-E2.5ST-D ↗"),
+    TEXT("https://miniminipower.com/products/marstek-venus-d-all-in-one-balkonkraftwerk-speicher?variant=51685926273371")};
+constexpr Product p_sf3000mixac{TEXT("Zendure SolarFlow 3000 Mix AC+ ↗"),
+    TEXT("https://miniminipower.com/products/zendure-solarflow-3000-mix-ac-heimspeichersystem?variant=53143304733019")};
+constexpr Product p_sf4000mixac{TEXT("Zendure SolarFlow 4000 Mix AC+ ↗"),
+    TEXT("https://miniminipower.com/products/zendure-solarflow-4000-mix-ac-heimspeichersystem?variant=53143416865115")};
+constexpr Product p_streamgateway{TEXT("EcoFlow STREAM Gateway ↗"),
+    TEXT("https://miniminipower.com/products/ecoflow-stream-gateway?variant=54203626488155")};
 constexpr Product p_sf2400acplus{TEXT("Zendure SolarFlow 2400 AC+ ↗"),
     TEXT("https://miniminipower.com/products/zendure-solarflow-2400-ac-bidirektionaler-ac-batterie")};
 constexpr Product p_sbmaxac{TEXT("Anker SOLIX Solarbank Max AC ↗"),
@@ -132,16 +156,21 @@ struct Selection
         if(unit==21 || unit==28) add(&p_luna14s1);
         if(unit==29) add(&p_luna21s1);
         if(unit==solar::solarbankMaxUnit) add(&p_sbmax);
+        if(unit==solar::hms400) add(&p_hms400);
     }
-    void order(const solar::Order& invoice)
+    void order(const solar::Order& invoice,const solar::Build& build)
     {
         using Kind=solar::Supply;
         const bool kit=invoice.hasMeter() && solar::meterprice::lookup(invoice.unit,invoice.meterModel()).kit;
+        const bool same=invoice.unit==build.unit && invoice.panel==build.panel;
+        const bool nepKit=same && solar::flexkit::nep(build);
         for(int i=0;i<invoice.size;++i)
         {
             const auto& row=invoice.rows[i];
             if(row.amount<=0) continue;
-            if(row.kind==Kind::Device && kit && row.cents==solar::meterprice::sb4.cents)
+            if(row.kind==Kind::Panel && same && solar::flexkit::spare(build)) add(&p_renepv);
+            else if(row.kind==Kind::Device && nepKit) add(&p_nepFlex);
+            else if(row.kind==Kind::Device && kit && row.cents==solar::meterprice::sb4.cents)
                 add(&p_solix4kit);
             else if(row.kind==Kind::Device)
                 device(invoice.unit==18 || invoice.unit==19?row.number:invoice.unit,row.number);
@@ -163,22 +192,24 @@ struct Selection
         const bool kit=solar::meterprice::exchange(offer).kit;
         if(offer.addAC())
         {
-            constexpr const Product* ac[]={&p_streamac5000,&p_sf2400ac,&p_sf2400acplus,&p_sbmaxac};
+            constexpr const Product* ac[]={&p_streamac5000,&p_sf2400ac,&p_sf2400acplus,&p_sbmaxac,
+                &p_sf3000mixac,&p_sf4000mixac,&p_streamac5000,&p_streamac5000};
             static_assert(std::size(ac)==solar::acStoreCount);
-            add(ac[offer.acStore]);
-            if(offer.newPacks()>0 && offer.newPack()==solar::bp7000Pack) add(&p_bp7000);
+            constexpr const Product* sets[]={&p_sf2400ac2,&p_sf2400ac3,&p_sf2400ac4};
+            add(offer.legacyACSet()?sets[offer.extraPacks-1]:ac[offer.acStore]);
+            if(offer.streamACGateway()) add(&p_streamgateway);
         }
         else
         {
             if(kit) add(&p_solix4kit);
             else if(!offer.expansion()) device(offer.unit);
-            constexpr const Product* packs[]={nullptr,&p_bp2700,&p_bp5000,&p_ab2000l,&p_hb4020s,
-                &p_stream5000,&p_sxtb500,&p_ab3000l,&p_bp7000};
-            static_assert(std::size(packs)==solar::storagePackCount);
-            const int pack=offer.newPack();
-            if(offer.newPacks()>0 && pack>=0 && pack<solar::storagePackCount) add(packs[pack]);
-            if(offer.newDock() && offer.dock==0) add(&p_dock);
         }
+        constexpr const Product* packs[]={nullptr,&p_bp2700,&p_bp5000,&p_ab2000l,&p_hb4020s,
+            &p_stream5000,&p_sxtb500,&p_ab3000l,&p_bp7000,&p_ab3000x,&p_venusdext,&p_msa2};
+        static_assert(std::size(packs)==solar::storagePackCount);
+        const int pack=offer.newPack();
+        if(!offer.legacyACSet() && offer.newPacks()>0 && pack>=0 && pack<solar::storagePackCount) add(packs[pack]);
+        if(offer.newDock() && offer.dock==0) add(&p_dock);
         if(offer.commissionsMeter() && !kit) meter(offer.proposedMeter());
     }
     solarfront::Rect button(int i) const
@@ -194,7 +225,7 @@ inline Selection current(const ASolarPawn& P)
     Selection result;
     if(!P.MaterialsOpen || P.MaterialsFile.IsEmpty() || !P.SiteEnabled()) return result;
     const auto& G=P.Session;
-    if(!G.paid) result.order(G.receipt);
+    if(!G.paid) result.order(G.receipt,G.cfg);
     else if(P.AppView==6 && P.UpgradePlan!=solarupgrade::catalog::tigo &&
             P.UpgradeChoice>=0 && P.UpgradeChoice<G.upgradeCount())
         result.change(G.upgradeOffer(P.UpgradeChoice));

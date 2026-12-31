@@ -64,13 +64,18 @@ void paths(const solar::Build& b)
     for(bool direct:{false,true})
     {
         gd::Store state{};
-        const gd::Slot noon{12,.02,0.,direct?250.:0.,0.,20.};
+        // A 250 W DC test supplies an AC-equivalent surplus to the meter.
+        // Mains purchases are measured on the AC side already.
+        const double inverter=solar::efficiency::conversion(b).percent*.01;
+        const gd::Slot noon{12,.02,0.,direct?250.*inverter:0.,0.,20.};
         const gd::Slot eve{19,.12,300.,0.,0.,20.};
         const auto in=gd::step(sys,state,noon,direct?0.:1.e4,false);
         const double before=state.level();
         const auto out=gd::step(sys,state,eve,0.,false);
         const double required=150./.716+(300.-150.)*(800./.835-150./.716)/(800.-150.);
-        equal(out.output/out.taken*before/(in.gridCharge+in.pvCharge),(300./required)*(direct?1.:.813/.835));
+        if(direct) equal(in.pvCharge,250.*inverter);
+        const double sourceWh=in.gridCharge+in.pvCharge/inverter;
+        equal(out.output/out.taken*before/sourceWh,(300./required)*(direct?1.:.813/.835));
     }
     gd::Slot day[24]{};
     for(int i=0;i<24;++i) day[i]={i,.25,i>=18?100.:0.,0.,0.,20.};

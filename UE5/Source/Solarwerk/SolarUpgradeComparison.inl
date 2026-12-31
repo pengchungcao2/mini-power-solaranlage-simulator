@@ -26,10 +26,10 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
             Project=FString::Printf(TEXT("%d × %s   ·   %s   ·   +%d Wp"),O.quantity,Modules[O.panel],
                                     Sites[int(O.site)],O.watts*O.quantity);
         else if(O.addAC())
-            Project=FString(UTF8_TO_TCHAR(solar::acStores[O.acStore].name))+TEXT("   ·   ")+
+            Project=solarupgrade::catalog::acTitle(O)+TEXT("   ·   ")+
                 (G.cfg.dualHMS()?FString(TEXT("Beide Wechselrichter bleiben angeschlossen")):
                  FString(Units[O.from])+TEXT(" bleibt angeschlossen"));
-        else if(O.extendAC()) Project=FString::Printf(TEXT("Solarbank Max AC   +   %d × BP7000"),O.newPacks());
+        else if(O.extendAC()) Project=UTF8_TO_TCHAR(solar::acStores[O.acStore].name);
         else if(O.valid())
         {
             Project=FString::Printf(TEXT("Gerät %d   ·   %s"),O.station+1,Units[O.unit]);
@@ -37,8 +37,8 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
             if(O.newDock()) Project+=FString(TEXT("   +   "))+UTF8_TO_TCHAR(O.dockName());
         }
     }
-    if(!Optimizer && Q.Offer.addAC() && Q.Offer.newPacks())
-        Project+=FString::Printf(TEXT("   +   %d × BP7000"),Q.Offer.newPacks());
+    if(!Optimizer && (Q.Offer.addAC() || Q.Offer.extendAC()) && !Q.Offer.legacyACSet() && Q.Offer.newPacks())
+        Project+=FString::Printf(TEXT("   +   %d × "),Q.Offer.newPacks())+solarupgrade::catalog::packTitle(Q.Offer.newPack());
     Box(0,0,1440,810,Panel);
     const auto Back=solarupgrade::catalog::back;
     const bool Checkout=Pawn.UpgradeConfirm || Pawn.TigoConfirm;
@@ -186,11 +186,14 @@ void ASolarHUD::UpgradeComparison(const ASolarPawn& Pawn)
               Unsafe || Lossy?Coral:Mint,1341);
     }
     const bool MoreStorage=!Optimizer && Q.Offer.afterWh>Q.Offer.beforeWh && G.settledPolicy!=solar::Policy::Direct;
-    const int Reserve=G.settledPolicy==solar::Policy::Reserve?L.reservePercent:10;
+    const auto ReserveText=[&](int Wh,double Share)
+    {
+        return Wh?Num(Share*100.,1)+TEXT(" %  (")+Num(Wh*Share,0)+TEXT(" Wh)"):FString(TEXT("–"));
+    };
     Label(46,724,Q.Offer.replacesStorage() && L.backupStored()>Q.Offer.afterWh?
         FString(TEXT("Die Startladung ist auf die neue Kapazität begrenzt. Haushalt und Wetter bleiben gleich.")):MoreStorage?
-        FString::Printf(TEXT("Startladung in Wh, Haushalt und Wetter bleiben gleich. %d %% Reserve entsprechen %.0f Wh vorher und %.0f Wh nachher."),
-            Reserve,Q.Offer.beforeWh*(Reserve*.01),Q.Offer.afterWh*(Reserve*.01)):
+        Local(TEXT("Reserve"))+TEXT("   ·   ")+Local(TEXT("Vorher"))+TEXT("   ")+ReserveText(Q.Offer.beforeWh,E->ReserveBefore)+
+            TEXT("    →    ")+Local(TEXT("Nachher"))+TEXT("   ")+ReserveText(Q.Offer.afterWh,E->ReserveAfter):
         FString(TEXT("Beide Varianten starten mit derselben Energiemenge in Wh und nutzen denselben Haushalt und Wetterverlauf.")),18,Soft,1341);
     if(MoreStorage)
     {

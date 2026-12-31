@@ -139,7 +139,8 @@ if(Accept || Tapped(go))
     if(!Fit) Message(TEXT("Für diese Anordnung die Modulzahl verringern."));
     return;
 }
-for(int I=0;I<4;++I) if(Tapped(hp::tab(I)))
+const int TabStep=int(Press(EKeys::PageDown))-int(Press(EKeys::PageUp));
+for(int I=0;I<4;++I) if(Tapped(hp::tab(I)) || (TabStep && I==(SiteEdit.page+TabStep+4)%4))
 {
     if(SiteEdit.page==I) return;
     if(I>=2 && !Plan.custom)

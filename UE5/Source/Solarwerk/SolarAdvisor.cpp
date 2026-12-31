@@ -23,22 +23,26 @@ static void EvaluateRows(int count,const std::function<void(int)>& row)
     });
 }
 
-void State::begin(const solar::Build& house)
+void State::begin(const solar::Build& house,std::uint64_t enabledUnits)
 {
     if(!ready()) return;
+    // A fresh load calculation starts with every candidate. Returning
+    // from a plan, in contrast, keeps the old list and its active filters.
+    if(view==Screen::Usage) clearFilters();
     change(Screen::Busy);
     revision=solar::contract::revision();
     powerRevision=solar::powercontrol::revision();
     market=solar::delivery::countryIndex();
+    rear=house.rearEnabled;
     thermal=solar::storagecycle::temperatureEnabled();
     pending=MakeShared<Job,ESPMode::ThreadSafe>();
     pending->loads=std::make_shared<const solar::usage::Timeline>(useCsv?csv.intervals:profile.intervals);
     const double price=solar::contract::price(),base=solar::contract::fixedAnnual(),feed=solar::contract::feedIn();
     // No reference to the pawn, viewport, mutable tariff or save in the worker.
-    AsyncThread([work=pending,plan=house,price,base,feed]()
+    AsyncThread([work=pending,plan=house,price,base,feed,enabledUnits]()
     {
         work->result=solar::recommend::run(plan,*work->loads,price,base,solar::baseBudget,work->horizon,feed,
-                                            &work->progress,&work->cancelled,EvaluateRows);
+                                            &work->progress,&work->cancelled,EvaluateRows,enabledUnits);
         work->done.store(true,std::memory_order_release);
     },8*1024*1024,TPri_Normal);
 }

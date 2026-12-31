@@ -23,6 +23,18 @@ bool intact(const Build& a,const Build& b)
     }
     return true;
 }
+// Every candidate is evaluated, including the outermost slot. A Gateway
+// may run out of floor space where the old single-cabinet test fits.
+bool noRackSpace(Build b,int model)
+{
+    b.acStore=model;
+    for(int step=1;step<=acrack::slots;++step) for(int sign:{-1,1})
+    {
+        b.acStoreOffset=step*sign*acrack::pitch;
+        if(b.acStorePositionOK() && b.sceneOK()) return false;
+    }
+    return true;
+}
 void stock(int model,int unit,Site site)
 {
     Game g;
@@ -38,6 +50,16 @@ void stock(int model,int unit,Site site)
     const auto index=g.upgradeCount()-acStoreCount+model;
     const auto quote=g.upgradeOffer(index);
     Build after;
+    if(streamACHeads(model)>1 && (site==Site::Fence || site==Site::Wall ||
+       (site==Site::Balcony && streamACHeads(model)==3)))
+    {
+        const auto balance=g.balanceCents;
+        ok=ok && !quote.acStoreOffset && noRackSpace(g.cfg,model) && !g.acStoreFits(index,&home) &&
+            !g.previewUpgrade(quote,after) && !g.orderUpgrade(index,&home) &&
+            g.balanceCents==balance && !g.cfg.hasACStore();
+        report(ok,"no-space",model,unit,int(site),quote.acStoreOffset);
+        return;
+    }
     ok=ok && quote.valid() && quote.acStore==model && g.acStoreFits(index,&home) &&
        g.previewUpgrade(quote,after) && after.layoutOK() && after.acStorePositionOK() &&
        after.acStoreOffset==quote.acStoreOffset && intact(g.cfg,after);
@@ -53,8 +75,9 @@ void reject(const Build& b,int model,int blocked,const char* name)
     const bool denied=!candidate.acStorePositionOK() && !candidate.layoutOK();
     const auto alternative=retrofit::acLocation(b,model);
     candidate.acStoreOffset=alternative;
-    const bool works=alternative && alternative!=blocked && candidate.acStorePositionOK() &&
-        candidate.layoutOK() && intact(b,candidate);
+    const bool narrow=streamACHeads(model)>1 && (b.unitAnchor().face==Face::Facade || Build::indoor(b.unitAnchor().face));
+    const bool works=narrow?!alternative && noRackSpace(b,model):
+        alternative && alternative!=blocked && candidate.acStorePositionOK() && candidate.layoutOK() && intact(b,candidate);
     if(!clear || !denied || !works)
         std::printf("  fixtureValid=%d conflictDenied=%d alternateSafe=%d blocked=%d\n",int(clear),int(denied),int(works),blocked);
     report(clear && denied && works,name,model,b.unit,int(b.site),alternative);

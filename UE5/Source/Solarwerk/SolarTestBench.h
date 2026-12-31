@@ -4,6 +4,7 @@
 #include "SolarPhoneControls.h"
 #include <memory>
 #include "SolarLabSpecs.h"
+#include "SolarSelection.h"
 
 namespace solar
 {
@@ -32,11 +33,15 @@ struct TestBench
         if(b.hasACStore())
         {
             constexpr Cycle::Source lab[]={Cycle::ComputerBildAC,Cycle::EnergienerdsAC,Cycle::TechtestAC,Cycle::EnergienerdsAC};
-            static_assert(sizeof(lab)/sizeof(lab[0])==acStoreCount);
+            // New AC models have a calibrated profile above. An unknown
+            // model must never reuse another device's test attribution.
+            if(b.acStore>=int(std::size(lab))) return {};
             return {lab[b.acStore],acStores[b.acStore].roundTrip};
         }
         if(const auto* model=b.labModel())
         {
+            if(model->coupling==2)
+                return {Cycle::LabReference,efficiency::bufferTrip(model->key).percent*.01,"DC"};
             if(model->wh && model->roundTrip>0. && model->roundTrip<=100. && model->reference[0])
                 return {Cycle::LabReference,model->roundTrip*.01,model->reference};
             return {};
@@ -91,17 +96,91 @@ struct TestBench
     int sliceWidth() const { return days==1 && periods>1?stride/24:stride; }
     bool hourly() const { return days==1 && periods==1; }
     int intervals() const { return periods; }
-    // The complete eligible catalogue remains available for setup, tests and
-    // product portraits. The interactive A/B/C picker has its own shortlist.
+    // Product portraits need the full eligible catalogue. Interactive trials
+    // filter it at the boundary, before either picker sees numeric indices.
     int choices() const { return count; }
     int choice(int col) const { return valid(col) && !upgradeView()?trials[col].choice:-1; }
     int option(int i) const { return i>=0 && i<count?options[i]:-1; }
     int mapOption(int i) const { return i>=0 && i<count?powerIndex[i]-1:-1; }
+    bool libraryOnly() const { return !eligible.empty(); }
+    bool noMatch() const { return libraryOnly() && count==1 && !homeSelected; }
+    bool canChoose(int col) const { return !noMatch() && valid(col) && !upgradeView() && (!libraryOnly() || demo || col!=0); }
+    int firstChoice() const { return libraryOnly() && count>1 && !homeSelected?1:0; }
+    void filterChoices(const std::vector<std::string>& keys)
+    {
+        if(!count || upgradeView()) return;
+        using Option=std::pair<int,int>; // device or trial, plus one-based MAP0 power class
+        auto item=[&](int i) { return Option{options[i],powerIndex[i]}; };
+        const bool fresh=eligible.empty();
+        if(fresh)
+            for(int i=0;i<count;++i) eligible.push_back(item(i));
+        const Option previous[]={item(choice(0)),item(choice(1)),item(choice(2))};
+        count=1; // the installation is a reference, never a catalogue grant
+        homeSelected=false;
+        selectedPacks=0;
+        const Option originalItem{base.unit,base.map0()?base.map0Index()+1:0};
+        for(const auto& token:keys)
+        {
+            const int index=Selection::index(token);
+            if(index<0) continue;
+            if(const int pack=Selection::pack(index);pack>=0) selectedPacks|=1u<<pack;
+            if(Selection::group(index)==3 || !unlocked(Selection::group(index))) continue;
+            const int map=Selection::map(index),lab=Selection::lab(index);
+            const int unit=map>=0?mapSeries::first+base.map0Modules():
+                lab>=0?deviceCount+lab:Selection::unit(index);
+            const Option wanted{unit,map+1};
+            if(std::find(eligible.begin()+1,eligible.end(),wanted)==eligible.end())
+            {
+                if(wanted==originalItem) homeSelected=true;
+                continue;
+            }
+            int i=1;
+            while(i<count && item(i)!=wanted) ++i;
+            if(i!=count) continue;
+            options[count]=unit;
+            powerIndex[count++]=map+1;
+        }
+        // A second load can remove or reorder choices. Never reinterpret
+        // a running lane's old index as permission for a different product.
+        bool refresh=false;
+        for(int col=0;col<3;++col)
+        {
+            auto& lane=trials[col];
+            if(!canChoose(col))
+            {
+                if(lane.choice) { restoreSetup(col); refresh=true; }
+                continue;
+            }
+            int i=firstChoice();
+            while(i<count && item(i)!=previous[col]) ++i;
+            if(!fresh && i<count)
+            {
+                lane.choice=i;
+                // A library reload can revoke a trial pack. Restore that
+                // trial, never the commissioned hardware in the home.
+                for(int s=0;s<lane.system.stationCount();++s)
+                    if(lane.system.stationPacks(s)>packLimit(lane.system,s,lane.system.stationPack(s)))
+                    { restoreSetup(col,i); refresh=true; break; }
+            }
+            else
+            {
+                // Demo A is a trial too. For a live project only the real
+                // installation is exempt, and only in the reference lane.
+                const int start=firstChoice();
+                const int next=start+(col-int(!demo && start))%(count-start);
+                if(lane.choice || next) { restoreSetup(col,next); refresh=true; }
+            }
+        }
+        if(refresh) replay();
+    }
     bool unlocked(int group) const { return group==0 || (group==1?allowBrands:group==2 && allowHall); }
     static bool fitsLabModel(const Build& system,const LabModel& model)
     {
+        if(system.count<1) return false;
+        if(std::string_view(model.key)=="sf4000mixpro")
+            return system.count*system.watts()<=model.pv && pvplan::mixSeries(system).groups>0;
         // An AC battery has no PV ports. Keep the existing microinverter.
-        return model.coupling==1?system.microPV():
+        return model.coupling==1?system.microPV() && system.count<=system.inputs():
             system.count<=model.inputs && system.count*system.watts()<=model.pv;
     }
     // Called before opening a fresh comparison. A new demo panel count
@@ -115,6 +194,26 @@ struct TestBench
     int upgradeCents() const { return proposalCents; }
     int city() const { return base.city; }
     const weather::LocalClimate& location() const { return base.localWeather; }
+    void setRearSetting(bool enabled)
+    {
+        if(!count) return;
+        bool changed=base.rearEnabled!=enabled;
+        base.rearEnabled=enabled;
+        for(auto& t:trials)
+        {
+            changed|=t.system.rearEnabled!=enabled;
+            t.system.rearEnabled=enabled;
+        }
+        if(!changed) return;
+        baseline.applyEnvironment(base);
+        if(captured)
+        {
+            auto initial=std::make_shared<Life>(*captured);
+            initial->applyEnvironment(base);
+            captured=initial;
+        }
+        replay();
+    }
     bool setCity(int index,weather::LocalClimate local={})
     {
         if(!count || upgradeView() || index<0 || index>=weather::cityCount ||
@@ -203,10 +302,20 @@ struct TestBench
         const auto& b=setup(col);
         // Comparison rules for the shared house connection. Extra storage
         // does not multiply the number of grid connections.
+        if(const int stream=b.streamACPowerW()) return stream;
         if(b.solarbankMaxACStore()) return b.nep()?int(b.installedACW()):maxACDedicatedW;
-        if(const auto* model=b.labModel();model && model->coupling!=1) return model->ac;
+        if(b.hasACStore()) return acStores[b.acStore].acOut;
+        if(const auto* model=b.labModel())
+        {
+            // The continuous grid rating is independent of retail price,
+            // battery charge power and the backup socket. A DC buffer
+            // retains the installed microinverter's connection.
+            if(model->coupling==2) return std::min(int(b.installedACW()),model->ac);
+            if(trials[col].mode==Policy::Self && b.dynamicMSA2Pair()) return Build::msa2DualW;
+            return std::string_view(model->key)=="sbmaxac"?maxACDedicatedW:model->ac;
+        }
         if(b.singleE2700()) return Build::e2700MaxACW;
-        if(b.hiBatteryX()) return Build::hb4020ACW;
+        if(b.hiBatteryX() || b.hiBatteryAC()) return Build::hb4020ACW;
         switch(b.unit)
         {
             case 1: return 1600;
@@ -357,6 +466,9 @@ private:
                     int demoCount,int demoCity,int duration,bool usePractice,const Build* proposal,int cents)
     {
         proposalCents=cents;
+        eligible.clear();
+        selectedPacks=0;
+        homeSelected=false;
         demo=example;
         practiceMode=usePractice;
         previousView=returnView;
@@ -364,6 +476,9 @@ private:
         {
             const int n=std::clamp(demoCount,1,40);
             base=Build{n>=12?Site::Tile:Site::Garden,0,n<=2?0:n<=4?1:n<=8?18:4,n};
+            if(n<=2 && system.fence() && system.flex())
+                base=Build{Site::Fence,3,n==1?hms400:bdm600x,n};
+            base.rearEnabled=system.rearEnabled;
             if(n>=12) { base.unit=mapSeries::first; base.fitMeter(); }
             base.city=std::clamp(demoCity,0,weather::cityCount-1);
             base.configureStations();
@@ -471,7 +586,7 @@ private:
         {
             offer(2); offer(4);
             if(base.count<=2) offer(0);
-            if(base.flexUnit()>=0) offer(bdm600x);
+            if(const int flex=base.flexUnit();flex>=0) offer(flex);
             for(int unit:{1,3,5,6,7,16,17}) offer(unit);
             if(base.count==4) { offer(18); offer(19); }
             offer(23);
@@ -646,7 +761,7 @@ private:
             out.modules=t.aging && moduleAgingOn?wear.modules:1.;
         }
     }
-    void restoreSetup(int col)
+    void restoreSetup(int col,int index=0)
     {
         auto& t=trials[col];
         if(requestedColumn==col) cancelAC();
@@ -656,13 +771,14 @@ private:
         t.choice=0;
         t.clearPacks();
         t.aging=agingDefault;
+        if(index) chooseSetup(col,index);
     }
 
 public:
     bool restore(int col)
     {
         if(!valid(col) || upgradeView()) return false;
-        restoreSetup(col);
+        restoreSetup(col,canChoose(col)?firstChoice():0);
         replay();
         return true;
     }
@@ -671,22 +787,31 @@ public:
         if(!count || upgradeView()) return false;
         // All three changes belong to the same click. Only the final
         // comparison is observable, at the exact same calendar instant.
-        for(int i=0;i<3;++i) restoreSetup(i);
+        for(int i=0;i<3;++i) restoreSetup(i,canChoose(i)?firstChoice():0);
         replay();
         return true;
     }
     bool cycle(int col,int delta)
     {
-        if(!valid(col) || upgradeView() || count<2 || !delta) return false;
-        return choose(col,(trials[col].choice+count+(delta>0?1:-1))%count);
+        if(!canChoose(col) || !delta) return false;
+        const int start=firstChoice(),size=count-start;
+        if(size<2 && trials[col].choice==start) return false;
+        return choose(col,start+(trials[col].choice-start+size+(delta>0?1:-1))%size);
     }
     bool choose(int col,int index)
     {
-        if(!valid(col) || upgradeView() || index<0 || index>=count) return false;
+        if(!canChoose(col) || index<firstChoice() || index>=count) return false;
+        if(!index) return restore(col);
+        chooseSetup(col,index);
+        replay();
+        return true;
+    }
+private:
+    void chooseSetup(int col,int index)
+    {
         auto& t=trials[col];
         if(requestedColumn==col) cancelAC();
         t.choice=index;
-        if(!t.choice) return restore(col);
         auto& b=t.system;
         const int modules=b.map0()?b.map0Modules():base.map0Modules();
         b=base;
@@ -698,6 +823,13 @@ public:
         // The private model supplies its own enclosure and electrical data.
         const auto* model=b.labModel();
         b.unit=model?(model->coupling==1?base.unit:model->wh?7:0):chosen;
+        // A DC-only kit requires a separate grid converter. Reuse an
+        // existing micro or use the demo's standard HMS-800, never the
+        // original integrated system's battery or string inverter.
+        if(model && model->coupling==2) b.unit=base.microPV()?base.unit:0;
+        // A shared AC rack is the storage being compared. Keep both
+        // PV circuits but never run the old rack beside its replacement.
+        if(model && model->coupling==1) { b.sharedStore=-1; b.sharedOffset=0; }
         resetAC(col);
         b.configureStations();
         b.pack=b.peerPack=b.thirdPack=-1;
@@ -708,19 +840,27 @@ public:
         // assignments from the old inverters. Keep array poses unchanged.
         if(base.unit!=b.unit && !(base.groupedPV() && b.groupedPV() && base.inputs()<=b.inputs()))
             for(int i=0;i<b.count;++i) b.lines[i].port=i;
-        replay();
-        return true;
     }
+public:
     // HIT and Huawei select a different kit ID to change storage. MAX
     // uses a stack of ordinary expansion packs on the same base unit.
     static bool storageInKit(const Build& b) { return b.stringInverter() && !b.solarbankMax(); }
     int batteryFamilies(int col,int station=0) const
     {
-        if(!validStation(col,station) || upgradeView() || setup(col).labModel()) return 0;
+        if(!validStation(col,station) || upgradeView()) return 0;
         const auto& b=setup(col);
+        if(libraryOnly())
+        {
+            if(!canChoose(col) || (!choice(col) && !homeSelected)) return 0;
+            if(storageInKit(b) && !b.map0())
+            {
+                const int other=b.unit+(b.storage()>0.?-1:1)*(b.huawei()?1:4);
+                if(kitOption(other)<0) return 0;
+            }
+        }
         if(storageInKit(b)) return station==0?1:0;
         int n=0;
-        for(int p=0;p<storagePackCount;++p) n+=b.stationPackLimit(station,p)>0;
+        for(int p=0;p<storagePackCount;++p) n+=packLimit(b,station,p)>0;
         return n;
     }
     bool canBattery(int col,int station=0) const { return batteryFamilies(col,station)>0; }
@@ -733,8 +873,8 @@ public:
         const auto& b=setup(col);
         if(b.stationPacks(station)>0) return b.stationPack(station);
         const int preferred=trials[col].preferred[station];
-        if(b.stationPackLimit(station,preferred)>0) return preferred;
-        for(int p=0;p<storagePackCount;++p) if(b.stationPackLimit(station,p)) return p;
+        if(packLimit(b,station,preferred)>0) return preferred;
+        for(int p=0;p<storagePackCount;++p) if(packLimit(b,station,p)) return p;
         return -1;
     }
     int batteryPacks(int col,int station=0) const
@@ -749,7 +889,7 @@ public:
         if(!validStation(col,station)) return 0;
         const auto& b=setup(col);
         if(b.map0() && !station) return 3;
-        return storageInKit(b)?int(station==0):b.stationPackLimit(station,batteryPack(col,station));
+        return storageInKit(b)?int(station==0):packLimit(b,station,batteryPack(col,station));
     }
     bool setBattery(int col,int pack,int quantity,int station=0)
     {
@@ -760,18 +900,23 @@ public:
         {
             if(pack!=-1 || quantity>batteryLimit(col,station) || quantity==batteryPacks(col,station)) return false;
             if(b.map0()) b.unit=mapSeries::first+quantity;
-            else if(b.huawei()) b.unit=20+quantity;
-            else b.unit+=quantity?4:-4;
+            else
+            {
+                const int next=b.huawei()?20+quantity:b.unit+(quantity?4:-4);
+                const int index=kitOption(next);
+                if(index<0 && libraryOnly()) return false;
+                b.unit=next;
+                if(index>=0) t.choice=index;
+            }
             // The LUNA kit has its own meter. Returning to the inverter
             // alone must restore the connection selected for this household.
             if(b.unit==base.unit) { b.meterLan=base.meterLan; b.meterId=base.meterId; }
             else b.fitMeter();
-            if(!b.map0()) for(int i=0;i<count;++i) if(options[i]==b.unit) { t.choice=i; break; }
         }
         else
         {
             if(pack==-1 && !quantity) pack=batteryPack(col,station);
-            const int limit=b.stationPackLimit(station,pack);
+            const int limit=packLimit(b,station,pack);
             if(!limit || quantity>limit) return false;
             int& current=station==0?b.pack:station==1?b.peerPack:b.thirdPack;
             int& n=station==0?b.packs:station==1?b.peerPacks:b.thirdPacks;
@@ -796,7 +941,7 @@ public:
         const auto& b=setup(col);
         int pack=batteryPack(col,station);
         do pack=(pack+storagePackCount+(delta>0?1:-1))%storagePackCount;
-        while(!b.stationPackLimit(station,pack));
+        while(!packLimit(b,station,pack));
         return setBattery(col,pack,batteryPacks(col,station),station);
     }
     // Legacy keyboard and replay controls traverse every family/count
@@ -812,13 +957,13 @@ public:
         for(int p=0;p<storagePackCount;++p)
         {
             if(p==b.stationPack(station) && n>0) index=size+n-1;
-            size+=b.stationPackLimit(station,p);
+            size+=packLimit(b,station,p);
         }
         index=(index+size+(delta>0?1:-1))%size;
         if(!index) return setBattery(col,-1,0,station);
         for(int p=0;p<storagePackCount;++p)
         {
-            const int limit=b.stationPackLimit(station,p);
+            const int limit=packLimit(b,station,p);
             if(index<=limit) return setBattery(col,p,index,station);
             index-=limit;
         }
@@ -844,6 +989,7 @@ public:
         if(!valid(col) || upgradeView() || !dir || !setup(col).totalStorage()) return false;
         auto& t=trials[col];
         t.mode=Policy((int(t.mode)+3+(dir>0?1:-1))%3);
+        if(standby::pairedMSA2(t.system)) resetAC(col);
         replay();
         return true;
     }
@@ -939,6 +1085,28 @@ private:
     }
     Policy original=Policy::Self;
     bool allowBrands=false,allowHall=false;
+    std::vector<std::pair<int,int>> eligible;
+    bool homeSelected=false;
+    static_assert(storagePackCount<=32);
+    unsigned selectedPacks=0;
+    int packLimit(const Build& b,int station,int pack) const
+    {
+        if(pack<0 || pack>=storagePackCount) return 0;
+        const int limit=b.stationPackLimit(station,pack);
+        // Selecting MS-A2 also selects its one allowed matching peer.
+        if(pack==msa2Peer || !selectedPacks || (selectedPacks&(1u<<pack))) return limit;
+        if(!b.labModel() && b.unit==base.unit && b.acStore==base.acStore &&
+           station<base.stationCount() && b.stationUnit(station)==base.stationUnit(station) &&
+           b.stationPack(station)==pack && base.stationPack(station)==pack)
+            return std::min(b.stationPacks(station),base.stationPacks(station));
+        return 0;
+    }
+    int kitOption(int unit) const
+    {
+        for(int i=libraryOnly() && !homeSelected?1:0;i<count;++i)
+            if(!powerIndex[i] && options[i]==unit) return i;
+        return -1;
+    }
     static constexpr int maxOptions=deviceCount+labModelCount+mapSeries::models+1;
     int count=0, options[maxOptions]{}, powerIndex[maxOptions]{};
     double edges[31]{};
@@ -1025,6 +1193,14 @@ private:
             if((practiceMode || t.system.hasACStore() || storagecycle::forBuild(t.system).count) && out.wh) out.cycle=measuredCycle(t.system);
             // Do not fill an added battery or keep more than would fit.
             t.home.stored=std::clamp(t.home.stored,0.,double(out.wh));
+            if(t.system.acCoupledTrial() && base.sharedStore>=0 && base.balconyUnit<0)
+            {
+                // Leaving the separate AC branch for the one-rack trial.
+                // changeArray reads bank 0 on this transition. Transfer
+                // only the trial copy's clamped balance, never refill it.
+                t.home.joint.bank[0].stored=t.home.stored;
+                t.home.joint.bank[2].stored=0.;
+            }
             t.home.advance(t.system,t.mode,0.);
             out.startWh=t.home.stored;
             t.home.batteryLeg=out.cycle.oneWay();

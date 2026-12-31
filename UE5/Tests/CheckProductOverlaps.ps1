@@ -70,7 +70,7 @@ $device=AddPartScope $device 'const int Id=Sample?' 'Scope body(*this,"unit"+std
 $device=AddPartScope $device 'auto Point=[&](double X,double Y,double Z){return P(DockedMax?' 'role="rack";'
 $device=AddPartScope $device 'SolarMaxUnit(Bottom,Rot,false,' 'role="unit"+std::to_string(MountedStation);'
 $device=AddPartScope $device 'const double RailTop=Plinth-' 'role="rack";'
-$device=AddPartScope $device 'UpgradeModule(At(UpgradePackX' '{Scope pack(*this,"pack"+std::to_string(I+1));'
+$device=AddPartScope $device 'UpgradeModule(At(B.pack==solar::venusDPack?' '{Scope pack(*this,"pack"+std::to_string(I+1));'
 $device=AddPartScope $device 'Shift=Lift;' '}'
 $device=AddPartScope $device 'if(const auto* TrialModel=B.labModel()' 'role=TrialCabinet?std::string("trial-ac-")+B.labModel()->key:"unit"+std::to_string(MountedStation);'
 $lead=AddPartScope $lead 'const auto Grid=solar::labGridPort(Model);' 'Scope acWire(*this,"cable-ac-trial");'
@@ -91,9 +91,11 @@ $device=$device.Replace('if(!Sample)Block(8.02,S*7.31,44.,17.08,1.56,2.1,Iron);'
     'if(!Sample){Scope arm(*this,"rack");Block(8.02,S*7.31,44.,17.08,1.56,2.1,Iron);}')
 $device=$device.Replace('if(!Sample)Block((16.59+Back)*.5,S*8.15,Z0,16.61-Back,1.71,2.72,Iron);',
     'if(!Sample){Scope arm(*this,"rack");Block((16.59+Back)*.5,S*8.15,Z0,16.61-Back,1.71,2.72,Iron);}')
+$device=$device.Replace('if(!Sample)Block((16.59+Back)*.5,S*5.7,Z0,16.61-Back,1.71,2.72,Iron);',
+    'if(!Sample){Scope arm(*this,"rack");Block((16.59+Back)*.5,S*5.7,Z0,16.61-Back,1.71,2.72,Iron);}')
 $device=$device.Replace('Block(14.,16.,4.18,6.7,3.34,3.21,Carbon);',
     '{Scope gland(*this,"cable-ac");Block(14.,16.,4.18,6.7,3.34,3.21,Carbon);}')
-if([regex]::Matches($device,'Scope arm').Count -ne 2 -or [regex]::Matches($device,'Scope gland').Count -ne 2){
+if([regex]::Matches($device,'Scope arm').Count -ne 3 -or [regex]::Matches($device,'Scope gland').Count -ne 2){
     throw 'Missing microinverter bracket or strain relief'
 }
 $device=[regex]::Replace($device,'(auto Cord=\[&\]\([^\n]*\)\s*\{)','$1 Scope lead(*this,"cable-internal");')
@@ -102,6 +104,11 @@ $max=AddPartScope $max 'SolarMaxPack(Bottom+Q.RotateVector' '{Scope extra(*this,
 $max=AddPartScope $max 'const auto Head=Bottom+' '}'
 $device=$device.Replace('#include "SolarMaxArt.inl"',$max)
 $ac=AddPartScope $ac 'ACStoreUnit(B.acStore,' 'role="ac-unit";'
+# One or more STREAM towers can share a Gateway. Count each physical
+# module in drawing order, including all additional AB3000X layers.
+$ac=AddPartScope $ac 'UpgradeModule(Base+Q.RotateVector({ACModuleX(Id)' '{Scope extra(*this,"pack"+std::to_string(++acPackSerial));'
+$ac=AddPartScope $ac 'Base+=Q.GetAxisZ()*ACStackRise(Id,Packs);' '}'
+$ac=AddPartScope $ac 'if(Layer>0){' 'Scope extra(*this,Layer>0 && role=="ac-unit"?"pack"+std::to_string(++acPackSerial):role);'
 $ac=AddPartScope $ac 'ACStoreStand(B.acStore,' 'role="rack-ac";'
 $ac=AddPartScope $ac 'if(Plug<0.)return;' 'role="cable-ac";'
 $ac=AddPartScope $ac 'if(B.solarbankMaxACStore()) ACStoreSupport(' 'role="rack-ac";'
@@ -130,6 +137,7 @@ $header= @(
   (ExtractPainterBlock $upgrade 'void UpgradeSkid(' 'bool CourierGlove('),
   (ExtractPainterBlock $upgrade 'static constexpr double UpgradeBayY=' 'static FVector ServicePort('),
   (ExtractPainterBlock $upgrade 'static double UpgradeHalfWidth(' '// Match the replacement van'),
+  (ExtractPainterBlock $art 'static int PVJacket(' 'void Panel(const solar::Build&'),
   (ExtractPainterBlock $art 'void JacketBeam(' '#include "SolarDevices.inl"'),
   $device,$ac,$lead.Substring($lead.IndexOf('void ACEquipmentLead('))
 )

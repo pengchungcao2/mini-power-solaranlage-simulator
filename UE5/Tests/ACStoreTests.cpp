@@ -22,7 +22,7 @@ struct ACFixture
         // Keep this long-lead fixture on the original fence stand.
         // The free-play planner now prefers a wall slot within 5 m.
         // ACPlacementTests exercises that automatic wall position.
-        if(site==Site::Fence && unit==0) g.cfg.mount={};
+        if(site==Site::Fence && (unit==0 || unit==bdm600x)) g.cfg.mount={};
         // Keep both separate 3 m Zendure leads within reach of the same
         // outlet even when a dual-HMS pair occupies the nearest rack slot.
         if(site==Site::Garden && acceptsACStore(unit))
@@ -61,7 +61,7 @@ void maxExpansion(const fs::path& dir,int unit)
     auto& g=x.g;
     auto& home=x.h;
     const auto bare=g.cfg;
-    const int choice=g.upgradeCount()-1, balance=g.balanceCents;
+    const int choice=bare.nep()?0:g.upgradeCount()-acStoreCount+solarbankMaxAC, balance=g.balanceCents;
     assert(choice>=0 && (!bare.nep() || choice==0));
     assert(g.upgradePackLimit(choice,bp7000Pack)==5);
     assert(!g.setUpgradePacks(choice,2,1) && !g.setUpgradePacks(choice,bp7000Pack,6));
@@ -130,6 +130,76 @@ void maxExpansion(const fs::path& dir,int unit)
     std::printf("PASS Max AC, micro=%d, 2+3 BP7000, 42000 Wh, cost=%d, save/reload and comparison\n",unit,g.upgrade.spentCents);
 }
 
+void acExpansion(const fs::path& dir,int id,int pack,int count)
+{
+    ACFixture f;
+    f.start(0,2);
+    auto& g=f.g;
+    const auto bare=g.cfg;
+    const int choice=g.upgradeCount()-acStoreCount+id;
+    const int limit=acStackLimit(id,pack);
+    assert(limit>0 && g.upgradePackLimit(choice,pack)==limit);
+    const int incompatible=pack==9?7:9;
+    assert(!g.setUpgradePacks(choice,incompatible,1) && !g.setUpgradePacks(choice,pack,limit+1));
+    const auto base=g.upgradeOffer(choice);
+    assert(g.setUpgradePacks(choice,pack,count));
+    const auto quote=g.upgradeOffer(choice);
+    constexpr int sets[]={54790,94900,131780,174900};
+    constexpr int weights[]={38000,64300,90600,116900};
+    const int extra=id==1?sets[count]-sets[0]:count*storagePacks[pack].cents;
+    assert(quote.valid() && quote.addAC() && quote.extraCents==extra && quote.extraPacks==count);
+    assert(quote.legacyACSet()==(id==1 && count>0));
+    assert(quote.dueCents==base.dueCents+extra && quote.afterWh==acStores[id].wh+count*storagePacks[pack].wh);
+    if(id==1) assert(quote.grams==weights[count] && !quote.pallet() && !quote.freightCents);
+    Build p;
+    assert(g.previewUpgrade(quote,p));
+    assert(p.storage()==quote.afterWh && p.acStorageWh()==quote.afterWh);
+    assert(economics::equipmentCents(p)-economics::equipmentCents(bare)==quote.dueCents);
+    const auto branch=p.acStoreOrigin();
+    p.packs=0; p.pack=-1;
+    const auto lower=p.acStoreOrigin();
+    assert(std::abs(branch.z-lower.z-count*packPitch(pack))<1.e-6);
+    auto tampered=quote;
+    tampered.extraPack=incompatible;
+    assert(!tampered.valid());
+    assert(g.setUpgradePacks(choice,pack,0) && g.upgradeOffer(choice)==base);
+    assert(g.setUpgradePacks(choice,pack,count) && g.upgradeOffer(choice)==quote);
+    const int initial=g.balanceCents;
+    auto buy=[&](int i)
+    {
+        assert(g.orderUpgrade(i,&f.h));
+        while(g.upgrade.phase!=Phase::Done) assert(g.nextUpgrade(f.h));
+        assert(g.nextUpgrade(f.h));
+    };
+    buy(choice);
+    assert(g.cfg.acStore==id && g.balanceCents==initial-quote.dueCents);
+    int cost=quote.dueCents;
+    if(count<limit)
+    {
+        assert(g.upgradePackLimit(0,pack)==limit-count);
+        assert(g.setUpgradePacks(0,pack,limit-count));
+        const auto add=g.upgradeOffer(0);
+        assert(add.valid() && add.extendAC() && !add.legacyACSet() && !add.commissionsMeter());
+        assert(add.beforeWh==quote.afterWh && add.afterWh==acStores[id].wh+limit*storagePacks[pack].wh);
+        assert(add.dueCents==(limit-count)*storagePacks[pack].cents);
+        cost+=add.dueCents;
+        buy(0);
+    }
+    assert(g.balanceCents==initial-cost && g.upgrade.spentCents==cost);
+    assert(g.cfg.packs==limit && g.cfg.pack==pack && g.cfg.storage()==acStores[id].wh+limit*storagePacks[pack].wh);
+    for(int i=0;i<g.upgradeCount();++i) assert(!g.upgradeOffer(i).extendAC());
+    samePV(bare,g.cfg);
+    const auto path=(dir/("extra-"+std::to_string(id)+"-"+std::to_string(count)+".swa")).wstring();
+    assert(archive::save(path.c_str(),g,f.h));
+    ACFixture loaded;
+    int award=0;
+    assert(archive::load(path.c_str(),loaded.g,loaded.h,award));
+    assert(loaded.g.upgrade.history==g.upgrade.history && loaded.g.cfg.storage()==g.cfg.storage());
+    assert(loaded.g.balanceCents==g.balanceCents && loaded.h.currentBuild(loaded.g.cfg));
+    samePV(bare,loaded.g.cfg);
+    std::printf("PASS AC=%d pack=%d first=%d final=%d paid=%d\n",id,pack,count,limit,cost);
+}
+
 void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::Garden)
 {
     ACFixture x;
@@ -140,13 +210,14 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     const auto invoice=g.receipt.total,initial=g.balanceCents;
     const auto path=(dir/("case-"+std::to_string(int(site))+"-"+std::to_string(unit)+"-"+std::to_string(id)+".swa")).wstring();
     const int choice=g.upgradeCount()-acStoreCount+id;
-    constexpr int basePrices[]={129900,54790,53500,148900},wh[]={5024,2880,2400,7000};
-    constexpr double factors[]={.80,.84,.845,.835};
+    constexpr int basePrices[]={129900,54790,53500,148900,139900,160900,299700,429600};
+    constexpr int wh[]={5024,2880,2400,7000,8038,8038,10048,15072};
+    constexpr double factors[]={.80,.84,.845,.835,.854,.868,.80,.80};
     static_assert(std::size(basePrices)==acStoreCount && std::size(wh)==acStoreCount && std::size(factors)==acStoreCount);
     const bool maxAC=id==solarbankMaxAC;
     const bool named=unit==1 || unit==18;
     // 15003 includes the Dual CT. The other AC products are solo prices.
-    const int cents=basePrices[id]+(named?10290:maxAC?7390:id==0?0:6890);
+    const int cents=basePrices[id]+(named?10290:maxAC?7390:streamACHeads(id)?0:6890);
     if(named) assert(g.switchUpgradeMeter(choice));
     const auto q=g.upgradeOffer(choice);
     assert(q.meterId==(maxAC?(named?meterchoice::next(solarbankMaxUnit,-1,meterchoice::Id::Solix2):meterchoice::Id::Solix2):
@@ -154,7 +225,7 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     assert(q.valid() && q.addAC() && q.acStore==id && q.from==unit && q.unit==unit);
     assert(!q.includesMeter() && q.commissionsMeter() && !q.creditCents && !q.newPacks() && q.connections()==1);
     assert(!q.beforeWh && q.afterWh==wh[id] && q.priceCents==cents && q.dueCents==cents);
-    assert(!q.freightCents && q.pallet()==(id==0 || maxAC));
+    assert(!q.freightCents && q.pallet()==(id!=1 && id!=2));
     Build preview;
     assert(g.acStoreFits(choice,&l) && g.previewUpgrade(q,preview) && !g.beginReplacement(choice,&l));
     if(site==Site::Fence && (id==1 || id==2))
@@ -171,7 +242,9 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     }
     samePV(before,preview);
     assert(preview.storage()==wh[id] && !preview.spec().dcInputW && !preview.spec().dcChargeW);
-    assert(preview.spec().batteryLeg==std::sqrt(factors[id]) && preview.spec().batteryLimitW==acStores[id].acOut);
+    assert(preview.spec().batteryLeg==std::sqrt(factors[id]) &&
+           preview.spec().batteryLimitW==std::min<double>(preview.installedACW(),acStores[id].acOut));
+    assert(preview.spec().acChargeW==((id==4 || id==5)?preview.acLimitW():acStores[id].acIn));
     assert(economics::equipmentCents(preview)-economics::equipmentCents(before)==cents);
     if(unit==0)
     {
@@ -241,9 +314,14 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     assert(saved.balanceCents==initial-cents && saved.cfg.acStoreOffset==q.acStoreOffset);
     assert(saved.cfg.acStore==id && saved.cfg.storage()==wh[id] && loaded.h.stored==l.stored);
     samePV(before,saved.cfg);
-    assert(saved.nextUpgrade(loaded.h) && !saved.orderUpgrade(choice,&loaded.h));
+    assert(saved.nextUpgrade(loaded.h) && !saved.orderUpgrade(saved.upgradeCount(),&loaded.h));
     for(int i=0;i<saved.upgradeCount();++i)
-        assert(saved.upgradeOffer(i).addPanel() || (maxAC && saved.upgradeOffer(i).extendAC()));
+    {
+        const auto candidate=saved.upgradeOffer(i);
+        assert(candidate.addPanel() ||
+               (candidate.extendAC() && candidate.acStore==id && acStackLimit(id,candidate.pack)>0) ||
+               (candidate.streamACUpgrade() && candidate.streamACPrevious()==streamACHeads(id)));
+    }
     l.advance(g.cfg,g.settledPolicy,5.);
     loaded.h.advance(saved.cfg,saved.settledPolicy,5.);
     assert(l.stored==loaded.h.stored && l.total.gridIn==loaded.h.total.gridIn);
@@ -278,7 +356,9 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
     if(unit==1 && id==0 && site==Site::Garden)
     {
         assert(g.nextUpgrade(l) && g.panelLimit() && g.confirmPanelPlan());
-        assert(g.orderUpgrade(0,&l));
+        int panelIndex=0;
+        while(panelIndex<g.upgradeCount() && !g.upgradeOffer(panelIndex).addPanel()) ++panelIndex;
+        assert(panelIndex<g.upgradeCount() && g.orderUpgrade(panelIndex,&l));
         while(g.upgrade.phase!=Phase::Done) assert(g.nextUpgrade(l));
         assert(g.cfg.count==count+1 && g.cfg.acStore==id && archive::save(path.c_str(),g,l));
         assert(archive::load(path.c_str(),saved,loaded.h,award));
@@ -290,11 +370,15 @@ void addAndReload(const fs::path& dir,int unit,int count,int id,Site site=Site::
 
 int main()
 {
+    std::setvbuf(stdout,nullptr,_IONBF,0);
     // These checks follow the installation's exact trace: no ageing of storage or modules.
     solar::TestBench::agingDefault=false;
     using namespace solar;
     const auto dir=fs::temp_directory_path()/("SolarAC-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     assert(fs::create_directory(dir));
+    for(int n=0;n<=3;++n) acExpansion(dir,1,9,n);
+    acExpansion(dir,2,7,2);
+    acExpansion(dir,0,5,1);
     for(int id:{1,18,bdm600x}) maxExpansion(dir,id);
     for(int unit:{0,1,17,18,19})
         for(int id=0;id<acStoreCount;++id)
@@ -311,5 +395,6 @@ int main()
     integrated.start(2,2);
     for(int i=0;i<integrated.g.upgradeCount();++i) assert(!integrated.g.upgradeOffer(i).addAC());
     fs::remove_all(dir);
-    std::puts("ACStoreTests PASS: 27 purchases, AC self-tests, save/reload, PV retention and blackout cut-off");
+    std::puts("ACStoreTests PASS: purchases, AC self-tests, save/reload, PV retention and blackout cut-off");
+    return 0;
 }

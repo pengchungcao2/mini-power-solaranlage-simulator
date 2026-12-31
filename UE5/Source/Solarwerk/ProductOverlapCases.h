@@ -12,10 +12,10 @@ inline bool setup(solar::Game& g,int unit,int lab,int pack,int packs,int ac,int 
     auto blank=std::make_unique<Game>();
     g=std::move(*blank);
     auto& b=g.cfg;
-    b.site=house?Site::Tile:Site::Flat;
-    b.panel=unit==bdm600x || lab>=0?3:0;
+    b.site=unit==hms400?Site::Fence:house?Site::Tile:Site::Flat;
+    b.panel=unit==hms400 || unit==bdm600x || lab>=0?3:0;
     b.unit=unit;
-    b.count=unit==0 || b.nep() || lab>=0?2:b.solarbankMax()?8:b.stringInverter()?12:4;
+    b.count=unit==hms400?1:unit==0 || b.nep() || lab>=0?2:b.solarbankMax()?8:b.stringInverter()?12:4;
     if(map>=0) b.commissionedMap0=map;
     HouseEditor::selectHouse(b);
     b.resetPose();
@@ -38,7 +38,7 @@ inline bool setup(solar::Game& g,int unit,int lab,int pack,int packs,int ac,int 
     b.pack=pack;
     b.packs=packs;
     b.acStore=ac;
-    b.acStoreOffset=ac<0?0:103;
+    b.acStoreOffset=ac<0?0:streamACHeads(ac)>1?206:103;
     b.fitMeter();
     const Face face=mount==0?Face::Roof:mount==1?Face::Facade:Face::EG;
     if(mount==0) b.mount={face,735.,-145.};

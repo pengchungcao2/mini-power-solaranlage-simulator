@@ -2,6 +2,12 @@
 namespace adv=solaradvice;
 using Flow=adv::Screen;
 auto& A=adv::ui;
+auto BeginSearch=[&]()
+{
+    // Snapshot the home selection on the game thread. The worker must
+    // neither query mutable preferences nor run excluded hardware.
+    A.begin(B,Library.equipmentMask());
+};
 auto HitAdvice=[&](adv::Rect R){return Click && R.hit(X,Y);};
 const bool GoBack=Press(EKeys::Escape) || HitAdvice(adv::previous);
 const bool Submit=Accept || HitAdvice(adv::next);
@@ -53,6 +59,11 @@ const int StepPage=FMath::Clamp(By+int(HitAdvice(UsagePage?adv::pageRight:adv::d
 if(A.view==Flow::Mode)
 {
     if(GoBack) {A.change(Flow::Off); ReturnToMenu(); return;}
+    if(adv::rearSite(B) && (HitAdvice(adv::rearOption) || Press(EKeys::R)))
+    {
+        B.rearEnabled=!B.rearEnabled;
+        return;
+    }
     if(Vertical || By || Press(EKeys::Tab)) A.focus=1-A.focus;
     if(HitAdvice(adv::manual) || (Accept && A.focus==1) || Press(EKeys::Two)) A.change(Flow::Off);
     else if(HitAdvice(adv::guided) || Accept || Press(EKeys::One)) A.change(Flow::Usage);
@@ -61,7 +72,7 @@ if(A.view==Flow::Mode)
 if(A.view==Flow::Busy || A.view==Flow::Results || A.view==Flow::Months)
 {
     if(A.market!=solar::delivery::countryIndex() || A.revision!=solar::contract::revision() || A.powerRevision!=solar::powercontrol::revision() ||
-       A.thermal!=solar::storagecycle::temperatureEnabled()) {A.begin(B);return;}
+       A.rear!=B.rearEnabled || A.thermal!=solar::storagecycle::temperatureEnabled()) {BeginSearch();return;}
     if(A.mathPage)
     {
         if(GoBack) A.mathPage=0;
@@ -88,6 +99,14 @@ if(A.view==Flow::Busy || A.view==Flow::Results || A.view==Flow::Months)
     if(A.view==Flow::Months) return;
     if(A.overview)
     {
+        // Reset the existing ranking without re-running the annual simulation.
+        if(A.filtered() && (ReportData.pickCount?HitAdvice(adv::resetFilters):Submit))
+        {
+            A.clearFilters();
+            A.focus=-1;
+            A.filter();
+            return;
+        }
         if(ReportData.pages()>1 && HitAdvice(adv::resultPages))
         {
             A.turnPage(X<adv::resultPages.center()?-1:1);
@@ -106,8 +125,9 @@ if(A.view==Flow::Busy || A.view==Flow::Results || A.view==Flow::Months)
             A.digits.Reset();
             return;
         }
+        // The wheel always browses results, even after clicking a filter.
+        if(By && A.focus>=2) { A.cycleFilter(A.focus-2,By>0?1:-1);return; }
         const int Move=By+int(Press(EKeys::MouseScrollDown))-int(Press(EKeys::MouseScrollUp));
-        if(Move && A.focus>=2) { A.cycleFilter(A.focus-2,Move>0?1:-1);return; }
         for(int I=0;I<ReportData.pickCount;++I)
             if(HitAdvice(adv::shortlistRow(I))) {A.choosePick(I);return;}
         if(ReportData.pickCount)
@@ -123,7 +143,7 @@ if(A.view==Flow::Busy || A.view==Flow::Results || A.view==Flow::Months)
                 }
                 else if(A.cursorPick>=ReportData.pickCount) A.turnPage(1);
             }
-            else if(Move) A.turnPage(Move>0?1:-1);
+            else if(Move && ReportData.pages()>1) A.turnPage(Move>0?1:-1);
             if(Submit) A.choosePick(A.cursorPick);
         }
         return;
@@ -267,7 +287,7 @@ if(HitAdvice(adv::rate))
 }
 if(HitAdvice(adv::file)) { A.browse(); return; }
 if(HitAdvice(adv::width)) { solarwidth::open(); return; }
-if(Submit) {A.begin(B); return;}
+if(Submit) {BeginSearch(); return;}
 if(A.useCsv)
 {
     if(HitAdvice(adv::append)) {A.useCsv=false; A.change(Flow::Usage);}

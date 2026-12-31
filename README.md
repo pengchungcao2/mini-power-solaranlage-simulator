@@ -1,6 +1,6 @@
 # Mini Power · Solaranlage Simulator 2027
 
-**版本 1.013**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
+**版本 1.014**　[下载游戏与历史版本](https://github.com/pengchungcao2/mini-power-solaranlage-simulator/releases) · [更新记录](CHANGELOG.md) · [操作指南](setup/SPIELSTART.txt) · [Mini Power 官网](https://miniminipower.com/)
 
 这是 Mini Power 的光伏安装与家庭储能模拟游戏。玩家可以按自己的住宅规划光伏系统，动手安装，再用相同的天气和用电条件比较不同设备组合，了解哪些投入可能省电、什么时候可能回本。项目含 Windows 三维版和可离线打开的网页版。
 
@@ -34,7 +34,7 @@
 
 - 在推荐页输入年用电量、逐个选家电，或导入[一整年的家庭用电记录](setup/Beispiele/Mini-Power-Lastprofil-DE.txt)。支持 1、5、10、15、20、30 和 60 分钟间隔。用每段 Wh、kWh 或明确标注的平均 W。只有电网购电量时，无法分离已有光伏的自用电。
 - 推荐和从推荐打开的规划预览使用同一份用电曲线和合同参数。进入运行模式后按屋内家电和日程结算。读档不会恢复导入的私人数据。
-- 自由比较页点 A、B、C 的机型名。左选位置，右选机型，点「Übernehmen」。每套配置默认最多列 12 款符合板数、输入和解锁条件的设备，含原机。可用游戏币解锁「Weitere Marken」和「Ruhmeshalle」。[新增机型、实测来源与假设](research/spec/lab-comparison-1011.md)。
+- 自由比较页点 A、B、C 的机型名。左选位置，右选机型，点「Übernehmen」。首页「Geräteauswahl」在「Münzen einlösen」上方，也可以按 K 打开。点击产品图切换，默认勾选 12 款，可勾选全部已解锁机型。按 Enter 保存，按 Esc 取消。推荐和比较会检查板数、输入和解锁条件。已安装的系统仍保留为比较基准。可用游戏币解锁「Weitere Marken」和「Ruhmeshalle」。[新增机型、实测来源与假设](research/spec/lab-comparison-1011.md)。
 - 点「OpenDTU」可选[示例 JSON](setup/Beispiele/OpenDTU-Beispiel.json)或输入可信家庭网络内的私有 IPv4 地址，手动请求一次 [OpenDTU 状态接口](https://github.com/tbnobody/OpenDTU-docs/blob/master/docs/firmware/web_api.md)。无扫描、无写入、无登录。只在天气和时刻相近时对照相同安装的交流输出。含储能的交流净功率还受充放电影响。
 - 在运行总览按 **R**，到 `Windows/Solarwerk/Saved/Berichte` 取 PDF、CSV 和 PNG。PNG 便于分享，省略地点和作息。报告和表格含更多明细，分享前请自行核对。
 

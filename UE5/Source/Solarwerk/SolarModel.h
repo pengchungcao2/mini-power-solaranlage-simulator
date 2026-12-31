@@ -27,12 +27,12 @@ struct Meter
         const double cap = b.storage();
         load = energy::homeW(time);
         const bool active = cap > 0. && policy != Policy::Direct && hours>0. && !(faulted && fault==Fault::Trip);
-        const double limit=std::min(b.acLimitW(),cap*.5);
         const auto& spec=forecast.spec;
+        const double limit=std::min(spec.busLimitW(),spec.batteryLimitW>0.?spec.batteryLimitW:cap*.5);
         const double chargeLimit=spec.acChargeW>0.?spec.acChargeW:spec.dcChargeW>0.?spec.dcChargeW:limit;
         const auto cycle=storagecycle::dispatch(spec.storage,forecast.juneCelsius[time],spec.batteryLeg,
             chargeLimit,limit,std::max(0.,ac-load)+extra,extra<=0.?std::max(0.,std::min(load-ac,b.acLimitW()-ac)):0.);
-        const double floorWh=cap*std::max(policy==Policy::Reserve?.8:.1,cycle.floor);
+        const double floorWh=cap*std::max(policy==Policy::Reserve?.8:spec.storage.reserveShare,cycle.floor);
         charge=active?std::max(0.,std::min(cycle.chargeW,(cap-stored)/(cycle.inLeg*hours))):0.;
         discharge=active?std::max(0.,std::min(cycle.dischargeW,cycle.outLeg*(stored-floorWh)/hours)):0.;
         stored=std::clamp(stored+(charge*cycle.inLeg-discharge/cycle.outLeg)*hours,0.,cap);
@@ -220,8 +220,10 @@ struct Game
         int slot=-1,tiltDelta=0,headingDelta=0,city=-1,yawDelta=0;
         bool toggleRear=false;
         double annualKWh[2]{};
+        weather::LocalClimate localWeather{};
         bool adjusted() const { return slot>=0; }
     } panelMove;
+    bool setInstalledLocation(int slot,int city,const weather::LocalClimate& local);
     bool adjustInstalled(int slot,int field,int by,bool fine=false);
     double adjustmentEnergy(const Life& household,bool after) const;
     bool moveInstalled(int i,double u,double v);
@@ -842,7 +844,7 @@ struct Game
         cfg.emptyLot=isFree;
         if(!siteAvailable()) cfg.count=2;
         if(cfg.park()) { cfg.unit=1; cfg.count=4; }
-        if(cfg.fence()) { if(!cfg.nep() || cfg.flexUnit()<0) cfg.unit=0; cfg.count=std::min(2,cfg.count); }
+        if(cfg.fence()) { cfg.count=std::min(2,cfg.count); if(cfg.flexUnit()!=cfg.unit) cfg.unit=0; }
         if(cfg.wall() && cfg.wallAngle==90) cfg.wallAngle=70;
         startWork();
         if(freePlay && !cfg.roof()) beginLayout();

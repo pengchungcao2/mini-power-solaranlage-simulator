@@ -1,11 +1,17 @@
 #include "SolarRuntime.h"
 #include "SolarLocalPicker.h"
 #include "SolarAdvisor.h"
+#include "SolarSelection.h"
+#include "SolarLibraryControls.h"
+#include "SolarLibrarySpecs.h"
+#include "SolarLibraryStudio.h"
 #include "SolarUpgradePlug.h"
 #include "SolarWidth.h"
 #include "SolarEconomics.h"
 #include "SolarPhoto.h"
 #include "SolarDayGrade.h"
+#include "SolarLabWeather.h"
+#include "SolarLunar.h"
 #include "SolarLook.h"
 #if __has_include("ProductOverlapCases.h") && __has_include("SolarOverlaps.inl")
 #include "ProductOverlapCases.h"
@@ -13,10 +19,14 @@
 #include "SolarFreightView.h"
 
 #include "ContentStreaming.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/RectLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/CameraTypes.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
@@ -115,6 +125,11 @@ bool ASolarPawn::StartCapture()
     CaptureLimit=solarcapture::Count;
     CaptureGroup=0;
     if(Chosen==TEXT("umwelt")) { CaptureGroup=1; CaptureLimit=6; }
+    else if(Chosen==TEXT("himmeltest")) { CaptureGroup=17; CaptureLimit=4; }
+    else if(Chosen==TEXT("sonnentest")) { CaptureGroup=16; CaptureIndex=8; CaptureLimit=12; }
+    else if(Chosen==TEXT("mondtest")) { CaptureGroup=16; CaptureLimit=8; }
+    else if(Chosen==TEXT("nebeltest")) { CaptureGroup=15; CaptureLimit=8; }
+    else if(Chosen==TEXT("lichtvergleich")) { CaptureGroup=14; CaptureLimit=26; }
     else if(Chosen==TEXT("guide")) { CaptureGroup=13; CaptureLimit=10; }
     else if(Chosen==TEXT("firstroom")) { CaptureGroup=10; CaptureLimit=4; }
     else if(Chosen==TEXT("firstadvice")) { CaptureGroup=8; CaptureLimit=2; }
@@ -140,6 +155,7 @@ bool ASolarPawn::StartCapture()
     else if(Chosen==TEXT("doorways")) { CaptureGroup=10; CaptureIndex=14; CaptureLimit=19; }
     else if(Chosen==TEXT("raumweit")) { CaptureGroup=10; CaptureIndex=19; CaptureLimit=22; }
     else if(Chosen==TEXT("liste")) { CaptureGroup=12; CaptureIndex=27; CaptureLimit=35; }
+    else if(Chosen==TEXT("report")) { CaptureGroup=12; CaptureIndex=34; CaptureLimit=35; }
     else if(Chosen==TEXT("hub")) { CaptureGroup=9; CaptureIndex=22; CaptureLimit=28; }
     else if(Chosen==TEXT("wires")) { CaptureGroup=7; CaptureIndex=17; CaptureLimit=20; }
     else if(Chosen==TEXT("hb4020")) { CaptureGroup=12; CaptureIndex=24; CaptureLimit=27; }
@@ -191,6 +207,101 @@ bool ASolarPawn::StartCapture()
     return true;
 }
 
+// Shared catalogue soft boxes. Only an offscreen capture can replace the sun.
+// The key casts the grounding shadow. Soft boxes describe the enamel edges,
+// grained plastic, glass and bare aluminium through the live material BRDF.
+static void SolarStudio(ASolarSet* Sky,ASolarSet& Stage,const FRotator& Pose,
+    const FVector& Center,double Span)
+{
+    TInlineComponentArray<UDirectionalLightComponent*> Suns;
+    if(Sky) Sky->GetComponents(Suns);
+    for(auto* Source:Suns) if(Source->Intensity>1.f)
+    {
+        Source->SetWorldRotation(Pose.RotateVector(FVector(1.,.52,-1.62)).Rotation());
+        Source->SetLightSourceAngle(13.f);
+        Source->SetIntensity(33500.f);
+        Source->SetLightColor(FLinearColor(1.f,.985f,.968f));
+    }
+    TInlineComponentArray<URectLightComponent*> Boxes(&Stage);
+    // Keep source solid angles and incident illuminance independent of scale.
+    // The local axes follow the enclosure. Z is up and -X faces the viewer.
+    const double Size=FMath::Max(36.,Span);
+    auto Box=[&](int32 Index,FVector Offset,float W,float H,float Lux,FLinearColor Tone)
+    {
+        const FVector Delta=Pose.RotateVector(Offset*Size);
+        URectLightComponent* Lamp=Boxes.IsValidIndex(Index)?Boxes[Index]:NewObject<URectLightComponent>(&Stage);
+        if(!Lamp->IsRegistered())
+        {
+            Lamp->SetMobility(EComponentMobility::Movable);
+            Lamp->SetIntensityUnits(ELightUnits::Candelas);
+            Lamp->SetCastShadows(false);
+            Lamp->SetVolumetricScatteringIntensity(0.f);
+            Lamp->RegisterComponent();
+        }
+        Lamp->SetWorldLocationAndRotation(Center+Delta,(-Delta).Rotation());
+        Lamp->SetLightColor(Tone);
+        Lamp->SetSourceWidth(float(Size*W));
+        Lamp->SetSourceHeight(float(Size*H));
+        Lamp->SetAttenuationRadius(float(Size*7.));
+        Lamp->SetIntensity(float(Delta.SizeSquared()*.0001)*Lux);
+    };
+    Box(0,{-2.15,-.48,.46},1.95f,1.58f,13600.f,FLinearColor(1.f,.99f,.98f));
+    Box(1,{-.05,2.1,1.28},1.58f,2.2f,9100.f,FLinearColor(.89f,.96f,1.f));
+    Box(2,{1.44,.36,1.58},2.1f,.84f,17800.f,FLinearColor(.96f,.975f,1.f));
+}
+
+// Same four emitters for interactive catalogue views and comparison.
+URectLightComponent* SolarPreviewRig(ASolarSet& Stage,const FRotator& Pose,
+    const FVector& Center,double Span,double AngleDeg)
+{
+    SolarStudio(nullptr,Stage,Pose,Center,Span);
+    TInlineComponentArray<URectLightComponent*> Boxes(&Stage);
+    auto* Strip=Boxes.IsValidIndex(3)?Boxes[3]:NewObject<URectLightComponent>(&Stage);
+    const double Size=FMath::Max(36.,Span);
+    Strip->SetMobility(EComponentMobility::Movable);
+    Strip->SetIntensityUnits(ELightUnits::Candelas);
+    Strip->SetVolumetricScatteringIntensity(0.f);
+    Strip->SetCastShadows(false);
+    Strip->SetSourceWidth(float(.34*Size));
+    Strip->SetSourceHeight(float(1.84*Size));
+    Strip->SetAttenuationRadius(float(6.*Size));
+    Strip->SetIntensity(float(FMath::Square(1.76*Size*.01)*7300.));
+    const double Radians=FMath::DegreesToRadians(AngleDeg);
+    const FVector Delta=Pose.RotateVector(FVector(-FMath::Cos(Radians),FMath::Sin(Radians),.055)*(1.76*Size));
+    Strip->SetWorldLocationAndRotation(Center+Delta,(-Delta).Rotation());
+    if(!Strip->IsRegistered()) Strip->RegisterComponent();
+    return Strip;
+}
+
+void SolarArrayFrame(const solar::Build& B,FVector& Center,double& Distance)
+{
+    auto Point=[](solar::V P){return FVector(P.x,P.y,P.z);};
+    FBox Bounds(ForceInit);
+    for(int N=0;N<B.count;++N)
+        for(double U:{-.5,.5}) for(double V:{-.5,.5})
+            Bounds+=Point(B.local(N,U*B.panelHeight(N),V*B.panelWidth(N),0.));
+    Center=Bounds.GetCenter();
+    const auto Size=Bounds.GetSize();
+    Distance=FMath::Max(465.,FMath::Max(1.37*Size.Y,2.1*FMath::Sqrt(Size.X*Size.X+Size.Z*Size.Z))+.27*Size.X);
+    if(!B.vertical()) { Distance*=1.43; Center.Z+=.064*Distance; }
+}
+
+void SolarPreviewMeter(FPostProcessSettings& Post)
+{
+    Post.bOverride_AutoExposureMinBrightness=Post.bOverride_AutoExposureMaxBrightness=true;
+    Post.AutoExposureMinBrightness=Post.AutoExposureMaxBrightness=13.f;
+    Post.bOverride_AutoExposureBias=true;
+    Post.AutoExposureBias=0.f;
+    Post.bOverride_VignetteIntensity=true;
+    Post.VignetteIntensity=0.f;
+    Post.bOverride_BloomIntensity=true;
+    Post.BloomIntensity=.018f;
+    Post.bOverride_DepthOfFieldFocalDistance=true;
+    Post.DepthOfFieldFocalDistance=0.f;
+}
+
+#include "SolarLibraryStudio.inl"
+
 void ASolarPawn::SetCaptureFrame()
 {
     CaptureFocus=0.f;
@@ -223,6 +334,16 @@ void ASolarPawn::SetCaptureFrame()
             const auto& Entry=Presets[(CaptureGroup==1?0:6)+CaptureIndex];
             ShotIndex=Entry.Index;
             CaptureLabel=Entry.Label;
+        }
+        else if(CaptureGroup==16)
+        {
+            ShotIndex=solarcapture::Base+38;
+            CaptureLabel=CaptureIndex<8?FString::Printf(TEXT("lunar-%d"),CaptureIndex):FString::Printf(TEXT("sun-%d"),CaptureIndex);
+        }
+        else if(CaptureGroup==14 || CaptureGroup==15 || CaptureGroup==17)
+        {
+            ShotIndex=14;
+            CaptureLabel=FString::Printf(TEXT("mode-%d-%d"),CaptureIndex/6,CaptureIndex%6);
         }
         else if(CaptureGroup==2)
         {
@@ -332,7 +453,15 @@ void ASolarPawn::SetCaptureFrame()
     const bool Operator=Preset>=21 && Preset<=23;
     const int32 Shot=Operator?1:Preset>=24?-1:Preset;
     const bool WireCheck=CaptureGroup==7 && CaptureIndex>=17;
-    const bool CheckHouse=WireCheck || (CaptureGroup==7 && CaptureIndex>=4 && CaptureIndex<=11) || CaptureGroup==9;
+    const bool MistProof=CaptureGroup==15;
+    const bool SkyProof=CaptureGroup==17;
+    const bool LightProof=CaptureGroup==14 || MistProof || SkyProof;
+    const bool ArrayProof=CaptureGroup==14 && CaptureIndex>=19;
+    const int LightMode=SkyProof?1:ArrayProof?(CaptureIndex==25?3:0):MistProof?CaptureIndex/4:CaptureIndex/6;
+    const int LightTime=ArrayProof?(CaptureIndex-19)%6:MistProof?CaptureIndex%4:CaptureIndex%6;
+    if(ArrayProof) CaptureLabel=FString::Printf(TEXT("roof-%d"),CaptureIndex-19);
+    if(MistProof) CaptureLabel=FString::Printf(TEXT("dawn-%d-%d"),LightMode,LightTime);
+    const bool CheckHouse=LightProof || WireCheck || (CaptureGroup==7 && CaptureIndex>=4 && CaptureIndex<=11) || CaptureGroup==9;
     Front=Page::Location;
     Profile={};
     Award=0;
@@ -359,8 +488,15 @@ void ASolarPawn::SetCaptureFrame()
         static constexpr double Hours[]={6.4,13.,13.,13.,20.,21.55,0.,13.,19.8,14.,18.5,21.55,0.,21.55};
         static_assert(UE_ARRAY_COUNT(Hours)==solarcapture::Count-solarcapture::Base-32);
         using Irr=solar::energy::Irradiance;
-        const auto Sky=Preset==34?Irr::Cloudy:Preset==35 || Preset==41 || Preset==45?Irr::Rain:Preset==39?Irr::Snow:Irr::Sunny;
-        Life.begin(Session.cfg,Session.settledPolicy,2027,Preset==39?1:6,15,Hours[Preset-32]);
+        auto Sky=Preset==34?Irr::Cloudy:Preset==35 || Preset==41 || Preset==45?Irr::Rain:Preset==39?Irr::Snow:Irr::Sunny;
+        if(CaptureGroup==16)
+        {
+            constexpr int Dates[]={25,25,25,25,18,11,5,25,25,25,25,25};
+            constexpr double HoursOfDay[]={0.,0.,0.,0.,20.,0.,5.,12.,12.,12.,16.,0.};
+            Sky=(CaptureIndex==1 || CaptureIndex==9)?Irr::Cloudy:CaptureIndex==2?Irr::Rain:CaptureIndex==3?Irr::Snow:Irr::Sunny;
+            Life.begin(Session.cfg,Session.settledPolicy,2024,1,Dates[CaptureIndex],HoursOfDay[CaptureIndex]);
+        }
+        else Life.begin(Session.cfg,Session.settledPolicy,2027,Preset==39?1:6,15,Hours[Preset-32]);
         Life.running=false;
         WeatherFX=int(Sky);
         RainLevel=Sky==Irr::Rain?1.f:0.f;
@@ -431,6 +567,8 @@ void ASolarPawn::SetCaptureFrame()
         G.cfg.emptyLot=false;
         if(CaptureGroup==9) G.cfg.unit=((CaptureIndex>=6 && CaptureIndex<=10) || CaptureIndex>=25)?2:4;
         if(CaptureGroup==12 && (CaptureIndex==25 || CaptureIndex==26)) G.cfg.unit=5;
+        if(LightProof) G.cfg.unit=2;
+        if(MistProof) G.cfg.city=0;
         if(WireCheck && CaptureIndex==18) G.cfg.unit=6;
         G.plan(!CareerMode);
         if(CheckHouse)
@@ -531,13 +669,33 @@ void ASolarPawn::SetCaptureFrame()
     }
     const bool Morning=CheckHouse || CaptureGroup==5 || CaptureGroup==12 || CaptureGroup==13 || CaptureLabel==TEXT("05-morning") || CaptureLabel==TEXT("05-1930") || FParse::Param(FCommandLine::Get(),TEXT("SolarMorning"));
     const bool Expand=CaptureLabel==TEXT("07-expansion") || FParse::Param(FCommandLine::Get(),TEXT("SolarExpand"));
-    const bool CompareLab=(CaptureGroup!=9 && CaptureLabel.StartsWith(TEXT("06-"))) || FParse::Param(FCommandLine::Get(),TEXT("SolarThree"));
-    if(Shot==7 && (Morning || Expand || CompareLab))
+    const bool CompareLab=(LightProof && (LightMode==1 || LightMode==2)) || (CaptureGroup!=9 && CaptureLabel.StartsWith(TEXT("06-"))) || FParse::Param(FCommandLine::Get(),TEXT("SolarThree"));
+    if(Shot==7 && (Morning || Expand || CompareLab) && !(LightProof && LightMode==3))
     {
         Session.initializeEnvironment();
         const bool ShadowShot=CaptureGroup==13 && (CaptureIndex==7 || CaptureIndex==8);
-        Life.begin(Session.cfg,Session.settledPolicy,2027,ShadowShot?3:6,15,CompareLab || CheckHouse || CaptureGroup==12 || ShadowShot?12.:6.4);
+        static constexpr double ProofHours[]={13.,20.,6.4,21.55,13.,13.};
+        const double StartHour=SkyProof?(CaptureIndex<2?12.:0.):MistProof?8.5:LightProof?ProofHours[LightTime]:(CompareLab || CheckHouse || CaptureGroup==12 || ShadowShot?12.:6.4);
+        if(SkyProof) Life.begin(Session.cfg,Session.settledPolicy,2024,1,25,StartHour);
+        else Life.begin(Session.cfg,Session.settledPolicy,2027,MistProof?(LightTime==3?6:1):ShadowShot?3:6,MistProof?(LightTime==1?11:23):15,StartHour);
         Life.running=false;
+        if(LightProof)
+        {
+            using Irr=solar::energy::Irradiance;
+            const auto Trial=SkyProof?(CaptureIndex%2==0?Irr::Sunny:Irr::Cloudy):MistProof?(LightTime==2?Irr::Sunny:Irr::Typical):LightTime==4?Irr::Cloudy:LightTime==5?Irr::Rain:Irr::Sunny;
+            if(!Life.setWeatherTest(Trial)) { StopCapture(TEXT("Weather trial failed")); return; }
+            if(MistProof)
+            {
+                const float Mist=solar::render::morningMist(Life,Trial);
+                UE_LOG(LogTemp,Display,TEXT("SolarFog hour=%.3f month=%d day=%d temp=%.2f moisture=%.2f"),Life.hour,Life.month,Life.day,Life.airTemperature(),Mist);
+                if((Mist>0.f)!=(LightTime==0)) { StopCapture(TEXT("Unexpected mist conditions.")); return; }
+            }
+            WeatherFX=int(Trial);
+            RainLevel=Trial==Irr::Rain?1.f:0.f;
+            CloudLevel=Trial==Irr::Cloudy?1.f:0.f;
+            FlakeLevel=DriftLevel=0.f;
+            UE_LOG(LogTemp,Display,TEXT("SolarLight mode=%d hour=%.3f up=%.4f weather=%d"),LightMode,Life.hour,Life.sun().up,WeatherFX);
+        }
         if(!Session.beginUpgrade(Profile)) { StopCapture(TEXT("Cannot initialize continuous mode")); return; }
         // The invoice is for the base unit. This camera fixture exercises
         // the conductor geometry of a later, taller stack.
@@ -554,11 +712,30 @@ void ASolarPawn::SetCaptureFrame()
         if(Expand) AppView=6;
         if(CompareLab)
         {
+            // Reproducible test library, independent of the player's saved
+            // selection. Exercise the full unlocked catalogue for the picker.
+            Library.keys=solar::Selection{}.keys;
             if(CaptureGroup==12 && CaptureIndex>=28)
+            {
                 Profile.tools=(1<<solar::Career::brandPass)|(1<<solar::Career::hallPass);
+                Library.keys.clear();
+                for(int ModelId=0;ModelId<solar::Selection::count();++ModelId) Library.toggle(ModelId,Profile);
+            }
             OpenTestBench();
             if(!TestBench.cycle(1,1) || !TestBench.cycle(2,-1))
             { StopCapture(TEXT("Three comparison setups unavailable")); return; }
+            if(LightProof) { TestBench.paused=true; LabView(LightMode==2,false); }
+            if(SkyProof)
+            {
+                const auto& Clock=TestBench.live();
+                const auto Axis=Clock.sun();
+                const auto Body=solar::lunar::position(Clock.year,Clock.month,Clock.day,Clock.hour,Session.cfg.city,Session.cfg.localWeather);
+                const FVector Direction=CaptureIndex<2?FVector(-Axis.south,-Axis.west,Axis.up):FVector(-Body.south,-Body.west,Body.up);
+                const auto Gaze=Direction.RotateAngleAxis(-Session.cfg.headingDeg,FVector::UpVector).Rotation();
+                LabPitch=-30.-Gaze.Pitch;
+                LabYaw=Gaze.Yaw-11.;
+                Yard->SeeThrough(true); // Simulate arriving from the interior.
+            }
         }
     }
 #include "SolarAcceptance.inl"
@@ -601,6 +778,12 @@ void ASolarPawn::SetCaptureFrame()
             LabPicker.show(TestBench,LabList,2);
             if(!LabPicker.open()) {StopCapture(TEXT("Empty comparison list"));return;}
             LabPicker.filter=CaptureIndex==27?1:FMath::Min(CaptureIndex-28,2);
+            if(CaptureIndex>=30)
+            {
+                if(LabPicker.leftPages()<2) {StopCapture(TEXT("Missing second model page"));return;}
+                LabPicker.selectSlot(0);
+                LabPicker.turnLeft(1);
+            }
             if(CaptureIndex==31)
             {
                 const auto Options=LabPicker.available(TestBench);
@@ -619,7 +802,7 @@ void ASolarPawn::SetCaptureFrame()
         if(CaptureIndex==32 || CaptureIndex==33)
         {
             for(int I=1;I<TestBench.choices();++I)
-                if(TestBench.option(I)==1) { TestBench.choose(0,I); break; }
+                if(TestBench.option(I)==1) { TestBench.choose(1,I); break; }
             LabMeter.Visible=true;
             if(!LabMeter.CheckExamples()) {StopCapture(TEXT("OpenDTU fixtures failed"));return;}
             if(CaptureIndex==33) LabMeter.Result->State=FSolarDTU::EState::Stale;
@@ -810,11 +993,11 @@ void ASolarPawn::SetCaptureFrame()
                 A.schedule.annualKWh=2800.;
                 A.schedule.items.clear();
                 A.refresh();
-                if(CaptureIndex==19 || CaptureLimit==21) { A.begin(Cfg); Family=A.pending; }
+                if(CaptureIndex==19 || CaptureLimit==21) { A.begin(Cfg,Library.equipmentMask()); Family=A.pending; }
                 else { A.pending=Family; A.change(Flow::Busy); }
                 if(CaptureIndex==23) Family.Reset();
             }
-            if(CaptureIndex==24) A.begin(Cfg);
+            if(CaptureIndex==24) A.begin(Cfg,Library.equipmentMask());
         }
         if((CaptureIndex>=7 && CaptureIndex<=10) || CaptureIndex==14)
         {
@@ -825,7 +1008,7 @@ void ASolarPawn::SetCaptureFrame()
                 A.change(Flow::Busy);
                 if(CaptureIndex==14) Example.Reset();
             }
-            else A.begin(Cfg);
+            else A.begin(Cfg,Library.equipmentMask());
         }
         if(CaptureIndex==11 || CaptureIndex==12) {SettingsOpen=true; InfoOpen=CaptureIndex==12;}
     }
@@ -896,7 +1079,7 @@ void ASolarPawn::SetCaptureFrame()
             }
         }
     }
-    else if(CheckHouse)
+    else if(CheckHouse && !LightProof)
     {
         if(CaptureIndex<=8) AppView=6;
         if(CaptureIndex==4) UpgradeGuide=true;
@@ -1275,6 +1458,53 @@ void ASolarPawn::SetCaptureFrame()
         CaptureFov=GardenShot?73.f:65.f;
         CaptureWithHud=false;
     }
+    if(ArrayProof)
+    {
+        FVector Aim;
+        double Distance=0.;
+        SolarArrayFrame(Session.cfg,Aim,Distance);
+        Eye=Aim+FRotator(Session.cfg.vertical()?14.:30.,191.,0.).Vector()*Distance;
+        Look=(Aim-Eye).Rotation();
+        CaptureFov=53.f;
+        CaptureWithHud=false;
+    }
+    else if(MistProof && !CompareLab)
+    {
+        CaptureWithHud=false;
+        Eye=FVector(-1660.,-1435.,235.);
+        Look=(FVector(30.,80.,275.)-Eye).Rotation();
+        CaptureFov=86.f;
+    }
+    else if(LightProof && !CompareLab)
+    {
+        const auto Point=Session.cfg.unitAt(0.,0.,28.);
+        const FVector Aim(Point.x,Point.y,Point.z);
+        Eye=Aim+FVector(-157.,-81.,56.);
+        Look=(Aim-Eye).Rotation();
+        CaptureFov=53.f;
+        CaptureWithHud=false;
+    }
+    if(CaptureGroup==16)
+    {
+        const auto& Home=Session.cfg;
+        const auto Trial=solar::lunar::position(Life.year,Life.month,Life.day,Life.hour,Home.city,Home.localWeather);
+        const auto Ref=CaptureIndex==5 || CaptureIndex==7?
+            solar::lunar::position(2024,1,25,0.,Home.city,Home.localWeather):Trial;
+        Eye=FVector(-1300.,630.,250.);
+        Look=FVector(-Ref.south,-Ref.west,Ref.up).RotateAngleAxis(-Home.headingDeg,FVector::UpVector).Rotation();
+        CaptureFov=15.f;
+        if(CaptureIndex>=8)
+        {
+            // Fixed framing for paired clear/cloudy shots and the night control.
+            auto SunClock=MakeUnique<solar::Life>(Life);
+            if(CaptureIndex==11) SunClock->hour=12.;
+            const auto Axis=SunClock->sun();
+            Look=FVector(-Axis.south,-Axis.west,Axis.up).RotateAngleAxis(-Home.headingDeg,FVector::UpVector).Rotation();
+            CaptureFov=32.f;
+        }
+        CaptureWithHud=false;
+        UE_LOG(LogTemp,Display,TEXT("SolarMoon phase=%.4f lit=%.4f up=%.4f weather=%d"),Trial.phase,Trial.lit,Trial.up,WeatherFX);
+    }
     if(Study) StudyFrame();
     SetActorLocationAndRotation(Eye,Look);
     CaptureFile.Reset();
@@ -1547,16 +1777,17 @@ void ASolarPawn::TickCapture()
     // Wait again after a camera cut. Give streaming, automatic exposure,
     // Lumen history and temporal anti-aliasing time to settle on this view.
     const bool Cut=!Film || !CaptureIndex || (Study && CaptureIndex%solarcapture::StudySpan==0);
-    if(++StableFrames<(Cut?16:3)) return;
+    const bool LibraryShots=CaptureGroup==3 && FParse::Param(FCommandLine::Get(),TEXT("SolarLibraryPortraits"));
+    if(++StableFrames<(LibraryShots?8:Cut?16:3)) return;
     if(ReadySince==0.)
     {
         if(IStreamingManager::Get().BlockTillAllRequestsFinished(1.f,false)>0) return;
         ReadySince=Now;
-        StableFrames=16;
+        StableFrames=LibraryShots?8:16;
     }
     const bool Catalogue=CaptureGroup==3 || CaptureGroup==4 || CaptureGroup==5 ||
         (CaptureGroup>=10 && !(CaptureGroup==10 && CaptureIndex==8)) || (CaptureGroup==8 && CaptureIndex>=15);
-    if(Cut && (Now-ReadySince<(Catalogue?1.:3.) || StableFrames<(Catalogue?32:80))) return;
+    if(Cut && (Now-ReadySince<(LibraryShots?.08:Catalogue?1.:3.) || StableFrames<(LibraryShots?8:Catalogue?32:80))) return;
     const FString Name=Study?FString::Printf(TEXT("werk-%04d.png"),CaptureIndex):Film?FString::Printf(TEXT("truck-%04d.png"),CaptureIndex):CaptureLabel+TEXT(".png");
     CaptureFile=FPaths::Combine(CaptureFolder,Name);
     CaptureStart=Now;

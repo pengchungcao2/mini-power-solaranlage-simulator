@@ -1,4 +1,5 @@
 #include "SolarFlowReadout.h"
+#include "SolarReserveDisplay.h"
 
 namespace solarreturns
 {
@@ -9,8 +10,7 @@ const solar::gridcharge::Comparison* GridYear(const ASolarPawn& Pawn);
 
 namespace solarui
 {
-// Only present the dispatch model's estimate. The normal reserve target
-// does not change the emergency circuit's 10% discharge floor.
+// The manual reserve target does not change the emergency cutoff.
 static FString BackupDuration(double Minutes)
 {
     if(!(Minutes>0.)) return TEXT("0 min");
@@ -180,6 +180,14 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
     const bool PowerOpen=CanPower && UI.power.visible;
     const int Mode=int(Live?G.settledPolicy:M.policy);
     const int Reserve=Live?L.reservePercent:80;
+    const auto Cutoffs=Battery && Page==1?solar::reserveui::limits(B.spec(),Reserve):solar::reserveui::Limits{};
+    auto CutoffText=[](double Fraction)
+    {
+        const double Value=Fraction*100.;
+        return solarui::Num(Value,std::abs(Value-std::round(Value))<1.e-6?0:1);
+    };
+    const auto SelfFloor=CutoffText(Cutoffs.automatic),ReserveFloor=CutoffText(Cutoffs.custom);
+    const auto BackupFloor=CutoffText(Cutoffs.backup);
     const double Wh=Live?L.stored:M.stored;
     const double SoC=Battery?std::clamp(Wh/B.totalStorage(),0.,1.):0.;
     const auto White=rgb(0xffffff),Muted=rgb(0x485f71),Green=rgb(0x006a55),Wash=rgb(0xe4edf2);
@@ -212,7 +220,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
         if(SoC>0.) Round(X,Y,Width*float(SoC),Height,Height*.5f,SoC<.15?rgb(0xc5770e):Green);
         if(Mark && (Mode!=2 || Outage))
         {
-            const float Pos=X+Width*((Mode==1 && !Outage)?Reserve*.01f:.1f);
+            const float Pos=X+Width*float(Outage?Cutoffs.backup:Cutoffs.effective(Mode==1));
             Round(Pos-2,Y-3,4,Height+6,2,Deep);
         }
     };
@@ -521,12 +529,12 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
                 Num(Wh*.001,2)+TEXT(" / ")+Num(B.totalStorage()*.001,2)+TEXT(" kWh");
             Typeface(CanPower?205.f:236.f,161,Stored,18,Deep,CanPower?151.f:253.f,false,1);
             LevelBar(111,190,378,9,true);
-            const int Floor=Outage?10:Mode==1?Reserve:10;
+            const auto& Floor=Outage?BackupFloor:Mode==1?ReserveFloor:SelfFloor;
             const auto* BackupHint=TEXT("Nur Geräte am Notstromanschluss · 3.500 W im Spiel");
             const auto Limit=Live && L.isolated?FString(TEXT("Anlage getrennt")):
                 Offline?FString(TEXT("Steuerung offline")):Outage && L.dedicatedBackup()?FString(BackupHint):Mode==2 && !Outage?
                 FString(TEXT("Direktversorgung   ·   Akku pausiert")):
-                FString::Printf(TEXT("%s   ·   Zielbereich %d bis 100 %%"),Outage?TEXT("Notstrom"):Policies[Mode],Floor);
+                FString::Printf(TEXT("%s   ·   Zielbereich %s bis 100 %%"),Outage?TEXT("Notstrom"):Policies[Mode],*Floor);
             Typeface(111,207,Limit,17,Muted,379,false,1);
             for(int I=0;I<3;++I)
             {
@@ -539,8 +547,9 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
                 Round(R.x+18,R.mid()-7,14,14,7,!Control?Wash:Chosen?Pick:White);
                 if(Chosen) Round(R.x+21,R.mid()-4,8,8,4,Color);
                 Typeface(145,R.y+7,Policies[I],19,Title,348,false,1);
-                const auto Hint=I==0?FString(TEXT("Solarstrom nutzen, 10 % im Akku lassen")):
-                    I==1?FString::Printf(TEXT("Entladegrenze %d %% · bei Netzausfall 10 %%"),Reserve):
+                const auto Hint=I==0?TEXT("Entladegrenze ")+SelfFloor+TEXT(" %"):
+                    I==1?Local(TEXT("Entladegrenze ")+ReserveFloor+TEXT(" %"))+TEXT(" · ")+
+                        Local(TEXT("Bei Netzausfall"))+TEXT(" ")+BackupFloor+TEXT(" %"):
                     FString(TEXT("Direkt ins Haus, ohne Laden und Entladen"));
                 Label(145,R.y+33,Hint,16,Chosen && Control?PickSoft:Muted,348);
             }
@@ -585,7 +594,8 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
                     const auto Duration=Idle?FString(TEXT("Keine Last")):TooHigh?FString(TEXT("Überlast")):BackupDuration(Minutes);
                     const auto Detail=Idle?FString(TEXT("Keine Zeitangabe")):TooHigh?
                         FString::Printf(TEXT("Grenze %.0f W"),L.backupW()):Minutes<=0.?
-                        FString(TEXT("Schutzgrenze 10 %")):FString(TEXT("Ohne PV   ·   bis 10 %"));
+                        Local(TEXT("Schutzgrenze"))+TEXT(" ")+BackupFloor+TEXT(" %"):
+                        Local(TEXT("Ohne PV"))+TEXT("  ·  → ")+BackupFloor+TEXT(" %");
                     Round(95,545,201,79,14,TooHigh?Blush:White);
                     Typeface(195,551,Heading,17,Deep,184,true,1);
                     Typeface(195,573,Duration,22,TooHigh?Coral:Deep,184,true,1);
@@ -609,7 +619,7 @@ void ASolarHUD::Phone(const ASolarPawn& PlayerView)
                     Offline?FString(TEXT("Notstromdauer offline nicht verfügbar")):
                     TEXT("Bedarf ")+BackupLoad(L)+FString::Printf(TEXT("   ·   Grenze %.0f W"),L.backupW()),17,Muted,378);
                 if(!Offline && !L.isolated && L.backup && L.load>0. && !L.overloaded())
-                    Typeface(111,519,TEXT("Ohne PV bis 10 %   ·   ")+BackupDuration(L.minutesLeft()),18,Deep,380,false,1);
+                    Typeface(111,519,Local(TEXT("Ohne PV"))+TEXT(" → ")+BackupFloor+TEXT(" %   ·   ")+BackupDuration(L.minutesLeft()),18,Deep,380,false,1);
                 if(solarphone::canBackup(G,L))
                     Action(L.backup?TEXT("Notstrom ausschalten  ·  B"):TEXT("Notstrom einschalten  ·  B"));
             }

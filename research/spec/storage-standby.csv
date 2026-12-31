@@ -18,7 +18,7 @@ sf3000mixacplus,catalog,Zendure,Zendure SolarFlow 3000 Mix AC+ (ZDA2601),plug_in
 sf4000mixacplus,catalog,Zendure,Zendure SolarFlow 4000 Mix AC+ (ZDA2502),plug_in,8038.4,,,7,,,,,0.56,3.45,4.01,brand_mean,7,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hallhyper2000,T51,10% SOC。未采用 4000 Mix Pro 的内部功耗。
 sf4000mixpro,catalog,Zendure,Zendure SolarFlow 4000 Mix Pro (ZDA2501),plug_in,8038.4,0,6.76,,,,,,0,6.76,6.76,measured,1,sf4000mixpro,T4|T3,同测点组的并网和内部功耗。另测插头 0.1 W，40 h 后回充 359 Wh（含充电损耗），未作纯内部损耗。
 hb4020x,catalog,Hoymiles,Hoymiles HiBattery 4020 X (HB-4020-X),plug_in,4020,7.5,0,,,,,,7.5,0,7.5,measured,1,hb4020x,T16,作者明确正常待机不取电池能量。
-hb4020ac,catalog,Hoymiles,Hoymiles HiBattery 4020 AC (HB-4020-AC),plug_in,4020,,,,,,,,5.75,0.2,5.95,brand_mean,2,hb4020x|hb1920ac,,待确认
+hb4020ac,catalog,Hoymiles,Hoymiles HiBattery 4020 AC (HB-4020-AC),plug_in,4020,,,,,,,,5,0.195,5.195,brand_mean,3,hb4020x|hb1920ac|msa2,T16|T22|T26,电网侧三台实测均值。电池侧仅用前两台。
 hb1920ac,catalog,Hoymiles,Hoymiles HiBattery 1920 AC (HB-1920-AC-SV),plug_in,1920,4,0.39,,,,,,4,0.39,4.39,measured,1,hb1920ac,T22|T21,唤醒待机，电池侧由 SOC 换算。深睡分别为 2.6 / 0.24 W。另一测试仅电网 3.5 W。
 streamacpro,catalog,EcoFlow,EcoFlow STREAM AC Pro,plug_in,1920,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
 streamultra,catalog,EcoFlow,EcoFlow STREAM Ultra,plug_in,1920,,,,5.8,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,T37,CHIP 普通待机 5.8 W，开离网口 8.3 W，未拆分两路。
@@ -31,7 +31,7 @@ aio2400,catalog,Zendure,Zendure AIO 2400,dc,2400,,,,,,,,,,,not_transferable,0,,,
 sxt500,catalog,SunEnergyXT,SunEnergyXT 500,plug_in,5024,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
 sxt500pro,catalog,SunEnergyXT,SunEnergyXT 500 PRO,plug_in,5024,,,,8,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,PVE|VF,固件 9.1.3 复测静息总计 8 W，电网或电池切换取电，非两路各 8 W。旧固件夜间 23 W、白天 PV 运行 35 W 不混用。
 aura5000,catalog,Growatt,Growatt AURA 5000 AC,plug_in,5024,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
-msa2,catalog,Hoymiles,Hoymiles MicroStorage MS-A2,plug_in,2240,,,,,,,,5.75,0.2,5.95,brand_mean,2,hb4020x|hb1920ac,T26,离网约 0.6 W，原文提示不确定，未纳入并网均值。
+msa2,catalog,Hoymiles,Hoymiles MicroStorage MS-A2,plug_in,2240,3.5,,,,,,,3.5,0.195,3.695,brand_mean,2,hb4020x|hb1920ac,T26,并网实测 3–4 W，中值 3.5 W，电池侧用同品牌均值。离网约 0.6 W，未纳入并网均值。
 b2500d,catalog,Marstek,Marstek SATURN B2500-D,dc,2240,,,,,,,,,,,not_transferable,0,,,待确认，禁止套用插电式数据。
 jupiterc,catalog,Marstek,Marstek JUPITER C,plug_in,2560,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认
 jupitere,catalog,Marstek,Marstek JUPITER E,plug_in,5120,,,,,,,,1.64,3.31,4.96,class_mean,10,sf800plus|sf1600acplus|sf2400ac|sf2400acplus|sf2400pro|sf4000mixpro|hb4020x|hb1920ac|hp2000ultra|hallhyper2000,,待确认

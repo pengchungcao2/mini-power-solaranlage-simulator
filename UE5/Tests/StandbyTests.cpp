@@ -19,14 +19,14 @@ void table()
     for(const auto& d:standby::draws)
     {
         // The optimizer runs on its module and draws nothing at night.
-        assert(!d.id.empty() && d.awakeW>0. && (d.restW>0. || d.id=="ts4ao") && d.restW<=d.awakeW+1.e-12);
+        assert(!d.id.empty() && d.awakeW>0. && (d.restW>0. || d.id=="ts4ao" || d.id=="sb3pro") && (d.restW<=d.awakeW+1.e-12 || d.id=="venuse3"));
         assert(d.gridShare>=0. && d.gridShare<=1. && d.basis<=3);
         near(d.gridW()+d.batteryW(),d.awakeW);
         // One row per ID.
         for(const auto& other:standby::draws) assert(&other==&d || other.id!=d.id);
         ++n;
     }
-    assert(n==138);
+    assert(n==139);
     // Every storage with a cycle record, every installable device and every
     // expansion pack has its row.
     for(const auto& r:sc::records) assert(standby::find(r.id));
@@ -38,6 +38,32 @@ void table()
     near(standby::find("hb1920ac")->awakeW,4.39);
     near(standby::find("hb1920ac")->restW,2.84);
     near(standby::find("hms800")->awakeW,.05);
+    near(standby::find("bdm600x")->restW,.11);
+    near(standby::find("neo800mx")->restW,.03);
+    near(standby::find("evt800b")->restW,.10);
+    near(standby::find("venuse3")->restW,8.);
+    near(standby::find("sf4000mixacplus")->restW,standby::find("sf4000mixacplus")->awakeW);
+    near(standby::find("sf800")->gridW(),.1);
+    near(standby::find("maxxicharge5v2")->restW,5.);
+    near(standby::find("sf800pro")->gridW(),.2);
+    near(standby::find("sf800pro2")->batteryW(),4.25);
+    near(standby::find("sbmax")->gridW(),16.);
+    near(standby::find("venusa")->awakeW,2.1);
+    assert(standby::forPack(venusDPack)==standby::find("venusdext"));
+    // HTW 2026 p.26: only RCT's per-module increment is transferable.
+    for(int id=0;id<storagePackCount;++id)
+    {
+        if(id==msa2Peer) continue;
+        near(standby::forPack(id)->batteryW(),.6);
+        assert(standby::forPack(id)->source()==standby::Basis::GroupMean);
+    }
+    near(sc::find("hallhyper2000")->ac,.7923);
+    near(sc::find("hyper2000")->ac,.852);
+    near(standby::find("hms4001t")->awakeW,.05);
+    near(standby::find("sf2400ac")->batteryW(),3.6);
+    near(standby::find("sf2400ac4")->batteryW(),3.6+3.*.6);
+    assert(standby::find("sf2400ac4")->source()==standby::Basis::GroupMean);
+    assert(!standby::find("sf2400ac5"));
     near(standby::find("streammicro")->restW,.06);
     for(const char* id:{"sunm60g4","sunm100g4"}){
         assert(standby::find(id)->source()==standby::Basis::BrandMean);
@@ -47,7 +73,7 @@ void table()
     near(standby::find("sun2000map0")->awakeW,5.5);
     assert(standby::find("sf800plus")->source()==standby::Basis::Reading);
     assert(standby::find("conowcbe2000pro")->source()==standby::Basis::DataSheet);
-    assert(standby::find("sbmax")->source()==standby::Basis::BrandMean);
+    assert(standby::find("sbmax")->source()==standby::Basis::Reading);
     assert(standby::find("us5000c")->source()==standby::Basis::GroupMean);
 }
 void smallLoad()
@@ -81,14 +107,14 @@ void profiles()
     const auto bank=sc::forBuild(house(2));
     assert(bank.count==1);
     near(bank.awakeW,8.6);
-    near(bank.restW,1.4);
+    near(bank.restW,0.);
     near(bank.awakeGridW,8.6);
     // One expansion pack more.
     const auto stacked=sc::forBuild(house(2,-1,1,1));
     near(stacked.awakeW,8.6+standby::find("bp2700")->awakeW);
-    near(stacked.restW,1.4+standby::find("bp2700")->restW);
+    near(stacked.restW,standby::find("bp2700")->restW);
     // AC appliance beside an unchanged microinverter.
-    near(sc::forBuild(house(1,0)).awakeW,6.);
+    near(sc::forBuild(house(1,0)).awakeW,5.75);
     // A tower without a cycle record keeps the generic legs and its own draw.
     const auto tower=sc::forBuild(house(28));
     assert(tower.count==0);
@@ -167,5 +193,5 @@ int main()
     profiles();
     live();
     annual();
-    std::puts("Standby: 138 rows, small-load leg, profiles, live ledger and planning year OK.");
+    std::puts("Standby: 139 rows, small-load leg, profiles, live ledger and planning year OK.");
 }

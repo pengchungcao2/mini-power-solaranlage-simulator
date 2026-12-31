@@ -65,7 +65,10 @@ struct ArraySpec
     // A separate AC charger cannot recover DC clipping. Its signed bus
     // limit may exceed the original PV inverter's unchanged production cap.
     double acChargeW=0.;
-    double busLimitW() const { return acChargeW>0.?batteryLimitW:acLimitW; }
+    // A pass-through grid port can carry power from the microinverter
+    // and the battery together. Its rating is neither converter's rating.
+    double gridPortW=0.;
+    double busLimitW() const { return gridPortW>0.?gridPortW:acChargeW>0.?batteryLimitW:acLimitW; }
     // Optional one-based cable order. The MAX routes by actual serial slot,
     // which can differ from the physical panel index after cable planning.
     unsigned char seriesSlot[maxPanels]{};
@@ -103,6 +106,26 @@ struct ArraySpec
     void applyStrings(double* power,unsigned long long mask) const
     {
         if(!strings || count>maxPanels) return;
+        // Unequal, single-string MPPTs from a trial follow their actual
+        // channel map. The original cable slots belong to another inverter.
+        if(!seriesSlot[0] && tracked() && strings==inputs.groups)
+        {
+            for(int g=0;g<strings;++g)
+            {
+                double branch[maxPanels]{};
+                unsigned long long local=0;
+                int n=0;
+                for(int i=0;i<count;++i) if(inputs.channel[i]==g)
+                {
+                    if(mask&(1ULL<<i)) local|=1ULL<<n;
+                    branch[n++]=power[i];
+                }
+                seriesPower(branch,n,1,local);
+                n=0;
+                for(int i=0;i<count;++i) if(inputs.channel[i]==g) power[i]=branch[n++];
+            }
+            return;
+        }
         if(!seriesSlot[0]) { seriesPower(power,count,strings,mask); return; }
         double ordered[maxPanels]{};
         unsigned long long orderedMask=0;
@@ -151,7 +174,7 @@ struct ArraySpec
            acLimitW!=b.acLimitW || storageWh!=b.storageWh || strings!=b.strings ||
            cellStrings!=b.cellStrings || peakScan!=b.peakScan || module!=b.module ||
            storage!=b.storage || optimized!=b.optimized || optimizerW!=b.optimizerW || inputLimitW!=b.inputLimitW || conversion!=b.conversion || batteryLeg!=b.batteryLeg ||
-           batteryLimitW!=b.batteryLimitW || dcInputW!=b.dcInputW || dcChargeW!=b.dcChargeW || acChargeW!=b.acChargeW ||
+           batteryLimitW!=b.batteryLimitW || dcInputW!=b.dcInputW || dcChargeW!=b.dcChargeW || acChargeW!=b.acChargeW || gridPortW!=b.gridPortW ||
            backupLimitW!=b.backupLimitW || !(shadows==b.shadows)) return false;
         if(inputLimitW && !std::equal(mppt,mppt+12,b.mppt)) return false;
         for(int i=0;i<count;++i)
@@ -258,6 +281,8 @@ struct Day
     storagecycle::Profile storage{};
     double celsius[24]{};
     double acLimitW=limitW, storageWh=0., batteryLimitW=0.,dcChargeW=0.,batteryLeg=.95,acChargeW=0.;
+    double gridPortW=0.;
+    double busLimitW() const { return gridPortW>0.?gridPortW:acChargeW>0.?batteryLimitW:acLimitW; }
     double kWh() const
     {
         double sum=0.;
@@ -466,7 +491,8 @@ inline void shadedInputs(const ArraySpec& b,const unsigned char cellsByPanel[][s
             if(b.seriesSlot[i]<1 || b.seriesSlot[i]>b.count) return;
             slot=b.seriesSlot[i]-1;
         }
-        branch[i]=series?slot*b.strings/b.count:i;
+        branch[i]=series && !b.seriesSlot[0] && tracked && b.strings==b.inputs.groups?
+            int(b.inputs.channel[i]):series?slot*b.strings/b.count:i;
         input[i]=tracked?int(b.inputs.channel[i]):series?branch[i]:i;
     }
     const auto m=pvdata::module(b.module);
@@ -561,6 +587,7 @@ inline Day production(const ArraySpec& b,int m,Raw* raw=nullptr,Irradiance weath
     for(int h=0;h<24;++h)
         out.celsius[h]=mean+(met.maximum-met.mean)*std::cos((h+.5-sky.offset-14.)*15.*degree);
     out.acChargeW=b.acChargeW;
+    out.gridPortW=b.gridPortW;
     const auto panel=pvdata::module(b.inputs.moduleIndex);
     const double rearRatio=bifaciality(b.module,b.watts);
     out.dcChargeW=b.dcChargeW;
@@ -671,7 +698,7 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
     const bool match=q>=9 || q==storage.column || q==storage.column+1;
     const storagecycle::Profile empty{};
     const auto& active=match?storage:empty;
-    const double floorWh=cap*std::max(q%2?.1:.8,storagecycle::dispatch(active,20.,leg,0.,0.,0.,0.).floor);
+    const double floorWh=cap*std::max(q%2?active.reserveShare:.8,storagecycle::dispatch(active,20.,leg,0.,0.,0.,0.).floor);
     const double usable=cap-floorWh, limit=std::min(acLimitW,q>=9 && batteryLimitW>0.?batteryLimitW:cap*.5);
     const double chargeLimit=q>=9 && acChargeW>0.?acChargeW:cap>0. && dcChargeW>0.?dcChargeW:limit;
     double request[24*samples]{},flowLeg[24*samples]{},sum=0.;
@@ -683,7 +710,7 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
         const double surplus=std::max(0.,net)+rows[t].captureW;
         const auto cycle=storagecycle::dispatch(active,celsius?celsius[t/samples]:20.,leg,chargeLimit,limit,
             surplus,surplus>0.?0.:std::min(-net,std::max(0.,acLimitW-pv)),
-            {stored,rows[t].captureW,1./samples,1.e12,0.,q%2?.1:.8});
+            {stored,rows[t].captureW,1./samples,1.e12,0.,q%2?active.reserveShare:.8});
         flowLeg[t]=surplus>0.?cycle.inLeg:cycle.outLeg;
         request[t]=(surplus>0.?cycle.chargeW*cycle.inLeg:-cycle.dischargeW/cycle.outLeg)/samples;
         captureShare[t]=clippedShare(rows[t].captureW,cycle);
@@ -713,6 +740,7 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
             const double idle=request[t]==0.?1.:std::clamp(1.-chargeShare*(x-before)/request[t],0.,1.);
             own=idle*storagecycle::idleW(active,x<=0.);
         }
+        own+=storage.inverterIdleW(row.pv+row.captureW);
         row.battery=delta<0.?-delta*flowLeg[t]:-delta/flowLeg[t];
         row.stored=x+floorWh;
         row.captured=captureShare[t]*std::max(0.,-row.battery);
@@ -727,7 +755,7 @@ inline double dispatchRows(Row* rows,int q,double acLimitW,double storageWh,doub
 }
 inline double dispatch(Day& day,int q)
 {
-    return dispatchRows<1>(day.h,q,day.acChargeW>0.?day.batteryLimitW:day.acLimitW,
+    return dispatchRows<1>(day.h,q,day.busLimitW(),
         day.storageWh,day.batteryLimitW,day.dcChargeW,day.batteryLeg,day.acChargeW,day.storage,day.celsius);
 }
 
@@ -742,7 +770,7 @@ inline double dispatchMinutes(Day& day,int q,const MinuteDay& minutes,std::vecto
         rows[t].pv=minutes[t].pv;
         rows[t].captureW=minutes[t].captureW;
     }
-    const double used=dispatchRows<60>(rows.data(),q,day.acChargeW>0.?day.batteryLimitW:day.acLimitW,
+    const double used=dispatchRows<60>(rows.data(),q,day.busLimitW(),
         day.storageWh,day.batteryLimitW,day.dcChargeW,day.batteryLeg,day.acChargeW,day.storage,day.celsius);
     for(int h=0;h<24;++h)
     {

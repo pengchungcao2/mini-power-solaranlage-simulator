@@ -1,5 +1,6 @@
 #pragma once
 #include "SolarModel.h"
+#include "SolarShopStatus.h"
 #include <string>
 
 namespace solar::report::material
@@ -12,6 +13,7 @@ constexpr Variant head(int unit)
     switch(unit)
     {
     case 0: return {"51372966871387","11016"}; // HMS-800-2WB
+    case hms400: return {"52670171480411","11011"}; // HMS-400-1T
     case 1: return {"51384035180891","11006"}; // HMS-1600, 800 W
     case 2: return {"50287056748891","10003"}; // E2700 Pro
     case 4: return {"55291409203547","10004"}; // E5000 Pro, no meter
@@ -31,11 +33,16 @@ constexpr Variant pack(int id)
         {"53450613358939","15005"}, // STREAM 5000
         {"53567562613083","29003"}, // B500
         {"53748077756763","12010"}, // AB3000L, distinct from AB3000X
-        {"53102188691803","10014"}  // BP7000
+        {"53102188691803","10014"}, // BP7000
+        {"50555106492763","12003"}, // AB3000X
+        {shopstatus::packs[10].id,shopstatus::packs[10].sku}, // VENUS D battery only
+        {shopstatus::packs[msa2Peer].id,shopstatus::packs[msa2Peer].sku}
     };
     static_assert(std::size(packs)==storagePackCount);
     return id>=0 && id<storagePackCount?packs[id]:Variant{};
 }
+static_assert(std::string_view(pack(10).sku)=="14006" &&
+              std::string_view(pack(10).id)!=shopstatus::trial("venusd").id);
 constexpr Variant reel(int metres)
 {
     // One SKU already contains both colours in the selected length.
@@ -126,6 +133,19 @@ struct Cart
             const auto& check=expected.rows[i];
             if(row.kind!=check.kind || row.number!=check.number || row.amount!=check.amount ||
                row.cents!=check.cents) return block("MISMATCH");
+            // The invoice splits one retail kit between the panel and head
+            // groups. Export one SKU, never two kits or a second inverter.
+            if(row.kind==Supply::Panel && flexkit::nep(b))
+            {
+                add({"55609555419483","82450"});
+                continue;
+            }
+            if(row.kind==Supply::Device && flexkit::nep(b)) continue;
+            if(row.kind==Supply::Panel && flexkit::spare(b))
+            {
+                add({"53621135376731","35100"}); // one installed, one spare
+                continue;
+            }
             if(row.kind==Supply::SmartMeter)
             {
                 // A set is NOT the same-SKU solo variant. The Gen 2 set
@@ -147,7 +167,11 @@ struct Cart
             case Supply::Dock:if(!row.number) add(dock,row.amount); else block(); break;
             case Supply::DC:add(reel(row.number),row.amount); break;
             case Supply::Connector:add(mc4,row.amount); break;
-            case Supply::AC:if(row.number==15) lead(order.unit); else block(); break;
+            case Supply::AC:
+                if(order.unit==hms400 && row.number==5) add({"47498339778907","11101"},row.amount);
+                else if(row.number==15) lead(order.unit);
+                else block();
+                break;
             default:block(); break;
             }
         }
@@ -176,14 +200,40 @@ struct Cart
         if(q.newRuns || q.historicAC()) return block();
         if(q.addAC())
         {
-            // 12208 is exactly the 2880 Wh set with one AB3000X. Neither
-            // this nor AC+ confirms the in-game bundled meter. Never replace
-            // it with 12210 (three batteries) or add a second battery.
-            if(q.acStore!=solarbankMaxAC || !q.meterCents() ||
-               q.priceCents!=acStores[q.acStore].cents+q.meterCents()+q.extraCents+q.cableCents+q.freightCents)
+            // Export the exact retail kit once. Standalone batteries are
+            // separate only on a later order. Never sell a subset if a
+            // required meter or the shared Gateway cannot be supplied.
+            const auto sensor=meterprice::exchange(q);
+            const int heads=streamACHeads(q.acStore);
+            if(q.streamACGateway() && shopstatus::joins[1].status!=shopstatus::Status::Listed)
+                return block("UNAVAILABLE");
+            const int base=heads>1?q.quantity*acStores[0].cents+
+                (q.streamACGateway()?interconnects[1].cents:0):acStores[q.acStore].cents;
+            if(q.priceCents!=base+(q.commissionsMeter()?sensor.extra:0)+q.extraCents+q.cableCents+q.freightCents)
                 return block("MISMATCH");
-            add({"55291409531227","10005"});
-            meter(q.proposedMeter());
+            if(q.commissionsMeter())
+            {
+                if(sensor.open || sensor.kit) return block();
+                if(sensor.separate()) meter(q.proposedMeter());
+                else if(!meterprice::supplied(q.meterProfile(),q.proposedMeter())) return block();
+            }
+            const auto store=shopstatus::stores[heads?0:q.acStore];
+            if(store.status!=shopstatus::Status::Listed) return block("UNAVAILABLE");
+            if(q.acStore==1)
+            {
+                if(q.extraPacks<0 || q.extraPacks>3 || (q.extraPacks && q.extraPack!=9))
+                    return block("MISMATCH");
+                const auto& model=retrofit::legacyACVariant(q.extraPacks);
+                if(base+q.extraCents!=model.cents) return block("MISMATCH");
+                const auto offer=shopstatus::trial(model.key);
+                if(offer.status!=shopstatus::Status::Listed) return block("UNAVAILABLE");
+                add({offer.id,offer.sku});
+            }
+            else
+            {
+                add({store.id,store.sku},heads>1?q.quantity:1);
+                if(q.streamACGateway()) add({shopstatus::joins[1].id,shopstatus::joins[1].sku});
+            }
         }
         else if(!q.expansion())
         {
@@ -198,7 +248,7 @@ struct Cart
             }
             add(head(q.unit));
         }
-        if(q.newPacks())
+        if(q.newPacks() && !(q.addAC() && q.acStore==1))
         {
             if(q.newPack()==1 && q.unit!=2) return block("MISMATCH");
             add(pack(q.newPack()),q.newPacks());

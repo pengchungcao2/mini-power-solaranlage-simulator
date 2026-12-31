@@ -19,18 +19,25 @@ Box(510,660,584,60,Ink);
 Box(1097,106,309,614,Ink);
 Round(514,153,46,502,8,Ink);
 Round(562,151,514,23,6,Ink);
-Typeface(530,115,Storey?TEXT("Obergeschoss"):TEXT("Erdgeschoss"),23,Snow,215,false,1);
-Label(746,119,Num(Plan.roomWidth*.01,2)+TEXT(" × ")+Num(Plan.roomDepth*.01,2)+TEXT(" m    ·    ")+
-    Num(Plan.roomWidth*Plan.roomDepth*.0001,1)+TEXT(" m²"),16,Soft,347);
+Typeface(530,115,Storey?TEXT("Obergeschoss"):TEXT("Erdgeschoss"),23,Snow,Technical?158.f:215.f,false,1);
+Label(Technical?696.f:746.f,119,Num(Plan.roomWidth*.01,2)+TEXT(" × ")+Num(Plan.roomDepth*.01,2)+TEXT(" m    ·    ")+
+    Num(Plan.roomWidth*Plan.roomDepth*.0001,1)+TEXT(" m²"),16,Soft,Technical?244.f:347.f);
 const auto* MeasuredWall=Rooms?(Moving?&Editor.wall:Editor.selected>=0?&Plan.walls[Editor.selected]:nullptr):nullptr;
 const auto* MeasuredApp=!Rooms?(Moving?&Editor.app:Editor.selected>=0?&Plan.apps[Editor.selected]:nullptr):nullptr;
 const solar::FloorMarker Guides(PlanMap,MeasuredWall,MeasuredApp);
 const bool ShowMeasures=Editor.dimensions && Guides.shown;
 #include "SolarFloorObjects.inl"
+#include "SolarFloorCad.inl"
+if(Technical) CadScale(954,127,132);
 // Rulers stay in the margins when the plan is zoomed. Translucent fills
 // keep even a dense grid behind the walls and the furniture.
 const float FrameLeft=std::max(L,PlanMap.L),FrameRight=std::min(R,PlanMap.R);
 const float FrameTop=std::max(T,PlanMap.T),FrameBottom=std::min(D,PlanMap.D);
+// Never dimension a cropped edge as though it were the outer wall.
+// The editable offset tags keep the original ruler positions when active.
+const bool Overall=Technical && Editor.dimensions && !ShowMeasures && T>=PlanMap.T-.01f && L>=PlanMap.L-.01f;
+const bool AcrossPlan=Overall && L>=PlanMap.L-.01f && R<=PlanMap.R+.01f && R-L>=80.f;
+const bool DownPlan=Overall && T>=PlanMap.T-.01f && D<=PlanMap.D+.01f && D-T>=40.f;
 const int Divisions=Metre>=125.f?10:Metre>=62.f?2:1;
 const int LabelEvery=Metre<35.f?2:1;
 for(int I=0;I<=Plan.roomWidth*Divisions/100;++I)
@@ -42,9 +49,9 @@ for(int I=0;I<=Plan.roomWidth*Divisions/100;++I)
     {
         const bool Major=Technical && I%(5*Divisions)==0;
         PlanBox(X-.5f,FrameTop,Major?1.8f:1.f,FrameBottom-FrameTop,
-            Major?Snow:Technical && Whole?Soft:Whole?Faint:Subdivision);
+            Major?CadMajor:Technical && Whole?CadGrid:Whole?Faint:Subdivision);
     }
-    if(!Whole) continue;
+    if(!Whole || AcrossPlan) continue;
     Line(X,FrameTop-5,X,FrameTop-9,1.f,Soft);
     if(!(I/Divisions%LabelEvery) && (!ShowMeasures || std::abs(X-Guides.horizontal.center())>55.f))
         Label(X,FrameTop-30,FString::Printf(TEXT("%d"),I/Divisions),14,Soft,30,true);
@@ -58,13 +65,14 @@ for(int I=0;I<=Plan.roomDepth*Divisions/100;++I)
     {
         const bool Major=Technical && I%(5*Divisions)==0;
         PlanBox(FrameLeft,Y-.5f,FrameRight-FrameLeft,Major?1.8f:1.f,
-            Major?Snow:Technical && Whole?Soft:Whole?Faint:Subdivision);
+            Major?CadMajor:Technical && Whole?CadGrid:Whole?Faint:Subdivision);
     }
-    if(!Whole) continue;
+    if(!Whole || DownPlan) continue;
     Line(FrameLeft-5,Y,FrameLeft-10,Y,1.f,Soft);
     if(!(I/Divisions%LabelEvery) && (!ShowMeasures || std::abs(Y-Guides.vertical.mid())>22.f))
         Label(FrameLeft-27,Y-8,FString::Printf(TEXT("%d"),I/Divisions),14,Soft,26,true);
 }
+if(Overall) CadExtents(AcrossPlan,DownPlan,L-513.f,14.f);
 if(ShowMeasures)
 {
     Line(Guides.u,FrameTop-8,Guides.u,Guides.v,1.f,Mark);

@@ -273,6 +273,28 @@ void hardware()
     {
         if(ac<0) ac=i;
         const auto q=g.upgradeOffer(i);
+        if(q.streamACGateway())
+        {
+            const auto body=readQuote(report::materials(g,f.h,i));
+            blocked(body);
+            assert(body.find("EcoFlow STREAM Gateway")!=Text::npos);
+            assert(body.find("MPBLOCK1|UNAVAILABLE")!=Text::npos);
+        }
+        if(q.acStore==1)
+        {
+            for(int extra=1;extra<=3;++extra)
+            {
+                assert(g.setUpgradePacks(i,9,extra));
+                const auto offer=g.upgradeOffer(i);
+                assert(offer.legacyACSet() && offer.afterWh==2880*(extra+1));
+                const auto body=readQuote(report::materials(g,f.h,i));
+                const auto& sku=retrofit::legacyACVariant(extra);
+                assert(body.find(sku.name)!=Text::npos && body.find("12003")==Text::npos);
+                assert(body.find(acStores[1].name)==Text::npos);
+                blocked(body); // default meter not available as a cart line
+            }
+            assert(g.setUpgradePacks(i,9,0));
+        }
         if(q.acStore==1 || q.acStore==2)
         {
             const auto body=readQuote(report::materials(g,f.h,i));

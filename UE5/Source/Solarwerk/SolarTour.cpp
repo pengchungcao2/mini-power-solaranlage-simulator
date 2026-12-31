@@ -1464,23 +1464,31 @@ void ASolarPawn::TickTour(APlayerController* PC)
             TEXT("passes-hall"));
         Press(138,solarfront::back);
         Check(When(150),Front==Page::Home,TEXT("passes-return"));
+        if(T.Age==155)
+        {
+            // Use this replay's unlocked wallet only, never the player's preferences.
+            Library.keys.clear();
+            for(int ModelId=0;ModelId<solar::Selection::count();++ModelId) Library.toggle(ModelId,Profile);
+        }
         Press(165,solarfront::entry(3));
         Check(When(176),AppView==8 && TestBench.demo && TestBench.panels()==2,TEXT("passes-bench"));
         // A single 500 W module also fits the early 800 Wp DC buffers.
         Press(180,solartestui::less);
         Check(When(186),TestBench.panels()==1,TEXT("passes-small-array"));
         Press(188,solartestui::models);
-        Check(When(193),LabPicker.open() && LabList.size==12,TEXT("passes-list"));
+        Check(When(193),LabPicker.open() && LabPicker.leftPages()>1 &&
+            LabList.size==TestBench.choices()-TestBench.firstChoice(),TEXT("passes-list"));
         Press(196,solartestui::chosenModel(5));
         Press(201,solartestui::swapGroup(2));
         Press(206,solartestui::swapModel(0));
-        Check(When(211),LabPicker.open() && LabPicker.list.items[5]!=LabList.items[5],TEXT("passes-draft"));
+        Check(When(211),LabPicker.open() && LabPicker.list.size>5 && LabList.size>5 &&
+            LabPicker.list.items[5]!=LabList.items[5],TEXT("passes-draft"));
         Press(213,solartestui::swapCancel);
         Check(When(220),!LabPicker.open() && TestBench.choice(0)==0,TEXT("passes-cancel"));
         if(T.Age>=PassStart && T.Age<PassEnd)
         {
-            // Visit all compatible models through the player's twelve slots,
-            // including the second page and an already selected option.
+            // Visit all compatible models through the paginated selection.
+            // Every click must address the same visible row as a real player.
             int Eligible[labModelCount]{},N=0;
             for(int I=labModelCount-1;I>=0;--I)
                 if(solar::TestBench::fitsLabModel(TestBench.originalSetup(),labModels[I])) Eligible[N++]=I;
@@ -1495,17 +1503,14 @@ void ASolarPawn::TickTour(APlayerController* PC)
                 int Index=0;
                 while(Index<TestBench.choices() && TestBench.option(Index)!=deviceCount+EligibleId) ++Index;
                 const int Existing=LabPicker.list.index(Index);
-                Press(At+5,solartestui::chosenModel(Existing>=0?Existing:Col+2));
-                if(Existing<0)
+                const int TargetPage=Existing/ComparisonEditor::rows;
+                if(Existing>=0 && LabPicker.leftPage!=TargetPage)
                 {
-                    Press(At+10,solartestui::swapGroup(ComparisonList::group(TestBench,Index)));
-                    const auto Choices=LabPicker.available(TestBench);
-                    for(int I=0;I<int(Choices.size());++I) if(Choices[I]==Index)
-                    {
-                        if(I>=ComparisonEditor::pageSize) Press(At+15,solartestui::swapNext);
-                        Press(At+20,solartestui::swapModel(I%ComparisonEditor::pageSize));
-                    }
+                    const auto Arrow=LabPicker.leftPage<TargetPage?solartestui::chosenNext:solartestui::chosenBack;
+                    for(int Offset=4;Offset<20;Offset+=4) Press(At+Offset,Arrow);
                 }
+                else if(Existing>=0) Press(At+20,solartestui::chosenModel(Existing-LabPicker.firstRow()));
+                Check(When(At+24),Existing>=0 && LabPicker.slot==Existing,TEXT("passes-page-row"));
                 Press(At+26,solartestui::swapApply);
             }
             if(!Group) Press(Start+100,solartestui::finish);
@@ -1544,6 +1549,7 @@ void ASolarPawn::TickTour(APlayerController* PC)
             }
         }
         Tap(When(PassEnd+9),EKeys::Escape);
+        if(T.Age==PassEnd+24) Library=solar::Selection{};
         Check(When(PassEnd+25),Front==Page::Home && AppView==0 && !Profile.coins && !CanSave,TEXT("passes-close"));
     }
     else if(TrioIntro && A<0)

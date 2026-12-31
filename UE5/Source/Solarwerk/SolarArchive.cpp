@@ -459,7 +459,7 @@ bool validLayout(Build& b,bool allowLegacy)
        !b.validMeter() || ((b.unit==21 || (b.hasACStore() && b.meterId==meterchoice::Id::Legacy)) && b.meterLan) ||
        !within(b.peer,-1,deviceCount-1) || !within(b.third,-1,deviceCount-1) || !within(b.dock,-1,2)) return false;
     for(int s=0;s<3;++s)
-        if(!within(b.stationPack(s),-1,storagePackCount-1) || !within(b.stationPacks(s),0,5)) return false;
+        if(!within(b.stationPack(s),-1,storagePackCount-1) || !within(b.stationPacks(s),0,s==0 && streamACHeads(b.acStore)==3?6:5)) return false;
     for(int i=0;i<b.count;++i)
     {
         const auto& p=b.pose[i];
@@ -509,7 +509,7 @@ bool validPurchases(const Game& g)
     if(!price(g.budgetCents) || !within(g.balanceCents,0,limit) || !within(u.spentCents,0,limit) || !price(u.tigoCents) ||
        bool(b.tigoMask)!=bool(u.tigoCents) ||
        (u.phase!=UpgradePhase::Idle && u.phase!=UpgradePhase::Done) ||
-       (u.phase==UpgradePhase::Done && !u.orders) || u.lockedUnits>>deviceCount) return false;
+       (u.phase==UpgradePhase::Done && !u.orders) || std::uint64_t(u.lockedUnits)>>deviceCount) return false;
     if(!q.size) return !g.paid && !u.ready && !u.orders && !u.spentCents && !q.total && !b.tigoMask && !b.hasACStore();
     if(!within(q.unit,0,deviceCount-1) || q.panel!=b.panel || !within(q.start,0,limit) ||
        (!u.ready && q.start!=g.budgetCents) ||
@@ -561,7 +561,7 @@ bool validPurchases(const Game& g)
             {
                 const auto lead=rack?b.acStoreLead(b.outletAnchor()):b.acLead(b.outletAnchor());
                 const bool keptLong=row.number==15 && lead.state==aclead::State::Supplied;
-                if(!lead.allowed() || (!keptLong && (lead.number()!=row.number || lead.cents!=row.cents))) return false;
+                if(!lead.allowed() || (!keptLong && (lead.number()!=row.number || lead.cents+rule.initialCents!=row.cents))) return false;
             }
         }
         if(row.kind==Supply::Device)
@@ -642,6 +642,9 @@ bool validPurchases(const Game& g)
     {
         if(o.auxiliary())
         {
+            const int prior=streamACHeads(circuits.sharedStore),target=streamACHeads(o.acStore);
+            if(target && prior>target) return false;
+            if(target>1 && (!price(o.dockCents) || bool(o.dockCents)!=(prior<2))) return false;
             if(o.from!=unit || o.panels!=count || o.locked || o.creditCents || o.relocated ||
                o.pack!=-1 || o.dock!=-1 || o.extraPacks || o.meterId!=meterchoice::Id::Legacy ||
                !within(o.quantity,0,2) || !within(o.acStore,-1,acStoreCount-1) ||
@@ -749,13 +752,22 @@ bool validPurchases(const Game& g)
             if(o.dueCents!=o.priceCents-o.creditCents) return false;
             if(o.addAC())
             {
-                if(acStore==o.acStore || (acStore!=-1)!=o.replacesStorage() ||
+                if(acStore==o.acStore || (acStore!=-1)!=(o.replacesStorage() || o.streamACUpgrade()) ||
                    unit!=q.unit || !o.acStoreOffset || !within(o.acStoreOffset,-412,412) || g.smartPage!=4) return false;
+                if(o.streamACUpgrade())
+                {
+                    if(streamACHeads(acStore)!=o.streamACPrevious() || (packs[0] && packIds[0]!=5)) return false;
+                    wh+=o.quantity*acStores[0].wh;
+                }
+                else
+                {
+                    if(streamACHeads(acStore) && streamACHeads(o.acStore)) return false;
+                    packs[0]=0;
+                    packIds[0]=-1;
+                    wh=acStores[o.acStore].wh;
+                }
                 acStore=o.acStore;
                 rackOffset=o.acStoreOffset;
-                packs[0]=0;
-                packIds[0]=-1;
-                wh=acStores[acStore].wh;
             }
             else if(o.extendAC())
             {
@@ -789,7 +801,7 @@ bool validPurchases(const Game& g)
                 if(o.station>=stations || !within(id,0,storagePackCount-1) ||
                    (packIds[o.station]>=0 && packIds[o.station]!=id) || packs[o.station]+n>
                        (acStore!=-1?acStackLimit(acStore,id):stackLimit(o.unit,id)) ||
-                   o.packCents()%n || (!o.expansion() && o.priceCents-o.dockCents-o.cableCents-o.freightCents<=o.extraCents))
+                   (!o.legacyACSet() && o.packCents()%n) || (!o.expansion() && o.priceCents-o.dockCents-o.cableCents-o.freightCents<=o.extraCents))
                     return false;
                 packIds[o.station]=id;
                 packs[o.station]+=n;
@@ -1472,7 +1484,8 @@ static bool validMovedMount(Build& b,const Life& home)
     };
     for(int s=0;s<(b.luna()?2:b.stationCount());++s)
         if(!clear(b.stationOffset(s))) return false;
-    return !b.hasACStore() || clear(b.acStoreOffset);
+    return !b.hasACStore() || apartment::deviceFits(home.apps,home.items(),-1,
+        at.face,at.u-b.house().front,at.v+b.acStoreOffset,30.,streamACClearance(b.acStore));
 }
 
 // Only an old paid installation rejected by the current clearance model

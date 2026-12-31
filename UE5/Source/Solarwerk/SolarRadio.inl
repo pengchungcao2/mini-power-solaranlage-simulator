@@ -136,7 +136,7 @@ bool ASolarPawn::UpdateRadio(APlayerController* PC)
 {
     using namespace solarfront;
     float X=0.f,Y=0.f;
-    const bool HomeScreen=Session.step==solar::Step::Select && Front==Page::Home;
+    const bool HomeScreen=!LibraryOpen && Session.step==solar::Step::Select && Front==Page::Home;
     const bool Controls=HomeScreen || Paused;
     const bool Click=(Controls || RadioList) && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && solarrun::Pointer(PC,X,Y);
     // The art-direction home screen has one compact strip. Volume moves to

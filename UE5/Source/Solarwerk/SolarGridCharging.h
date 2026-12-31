@@ -189,7 +189,19 @@ struct System
         ratedOutW=outW;
         outW=std::min(outW,s.storage.dischargeCeiling);
         const double floor=storagecycle::dispatch(s.storage,20.,s.batteryLeg,0.,0.,0.,0.).floor;
-        cap=s.storageWh*(1.-std::max(.1,floor));
+        cap=s.storageWh*(1.-std::max(s.storage.reserveShare,floor));
+    }
+    System timed() const
+    {
+        // MS-A2 Dual firmware 2.0: the scheduled feed-in profile is capped
+        // at 800 W even when the metered self-use profile permits 2000 W.
+        auto schedule=*this;
+        if(ac.count==1 && ac.device[0]==&storagecycle::msa2Pair)
+        {
+            schedule.busW=std::min(800.,busW);
+            schedule.outW=std::min(800.,outW);
+        }
+        return schedule;
     }
     storagecycle::Point gridPoint(double outdoor,double available,double need,storagecycle::DockRequest state={}) const
     {
@@ -240,7 +252,8 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
     if(s.storageWh==0. && !t.levels && s.storage.awakeW==0. && s.storage.restW==0.)
     {
         f.solar=t.solar*hours;
-        const double net=t.load*hours-f.solar;
+        f.own=s.storage.inverterIdleW(t.solar+t.extra)*hours;
+        const double net=t.load*hours+f.own-f.solar;
         f.bought=std::max(0.,net);
         f.sold=f.netSold=std::max(0.,-net);
         return f;
@@ -277,7 +290,10 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
 
     // Solar has first call on the charger. Conservatively share its input
     // budget and never credit an import while exporting the same energy.
-    const double available=std::max(0.,sys.gridW-f.pvCharge/hours);
+    // On the Mix Pro the AC socket has its own setting. PV and AC share
+    // the 4 kW battery inlet even when grid imports are restricted to 800 W.
+    const double inlet=s.inputs.id(0)=="sf4000mixpro"?std::min(sys.pvW,s.storage.chargeCeiling):sys.gridW;
+    const double available=std::max(0.,inlet-f.pvCharge/hours);
     // No grid stock or grid purchase is possible in a solar-only replay.
     storagecycle::DockRequest gridRequest{balance+f.added,0.,hours,buyLimitWh/hours,f.pvCharge/hours};
     if(byHead)
@@ -325,8 +341,9 @@ inline Flow step(const System& sys,Store& soc,const Slot& t,double buyLimitWh,bo
     // grid charging. Concurrent output or a purchase uses that time too.
     else if(f.gridCharge==0. && f.output==0. && f.pvCharge>0. && pv.chargeW>0.)
         f.own=s.storage.awakeW*std::max(0.,hours-pv.chargeShare*f.pvCharge/pv.chargeW);
-    else if(!t.levels && sys.gridW==0. && soc.grid==0. && f.output>0. && pv.dischargeW>0.)
+    else if(!t.levels && soc.level()<=1.e-8 && f.gridCharge==0. && f.output>0. && pv.dischargeW>0.)
         f.own=s.storage.restW*std::max(0.,hours-f.output/pv.dischargeW);
+    f.own+=s.storage.inverterIdleW(t.solar+t.extra)*hours;
     const double net=t.load*hours+f.own+f.gridCharge+f.pvCharge-f.solar-f.output;
     f.netSold=std::max(0.,-net);
     if(!t.levels)
@@ -527,6 +544,7 @@ inline Replay replay(const System& sys,const Slot* day,int n,Window window,Store
     Replay r;
     double levels[25]{};
     const auto start=stores[0];
+    const auto scheduled=sys.timed();
     for(int i=0;i<n;++i)
     {
         const auto base=settle(sys,stores[0],day[i],0.,false);
@@ -539,7 +557,7 @@ inline Replay replay(const System& sys,const Slot* day,int n,Window window,Store
         levels[i]=base.peak;
         if(!enabled) continue;
         r.quota[1][i]=window.contains(day[i].hour)?sys.cap:0.;
-        const auto timed=settle(sys,stores[1],day[i],r.quota[1][i],false);
+        const auto timed=settle(scheduled,stores[1],day[i],r.quota[1][i],false);
         r.flow[1][i]=timed.flow;
         r.carSolar[1][i]=timed.carSolar;
         r.end[1][i]=stores[1];

@@ -211,7 +211,10 @@ void year(bool fine)
     auto base=roof(1);
     initial->advance(base,Policy::Self,8760.);
     near(noStore.planned.pv,initial->total.pv+split->total.pv);
-    near(noStore.planned.load,initial->total.load);
+    // One household, two independent microinverters. Count each inverter's
+    // own night draw exactly once, not the second household load.
+    assert(initial->ownDrawWh>0. && split->ownDrawWh>0.);
+    near(noStore.planned.load,initial->total.load+split->ownDrawWh*.001);
     assert(noStore.planned.used<=initial->total.used+split->total.used);
     std::printf("fine=%d one year %.2f -> %.2f EUR, incremental savings %.2f, PV %.1f -> %.1f kWh\n",
         int(fine),delta.billBefore,delta.billAfter,delta.annual,delta.prior.pv,delta.planned.pv);

@@ -299,12 +299,14 @@
                     Block(-4.5,0.,21.,Depth-9.,Width,21.,Oak);
                     Block(98.,0.,54.,9.,Width,88.,Timber);
                     for(int J=-3;J<=3;++J) Block(92.,J*13.,66.,5.,12.3,60.,Cloth);
-                    Block(-4.,0.,40.,194.,92.,18.,Porcelain);
-                    Block(-26.,0.,52.,151.,95.,11.,Upper?0xa9bbc0:Sage);
-                    Pad(69.,0.,56.,35.,75.,16.,White,6.);
+                    Block(-4.,0.,40.,194.,92.,18.,IvoryCloth);
+                    const int Quilt=Upper?0xa9bbc0:Sage;
+                    Block(-26.,0.,52.,151.,84.,11.,Quilt);
+                    for(double S:{-1.,1.}) Rod(-101.,S*42.,52.,49.,S*42.,52.,11.,Quilt);
+                    Pad(69.,0.,56.,35.,75.,16.,IvoryCloth,6.);
                     Pad(56.,1.,63.,28.,62.,15.,Oat,12.,-4.);
                     Block(42.,0.,58.,21.,94.,5.,Linen);
-                    for(double S:{-1.,1.}) Rod(-96.,S*46.,56.,39.,S*46.,56.,1.5,Linen);
+                    for(double S:{-1.,1.}) Rod(-96.,S*45.5,56.,39.,S*45.5,56.,1.5,Linen);
                     Block(-65.,0.,59.,44.,96.,3.,Cloth);
                     for(int J=0;J<4;++J) Block(-82.+J*4.,0.,60.8,1.,95.6,.7,Oat);
                     for(double S:{-1.,1.}) Block(-65.,S*47.3,48.,44.,1.4,22.,Cloth);

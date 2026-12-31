@@ -97,8 +97,19 @@ void SolixCurve(FVector Start,FVector A,FVector B,FVector End,double D,int Tone,
     }
 }
 
-// The canopy Y pairs are upstream. Only the single shared pair reaches
-// the two cabinet sockets, with the usual keyed MC4 connector motion.
+// The catalogue housings are longer than the old service plugs. Leave
+// space for the glands even at full travel. This support point belongs
+// to the drawing only, never to the paid route.
+static FVector SolixRelief(const solar::Build& B,const FSolixPort& Port,double Lift,int Pole)
+{
+    const auto Side=Port.onRight()?-FVector::RightVector:FVector::RightVector;
+    // At the turn across the cabinet a purely lateral offset would let
+    // one jacket cut through the other. Stagger them vertically as well.
+    const auto Across=solarpaint::Tilt(B.unitInclination()).RotateVector(FVector(.52,0.,.42));
+    return solarpaint::P(Port.sleeve(B,Lift))-Side*FSolixPort::travel+Across*Pole;
+}
+
+// The moving and fixed halves share a separate relief for each polarity.
 void SolixPlugs(const solar::Build& B,const FSolixPort& Port,double Gap,int Status)
 {
     using namespace solarpaint;
@@ -106,23 +117,20 @@ void SolixPlugs(const solar::Build& B,const FSolixPort& Port,double Gap,int Stat
     const auto Side=Port.onRight()?-FVector::RightVector:FVector::RightVector;
     const auto Q=Tilt(B.unitInclination());
     const auto Along=Q.RotateVector(FVector::ForwardVector),Up=Q.RotateVector(FVector::UpVector);
-    const auto Spread=Port.sun()?(Up*solar::Sun500::poleZ+Along*solar::Sun500::poleX).GetSafeNormal():Along;
     const auto Key=Port.sun()?(Up*solar::Sun500::poleX-Along*solar::Sun500::poleZ).GetSafeNormal():Up,Axis=Side;
-    const auto Join=P(Port.sleeve(B,Lift));
     for(int Pole:{-1,1}){
         const auto Face=P(Port.seat(B,Pole,Gap,Lift));
-        HMSConnector(Face,Axis,Key,Pole<0,Pole>0,Status);
-        const auto Tail=Face-Axis*HMSLength(Pole<0);
-        // The socket lip and the moving strain relief use the same cue.
-        // Leave the polarity bands and centre of the receptacle exposed.
-        if(Status==Gold){
+        const bool Nose=Pole<0;
+        MC4Half(Face,Axis,Key,Nose,false,1.,0,Pole>0?0xab4231:0x8597ae,Pole,true,Gap<.01);
+        const auto Tail=Face-Axis*solar::connector::shoulder(Nose);
+        // Keep the selection cue on the stationary cabinet socket only.
+        if(Status==Gold && Gap>.01){
             const auto PortRim=P(Port.seat(B,Pole,0.,Lift));
-            Beam(PortRim+Side*.31,PortRim+Side*.06,2.38,Gold,true);
-            Beam(Tail+Axis*.55,Tail+Axis*1.17,1.68,Gold,true);
+            Beam(PortRim+Side*.27,PortRim+Side*.16,2.07,Gold,true);
         }
-        const auto End=Join+Spread*(.265*Pole);
+        const auto End=SolixRelief(B,Port,Lift,Pole);
         const double Len=std::min(2.72,.4*(Tail-End).Size());
-        SolixCurve(Tail,Tail-Axis*Len,End+Axis*Len,End,.59,Pole>0?0x982e23:Rubber,5);
+        SolixCurve(Tail,Tail-Axis*Len,End+Axis*Len,End,.64,PVJacket(Pole),6);
     }
 }
 
@@ -135,13 +143,30 @@ void SolixTail(const solar::Build& B,const FSolixPort& Port,double Gap,int Statu
     const auto Q=Tilt(B.unitInclination());
     const auto Up=Q.RotateVector(FVector::UpVector),Side=Port.onRight()?-FVector::RightVector:FVector::RightVector;
     const double Lift=UpgradeStack(B,Port.station);
-    const auto Join=P(Port.sleeve(B,Lift));
     const auto Foot=P(Port.foot(B));
-    const auto Drop=Foot+Up*(Port.z()+Lift-4.35-6.8);
-    const int Jacket=Status==Gold?0x438472:0x22262b;
-    const auto Bend=Drop+Up*4.4-Side*5.6;
-    SolixCurve(Join,Join-Side*3.25,Bend-Side*3.9+Up*1.9,Bend,1.18,Jacket,6);
-    SolixCurve(Bend,Bend+Side*3.1-Up*1.7,Drop+Up*2.7,Drop,1.18,Jacket,4);
+    // The fourth-generation sockets sit farther across the cheek. The
+    // top three descents clear the bottom plug before returning to the
+    // original four cable clips.
+    const bool AroundLower=Port.model==4 && Port.pin<3;
+    const auto Out=Q.RotateVector(FVector::ForwardVector)*(AroundLower?1.6:0.);
+    for(int Pole:{-1,1}){
+        const auto Join=SolixRelief(B,Port,Lift,Pole);
+        const auto Base=Foot+YOffset(Pole);
+        const auto Drop=Base+Out+Up*(Port.z()+Lift-4.35-6.8);
+        const auto Bend=Drop+Up*4.4-Side*7.8;
+        const int Jacket=PVJacket(Pole);
+        SolixCurve(Join,Join-Side*3.25,Bend-Side*3.9+Up*1.9,Bend,.64,Jacket,7);
+        SolixCurve(Bend,Bend+Side*3.1-Up*1.7,Drop+Up*2.7,Drop,.64,Jacket,6);
+        if(AroundLower){
+            const double LastZ=Port.z()+Lift-FSolixPort::row(Port.model,Port.pin)+FSolixPort::row(Port.model,3);
+            const auto Upper=Base+Out+Up*(LastZ-4.35-4.);
+            const auto Lower=Base+Up*(LastZ-4.35-8.);
+            Beam(Drop,Upper,.64,Jacket,true);
+            SolixCurve(Upper,Upper-Up*1.8,Lower+Up*1.8,Lower,.64,Jacket,6);
+            Beam(Lower,Base,.64,Jacket,true);
+        }else Beam(Drop,Base,.64,Jacket,true);
+        Beam(Join+Side*.26,Join-Side*.36,.82,Graphite,true);
+    }
     const double Shelf=B.solarbankMax()?5.:Port.station?13.:Port.sun()?solar::Sun500::shelf:Port.model==4?14.:18.;
     const auto Clip=Foot+Up*(Shelf-4.35-.57);
     Beam(Clip-Up*.58,Clip+Up*.58,1.49,Iron,true);
@@ -151,9 +176,7 @@ void SolixTail(const solar::Build& B,const FSolixPort& Port,double Gap,int Statu
         Part(Clip+Side*1.875,{1.14,2.55,.78},Iron,Q);
         Part(Clip+Side*2.85-Up*.91,{1.14,.6,1.04},Iron,Q);
     }else Part(Clip+Side*1.11,{1.14,1.68,.78},Iron,Q);
-    Beam(Drop,Foot,1.18,Jacket,true);
-    Beam(Join+Side*.31,Join-Side*.81,1.41,Graphite,true);
-    Beam(Foot-Up*.75,Foot+Up*.75,1.43,Iron,true);
+    Beam(Foot-Up*.58,Foot+Up*.58,1.92,Iron,true);
     if(!Loose)SolixPlugs(B,Port,Gap,Status);
 }
 
@@ -167,6 +190,9 @@ void SolixCutaway(const solar::Build& B,int Count,int Active=-1,double Gap=0.)
         const auto Port=solar::routing::solixPort(B,I);
         SolixTail(B,Port,I==Active?Gap:0.,I==Active && Gap>.008?Gold:0,false);
         const auto Foot=P(Port.foot(B));
-        Beam(Foot,Foot-FVector::UpVector*4.35,1.18,Rubber,true);
+        for(int Pole:{-1,1}){
+            const auto Start=Foot+YOffset(Pole);
+            Beam(Start,FVector(Start.X,Start.Y,Foot.Z-4.35),.64,PVJacket(Pole),true);
+        }
     }
 }

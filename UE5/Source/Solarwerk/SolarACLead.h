@@ -12,6 +12,7 @@ struct Rule
 {
     int suppliedCm=0;
     bool longLead=false,fixed=false;
+    int initialCents=0; // separate lead included in the proposed purchase, not the bare inverter
 };
 inline constexpr int item10108=3790; // 2026-12-28 DE, 0% qualifying VAT
 inline constexpr int longCm=1500;
@@ -21,6 +22,8 @@ constexpr Rule unitRule(int unit)
     switch(unit)
     {
         case 0: case 1: case 5: case 6: case 17: case 18: case 19: return hoymiles;
+        case 25: return {300}; // NEP + 2 RENEPV, kit 82450
+        case 31: return {500,false,false,1990}; // HMS-400, add SKU 11101 once
         case 2: case 4: case 30: return solix;
         case 3: case 23: return zendure;
         case 7: return {150}; // STREAM Ultra German bundle
@@ -31,8 +34,9 @@ constexpr Rule unitRule(int unit)
 }
 constexpr Rule storeRule(int store)
 {
+    if(store==6 || store==7) return hardwired; // STREAM Gateway, fixed connection
     if(store==3) return solix;
-    if(store==1 || store==2) return zendure;
+    if(store==1 || store==2 || store==4 || store==5) return zendure;
     return {};
 }
 constexpr Rule labRule(std::string_view key)
@@ -71,6 +75,6 @@ constexpr bool invoice(Rule rule,int number,int amount,int cents)
     if(!number) return amount>=2 && amount<=100000 && cents==amount*50;
     if(amount!=1 || !rule.suppliedCm) return false;
     if(number==15) return rule.longLead && cents==item10108;
-    return (number==3 || number==5 || number==150) && metres(number)*100.==rule.suppliedCm && !cents;
+    return (number==3 || number==5 || number==150) && metres(number)*100.==rule.suppliedCm && cents==rule.initialCents;
 }
 }

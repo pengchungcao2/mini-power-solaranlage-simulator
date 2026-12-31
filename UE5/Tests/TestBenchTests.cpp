@@ -228,7 +228,7 @@ static void mapComparison()
                     if(q!=trial.map0Modules()) assert(test.setBattery(1,-1,q));
                     const auto spec=trial.spec();
                     assert(trial.unit==26+q && trial.map0KW()==powers[ix] && trial.storage()==6900*q && test.columns[1].wh==6900*q);
-                    assert(spec.dcInputW==maximum[ix] && spec.dcChargeW==3500*q && near(spec.conversion,.95*eu[ix]));
+                    assert(spec.dcInputW==maximum[ix] && spec.dcChargeW==3500*q && near(spec.conversion,.86*eu[ix]/.93888));
                     assert(devicePrice(trial)==cost[ix]+kits[q] && trial.systemOK() && test.batteryPacks(1)==q);
                     if(trial.acLimitW()!=1000*powers[ix]) assert(test.requestAC(1,1000*powers[ix]) && test.signAC(1,1000*powers[ix]));
                     assert(test.live(1).backupW()==std::min(3500*q,1000*powers[ix]));
@@ -264,7 +264,15 @@ static void equipment()
             seen[unit]=true;
             assert(test.setup(0).systemOK());
             if(unit==20 || unit==21) assert(n>=12 && test.columns[0].ac==800 && test.acMaximum(0)==15000);
-            if(unit==18 || unit==19) assert(n>=4 && n<=(unit==18?8:6) && test.columns[0].stations==2 && !test.canBattery(0));
+            if(unit==18 || unit==19)
+            {
+                const auto& rig=test.setup(0);
+                assert(n>=4 && n<=(unit==18?8:6) && test.columns[0].stations==2);
+                // Only an independent AC tower can take packs. Neither
+                // microinverter has a battery port of its own.
+                assert(!test.canBattery(0,1));
+                if(test.canBattery(0)) assert(rig.pricedACTrial() && rig.stationPackCapacity(0,test.batteryPack(0))>0);
+            }
             if(unit==2) assert(n<=8 && test.columns[0].stations==1 && test.columns[0].wh==2688);
             assert(test.cycle(0,1));
         }

@@ -1,3 +1,5 @@
+#include "SolarSettingsScroll.inl"
+
 void ASolarHUD::LanguageChip(const solarfront::Rect& Bounds,int Language,bool Focused)
 {
     using namespace solarui;
@@ -31,11 +33,14 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     Round(248,64,944,722,28,rgb(0xffffff,.97f));
     Box(285,161,869,1,Edge);
     const bool ContractOpen=solar::contract::editor.visible;
-    DrawFace(285,93,Local(ContractOpen?TEXT("Stromtarif"):P.LanguageOpen?TEXT("Sprache auswählen"):P.InfoOpen?TEXT("Spielhinweise"):TEXT("Einstellungen")),
+    const bool MainSheet=!ContractOpen && !P.LanguageOpen && !P.InfoOpen;
+    const bool Calculation=MainSheet && calculationPage(P.SettingsRow);
+    DrawFace(285,93,Local(Calculation?TEXT("Berechnung"):ContractOpen?TEXT("Stromtarif"):P.LanguageOpen?TEXT("Sprache auswählen"):P.InfoOpen?TEXT("Spielhinweise"):TEXT("Einstellungen")),
         44,Snow,P.LanguageOpen || ContractOpen?656:365,false,3);
-    Round(957,109,48,26,7,rgb(0x16242e,.50f));
-    Round(958.3f,110.3f,45.4f,23.4f,5.7f,rgb(0xffffff));
-    DrawFace(981,114,TEXT("Esc"),15,Snow,40,true,1);
+    const float EscapeX=MainSheet?1030.f:957.f;
+    Round(EscapeX,109,48,26,7,rgb(0x16242e,.50f));
+    Round(EscapeX+1.3f,110.3f,45.4f,23.4f,5.7f,rgb(0xffffff));
+    DrawFace(EscapeX+24,114,TEXT("Esc"),15,Snow,40,true,1);
     const auto ExitButton=solarsettings::close;
     Round(ExitButton.x,ExitButton.y,ExitButton.w,ExitButton.h,ExitButton.h*.5f,Sub);
     Hover(ExitButton.x,ExitButton.y,ExitButton.w,ExitButton.h,ExitButton.h*.5f);
@@ -90,11 +95,62 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
         Option(replayFirst,Local(TEXT("Einführung wiederholen"))+TEXT("   ·   F1"),false);
         if(P.FirstGuide.saved.mode!=solarintro::Mode::New && !P.FirstGuide.open())
             Option(guideSwitch,Local(P.FirstGuide.saved.mode==solarintro::Mode::Guided?TEXT("Tipps ausschalten"):TEXT("Tipps einschalten"))+TEXT("   ·   G"),false);
-        Label(285,done.y+15,TEXT("Solaranlage Simulator 2027   ·   1.013   ·   F2"),19,Soft,560);
+        Label(285,done.y+15,TEXT("Solaranlage Simulator 2027   ·   1.014   ·   F2"),19,Soft,560);
         Chip(done.x,done.y,done.w,done.h,TEXT("Verstanden"),true,false);
         return;
     }
     Option(info,TEXT("Spielhinweise    ·    F2"),false);
+    const auto Turn=[&](const solarfront::Rect& Cell,const TCHAR* Caption)
+    {
+        Round(Cell.x,Cell.y,Cell.w,Cell.h,12,Teal);
+        Hover(Cell.x,Cell.y,Cell.w,Cell.h,12);
+        Typeface(Cell.x+9,Cell.mid()-8,Caption,16,Mint,Cell.w-34,false,1);
+        const float X=Cell.x+Cell.w-14,Y=Cell.mid(),D=Calculation?-1.f:1.f;
+        Line(X-6,Y-3*D,X,Y+3*D,2.4f,Mint);
+        Line(X,Y+3*D,X+6,Y-3*D,2.4f,Mint);
+    };
+    Turn(scrollButton,Calculation?TEXT("2/2"):TEXT("1/2"));
+    const TCHAR* CalculationNames[calculationCount]={TEXT("Smart-Tarif"),TEXT("Akku-Alterung"),TEXT("Modul-Alterung"),
+        TEXT("Akku-Temperatur"),TEXT("Rückseitenertrag")};
+    const bool Enabled[calculationCount]={solar::TestBench::smartTariffOn,solar::TestBench::storageAgingOn,
+        solar::TestBench::moduleAgingOn,solar::storagecycle::temperatureEnabled(),P.RearSetting()};
+    const TCHAR* ThermalHint=P.ReportWrite?TEXT("Berechnung nach PDF-Ausgabe ändern"):TEXT("Berechnung gilt für diese Sitzung");
+    if(Calculation)
+    {
+        // Keep the five explanations tied to their live switches. The
+        // original model settings, including the PDF lock, are shared.
+        static constexpr const TCHAR* Explanations[][2]={
+            {TEXT("Im Jahresvergleich mit Speicher und Ladestrategie siehst du den Tarifvorteil separat."),
+             TEXT("Die Stromrechnung bleibt unverändert. Grundlage sind die Strompreise von 2025.")},
+            {TEXT("Im Vergleich sinkt die Kapazität mit den Jahren oder den Ladezyklen."),
+             TEXT("Nur der größere Verlust zählt. Ohne Alterung bleibt die Kapazität gleich.")},
+            {TEXT("Im Vergleich sinkt die Modulleistung im ersten Jahr stärker als danach."),
+             TEXT("Die Werte sind Schätzungen nach Leistungsgarantien. Ohne Alterung entfällt der Abzug.")},
+            {TEXT("Drinnen zählt die Raumtemperatur, draußen das Wetter am Standort."),
+             TEXT("Je nach Akku begrenzen Kälte und Hitze die Lade- oder Entladeleistung.")},
+            {TEXT("Nur an geeigneten Orten. Der Ertrag hängt von Modul, Lage, Neigung und Schatten ab."),
+             TEXT("Umschalten in Ausstattung oder Planung. Bei der Empfehlung nach der Standortwahl R drücken.")},
+        };
+        static_assert(UE_ARRAY_COUNT(Explanations)==calculationCount);
+        for(int I=0;I<calculationCount;++I)
+        {
+            const auto Toggle=calculationSwitch(I);
+            if(P.SettingsRow==firstCalculationRow+I) Box(268,Toggle.mid()-13,4,26,Gold);
+            Typeface(285,Toggle.mid()-11,I==4?TEXT("Bifaziale Module · Rückseitenertrag"):CalculationNames[I],22,Snow,590,false,1);
+            const TCHAR* Status=Enabled[I]?TEXT("Ein"):TEXT("Aus");
+            if(P.ReportWrite)
+                Typeface(Toggle.center(),Toggle.mid()-9,Status,18,Soft,Toggle.w-16,true,1);
+            else
+                Option(Toggle,I==4?FString(Status)+TEXT("   ·   R"):I==3?FString(Status)+TEXT("   ·   T"):FString(Status),Enabled[I]);
+            Typeface(285,Toggle.y+41,Explanations[I][0],18,Snow,869,false,0);
+            Typeface(285,Toggle.y+65,Explanations[I][1],18,Soft,869,false,0);
+            Box(285,Toggle.y+92,869,1,Edge);
+        }
+        Turn(reset,TEXT("Zurück"));
+        Chip(done.x,done.y,done.w,done.h,TEXT("Fertig"),true,false);
+        Label(footer.center(),footer.y,ThermalHint,17,Soft,footer.w,true);
+        return;
+    }
     const int32 Volumes[]={S.mainVolume,S.effectVolume,S.radioVolume};
     const TCHAR* Captions[]={TEXT("Gesamtlautstärke"),TEXT("Soundeffekte"),TEXT("Radio")};
     auto Cursor=[&](int Row,float Y)
@@ -190,13 +246,9 @@ void ASolarHUD::SettingsPanel(const ASolarPawn& P)
     LanguageChip(solarcontractui::language,S.language,P.SettingsRow==8);
     Option(solarcontractui::button,TEXT("Stromtarif"),P.SettingsRow==9);
     Chip(done.x,done.y,done.w,done.h,TEXT("Fertig"),true,P.SettingsRow==10);
-    // What the calculation takes into account. Blue is on.
-    Caps(285,735,TEXT("Berechnung"),15.5f,106);
-    Option(model(0),TEXT("Smart-Tarif"),solar::TestBench::smartTariffOn);
-    Option(model(1),TEXT("Akku-Alterung"),solar::TestBench::storageAgingOn);
-    Option(model(2),TEXT("Modul-Alterung"),solar::TestBench::moduleAgingOn);
-    Option(model(3),TEXT("Akku-Temperatur"),solar::storagecycle::temperatureEnabled());
-    const TCHAR* ThermalHint=P.ReportWrite?TEXT("Berechnung nach PDF-Ausgabe ändern"):TEXT("Berechnung gilt für diese Sitzung");
+    Turn(calculationCaption,TEXT("Berechnung"));
+    for(int I=0;I<calculationCount;++I)
+        Option(calculationQuick(I),CalculationNames[I],Enabled[I]);
     const TCHAR* FooterHint=P.SettingsWriteFailed?TEXT("Speichern fehlgeschlagen"):
         S.quality==4 && !S.scale?TEXT("3D dynamisch · Menüs in voller Auflösung"):TEXT("Menüs bleiben in voller Auflösung.");
     Label(footer.center(),footer.y,FString(FooterHint)+TEXT(" · ")+ThermalHint,

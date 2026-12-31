@@ -109,10 +109,18 @@ void check(const solar::Build& B,solar::Face Floor,int FloorStyle)
     const double centreY=(opening.lo+opening.hi)*.5;
     constexpr double eps=1.e-6;
     int posts=0,rails=0,sides=0,treads=0,noses=0;
-    double lastTop=-100.,studioArea=0.;
-    auto Block=[&](double x,double y,double z,double d,double w,double h,int)
+    int backdrops=0,stairBases=0;
+    double lastTop=-100.,studioTop=0.,stairBottom=0.;
+    const double span=solar::apartment::studioSpan(Design.roomDepth,Design.roomWidth);
+    auto Block=[&](double x,double y,double z,double d,double w,double h,int ink)
     {
-        if(z==-25.6) studioArea+=d*w;
+        if(ink==0xdfe5ea)
+        {
+            ++backdrops;
+            assert(std::abs(d-span)<eps && std::abs(w-span)<eps);
+            studioTop=z+h*.5;
+            assert(std::abs(studioTop+24.6)<eps);
+        }
         // Every wall fitting remains outside the usable room, including
         // blinds and skirting where the wardrobe can sit flush to the wall.
         const double rear=Custom?Design.rear():solar::apartment::rear;
@@ -126,6 +134,13 @@ void check(const solar::Build& B,solar::Face Floor,int FloorStyle)
             assert(z+h*.5<=solar::apartment::wallTop+2.+eps);
         if(!steps || !opening.overlaps(x,y,d*.5-eps,w*.5-eps)) return;
         const double top=z+h*.5,base=z-h*.5;
+        if(Upper && std::abs(top+22.5)<eps)
+        {
+            ++stairBases;
+            assert(std::abs(x-d*.5-opening.left)<eps && std::abs(x+d*.5-opening.right)<eps);
+            assert(std::abs(y-w*.5-opening.lo)<eps && std::abs(y+w*.5-opening.hi)<eps);
+            stairBottom=base;
+        }
         if(top<=(Upper?-22.5:0.)+eps) return;
         // No part of the surrounding floor, wall or finish may span this opening.
         assert(x-d*.5>=opening.left-eps && x+d*.5<=opening.right+eps);
@@ -156,9 +171,8 @@ void check(const solar::Build& B,solar::Face Floor,int FloorStyle)
     constexpr int White=0,Graphite=1,Timber=2,Oak=3,Flint=4,Iron=5,Shell=6,Oat=7,Linen=8,Sand=9,OutlineObject=10;
     // The full 3D section must not emit the floor plan's rotated swing marks.
 #include "../Source/Solarwerk/SolarApartment.inl"
-    const double side=solar::apartment::studioSpan(Design.roomDepth,Design.roomWidth);
-    const double cut=(steps && Upper)?(opening.right-opening.left)*(opening.hi-opening.lo):0.;
-    assert(std::abs(studioArea+cut-side*side)<.001);
+    assert(backdrops==1 && stairBases==int(steps && Upper));
+    if(stairBases) assert(studioTop<stairBottom-eps);
     assert(posts==12*steps && rails==2*steps && sides==2*(steps && Upper));
     assert(treads==11*steps && noses==treads);
     if(steps && Upper) assert(lastTop==0.);

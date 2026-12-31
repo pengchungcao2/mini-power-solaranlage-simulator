@@ -41,7 +41,13 @@ constexpr Rect adjustButton(int i,int column,int direction)
 }
 constexpr Rect shortlistRow(int i) {return {94,264+76.f*i,1252,68};}
 constexpr Rect filterBox(int i) {return {94+426.f*i,145,400,65};}
+constexpr Rect rearOption{94,595,450,44};
+inline bool rearSite(const solar::Build& b)
+{
+    return b.balcony() || b.site==solar::Site::Garden || b.site==solar::Site::Flat;
+}
 constexpr Rect resultPages{1082,80,264,46};
+constexpr Rect resetFilters{736,636,242,42};
 constexpr Rect mathOpen{508,78,196,46},mathCosts{806,78,248,46},mathEnergy{1069,78,277,46};
 constexpr int rows=6,kinds=15;
 struct Job
@@ -61,6 +67,7 @@ struct State
     int mathPage=0; // 1 invoice, 2 energy. Overlay retains the originating selection.
     int cursorPick=0,panelFilter=0,capacityFilter=-1,yearFilter=0;
     unsigned revision=0,powerRevision=0;
+    bool rear=true;
     int market=-1;
     bool useCsv=false,byDevices=false,anotherTime=false,suggested=false;
     bool applied=false,thermal=solar::storagecycle::temperatureEnabled();
@@ -79,6 +86,12 @@ struct State
         applied=false;
         if(to==Screen::Usage && !suggested) { schedule.suggest(); suggested=true; }
         view=to; focus=-1; mathPage=0; digits.Reset();
+    }
+    bool canReturnToPicks(const solar::Build& home) const
+    {
+        if(view!=Screen::Off || !pending || selection<0 || selection>=int(pending->result.options.size())) return false;
+        const auto& original=pending->result.options[selection].build;
+        return original.city==home.city && original.localWeather==home.localWeather;
     }
     bool deviceTotal() const {return byDevices || schedule.annualKWh==0.;}
     void refresh() {profile=solar::usage::calculate(schedule,deviceTotal());}
@@ -113,10 +126,15 @@ struct State
     {
         change(Screen::Mode); focus=0;
         pending.Reset();
+        clearFilters();
+        refresh();
+    }
+    bool filtered() const {return capacityFilter!=-1 || panelFilter!=0 || yearFilter!=0;}
+    void clearFilters()
+    {
         panelFilter=0;
         capacityFilter=-1;
         yearFilter=0;
-        refresh();
     }
     int entries() const {return int(schedule.items.size());}
     // Keep the original result and its stable indices. Changing a filter
@@ -268,7 +286,7 @@ struct State
         if(time) v=(v%100<60)?v/100*60+v%100:-1;
         assign(focus,v);
     }
-    void begin(const solar::Build& house);
+    void begin(const solar::Build& house,std::uint64_t enabledUnits);
     bool poll();
     void readFile(const FString& path);
     void browse();

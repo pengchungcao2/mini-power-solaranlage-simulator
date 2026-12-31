@@ -15,13 +15,16 @@ static double cycle(int u,bool ac,int watts)
     assert(spec.storageWh>0. && spec.storage.count);
     gridcharge::detail::System sys(spec,gridcharge::device(b));
     gridcharge::detail::Store soc{};
-    gridcharge::detail::Slot fill{12,.35,0.,ac?0.:750.,0.,20.};
+    // Lab PV data count DC at the inlet. The production meter provides
+    // AC-equivalent W, whereas measured mains purchases are already AC.
+    const double inverter=efficiency::conversion(b).percent*.01;
+    gridcharge::detail::Slot fill{12,.35,0.,ac?0.:750.*inverter,0.,20.};
     gridcharge::detail::Slot drain{22,.35,double(watts),0.,0.,20.};
     fill.hours=drain.hours=1./60.;
     double in=0.,out=0.;
     for(int i=0;i<2000 && soc.level()+1.e-6<sys.cap;i++) {
          auto f=gridcharge::detail::step(sys,soc,fill,ac?10000.:0.,false);
-         in+=f.pvCharge+f.gridCharge;
+         in+=f.pvCharge/inverter+f.gridCharge;
     }
     assert(std::abs(soc.level()-sys.cap)<1.e-5);
     for(int i=0;i<9000 && soc.level()>1.e-6;i++){

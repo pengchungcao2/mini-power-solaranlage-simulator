@@ -34,6 +34,17 @@ if(A.view==Flow::Mode)
     Box(94,427,450,1,Edge);
     Label(94,468,TEXT("Module und Geräte direkt auswählen"),20,Soft,450);
     ButtonA(adv::manual,TEXT("Selbst planen"),A.focus==1);
+    // The search includes different modules. Only eligible ones use this switch.
+    if(adv::rearSite(P.Session.cfg))
+    {
+        const auto R=adv::rearOption;
+        const bool On=P.Session.cfg.rearEnabled;
+        Hover(R.x,R.y,R.w,R.h,10);
+        DrawFace(R.x+4,R.mid()-10,Local(TEXT("Bifaziale Module · Rückseitenertrag")),18,Snow,342,false,1);
+        Label(R.x+368,R.mid()-9,TEXT("R"),16,Soft,24,true);
+        Round(R.x+R.w-56,R.mid()-12,52,24,12,On?Mint:Soft);
+        Round(R.x+R.w-(On?29:53),R.mid()-9,18,18,9,Ink);
+    }
     ButtonA(adv::previous,TEXT("Zurück"));
     return;
 }
@@ -168,9 +179,24 @@ if(A.view==Flow::Usage || A.view==Flow::Edit)
     }
     if(A.useCsv || A.profile.valid)
         Reading(906,641,440,TEXT("Jährliche Stromkosten"),Currency(A.annualCost()),true);
-    Label(288,703,A.useCsv?TEXT("In der Planung gelten deine Messwerte. Im Betrieb zählen die Geräte im Haus."):
-        TEXT("Gerät für Watt anklicken. ± 15 Min., Strg ± 1 Min., Shift ± 1 Std."),18,Soft,732);
+    if(A.useCsv)
+        Label(288,703,TEXT("In der Planung gelten deine Messwerte. Im Betrieb zählen die Geräte im Haus."),18,Soft,732);
+    else
+    {
+        if(A.deviceTotal() && !A.ready())
+            Label(288,690,A.entries()?TEXT("Schalte unter „Zeitplan“ mindestens ein Gerät von „Aus“ auf „Ein“."):
+                TEXT("Wähle Geräte und gib ihre Nutzungszeiten ein."),18,Warn,732);
+        else
+            Label(288,690,TEXT("Gerät für Watt anklicken. ± 15 Min., Strg ± 1 Min., Shift ± 1 Std."),18,Soft,732);
+        Label(288,717,TEXT("Diese Angaben gelten für die Planung. Im Betrieb zählen die Geräte im Haus."),17,Soft,732);
+    }
     if(A.ready()) ButtonA(adv::next,TEXT("Berechnen"),true);
+    else
+    {
+        const auto R=adv::next;
+        Round(R.x,R.y,R.w,R.h,14,Panel);
+        Label(R.center(),R.mid()-11,TEXT("Berechnen"),21,Soft,R.w-24,true);
+    }
     return;
 }
 if(A.view==Flow::List)
@@ -287,9 +313,10 @@ if(A.overview && A.view==Flow::Results)
     }
     if(!Rpt.pickCount)
     {
-        const bool Filtered=A.capacityFilter!=-1 || A.panelFilter || A.yearFilter;
-        Label(94,296,Filtered?TEXT("Keine Treffer"):TEXT("Keine sichere Empfehlung"),26,Snow,1200);
+        Label(94,296,A.filtered()?TEXT("Keine Treffer für diese Filter."):TEXT("Keine sichere Empfehlung"),26,Snow,1200);
         Reading(94,368,612,TEXT("Jährliche Stromkosten"),Currency(Rpt.baselineBill),true);
+        if(A.filtered()) ButtonA(adv::next,TEXT("Filter zurücksetzen"),true);
+        else Label(94,453,TEXT("Prüfe im Hauptmenü unter Geräteauswahl (K), welche Wechselrichter und Speicher aktiviert sind."),21,Soft,1214);
         return;
     }
     Label(110,226,TEXT("Anlage"),17,Soft,391);
@@ -312,7 +339,10 @@ if(A.overview && A.view==Flow::Results)
         const bool ClippedA=!CurrentLimitA(DeviceA).IsEmpty();
         LimitedA|=ClippedA;
         PartialA|=Offer.partialInput;
-        DrawFace(110,R.y+7,Local(Units[DeviceA.unit]),20,Tone,396,false,1);
+        FString DeviceLine=Local(Units[DeviceA.unit]);
+        if(solar::flexkit::spare(DeviceA)) DeviceLine+=FString(TEXT("   ·   "))+Local(TEXT("1 montiert · 1 Reserve"));
+        if(solar::flexkit::nep(DeviceA)) DeviceLine+=FString(TEXT("   ·   "))+Local(TEXT("Bausatz · Isc-Grenze prüfen"));
+        DrawFace(110,R.y+7,DeviceLine,20,Tone,396,false,1);
         DrawFace(110,R.y+36,FString::Printf(TEXT("%d × "),DeviceA.count)+Local(Modules[DeviceA.panel])+
             (ClippedA?TEXT(" *"):TEXT("")),17,ClippedA?Warn:Soft,396,false,0);
         DrawFace(577,R.y+22,DeviceA.storage()>0.?CapacityA(DeviceA.storage()):FString(TEXT("—")),19,Snow,125,true,1);
@@ -324,7 +354,8 @@ if(A.overview && A.view==Flow::Results)
         DrawFace(1235,R.y+22,Offer.missingCost?Local(TEXT("Kosten offen")):YearsA(Offer.years),20,Tone,132,true,1);
         Arrow(1321,R.mid(),6,Mint);
     }
-    Label(94,646,TEXT("Zuerst die Anlage mit der kürzesten Amortisationszeit."),17,Soft,865);
+    Label(94,646,TEXT("Zuerst die Anlage mit der kürzesten Amortisationszeit."),17,Soft,620);
+    if(A.filtered()) ButtonA(adv::resetFilters,TEXT("Filter zurücksetzen"));
     DrawFace(1157,646,Local(TEXT("Shop"))+TEXT("   ·   29.12.2026"),17,Soft,296,true,0);
     if(LimitedA) DrawFace(288,PartialA?690:703,FString(TEXT("* "))+WarningA(),17,Warn,731,false,1);
     if(PartialA) Label(288,LimitedA?716:703,TEXT("Nur Simulation. Anschluss und Lieferumfang prüfen."),17,Soft,731);
@@ -409,6 +440,12 @@ else if(Q.stock!=solar::shopstatus::Status::Listed)
     const FString Amount=MeterCents?Local(UTF8_TO_TCHAR(ModelA.meterName()))+TEXT("  ")+Euros(MeterCents)+TEXT("   ·   "):FString();
     DrawFace(730,94,Amount+Local(Availability)+TEXT("   ·   30.12.2026"),19,Warn,616,false,1);
 }
+else if(solar::flexkit::spare(ModelA) || solar::flexkit::nep(ModelA))
+{
+    const bool Spare=solar::flexkit::spare(ModelA);
+    const auto Caption=Local(Spare?TEXT("1 montiert · 1 Reserve"):TEXT("Bausatz · Isc-Grenze prüfen"));
+    DrawFace(730,94,Caption+TEXT("   ·   ")+Euros(Spare?solar::flexkit::pairCents:solar::flexkit::nepCents),19,Spare?Mint:Warn,616,false,1);
+}
 else if(const auto SensorPrice=solar::meterprice::initial(ModelA);SensorPrice.extra)
 {
     const FString MicroPrice=ModelA.unit==6?FString(TEXT("  +  HMS-1600 "))+Euros(solar::devicePrices[1]):FString();
@@ -464,4 +501,4 @@ Pager(A.rankOf(A.selection),CountA);
 if(A.rankOf(A.alternative())>=0) ButtonA(adv::alternate,ModelA.unit==2?TEXT("Solarbank 4"):TEXT("Solarbank 3"));
 if(!Best) ButtonA(adv::start,TEXT("Zur Empfehlung"));
 if(ModelA.storage()>0.) ButtonA(adv::more,TEXT("Monatswerte"));
-if(A.rankOf(A.selection)>=0) ButtonA(adv::next,TEXT("Im Plan öffnen"),true);
+if(A.rankOf(A.selection)>=0) ButtonA(adv::next,TEXT("Vorschlag übernehmen"),true);

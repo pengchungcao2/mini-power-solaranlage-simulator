@@ -29,6 +29,7 @@ public class Solarwerk : ModuleRules
         // builds without the codec keep using the original WAVs.
         string Content = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "Content"));
         RuntimeDependencies.Add("$(ProjectDir)/Content/Brand/MiniPower.png", StagedFileType.NonUFS);
+        RuntimeDependencies.Add("$(ProjectDir)/Content/Products/*.png", StagedFileType.NonUFS);
         foreach (string Style in new[] { "Wohnlicht", "Miniatur" })
             foreach (string View in new[] { "Plan", "Install", "Live" })
                 RuntimeDependencies.Add("$(ProjectDir)/Content/Guide/" + Style + "-" + View + ".png", StagedFileType.NonUFS);

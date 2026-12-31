@@ -35,13 +35,31 @@ void coverage()
     static_assert(pvdata::input("sun8map0",1).pMax==0.);
     static_assert(pvdata::strictV("sf2400pro") && pvdata::strictIsc("sf800pro2"));
     static_assert(pvdata::forbidParallel("sbmax") && pvdata::forbidSeries("stream5000"));
-    Build b;
     for(int u=0;u<deviceCount;++u)
     {
+        Build b;
         b.unit=u;
         b.count=b.solarbankMax()?8:b.stringInverter()?12:b.dualHMS()?6:b.sunEnergyXT()?4:2;
+        if(u==hms400 || u==bdm600x)
+        {
+            b.site=Site::Fence; b.panel=3; b.count=u==hms400?1:2;
+            assert(b.flexUnit()==u && b.systemOK() && b.microPV() && !b.storage());
+            assert(b.inputs()==b.count && b.strings()==b.count && b.stationCount()==1);
+        }
         const auto p=pvplan::plan(b);
         assert(p.groups>0 && p.count==b.count);
+        if(u==hms400)
+        {
+            assert(p.groups==1 && p.id(0)=="hms4001t" && !p.unsafe() && !p.limited());
+            assert(b.installedACW()==400. && b.spec().acLimitW==400. && !b.needsMeter());
+            auto invalid=b;
+            invalid.count=2;
+            assert(!invalid.systemOK() && invalid.flexUnit()==bdm600x);
+            invalid=b; invalid.site=Site::Garden;
+            assert(!invalid.systemOK() && invalid.flexUnit()<0);
+            invalid=b; invalid.panel=0;
+            assert(!invalid.systemOK() && invalid.flexUnit()<0);
+        }
         for(int i=0;i<b.count;++i)
         {
             const int g=p.channel[i];

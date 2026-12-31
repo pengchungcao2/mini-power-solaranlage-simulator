@@ -7,6 +7,7 @@
 #include "Sound/SoundWaveProcedural.h"
 #include "Misc/FileHelper.h"
 #include "HAL/PlatformApplicationMisc.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "SolarFreightView.h"
 #include "SolarBalconyFlight.h"
@@ -17,7 +18,7 @@
 
 #include "Camera/CameraTypes.h"
 #include "SolarLook.h"
-#include "SolarDayGrade.h"
+#include "SolarLabDaylight.inl"
 #include "SolarRenderWork.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SceneComponent.h"
@@ -44,6 +45,10 @@
 #include "SolarACInput.inl"
 #include "SolarOutletPin.h"
 #include "SolarFront.h"
+#include "SolarLibraryControls.h"
+#include "SolarLibraryStudio.h"
+#include "SolarJourney.h"
+#include "SolarApproach.h"
 #include "SolarPhoneInput.inl"
 
 #include "Misc/ConfigCacheIni.h"
@@ -124,7 +129,7 @@ void Recommend(solar::Build& B,bool Career)
     B.count=Counts[int(B.site)];
     B.compactRows=!Career;
     B.panel=B.fence()?3:Career?2:0;
-    B.unit=B.count>2?1:0;
+    B.unit=B.fence() && !Career?solar::hms400:B.count>2?1:0;
     if(B.wall() && B.wallAngle==90) B.wallAngle=70;
 }
 }
@@ -246,6 +251,58 @@ void ASolarPawn::StoreProgress()
 #endif
 }
 
+// Device preferences belong to the local player, never to a particular
+// house or to the career save. A header distinguishes an intentional
+// empty selection from an absent or truncated file.
+namespace
+{
+FString LibraryPath() { return FPaths::ProjectSavedDir()/TEXT("Config/DeviceSelection.txt"); }
+}
+void ASolarPawn::LoadLibrary()
+{
+    TArray<FString> Rows;
+    if(!FFileHelper::LoadFileToStringArray(Rows,*LibraryPath()) || Rows.IsEmpty() ||
+       Rows[0]!=FString::FromInt(Rows.Num()-1)) return;
+    std::vector<std::string> Keys;
+    for(int32 I=1;I<Rows.Num();++I) Keys.emplace_back(TCHAR_TO_UTF8(*Rows[I]));
+    Library.restore(Keys,Profile);
+}
+
+bool ASolarPawn::SaveLibrary()
+{
+    solar::Selection Checked;
+    Checked.restore(LibraryDraft.keys,Profile);
+    if(Checked.keys!=LibraryDraft.keys) return false;
+    if(Checked.keys!=Library.keys && CaptureIndex<0 && !Tour.IsValid())
+    {
+        const auto Target=LibraryPath(),Temporary=Target+TEXT(".tmp");
+        auto& Files=IFileManager::Get();
+        const auto Directory=FPaths::GetPath(Target);
+        FString Contents=FString::FromInt(int32(Checked.keys.size()));
+        for(const auto& Token:Checked.keys) { Contents+=TEXT("\n"); Contents+=UTF8_TO_TCHAR(Token.c_str()); }
+        if((!Files.DirectoryExists(*Directory) && !Files.MakeDirectory(*Directory,true)) ||
+           !FFileHelper::SaveStringToFile(Contents,*Temporary,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) ||
+           !Files.Move(*Target,*Temporary,true)) return false;
+    }
+    Library=MoveTemp(Checked);
+    LibraryWriteFailed=false;
+    return true;
+}
+
+void ASolarPawn::SetRearSetting(bool Enabled)
+{
+    if(ReportWrite || RearSetting()==Enabled) return;
+    const bool ApplyNow=Life.currentBuild(Session.cfg);
+    Session.cfg.rearEnabled=Session.original.rearEnabled=Session.undoPose.rearEnabled=Enabled;
+    ++ForecastRevision;
+    ++UpgradeRevision;
+    UpgradeConfirm=false;
+    if(ApplyNow) Life.applyEnvironment(Session.cfg);
+    if(!Life.active && Session.finished() && !Session.cfg.park())
+        Session.review.display(Session.cfg,Session.meter);
+    if(AppView==8) TestBench.setRearSetting(Enabled);
+}
+
 void ASolarPawn::BeginPlay()
 {
     Super::BeginPlay();
@@ -288,7 +345,7 @@ void ASolarPawn::BeginPlay()
     Yard->Lighting();
     if(LaunchEco){Settings.quality=0; ApplyRendering(TEXT("start"));}
     if(StartCapture()) return;
-    if(!StartTour()) ReadProgress();
+    if(!StartTour()) { ReadProgress(); LoadLibrary(); }
     // Read the menu catalogue while the initial exterior is being constructed.
     PrefetchArchives();
     LoadPreferences();
@@ -312,6 +369,7 @@ void ASolarPawn::BeginPlay()
 
 void ASolarPawn::EndPlay(const EEndPlayReason::Type Reason)
 {
+    solarlibrary::studio::close(*this);
     LabBackdrop(nullptr);
     ReportWrite.Reset();
     if(SettingsOpen) SavePreferences();
@@ -868,8 +926,7 @@ void ASolarPawn::ReturnToMenu()
         auto& Advice=solaradvice::ui;
         if(!CareerMode && Advice.view==solaradvice::Screen::Off && Advice.pending)
         {
-            if(Advice.selection>=0 && Advice.pending->result.options[Advice.selection].build.city==Session.cfg.city &&
-               Advice.pending->result.options[Advice.selection].build.localWeather==Session.cfg.localWeather)
+            if(Advice.canReturnToPicks(Session.cfg))
             {
                 Advice.showPicks();
                 return;
@@ -923,7 +980,9 @@ void ASolarPawn::CityInput(APlayerController* PC)
         else
         {
             const bool Typed=Coords.station>=0;
-            Coords.openMap(AppView==8?TestBench.city():Session.cfg.city);
+            const auto& MoveDraft=Session.panelMove;
+            Coords.openMap(AppView==8?TestBench.city():
+                AppView==6 && UpgradePlan==solar::movePanelScreen && MoveDraft.city>=0?MoveDraft.city:Session.cfg.city);
             Coords.detail=Typed && solarcity::regionalDetail(Coords.col,Coords.row) && solarcity::localData(Coords).cell>=0;
         }
         return;
@@ -1046,6 +1105,12 @@ void ASolarPawn::CityInput(APlayerController* PC)
         LabJumped=true;
         if(TestBench.setCity(Region,LocalClimate)) { LabLight=-999; LabDirty=7; }
     }
+    else if(AppView==6 && UpgradePlan==solar::movePanelScreen)
+    {
+        UpgradeError=!Session.setInstalledLocation(UpgradePanelSlot,Region,
+            LocalClimate.active(Region)?LocalClimate:solar::weather::LocalClimate{});
+        ++UpgradeRevision;
+    }
     else { Session.cfg.city=Region; Session.cfg.localWeather=LocalClimate; }
 }
 
@@ -1073,6 +1138,10 @@ void ASolarPawn::Config(APlayerController* PC)
     const bool HoverEntry=!Tour.IsValid() && Moved && LastMenuX>=0.f && !Vertical && !By && !Press(EKeys::Enter) && !Press(EKeys::SpaceBar);
     if(Moved) { LastMenuX=X; LastMenuY=Y; }
     const bool Accept=Press(EKeys::Enter) || Press(EKeys::SpaceBar);
+    if(Front==Page::Home && LibraryOpen)
+    {
+#include "SolarLibraryInput.inl"
+    }
     if(Front==Page::Equipment && solarwidth::active)
     {
 #include "SolarWidthInput.inl"
@@ -1084,7 +1153,8 @@ void ASolarPawn::Config(APlayerController* PC)
         return;
     }
     if(!(Session.houseEdit.active && Session.houseEdit.tools.number>=0) &&
-       (Press(EKeys::BackSpace)||Press(EKeys::Escape)||(Click && back.hit(X,Y))))
+       (Press(EKeys::BackSpace)||Press(EKeys::Escape)||(Click && (back.hit(X,Y) ||
+        (Front==Page::Equipment && !CareerMode && solaradvice::ui.canReturnToPicks(B) && solarjourney::toPicks.hit(X,Y))))))
     {
         StartupRequest=0;
         ReturnToMenu();
@@ -1153,6 +1223,7 @@ void ASolarPawn::Config(APlayerController* PC)
             OpenWallet();
             return;
         }
+        LibraryOpen=false;
         CareerMode=true;
         Front=Page::Equipment;
         Row=5;
@@ -1183,15 +1254,24 @@ void ASolarPawn::Config(APlayerController* PC)
             { LoadArchive(ArchiveLatest); return; }
             if(Request) { OpenArchive(Fresh); return; }
         }
-        if(Vertical || By) Choice=menuOrder(Cycle(menuOrder(Choice),Vertical?Vertical:By,4));
+        if(Vertical || By) Choice=menuActions[Cycle(menuOrder(Choice),Vertical?Vertical:By,menuCount)];
         bool Pick=Accept;
         if(Click || HoverEntry)
         {
-            for(int I=0;I<4;++I) if(entry(I).hit(X,Y)) {Choice=I; Pick|=Click;}
+            for(int I=0;I<menuCount;++I) if(entry(I).hit(X,Y)) {Choice=I; Pick|=Click;}
         }
-        if(!Pick) return;
+        const bool LibraryKey=Press(EKeys::K);
+        if(!Pick && !LibraryKey) return;
         StartupRequest=0;
         NoticeTime=0.f;
+        if(LibraryKey || Choice==menuLibrary)
+        {
+            LibraryDraft=Library;
+            LibraryCursor=0;
+            LibraryWriteFailed=false;
+            LibraryOpen=true;
+            return;
+        }
         if(Choice==3) { OpenTestBench(); return; }
         if(Choice==2) {OpenWallet();return;}
         const bool Switching=CareerMode!=(Choice==1);
@@ -1865,7 +1945,24 @@ void ASolarPawn::Design(APlayerController* PC,double Dt)
     {
         const bool Planning=G.stage==solar::Stage::BuildPlan;
         PlanHelp=false;
-        if(Planning && Press(EKeys::BackSpace)) { ResetMenu(); Front=Page::Equipment; Row=5; return; }
+        if(Planning && Press(EKeys::BackSpace))
+        {
+            // Revising the same project must keep the original demand curve and
+            // the ranked list, including its selected row, filters and page.
+            auto Advice=MoveTemp(solaradvice::ui);
+            auto Equipment=G.original;
+            ResetMenu();
+            Front=Page::Equipment;
+            Row=5;
+            if(!CareerMode && !Equipment.park())
+            {
+                // resetPose discards the original fit around skylights and the AC route.
+                G.cfg=MoveTemp(Equipment);
+                solaradvice::ui=MoveTemp(Advice);
+                Rebuild();
+            }
+            return;
+        }
         if((Planning || (Press(EKeys::Enter) && G.editedAC())) && !B.acLeadsFit(B.outletAnchor()))
         {
             LeadNotice(B.outletAnchor());
@@ -2582,8 +2679,9 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
             }
             else if(ReviewPage==Report::Score)
             {
-                if(On(saveLab)) { OpenTestBench(); return; }
-                if(On(simulate)) Action=EKeys::S;
+                const bool FreeScore=G.freePlay && !CareerMode && !G.cfg.park();
+                if((FreeScore && On(newPlan)) || (!FreeScore && On(saveLab))) { OpenTestBench(); return; }
+                if(On(simulate) || (FreeScore && Press(EKeys::Enter))) Action=EKeys::S;
                 else if(On(newPlan)) Action=NextJob()>=0?EKeys::Enter:EKeys::S;
                 else if(On(day)) Action=EKeys::M;
                 else if(On(annual) || Press(EKeys::Y)) { ReviewPage=Report::Months; return; }
@@ -2678,9 +2776,8 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
     if(Arrival)
     {
         float X=0.f,Y=0.f;
-        const auto Card=Arrival==1?solarfront::Rect{439,654,562,104}:solarfront::Rect{87,583,302,52};
-        const bool Hit=Press(EKeys::LeftMouseButton) && solarrun::Pointer(PC,X,Y) && Card.hit(X,Y);
-        if(Arrival==1 && (Press(EKeys::X) || (Hit && X<Card.center())))
+        const bool Hit=Press(EKeys::LeftMouseButton) && solarrun::Pointer(PC,X,Y);
+        if(Arrival==1 && (Press(EKeys::X) || (Hit && solarjourney::skip.hit(X,Y))))
         {
             if(G.skipInstallation())
             {
@@ -2691,7 +2788,8 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
             }
             return;
         }
-        if(Press(EKeys::M)||Press(EKeys::Enter)||Hit) Arrival=Arrival==1?2:0;
+        const auto Proceed=Arrival==1?solarjourney::install:solarjourney::truck;
+        if(Press(EKeys::M)||Press(EKeys::Enter)||(Hit && Proceed.hit(X,Y))) Arrival=Arrival==1?2:0;
         return;
     }
     if(G.delivering())
@@ -3067,6 +3165,7 @@ void ASolarPawn::Play(APlayerController* PC,double Dt)
             G.walk({Gap.x/Flat*6.,Gap.y/Flat*6.,0.});
             if((G.feet-Before).size()<.01) break;
         }
+        if(G.distance()>G.range()) solar::approachRoofClamp(G);
         if(G.distance()<=G.range())
         {
             ViewOrigin=Eye; ViewRotation=Look;
@@ -3188,6 +3287,14 @@ void ASolarPawn::Tick(float DeltaSeconds)
         }
 #endif
         Configured=true;
+    }
+    if(solarlibrary::studio::active(*this))
+    {
+        float StudioX=0.f,StudioY=0.f;
+        const bool HasPoint=solarrun::Pointer(PC,StudioX,StudioY);
+        solarlibrary::studio::input(*this,*PC,HasPoint,StudioX,StudioY,DeltaSeconds);
+        RadioQueue();
+        return;
     }
     if(MaterialsOpen) { MaterialsInput(PC); return; }
     if((!SettingsOpen || (solar::contract::editor.visible && (!FirstGuide.open() ||
@@ -3492,15 +3599,8 @@ void ASolarPawn::Animate()
     }
     const auto SkyMode=solar::energy::Irradiance(ActiveWeather());
     const bool Auto=SkyMode==solar::energy::Irradiance::Typical;
-    const bool Ice=Auto && Life.hail;
-    // The calendar supplies daily precipitation and light, while scheduled
-    // game incidents and explicitly selected test weather take priority.
-    const auto DailySky=Auto && Life.active && !Life.snow && !Ice?
-        solar::energy::visualWeather(B.city,Life.month-1,Life.day):SkyMode;
-    const float TargetCloud=DailySky==solar::energy::Irradiance::Cloudy?1.f:0.f;
-    const float TargetRain=DailySky==solar::energy::Irradiance::Rain || Ice?1.f:0.f;
-    const float TargetSnow=DailySky==solar::energy::Irradiance::Snow || (Auto && Life.snow && Life.meltHours>12.)?1.f:0.f;
-    const float TargetCover=SkyMode==solar::energy::Irradiance::Snow?.94f:Auto?float(Life.snowCover()):0.f;
+    const auto Conditions=solar::render::conditions(Life,B.city,SkyMode);
+    const bool Ice=Conditions.hail;
     const float Delta=FMath::Min(.1f,GetWorld()->GetDeltaSeconds());
     LensMix=FMath::FInterpConstantTo(LensMix,WholeHouse?1.:0.,double(Delta),1.22);
     const bool Rapid=Life.running && Life.speeds[Life.rate]>=10800.;
@@ -3510,10 +3610,10 @@ void ASolarPawn::Animate()
         if(Auto && Rapid) return Next;
         return FMath::FInterpConstantTo(Past,Next,Delta,Speed);
     };
-    RainLevel=Blend(RainLevel,TargetRain,1.35f);
-    CloudLevel=Blend(CloudLevel,TargetCloud,1.7f);
-    FlakeLevel=Blend(FlakeLevel,TargetSnow,1.45f);
-    DriftLevel=Blend(DriftLevel,TargetCover,.67f);
+    RainLevel=Blend(RainLevel,Conditions.rain,1.35f);
+    CloudLevel=Blend(CloudLevel,Conditions.cloud,1.7f);
+    FlakeLevel=Blend(FlakeLevel,Conditions.flakes,1.45f);
+    DriftLevel=Blend(DriftLevel,Conditions.cover,.67f);
     const int32 Cover=FMath::RoundToInt(20.f*DriftLevel);
     if(Cover!=LastCover)
     {
@@ -3521,7 +3621,8 @@ void ASolarPawn::Animate()
         SnowSet->SetActorHiddenInGame(Cover==0);
         LastCover=Cover;
     }
-    Yard->TimeOfDay(G,&Life,SeeRooms,ShowingUpgrade(),RainLevel,FlakeLevel,CloudLevel);
+    Yard->TimeOfDay(G,&Life,SeeRooms,ShowingUpgrade(),RainLevel,FlakeLevel,CloudLevel,
+        solar::render::morningMist(Life,SkyMode));
     const auto LightSun=Life.active?Life.sun():G.review.sun();
     const auto LightPhase=solarlook::FDayGrade::At(float(LightSun.up),float(LightSun.west));
     const float Sunset=LightPhase.Gold*(1.f-solar::render::Sky(RainLevel,FlakeLevel,CloudLevel).cloud);
@@ -3741,6 +3842,7 @@ void ASolarPawn::Animate()
     else if(Panorama)
     {
         const double A=(Select ? -24.+6.*std::sin(Phase*.15) : Orbit)*rad;
+        double SkyTilt=0.;
         const double Radius=B.large()?1740.:B.park()?1150.:B.count==4?943.:733.;
         const double Height=B.park()?725.:B.balcony()||B.wall()||B.fence()?193.:476.;
         FVector Aim=WorldPoint(B.center(0));
@@ -3763,7 +3865,11 @@ void ASolarPawn::Animate()
             }
             const double Span=(Hi-Lo).Size()+220.;
             const double Angle=(YardTop?0.:FMath::Lerp(A,-23.*rad,D))+YardTurn*rad;
-            const double Elev=FMath::Clamp((YardTop?88.:FMath::Lerp(std::atan2(Height,Radius)/rad,22.,D))+YardLift,5.,89.)*rad;
+            // Once the orbit reaches its clearance limit, tilt the lens up
+            // in place. Never move the observer through the roof to see the sky.
+            const double Requested=(YardTop?88.:FMath::Lerp(std::atan2(Height,Radius)/rad,22.,D))+YardLift;
+            const double Elev=FMath::Clamp(Requested,5.,89.)*rad;
+            if(!YardInstall && !YardTop) SkyTilt=FMath::Max(0.,5.-Requested);
             const double ArrayRange=FMath::Max(Span*1.03,FMath::Min(934.,std::hypot(Height,Radius)));
             const double FullRange=FMath::Max(Size,1.58*std::hypot(Facade.halfWidth,Facade.back-Facade.front));
             const double Range=(YardTop?FMath::Max(Span*1.24,1000.):FMath::Lerp(ArrayRange,FullRange,D))*YardZoom;
@@ -3807,6 +3913,7 @@ void ASolarPawn::Animate()
             if(B.wall() || B.balcony() || B.fence()) Eye.X=FMath::Min(Eye.X,Aim.X-145.);
         }
         Look=(Aim-Eye).Rotation();
+        if(SkyTilt>0.) Look.Pitch=FMath::Min(88.,Look.Pitch+SkyTilt);
         if(Select && !B.park())
         {
             const auto Facade=B.house();
@@ -4017,54 +4124,12 @@ void ASolarPawn::Animate()
 // values so that the three small views match the main picture at any hour.
 void ASolarPawn::WorldGrade(FPostProcessSettings& Grade,bool Exterior) const
 {
-    Grade.bOverride_ColorSaturation=true;
-    Grade.ColorSaturation=FVector4(1.,1.,1.,.96);
-    Grade.bOverride_ColorContrast=true;
-    Grade.ColorContrast=FVector4(1.,1.,1.,1.025);
-    Grade.bOverride_FilmShoulder=true;
-    Grade.FilmShoulder=.30f;
-    if(Exterior)
-    {
-        // Keep sky, plaster and the dark side of the installation within
-        // the same frame. Grade the world before the UI and user's F12
-        // trim, leaving isolated product lighting and the cutaway alone.
-        const float Wet=FMath::Max(CloudLevel,FMath::Max(RainLevel,FlakeLevel));
-        const float Warm=(1.f-Wet)*(Yard?1.f-Yard->DuskLevel():1.f);
-        Grade.bOverride_ColorGammaShadows=true;
-        const double Twilight=Yard?Yard->DuskLevel():0.;
-        // Only a trace of extra blue in the dusk shadows: the light is blue already.
-        Grade.ColorGammaShadows=FVector4(1.015+.009*Twilight,1.034+.016*Twilight,1.058+.020*Twilight,1.);
-        Grade.bOverride_ColorGainHighlights=true;
-        Grade.ColorGainHighlights=FVector4(1.+.037*Warm,1.+.009*Warm,1.-.032*Warm,1.);
-        Grade.bOverride_LocalExposureHighlightContrastScale=true;
-        Grade.LocalExposureHighlightContrastScale=.86f;
-        Grade.bOverride_LocalExposureShadowContrastScale=true;
-        Grade.LocalExposureShadowContrastScale=.84f;
-        Grade.bOverride_LocalExposureDetailStrength=true;
-        Grade.LocalExposureDetailStrength=1.06f;
-        Grade.ColorContrast.W=1.018-Wet*.018;
-        Grade.ColorSaturation.W=.976-Wet*.094;
-        Grade.FilmShoulder=.276f;
-    }
-    Grade.bOverride_VignetteIntensity=true;
-    Grade.VignetteIntensity=.16f;
-    Grade.bOverride_BloomIntensity=true;
-    Grade.BloomIntensity=.24f;
-    Grade.bOverride_AmbientOcclusionRadiusInWS=true;
-    Grade.AmbientOcclusionRadiusInWS=true;
-    Grade.bOverride_AmbientOcclusionRadius=true;
-    Grade.AmbientOcclusionRadius=38.f;
-    Grade.bOverride_AmbientOcclusionIntensity=true;
-    Grade.AmbientOcclusionIntensity=.63f;
-    if(Settings.quality==4)
-    {
-        Grade.bOverride_LumenSceneLightingQuality=true;
-        Grade.LumenSceneLightingQuality=1.15f;
-    }
+    solarlook::daylight::World(Grade,Exterior,Settings.quality,Yard?Yard->DuskLevel():0.f,RainLevel,FlakeLevel,CloudLevel);
 }
 
 void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
 {
+    if(solarlibrary::studio::camera(*this,OutResult)) return;
     ON_SCOPE_EXIT
     {
         solarlook::Scene.Grade(OutResult.PostProcessSettings,OutResult.FOV,Session.acView());
@@ -4209,44 +4274,12 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
         const bool Rapid=Life.active && Life.running && Life.speeds[Life.rate]>=10800.;
         Post.AutoExposureSpeedDown=Rapid?70.f:18.f;
         Post.AutoExposureSpeedUp=Rapid?100.f:22.f;
-        // Keep night distinct from a blue-tinted noon without losing the lit windows.
-        const float Shade=Yard?Yard->DuskLevel():0.f;
-        Post.bOverride_AutoExposureBias=true;
-        // The dark overcast horizon otherwise pushes the bright plaster and wet glass into clipping.
-        const float DiffuseBias=FMath::Max(.35f*CloudLevel,FMath::Max(.87f*RainLevel,.32f*FlakeLevel));
         const auto SunVector=Life.active?Life.sun():Session.review.sun();
-        const float SunHeight=float(SunVector.up);
-        const float Night=Shade*(1.f-FMath::SmoothStep(-.195f,-.058f,SunHeight));
-        Post.AutoExposureBias=.44f-2.35f*Shade*Shade-1.05f*Night-DiffuseBias*(1.f-Shade);
         const bool Room=StudioRoom || (Life.active && AppView==1);
-        if(!Room && !Session.detail && !Session.acView() && !Session.cablePending() &&
-           !Session.mountView() && !Session.linkView())
-        {
-            const auto LightMix=solarlook::FDayGrade::At(SunHeight,float(SunVector.west));
-            const float Dry=1.f-solar::render::Sky(RainLevel,FlakeLevel,CloudLevel).cloud;
-            const float Dawn=LightMix.Dawn*Dry, Gold=LightMix.Gold*Dry, Blue=LightMix.Blue, Dark=LightMix.Dark;
-            if(Dawn+Gold+Blue+Dark>0.f)
-            {
-                // Keep the material colours. Lift the shaded side of the roof
-                // locally and let direct light and atmospheric scattering tint it.
-                // The blue hour stays half a stop above its earlier level, so
-                // roofs, walls and the garden keep their outlines.
-                Post.AutoExposureBias+=.23f*Dawn+.24f*Gold-.40f*Blue-.20f*Dark;
-                Post.ColorSaturation.W*=1.f-.12f*Dawn-.04f*Gold-.06f*Blue-.10f*Dark;
-                Post.bOverride_ColorGammaShadows=true;
-                Post.ColorGammaShadows.W*=1.f+.32f*Dawn+.46f*Gold;
-                Post.bOverride_ColorGainShadows=true;
-                Post.ColorGainShadows=FVector4(1.,1.+.035*Gold,1.-.055*Gold,1.);
-                if(Gold>0.f)
-                {
-                    // Neutralize the indirect cast without filtering the warm key or sky.
-                    Post.bOverride_ColorSaturationShadows=true;
-                    Post.ColorSaturationShadows.W*=1.f-.54f*Gold;
-                }
-                Post.bOverride_LocalExposureHighlightContrastScale=true;
-                Post.LocalExposureHighlightContrastScale*=1.f-.15f*Dawn-.25f*Gold;
-            }
-        }
+        const bool Outdoor=!Room && !Session.detail && !Session.acView() && !Session.cablePending() &&
+            !Session.mountView() && !Session.linkView();
+        solarlook::daylight::Phase(Post,true,Outdoor,Yard?Yard->DuskLevel():0.f,RainLevel,FlakeLevel,CloudLevel,
+                                   float(SunVector.up),float(SunVector.west));
         if(Room)
         {
             // Fixed EV100 in the room. A black backdrop or a dark television
@@ -4259,5 +4292,25 @@ void ASolarPawn::CalcCamera(float,FMinimalViewInfo& OutResult)
             Post.bOverride_BloomIntensity=true;
             Post.BloomIntensity=.025f;
         }
+    }
+    // Only the catalogue bake uses the studio rig. Hold the same exposure
+    // across dark and light products and keep lettering in focus.
+    if(CaptureIndex>=0 && CaptureGroup==3 && FParse::Param(FCommandLine::Get(),TEXT("SolarLibraryPortraits")))
+    {
+        float Ev=13.f;
+        FParse::Value(FCommandLine::Get(),TEXT("SolarStudioEV="),Ev);
+        OutResult.PostProcessBlendWeight=1.f;
+        auto& Post=OutResult.PostProcessSettings;
+        Post.bOverride_AutoExposureMinBrightness=true;
+        Post.bOverride_AutoExposureMaxBrightness=true;
+        Post.AutoExposureMinBrightness=Post.AutoExposureMaxBrightness=FMath::Clamp(Ev,9.f,17.f);
+        Post.bOverride_AutoExposureBias=true;
+        Post.AutoExposureBias=0.f;
+        Post.bOverride_BloomIntensity=true;
+        Post.BloomIntensity=.018f;
+        Post.bOverride_VignetteIntensity=true;
+        Post.VignetteIntensity=0.f;
+        Post.bOverride_DepthOfFieldFocalDistance=true;
+        Post.DepthOfFieldFocalDistance=0.f;
     }
 }

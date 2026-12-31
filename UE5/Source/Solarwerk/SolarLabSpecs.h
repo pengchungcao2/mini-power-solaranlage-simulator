@@ -27,10 +27,33 @@ struct Fact
 inline constexpr Fact facts[]={
 #include "SolarStorageFacts.inl"
 };
-constexpr const Fact* fact(std::string_view id)
+constexpr const Fact* recordedFact(std::string_view id)
 {
     for(const auto& f:facts) if(f.id==id) return &f;
     return nullptr;
+}
+// Keep the controller's measured conversion and fade profiles. Only the
+// additional batteries contribute capacity and their estimated BMS draw.
+constexpr Fact extendedAC(const solar::standby::Draw& draw)
+{
+    Fact f=*recordedFact(solar::standby::trialBase(draw.id));
+    f.id=draw.id;
+    f.nominalWh*=float(solar::standby::streamHeads(draw.id));
+    f.nominalWh+=float(solar::standby::additionalAB3000X(draw.id))*recordedFact("ab3000x")->nominalWh;
+    f.standbyGridW=float(draw.awakeW*draw.gridShare);
+    f.standbyBatteryW=float(draw.awakeW*(1.-draw.gridShare));
+    if(solar::standby::additionalAB3000X(draw.id)) f.idleBasis=3; // Class mean for the added BMS.
+    return f;
+}
+inline constexpr Fact extendedFacts[]={
+    extendedAC(solar::standby::extendedDraws[0]),extendedAC(solar::standby::extendedDraws[1]),
+    extendedAC(solar::standby::extendedDraws[2]),extendedAC(solar::standby::extendedDraws[3]),
+    extendedAC(solar::standby::extendedDraws[4])
+};
+constexpr const Fact* fact(std::string_view id)
+{
+    for(const auto& row:extendedFacts) if(row.id==id) return &row;
+    return recordedFact(id);
 }
 // The storage unit of a column in the tables. Several equal heads share the
 // row of one head, expansion packs follow their host. Empty for bare
@@ -39,6 +62,7 @@ template<class B> inline std::string_view storageId(const B& b)
 {
     if(b.storage()<=0) return {};
     if(const auto* model=b.labModel()) return model->key;
+    if(b.hasACStore()) return solar::standby::acKey(b.acStore);
     const auto p=storagecycle::forBuild(b);
     if(p.count>=1 && p.device[0])
     {
@@ -102,6 +126,17 @@ constexpr Standby standby(const Fact* f)
     if(const auto* d=solar::standby::find(f->id)) return {true,d->gridW(),d->batteryW()};
     if(f->standbyGridW<0.f && f->standbyBatteryW<0.f) return {};
     return {true,f->standbyGridW>0.f?f->standbyGridW:0.,f->standbyBatteryW>0.f?f->standbyBatteryW:0.};
+}
+
+// The tariff comparison and the data sheet must include the same pack BMS
+// consumption. Fixed kits already include their original packs in the row.
+template<class B> inline Standby standbyFor(const B& b)
+{
+    // The sheet remains available when the user turns own draw off for an
+    // A/B test. Count each installed head and extension exactly as dispatch.
+    if(b.storage()<=0.) return {};
+    const auto draw=storagecycle::ownDraw(b,true);
+    return {draw.awakeW>0.,draw.awakeGridW,draw.awakeBatteryW()};
 }
 
 // Linear power warranty of the four modules, percent of rated power, and its
@@ -229,9 +264,10 @@ template<class B> inline Sheet sheet(const B& b,int testW,int maxW,double tripIn
     }
     set(8,testW,testW>0);
     set(9,maxW,maxW>0);
-    if(model && model->euroEfficiency>0.) set(10,model->euroEfficiency);
-    else if(b.map0()) set(10,mapSeries::model[b.map0Index()].efficiency);
-    set(11,b.hiBatteryX()?b.hb4020ACW:spec.backupLimitW,spec.backupLimitW>0.);
+    // A standalone store has no independent PV inverter to rate.
+    if(!b.hiBatteryAC() && (!model || model->coupling==0))
+        set(10,efficiency::conversion(b).percent);
+    set(11,(b.hiBatteryX() || b.hiBatteryAC())?b.hb4020ACW:spec.backupLimitW,spec.backupLimitW>0.);
     const double wh=spec.storageWh;
     if(wh>0.)
     {
@@ -245,8 +281,11 @@ template<class B> inline Sheet sheet(const B& b,int testW,int maxW,double tripIn
         set(15,f?f->gridSharePct:-1.,f && f->gridSharePct>0.f);
         // A plug or test limit is shown on line 8. The hardware limit on
         // line 16 stays independent of that setting and of the EPS port.
-        const bool rated=b.hiBatteryX() || (model && (model->dischargeLimit>0 || model->coupling==1));
-        set(16,rated?spec.batteryLimitW:sys.outW,sys.outW>0.);
+        const bool rated=b.hiBatteryX() || b.hiBatteryAC() || (model && (model->dischargeLimit>0 || model->coupling==1));
+        const double discharge=model && std::string_view(model->key)=="hb1920ac"?model->dischargeLimit:
+            (b.hasACStore() || b.acCoupledTrial()) && maxW>0?maxW:
+            rated?spec.batteryLimitW:sys.outW;
+        set(16,discharge,discharge>0.);
         const double direct=spec.dcChargeW>0.?spec.dcChargeW:spec.acChargeW>0.?spec.acChargeW:0.;
         set(17,direct,direct>0.);
         set(18,unit.chargeW,unit.supported);
@@ -266,7 +305,8 @@ template<class B> inline Sheet sheet(const B& b,int testW,int maxW,double tripIn
             // high-voltage systems the class value the model already uses.
             if(f && f->acTripPct>0.f && !buffer) set(19,f->acTripPct);
             else if(!model && (b.map0() || b.stringInverter())) set(19,Life::efficiency*Life::efficiency*100.);
-            if(model && model->roundTrip>0. && directNote) set(21,model->roundTrip);
+            if(buffer) set(21,efficiency::bufferTrip(model->key).percent*efficiency::conversion(b).percent*.01);
+            else if(model && model->roundTrip>0. && directNote) set(21,model->roundTrip);
         }
         if(tripInTest>0.)
         {
@@ -326,13 +366,11 @@ template<class B> inline Sheet sheet(const B& b,int testW,int maxW,double tripIn
                 if(f->throughputMWh>0.f && f->unitWh>0.f) set(42,f->throughputMWh*wh/f->unitWh);
             }
         }
-        if(const auto idle=standby(f);idle.known)
+        if(const auto idle=standbyFor(b);idle.known)
         {
-            const auto* pack=model?solar::standby::trialExpansion(model->key):nullptr;
-            const double battery=idle.batteryW+(pack?pack->batteryW():0.);
-            set(44,idle.gridW+(pack?pack->gridW():0.));
-            set(45,battery);
-            set(46,battery*24.*100./wh);
+            set(44,idle.gridW);
+            set(45,idle.batteryW);
+            set(46,idle.batteryW*24.*100./wh);
         }
     }
     if(b.count>0)

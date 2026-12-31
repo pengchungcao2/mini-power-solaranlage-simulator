@@ -508,6 +508,12 @@ inline double Build::equipmentHeight(int station) const
 {
     if(solarbankMaxACStore() && station==acrack::acTower)
         return std::max(75.,acrack::top+maxbank::height(true,packs));
+    if(hasACStore() && station==acrack::acTower)
+    {
+        const double head=acStore==0?48.9:acStore==1?28.2:acStore==2?29.4:acStore<=5?82.:85.585;
+        const int n=streamACHeads(acStore)>1?streamPacksAt(acStore,packs,0):packs;
+        return std::max(75.,acrack::top+head+packPitch(pack)*n);
+    }
     if(hasACStore()) return 75.; // retained microinverter brackets
     if(station<0) return 75.; // original bare rack used when locating neighbours
     if(maxDocked() && station==1) return maxbank::base+maxbank::postHeight(0);
@@ -775,7 +781,8 @@ inline bool Build::itemOK(int i,bool beforePanels) const
         if(hasACStore())
         {
             const auto rack=acStoreAnchor();
-            if(rack.face==Face::Ground && std::abs(rack.u-p.u)<dx+40. && std::abs(rack.v-p.v)<dy+60.) return false;
+            if(rack.face==Face::Ground && std::abs(rack.u-p.u)<dx+40. &&
+               std::abs(rack.v-p.v)<dy+11.+streamACClearance(acStore)) return false;
         }
         const auto m=unitAnchor();
         if(m.face==Face::Ground && std::abs(m.u-p.u)<dx+40.)

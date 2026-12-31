@@ -8,7 +8,6 @@ void ASolarHUD::FirstPanel(const ASolarPawn& Pawn)
     static constexpr const TCHAR* Copy[][7]={
         {TEXT("Willkommen bei Mini Power"),
          TEXT("Mit F10 öffnest du die Einstellungen."),
-         TEXT("Wähle Sprache, Grafik und Ton. Prüfe Lieferland und Stromtarif."),
          TEXT("Mit F2 findest du die Spielhinweise und die Einführung.")},
         {TEXT("Was bringt dir eine Solaranlage?"),
          TEXT("Vergleiche, welche Anlage zu deinem Zuhause passt."),
@@ -28,6 +27,10 @@ void ASolarHUD::FirstPanel(const ASolarPawn& Pawn)
          TEXT("Ohne Einführung"),
          TEXT("Du spielst direkt weiter, ohne zusätzliche Tipps."),
          TEXT("Du kannst deine Wahl unter F2 jederzeit ändern.")},
+        {TEXT("Geräteauswahl"),
+         TEXT("Öffne die Geräteauswahl im Hauptmenü mit K."),
+         TEXT("Klicke auf die Bilder der Geräte, die du nutzen möchtest."),
+         TEXT("Ein Häkchen zeigt die Auswahl. Mit Enter speicherst du sie.")},
         {TEXT("Wo soll deine Anlage stehen?"),
          TEXT("Wähle den Standort für die Wetterdaten und richte das Haus am Kompass aus."),
          TEXT("Lege fest, ob die Module aufs Dach, an den Balkon oder in den Garten kommen."),
@@ -51,11 +54,15 @@ void ASolarHUD::FirstPanel(const ASolarPawn& Pawn)
         {TEXT("Was lohnt sich nachträglich?"),
          TEXT("Mit Optimieren kannst du Module versetzen und Speicher nachrüsten."),
          TEXT("Vergleiche Jahresertrag und Kosten vor und nach der Änderung."),
-         TEXT("Übernimm den Vorschlag erst, wenn er zu dir passt.")},
+         TEXT("Übernimm den Vorschlag erst, wenn er zu dir passt."),
+         TEXT("Hier prüfst du passende Speicher. Erst nach deiner Bestätigung wird im Spiel bestellt.")},
         {TEXT("Anlagen fair vergleichen"),
-         TEXT("Vergleiche bis zu drei Anlagen bei gleichem Wetter und Verbrauch."),
-         TEXT("Prüfe Zeitraum, Stromkosten und Eigenverbrauch."),
-         TEXT("Unter Rechenweg findest du die Annahmen und die Berechnung.")},
+         TEXT("Lass A als Referenz. Wechsle das Gerät in B mit Q und E. Für C klickst du auf die Pfeile."),
+         TEXT("Mit J öffnest du die Jahresbilanz. B und C zeigen, wann sich der Aufpreis gegenüber A lohnt."),
+         TEXT("Unter Rechenweg findest du die Annahmen und die Berechnung."),
+         TEXT("Mit L oder dem Pfeil kommst du zurück. Der Test ändert deine Anlage nicht."),
+         TEXT("Wähle zuerst ein Jahr. Sonst endet der Test schon nach dem gewählten kürzeren Zeitraum."),
+         TEXT("Klicke auf „Zum Ende“, um das ganze Jahr zu berechnen. Öffne danach die Bilanz.")},
         {TEXT("Schatten prüfen"),
          TEXT("Platziere Bäume und Gebäude dort, wo sie in Wirklichkeit stehen."),
          TEXT("Passe Höhe und Abstand an. Prüfe die Schatten zu verschiedenen Tageszeiten."),
@@ -95,7 +102,9 @@ void ASolarHUD::FirstPanel(const ASolarPawn& Pawn)
         {TEXT("Dein Stromtarif"),
          TEXT("Der Arbeitspreis gilt für jede bezogene Kilowattstunde."),
          TEXT("Der Grundpreis fällt unabhängig vom Verbrauch an. Prüfe beide Werte auf deiner Rechnung."),
-         TEXT("Nutze beim Vergleich für alle Anlagen denselben Tarif.")}
+         TEXT("Nutze beim Vergleich für alle Anlagen denselben Tarif.")},
+        {TEXT("Dauerbetrieb starten"),
+         TEXT("Klicke hier oder drücke Enter. Im Dauerbetrieb siehst du die tägliche Ersparnis und kannst optimieren und vergleichen.")}
     };
     static_assert(UE_ARRAY_COUNT(Copy)==int(Topic::Count));
     const auto& Text=Copy[int(TopicId)];
@@ -231,6 +240,37 @@ void ASolarHUD::FirstPanel(const ASolarPawn& Pawn)
     for(int I=0;I<4;++I)
         Round(918+I*70,Y+36,62,8,4,I<=int(TopicId)?Gold:Sub);
     DrawFace(L,Y+72,Local(Text[0]),42,Snow,W-84,false,3);
+    if(TopicId==Topic::LibraryTip)
+    {
+        // Draw a sample of the menu card without loading a draft or binding any inputs.
+        constexpr int Example=2;
+        static_assert(solar::Selection::unit(Example)==2);
+        if(LibraryPhotos.Num()!=solar::Selection::count()) LibraryPhotos.SetNum(solar::Selection::count());
+        auto& Photo=LibraryPhotos[Example];
+        if(!Photo)
+        {
+            const auto Token=solar::Selection::key(Example);
+            const FString File=FString(UTF8_TO_TCHAR(Token.c_str()))+TEXT(".png");
+            Photo=FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir()/TEXT("Products")/File);
+        }
+        Round(L,268,944,274,19,Panel);
+        Round(L+24,292,342,226,18,Gold);
+        Round(L+27,295,336,220,16,Ink);
+        if(Photo)
+            DrawTexture(Photo.Get(),LeftMargin+Unit*(L+40),TopMargin+Unit*305,310*Unit,155*Unit,0,0,1,1);
+        DrawFace(L+195,476,Local(solarui::Units[Example]),19,Snow,312,true,1);
+        Round(L+318,307,32,32,8,Mint);
+        Line(L+325,323,L+331,329,3,Chalk);
+        Line(L+331,329,L+343,316,3,Chalk);
+        pointer(L+335,348,0,1);
+        Round(L+402,310,55,47,10,Teal);
+        DrawFace(L+430,321,TEXT("K"),23,Mint,44,true,1);
+        Typeface(L+472,322,Text[1],22,Snow,448,false,1);
+        Label(L+402,391,Text[2],21,Snow,517);
+        Label(L+402,443,Text[3],21,Snow,517);
+        button(solarintro::forward,TEXT("Verstanden"),true);
+        return;
+    }
     if(TopicId==Topic::Stages)
     {
         // Original in-game captures, using only the section without menu
@@ -280,12 +320,11 @@ void ASolarHUD::FirstPanel(const ASolarPawn& Pawn)
         const TCHAR* Keys[]={TEXT("F10"),TEXT("F2")};
         for(int I=0;I<2;++I)
         {
-            const float Top=I?449:287;
-            Round(L,Top,944,I?93:140,17,Panel);
-            Round(L+25,Top+23,86,47,10,Teal);
-            DrawFace(L+68,Top+34,Keys[I],23,Mint,77,true,1);
-            Typeface(L+137,Top+34,Text[I?3:1],23,Snow,773,false,1);
-            if(!I) Label(L+137,Top+82,Text[2],21,Soft,776);
+            const float Top=310.f+115.f*I,Height=93.f,Mid=Top+Height*.5f;
+            Round(L,Top,944,Height,17,Panel);
+            Round(L+25,Mid-23.5f,86,47,10,Teal);
+            DrawFace(L+68,Mid-11.5f,Keys[I],23,Mint,77,true,1);
+            Typeface(L+137,Mid-11.5f,Text[1+I],23,Snow,773,false,1);
         }
         button(solarintro::prefs,TEXT("Einstellungen öffnen"),false);
         const auto R=solarintro::languages;

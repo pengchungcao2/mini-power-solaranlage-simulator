@@ -71,8 +71,17 @@ void tables()
     // Standby: the row of SolarStandby.h, the same figures the year charges.
     const auto idle=ls::standby(anker);
     assert(idle.known && near(idle.gridW,8.6,1.e-6) && near(idle.batteryW,0.,1.e-6));
+    // Product details and dispatch must use the same physical pair, also
+    // for plug-ins without a direct test and for extra modules.
+    for(const auto& row:ls::facts)
+    {
+        const auto* draw=solar::standby::find(row.id);
+        assert(draw && near(row.standbyGridW,draw->gridW(),1.e-5));
+        assert(near(row.standbyBatteryW,draw->batteryW(),1.e-5));
+        assert(row.idleBasis==float(draw->basis<2?1:draw->basis));
+    }
     const auto first=ls::standby(ls::fact("sb1"));
-    assert(first.known && near(first.gridW,0.,1.e-6) && near(first.batteryW,7.95,1.e-6) && !ls::standby(nullptr).known);
+    assert(first.known && near(first.gridW,0.,1.e-6) && near(first.batteryW,9.56,1.e-6) && !ls::standby(nullptr).known);
     // AC in to AC out for the Maxxicharge is the Techtest reading; 85.2 % is its PV path.
     assert(near(ls::fact("maxxicharge5v2")->acTripPct,78.1,1.e-5) && near(ls::fact("sbmax")->acTripPct,84.2,1.e-5));
     // Modules: one percent in the first year, then 0.40, 0.35 or 0.383 a year.
@@ -89,7 +98,10 @@ void sheets()
     assert(a.cells[0].known && a.cells[0].a==4. && a.cells[2].a==900. && a.cells[3].a==60. && a.cells[6].a==32. && a.cells[7].a==40.);
     assert(!a.cells[4].known && !a.cells[5].known); // no MPPT window in the table for this unit
     assert(a.cells[8].a==800. && a.cells[9].a==1200. && near(a.cells[12].a,2.688));
-    assert(a.cells[13].known && near(a.cells[13].a,10.) && a.cells[13].b==100. && a.cells[14].a==5.);
+    const auto pro3Spec=pro3.spec();
+    const auto technical=solar::storagecycle::dispatch(pro3Spec.storage,20.,pro3Spec.batteryLeg,0.,0.,0.,0.).floor;
+    assert(a.cells[13].known && near(a.cells[13].a,100.*std::max(technical,pro3Spec.storage.reserveShare)));
+    assert(a.cells[13].b==100. && a.cells[14].a==5.);
     assert(near(a.cells[15].a,100.*2303.5/2688.,1.e-3) && a.cells[16].a==800. && a.cells[18].a==1200.);
     assert(near(a.cells[19].a,81.3) && near(a.cells[20].a,64.3) && near(a.cells[21].a,83.5));
     assert(near(a.cells[22].a,83.5) && near(a.cells[23].a,.165));
@@ -122,13 +134,17 @@ void sheets()
     assert(near(c.cells[32].a,3.,1.e-6) && near(c.cells[34].a,70.,1.e-5) && c.cells[24].a==20. && c.cells[28].a==0.);
     show("SunEnergyXT 500",c);
 
-    // Every lab unit with storage has fade, floor and, unless it is a DC buffer, AC in to AC out.
+    // Unverified device floors stay blank even when a simulation reserve is set.
+    for (const char* key:{"sb1","streamac5000"})
+        assert(ls::fact(key) && ls::fact(key)->floorPct==-1.f);
+    assert(ls::fact("solmate3") && ls::fact("solmate3")->floorPct==12.f);
     for(int i=0;i<solar::labModelCount;++i)
     {
         const auto& m=solar::labModels[i];
         if(!m.wh) continue;
         const auto* f=ls::fact(m.key);
-        assert(f && f->fadeYearPct>0.f && f->floorPct>=0.f);
+        assert(f && f->fadeYearPct>0.f);
+        assert(f->floorPct==-1.f || f->floorPct>=0.f);
         assert((f->acTripPct>0.f)==(m.coupling!=2));
     }
 
@@ -140,6 +156,52 @@ void sheets()
     assert(ls::best(all,3,42)==0);     // one reading only
     assert(ls::best(all,2,0)==0);      // both have four inputs
     assert(ls::best(all,3,32)==(1<<2)); // SunEnergyXT fades a little slower
+}
+void storagePresets()
+{
+    namespace sc=solar::storagecycle;
+    namespace idle=solar::standby;
+    const solar::Build base{solar::Site::Garden,0,0,2};
+    auto bench=std::make_unique<TestBench>();
+    auto home=std::make_unique<solar::Life>();
+    bench->open(base,solar::Policy::Self,*home,false,0,2,0,1);
+    for(std::string_view key:{"sf3000mixacplus","sf4000mixpro","sf4000mixacplus","sf2400ac",
+        "sf2400ac2","sf2400ac3","sf2400ac4","sbmaxac","streamac5000","sf2400acplus",
+        "streamac5000x2","streamac5000x3"})
+    {
+        const int id=solar::labIndex(key);
+        assert(id>=solar::labShopFirst);
+        int index=1;
+        while(index<bench->choices() && bench->option(index)!=solar::deviceCount+id) ++index;
+        assert(index<bench->choices() && bench->choose(1,index));
+        const auto& b=bench->setup(1);
+        const auto* f=ls::fact(key);
+        const auto* draw=idle::find(key);
+        const auto* cycle=sc::find(key);
+        const auto p=sc::forBuild(b);
+        assert(f && draw && cycle && ls::storageId(b)==key && f->id==key && draw->id==key);
+        assert(near(b.storage(),f->nominalWh,.5) && p.count==1 && p.device[0]==cycle);
+        assert(near(p.awakeW,draw->awakeW) && near(p.awakeGridW,draw->gridW()) && near(p.restW,draw->restW));
+        assert(near(cycle->ac*100.,f->acTripPct,1.e-5));
+        const auto test=TestBench::measuredCycle(b);
+        assert(test.calibrated && near(test.roundTrip,p.path==sc::Path::DirectPV?cycle->pv:cycle->ac));
+        const auto sheet=ls::sheet(b,800,bench->acMaximum(1),test.roundTrip,-5.);
+        assert(near(sheet.cells[12].a,b.storage()*.001) && sheet.cells[14].known==(f->floorPct>=0.f));
+        assert(near(sheet.cells[19].a,cycle->ac*100.) && near(sheet.cells[20].a,cycle->low*100.));
+        assert(sheet.cells[28].known && sheet.cells[28].a>0. && near(sheet.cells[44].a,p.awakeGridW));
+        assert(near(sheet.cells[45].a,p.awakeBatteryW()) && near(sheet.cells[46].a,p.awakeBatteryW()*2400./b.storage()));
+        if(idle::trialBase(key)=="sf2400ac")
+        {
+            const int extra=idle::additionalAB3000X(key);
+            assert(cycle==sc::find("sf2400ac") && p.path==sc::Path::AC);
+            assert(b.storage()==2880.*(1+extra) && near(p.awakeW,3.6+.6*extra));
+            assert(sheet.cells[18].known && sheet.cells[18].a==2400.);
+            const auto hot=sc::singleClimate(key,p.path,52.,2400.,2400.);
+            assert(hot.chargeW==0. && hot.dischargeW>0.);
+        }
+    }
+    assert(!ls::fact("sf2400ac5") && !sc::find("sf2400ac5"));
+    std::puts("PASS 12 storage presets: nominal capacity, standby, temperature and cycle data");
 }
 void hiBattery()
 {
@@ -178,7 +240,47 @@ void hiBattery()
     b.pack=3; // A mismatched pack does not raise either battery limit.
     assert(b.storageChargeW()==2000. && b.storageDischargeW()==2000.);
     b.unit=6; // HB-4020-AC is a different product with a paired microinverter.
-    assert(!b.hiBatteryX() && b.acLimitW()==800.);
+    assert(!b.hiBatteryX() && b.hiBatteryAC() && b.acLimitW()==800.);
+    b.count=2;
+    b.resetPose();
+    for(int n=0;n<=3;++n)
+    {
+        b.pack=n?4:-1;
+        b.packs=n;
+        const int converter=n?2500:2000;
+        home->begin(b,Policy::Self,2027,6,1,13.);
+        bench->open(b,Policy::Self,*home,false,0,2,0,1);
+        assert(bench->acMaximum(0)==2500 && !bench->requestAC(0,2600));
+        assert(bench->requestAC(0,2500) && bench->live(0).gridBatteryW()==800.);
+        assert(bench->signAC(0,2500) && bench->live(0).gridBatteryW()==converter);
+        const auto spec=bench->setup(0).spec();
+        assert(spec.acLimitW==800. && spec.busLimitW()==2500. && spec.batteryLimitW==converter);
+        assert(spec.acChargeW==converter && !spec.dcChargeW && spec.backupLimitW==converter);
+        assert(b.acLimitW()==800. && home->gridBatteryW()==800.);
+        assert(bench->requestAC(0,800) && bench->live(0).gridBatteryW()==800.);
+    }
+    b.unit=0;
+    b.pack=-1;
+    b.packs=0;
+    home->begin(b,Policy::Self,2027,6,1,13.);
+    bench->open(b,Policy::Self,*home,false,0,2,0,1);
+    for(const std::string_view key:{"hb1920ac","sf1600acplus"})
+    {
+        const int port=key=="hb1920ac"?2000:1600;
+        const int converter=key=="hb1920ac"?1000:1600;
+        int index=1;
+        while(index<bench->choices() && bench->option(index)!=deviceCount+labIndex(key)) ++index;
+        assert(index<bench->choices() && bench->choose(1,index));
+        assert(bench->acMaximum(1)==port && !bench->requestAC(1,port+100));
+        assert(bench->requestAC(1,port) && bench->live(1).gridBatteryW()==800.);
+        assert(bench->signAC(1,port) && bench->live(1).gridBatteryW()==converter);
+        const auto spec=bench->setup(1).spec();
+        assert(spec.acLimitW==800. && spec.busLimitW()==port && spec.batteryLimitW==converter);
+        assert(spec.acChargeW==converter && !spec.dcChargeW);
+        const auto chart=ls::sheet(bench->setup(1),port,port);
+        assert(chart.cells[9].a==port && chart.cells[16].a==converter);
+    }
+    std::puts("PASS HB-4020-AC, HB-1920-AC-SV, SF1600 AC+ protection and signed port/converter limits");
 }
 void years()
 {
@@ -232,6 +334,7 @@ int main()
 {
     tables();
     sheets();
+    storagePresets();
     hiBattery();
     years();
     std::puts("PASS: data sheet lines, storage fade, standby and module degradation");

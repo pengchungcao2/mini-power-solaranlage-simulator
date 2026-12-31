@@ -8,12 +8,16 @@
             Block(-4.,0.,21.,197.,159.,23.,Timber);
             Block(99.,0.,53.,9.,159.,99.,Oak);
             for(int K=0;K<11;++K) Block(93.,-70.+14.*K,67.,6.,12.8,63.,Forest);
-            Block(-3.,0.,39.,196.,154.,19.,White);
-            Block(-32.,0.,49.,140.,157.,12.,Upper?0xa9bbc0:Sage);
+            Block(-3.,0.,39.,196.,154.,19.,IvoryCloth);
+            const int Quilt=Upper?0xa9bbc0:Sage;
+            // Keep the soft edges inside the same 157 cm footprint as the quilt.
+            Block(-32.,0.,49.,140.,145.,12.,Quilt);
+            for(double S:{-1.,1.})
+                Beam(At(-101.5,72.5*S,49.),At(37.5,72.5*S,49.),12.,Quilt,true);
             Block(30.,0.,55.,24.,156.,6.,Linen);
             for(double S:{-1.,1.})
             {
-                Part(At(65.,39.*S,56.),FVector(44.,72.,18.),Porcelain,
+                Part(At(65.,39.*S,56.),FVector(44.,72.,18.),IvoryCloth,
                      Turn*FRotator(-9.,S*2.,0.).Quaternion(),2);
                 Part(At(46.,39.*S,61.),FVector(19.,48.,19.),S>0.?Clay:Oat,
                      Turn*FRotator(-3.,S*5.,0.).Quaternion(),2);

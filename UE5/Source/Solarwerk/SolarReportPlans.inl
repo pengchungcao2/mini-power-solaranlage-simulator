@@ -154,6 +154,8 @@ Text material(const Build& b,Site site)
     return result+to_string(count*2)+" Ballastträger, "+to_string(count*4)+" Ballastplatten";
 }
 
+#include "SolarReportCad.inl"
+
 void Book::planning()
 {
     const auto h=b.house();
@@ -168,6 +170,7 @@ void Book::planning()
     for(auto f:{Face::Roof,Face::Rear,Face::Ground,Face::Facade,Face::Terrace})
         if(!obstructions(b,f).empty() && std::none_of(targets.begin(),targets.end(),
             [f](auto s){return s.first==f;})) targets.emplace_back(f,Site::Park);
+    int cadSheet=0;
     for(const auto& [f,site]:targets)
     {
         const bool front=f==Face::Facade || f==Face::Terrace || site==Site::Fence;
@@ -301,7 +304,9 @@ void Book::planning()
         auto& end=pages.back();
         end.text(38,755,"Die Maße beziehen sich auf die Planungsfläche. Objektpositionen ab deren linker oberer Ecke. Kein Maßstab für den Ausdruck.",9,519,slate);
         end.text(38,772,"Die Fuge ist ein Planwert. Die Belegung zählt die projizierte Modulfläche. Statik und Abstände vor Ort prüfen lassen.",9,519,slate);
+        if(n) cad::pv(*this,view,f,site,"BP-PV-"+pad(++cadSheet),obstacles);
     }
+    cad::rooms(*this);
 }
 
 struct LeadGroup
@@ -720,7 +725,7 @@ void Book::outlook()
     const double captured=withoutDC?std::max(0.,sim->total.pv-withoutDC->total.pv):0.;
     const double clipped=std::max(0.,sun.aboveAC-captured);
     const double adjustedBeforeAC=sim->total.pv+clipped;
-    // The bundled loss is replaced by the unit's own conversion on some inverters.
+    // System loss combines non-inverter field losses with inverter conversion.
     const auto loss=[](double conversion)
     {
         const double pct=100.*(1.-conversion);
@@ -729,8 +734,8 @@ void Book::outlook()
     Text lossText=loss(spec.conversion);
     if(spec.balcony && spec.balcony->conversion!=spec.conversion)
         lossText+=" / "+loss(spec.balcony->conversion);
-    p.text(38,724,"PV-Faktor    "+num(energy::yieldFactor,3)+"    /    Vor AC-Limit    "+energyValue(adjustedBeforeAC)+
-        "    /    Abgeregelt    "+energyValue(clipped)+"    /    Systemverlust    "+lossText,9.5,519,slate);
+    p.text(38,724,"PV-Faktor "+num(energy::yieldFactor,3)+"  /  Basis "+num(efficiency::otherFactor,4)+" × EU  /  Vor AC-Limit "+energyValue(adjustedBeforeAC)+
+        "  /  Abgeregelt "+energyValue(clipped)+"  /  Systemverlust    "+lossText,8.5,519,slate);
     p.text(38,741,"Mit Verschattung, Nutzungsplänen und Ladeständen, ohne neue Störungen. Anfangs- und Endmonat ggf. anteilig.",9.5,519,slate);
     p.text(38,758,"Eigenstrom umfasst direkten Verbrauch und Entladung. Abgabe bezeichnet die Einspeisung ohne Vergütung.",9.5,519,slate);
     p.text(38,775,withoutDC?

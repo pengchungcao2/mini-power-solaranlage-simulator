@@ -90,6 +90,12 @@ void ASolarHUD::ACLimitPanel(const ASolarPawn& PlayerView)
     const auto& Test=PlayerView.TestBench;
     const int Col=PlayerView.ACLane,Stage=PlayerView.ACStage,Value=PlayerView.ACDraft,MaxW=Test.acMaximum(Col);
     const bool Elevated=Value>solar::TestBench::acStandard,Done=Stage==2;
+    const auto& TrialBuild=Test.setup(Col);
+    const auto* TrialModel=TrialBuild.labModel();
+    const bool HoymilesApproval=TrialBuild.hiBatteryX() || TrialBuild.hiBatteryAC() ||
+        (TrialModel && (std::string_view(TrialModel->key)=="hb1920ac" || std::string_view(TrialModel->key)=="msa2"));
+    const TCHAR* ApprovalNote=HoymilesApproval?TEXT("Über 800 W nur mit Festanschluss und Freigabe von Hoymiles."):
+        TrialBuild.singleE2700()?TEXT("1200 W nur für die Reihe A17C53Z1-20 mit Freigabe."):nullptr;
     const auto Amber=rgb(0xffcb78);
     const auto Key=[&](solarfront::Rect R,const FString& Title,bool Active=false)
     {
@@ -114,8 +120,8 @@ void ASolarHUD::ACLimitPanel(const ASolarPawn& PlayerView)
             TEXT("Die ursprüngliche Anlage bleibt unverändert."),19,Snow,624);
         if(Test.setup(Col).solarbankMaxACStore())
             Label(406,478,TEXT("Max AC   ·   Über 800 W nur am separaten Stromkreis."),18,Soft,624);
-        else if(Test.setup(Col).hiBatteryX())
-            Label(406,478,TEXT("Über 800 W nur mit Festanschluss und Freigabe von Hoymiles."),18,Soft,624);
+        else if(ApprovalNote)
+            Label(406,478,ApprovalNote,18,Soft,624);
         else if(Test.setup(Col).unit==16 && !Test.setup(Col).labModel())
             Label(406,478,TEXT("Spielregel   ·   3.000 W nur mit mindestens einem Zusatzakku."),18,Soft,624);
         else if(Test.signedAC(Col)) Label(406,478,TEXT("Für diese Variante liegt eine Spielfreigabe vor."),18,Soft,624);
@@ -129,7 +135,7 @@ void ASolarHUD::ACLimitPanel(const ASolarPawn& PlayerView)
         Label(406,405,Done?*PlayerView.ACReceipt:Stage==3?TEXT("Datei nicht gespeichert. Keine Freigabe."):
             TEXT("Bis zur Unterschrift bleibt das bisherige Limit aktiv."),19,Done?Mint:Amber,625);
         Label(406,446,TEXT("Nur Simulation. Kein Nachweis für eine echte Installation."),20,Snow,625);
-        Label(406,478,Test.setup(Col).hiBatteryX()?TEXT("Über 800 W nur mit Festanschluss und Freigabe von Hoymiles."):
+        Label(406,478,ApprovalNote?ApprovalNote:
             TEXT("Fachinstallation und Anmeldung sind separat zu klären."),18,Soft,625);
     }
     Key(cancel,Done?TEXT("Zurück"):TEXT("Abbrechen    Esc"));

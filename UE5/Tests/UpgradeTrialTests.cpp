@@ -285,18 +285,20 @@ void dcCapture()
     t.bench.reset();
     t.bench.advance(1.);
     const double oneHour=hourWh-l.load;
+    // Panel readings are AC-equivalent. SB3's measured cycle starts at DC.
+    const double inlet=std::sqrt(.835)/(efficiency::conversion(b).percent*.01);
     for(int j=0;j<2;++j)
     {
         near(t.bench.columns[j].pv,hourWh*.001);
         near(t.bench.columns[j].charge,oneHour*.001);
-        near(t.bench.live(j).stored,oneHour*std::sqrt(.835));
+        near(t.bench.live(j).stored,oneHour*inlet);
         near(t.bench.columns[j].exported,0.);
     }
 
     // Stop capturing DC after exactly 15 minutes. No spill to AC.
     auto almost=l;
     const double quarterCharge=quarterWh-l.load*.25;
-    almost.stored=b.storage()-std::sqrt(.835)*quarterCharge;
+    almost.stored=b.storage()-inlet*quarterCharge;
     almost.advance(b,Policy::Self,1.);
     near(almost.total.pv,(quarterWh+ac*.75)*.001);
     near(almost.total.charge,quarterCharge*.001);
@@ -381,8 +383,9 @@ void berlinExpansion(bool thermal)
         if(!thermal)
         {
             // The input leg is fixed. The output leg changes with demand.
-            assert(std::abs(live.acceptedWh*.001-row.charge*(.843/.931))<1.e-7);
-            assert(std::abs(live.stored*.001-row.charge*(.843/.931)+live.withdrawnWh*.001)<1.e-7);
+            const double inlet=.843/.931/(efficiency::conversion(t.bench.setup(col)).percent*.01);
+            assert(std::abs(live.acceptedWh*.001-row.charge*inlet)<1.e-7);
+            assert(std::abs(live.stored*.001-row.charge*inlet+live.withdrawnWh*.001)<1.e-7);
             assert(row.discharge<=live.withdrawnWh*.001*.931+1.e-7);
             assert(row.discharge>=live.withdrawnWh*.001*(.770*.931/.843)-1.e-7);
         }

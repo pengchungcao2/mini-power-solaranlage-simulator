@@ -13,6 +13,17 @@ struct Landing
     bool pickup=false,offsite=false;
 };
 
+// Cab dimensions in cm. Wiper offsets follow the glass normal, so the
+// rubber lip keeps the same clearance over the whole parked blade.
+struct CabTrim
+{
+    static constexpr double Rake=.165,GlassY=705.,GlassZ=237.,GlassThickness=3.;
+    static constexpr double BladeDiameter=2.2,BladeDepth=(GlassThickness+BladeDiameter)*.5+.2;
+    static constexpr double LampX=87.,LampWidth=30.,SignalX=105.,SignalWidth=5.;
+    static constexpr double RailX=121.,RailWidth=10.,MarkerWidth=2.4;
+    static constexpr double MarkerX=RailX+(RailWidth+MarkerWidth)*.5-.3;
+};
+
 // Local centimetres, positive along the pull direction. The fork top
 // carries the slats until the runners land. Only then can it disengage.
 struct PalletJack
@@ -53,6 +64,13 @@ struct PalletJack
         for(int I=10;I<=16;++I) OverEdge(I*7.,-RibFall(I*7.-3.5,Drop));
         OverEdge(113.5,-5.5*Drop);
         return Height;
+    }
+    // Keep the smooth gait trajectory, lifting only the sole where a real
+    // rib protrudes. A 2 cm contact radius eases the step off each edge.
+    static double SoleBase(double Depth,double Drop)
+    {
+        const double Grade=-RibFall(Depth,Drop)-.4*Drop*std::clamp((Depth-112.)/6.,0.,1.);
+        return std::max(Grade,WheelBase(Depth,2.,Drop));
     }
 };
 

@@ -34,6 +34,7 @@ inline bool crosses(V p,V q,V lo,V hi)
 inline bool solar::Build::legacyACStorePositionOK() const
 {
     if(!hasACStore()) return !acStoreOffset;
+    if(streamACHeads(acStore)>1) return acStorePositionOK();
     if(acStoreOffset< -412 || acStoreOffset>412 || acStoreOffset%103 || !acStoreOffset) return false;
     if(dualHMS() && std::abs(acStoreOffset-stationOffset(1,true))<98.) return false;
     const auto at=acStoreAnchor();
@@ -48,13 +49,24 @@ inline bool solar::Build::acStorePositionOK() const
     if(!hasACStore()) return !acStoreOffset;
     if((sharedStore!=acStore && !acceptsACStore(unit,acStore)) || count<1 || count>energy::maxPanels || items<0 || items>capacity ||
        acStoreOffset< -slots*acrack::pitch || acStoreOffset>slots*acrack::pitch || acStoreOffset%acrack::pitch || !acStoreOffset) return false;
-    if(dualHMS() && std::abs(acStoreOffset-stationOffset(1))<98.) return false;
+    const int heads=std::max(1,streamACHeads(acStore));
     const auto at=acStoreAnchor();
-    if(at.face==Face::Ground && hasPlanters())
-        for(double row:planter::rows) if(planter::hits(at,row,33.,52.)) return false;
-    if(!equipmentFits(at,acTower)) return false;
-    const double side=solarbankMaxACStore()?maxHalfWidth:halfWidth;
-    const double height=solarbankMaxACStore()?std::max(postTop,top+maxbank::height(true,packs)):postTop;
+    // A Gateway uses separate level towers, never an inclined stack.
+    if(heads>1 && std::abs(inclination(at.face))>1.e-6) return false;
+    for(int i=0;i<heads;++i)
+    {
+        const double offset=(i-.5*(heads-1))*55.;
+        if(heads>1 && std::abs(acStoreOffset+offset)<98.) return false;
+        if(dualHMS() && std::abs(acStoreOffset+offset-stationOffset(1))<98.) return false;
+        auto slot=at;
+        slot.v+=offset;
+        if(slot.face==Face::Ground && hasPlanters())
+            for(double row:planter::rows) if(planter::hits(slot,row,33.,52.)) return false;
+        if(!equipmentFits(slot,acTower)) return false;
+    }
+    const double side=heads>1?31.+27.5*(heads-1):solarbankMaxACStore()?maxHalfWidth:halfWidth;
+    const double height=solarbankMaxACStore()?std::max(postTop,top+maxbank::height(true,packs)):
+        packs || acStore>=4?equipmentHeight(acTower):postTop;
 
     const auto origin=acAt(0.,0.,0.);
     const auto forward=acAt(1.,0.,0.)-origin;

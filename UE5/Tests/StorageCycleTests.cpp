@@ -116,7 +116,9 @@ void testStorageCatalogue()
         equal(point.chargeW,800.);
         equal(point.inLeg*point.outLeg,.9025);
     }
-    const char* names[]={"streamac5000","sf2400ac","sf2400acplus","sbmaxac"};
+    constexpr const char* names[]={"streamac5000","sf2400ac","sf2400acplus","sbmaxac",
+                                  "sf3000mixacplus","sf4000mixacplus","streamac5000x2","streamac5000x3"};
+    static_assert(std::size(names)==acStoreCount);
     for(int id=0;id<acStoreCount;++id)
     {
         Build b{Site::Flat,1,1,4};

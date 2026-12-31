@@ -120,8 +120,26 @@ inline Draft plan(const Game& g,const Choice& c,const Life* home=nullptr)
         q.acStoreOffset=next.sharedOffset;
         if(ac)
         {
-            q.priceCents+=acStores[c.store].cents;
-            q.grams+=acStores[c.store].grams;
+            const int prior=streamACHeads(b.sharedStore),target=streamACHeads(c.store);
+            if(prior && target && target<prior) return {{},Error::Invalid};
+            if(target>1)
+            {
+                // Shared AC storage uses the same incremental hardware as
+                // the dedicated AC rack. Quantity here counts balcony panels.
+                q.priceCents+=(target-prior)*acStores[0].cents;
+                q.grams+=(target-prior)*acStores[0].grams;
+                if(prior<2)
+                {
+                    q.dockCents=interconnects[1].cents;
+                    q.priceCents+=q.dockCents;
+                    q.grams+=interconnects[1].grams;
+                }
+            }
+            else
+            {
+                q.priceCents+=acStores[c.store].cents;
+                q.grams+=acStores[c.store].grams;
+            }
             auto r=rack(next);
             q.cableCents+=r.acStoreLead(r.outletAnchor()).cents;
         }

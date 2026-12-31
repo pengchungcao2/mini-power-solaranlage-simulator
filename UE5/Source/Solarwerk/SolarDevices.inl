@@ -6,8 +6,7 @@ static double UpgradePitch(int Pack)
 }
 static double UpgradeStack(const solar::Build& B,int Station)
 {
-    if(B.hasACStore()) return 0.; // the new stack is on its own AC rack
-    return UpgradePitch(B.stationPack(Station))*B.stationPacks(Station);
+    return solar::routing::pvStackRise(B,Station);
 }
 static double UpgradePackX(int Unit,int Pack)
 {
@@ -168,13 +167,38 @@ void UpgradeModule(FVector Bottom,FQuat Q,int Pack,bool On,bool Exposed=false)
         SolarMaxPack(Bottom,Q,On,Exposed);
         return;
     }
+    if(Pack==solar::venusDPack){
+        // MST-E2.5ST-D, 480 x 320 x 202 mm. The tongue nests in the
+        // next case, and the same recessed handles appear on each tier.
+        auto At=[&](double X,double Y,double Z){return Bottom+Q.RotateVector({X,Y,Z});};
+        const FQuat& Rot=Q;
+        #include "SolarEnclosureParts.inl"
+        (void)Cap;
+        Case(0.,0.,H*.5,32.,48.,H-.38,1.14,0x55575c);
+        Block(0.,0.,.11,30.,46.,.22,0x111318);
+        Block(0.,0.,H-.11,30.,46.,.22,0x111318);
+        for(double K:{-1.,1.}){
+            Block(0.,K*24.,H*.6,12.,.24,2.4,Iron);
+            Block(0.,K*24.15,H*.6,10.,.15,1.65,0x111318);
+        }
+        if(Exposed){
+            Block(6.,0.,H+.13,7.8,11.,.26,0x35383e);
+            Block(6.,0.,H+.29,4.4,7.8,.12,0x111318);
+            for(double K:{-1.,1.})Block(6.,K*2.35,H+.41,2.,.67,.12,0x9ea0a6);
+        }
+        return;
+    }
+    if(Pack==9){
+        ACStoreUnit(1,Bottom,Q,On,0,true);
+        return;
+    }
     if(Pack==5){
         StreamShell(Bottom+Q.RotateVector({3.55,0.,0.}),Q,true);
         return;
     }
     const bool HB=Pack==4, AB=Pack==3, BP=Pack==1 || Pack==2;
     const double W=HB?52.:AB?39.2:BP?46.:45.3,D=HB?19.9:AB?26.6:Pack==1?23.3:25.4;
-    const int Tone=HB?0xb4bdc6:AB?0xabadb1:Pack==2?0x71777d:0x626568;
+    const int Tone=HB?0xb4bdc6:AB?0xa8aab0:Pack==2?0x71777d:(Pack==0 || Pack==1)?0x62656a:0x626568;
     auto At=[&](double X,double Y,double Z){return Bottom+Q.RotateVector(FVector(X,Y,Z));};
     auto Plate=[&](double X,double Y,double Z,double A,double L,double C,int Ink){
         Part(At(X,Y,Z),{A,L,C},Ink,Q);
@@ -400,6 +424,15 @@ void Equipment(const solar::Game& G,bool Preview,const FUpgradeSample* Sample=nu
         Stage>=solar::UpgradePhase::Isolate && Stage<solar::UpgradePhase::Done;
     if(!Sample && G.cfg.hasACStore() && !ServicingAC) ACStoreInstalled(G.cfg,Preview || G.live());
 }
+// Enclosure centres relative to the trial stand. Keep the cabinet and
+// the corresponding plug in front of the rack and DC service rail.
+static constexpr double StackBenchX=-1.6;
+static double MixBenchX(const solar::Build& B)
+{
+    // The existing indoor PV riser approaches from x = -28 cm. Keep the
+    // complete rear face of the test cabinet in front of that riser.
+    return solar::Build::indoor(B.unitAnchor().face)?-42.5:-18.;
+}
 void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FUpgradeSample* Sample,
                 int MountedStation=0,bool TrialSource=false)
 {
@@ -422,14 +455,18 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
     const bool Map0=solar::mapSeries::has(Id);
     const bool Sun=Id==20 || Id==21 || Map0;
     const bool NEP=Id==solar::bdm600x;
-    const bool Hybrid=Sun || (Id>=8 && Id<16), Micro=Id<2 || Id==6 || Id==17 || NEP;
+    const bool SingleHMS=Id==solar::hms400;
+    using FOneHMS=solar::routing::HMSOne;
+    const bool Hybrid=Sun || (Id>=8 && Id<16), Micro=Id<2 || Id==6 || Id==17 || NEP || SingleHMS;
     const bool Solix=Id==2 || Id==4 || solar::Sun500::supports(Id) || Id==solar::Flow2400::id;
     const bool Ready=Preview || (G && (G->cablePending() || G->step>=solar::Step::Link));
     const bool ShowPack=HasPack && (Preview || (G && G->step>=solar::Step::Unit));
     // A replacement may be shown in a carton before the live system
     // switches over. Its socket count belongs to the new enclosure.
-    const int Channels=Micro?(Id==0 || NEP?2:4):Solix || Id==16?4:B.strings();
-    constexpr int Carbon=0x1e2025, Seal=0x111318, Screen=0x101a22, Silver=0x9ea0a6,
+    const int Channels=SingleHMS?1:Micro?(Id==0 || NEP?2:4):Solix || Id==16?4:B.strings();
+    // The smoked display uses the same glass as the Mix display.
+    // 0x101a22 belongs to the coarse PV laminate on the solar fields.
+    constexpr int Carbon=0x1e2025, Seal=0x111318, Screen=0x101217, Silver=0x9ea0a6,
         Steel=0x67696e, SlateGrey=0x55575c, Ice=0x59d5ff, Pearl=0xdedfdc, CableGrey=0x22262b;
     const bool Powered=Sample?Sample->Powered:Preview || (G && G->live());
     if(Id==solar::solarbankMaxUnit){
@@ -477,44 +514,26 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         return;
     }
     const int Light=Powered?Ice:0x426375;
-    const double Plinth=Hybrid?3.:Id==6?3.5:Id==7 || Id==16?8.:Id==4 || Id==5 || solar::Sun500::supports(Id)?14.:18.;
-    const double FootZ=HasPack?Plinth+(Id==16?0.:1.65):NEP?37.1:Id==0?36.6:34.7;
+    // The E1600 keeps its low shelf under the original HMS lead. Changing
+    // the electrical source must not lift the lid through the two MC4s.
+    const bool SB1Trial=!Sample && !TrialSource && B.labModel() && std::string_view(B.labModel()->key)=="sb1";
+    const double Plinth=SB1Trial?8.:Hybrid?3.:Id==6?3.5:Id==7 || Id==16?8.:Id==4 || Id==5 || solar::Sun500::supports(Id)?14.:18.;
+    const double FootZ=HasPack?Plinth+(Id==16?0.:1.65):SingleHMS?FOneHMS::centre-FOneHMS::height*.5:
+        NEP?37.1:Id==0?36.6:34.7;
     const int RailStation=Sample?Sample->Station:MountedStation;
     const bool RemoteRack=B.multiPV() && RailStation>0 && !InCarton;
-    const double Lift=(!Sample || RemoteRack) && HasPack && !Hybrid && ShowPack?UpgradeStack(B,RailStation):0.;
+    const double Lift=(!Sample || RemoteRack) && HasPack && !TrialCabinet && !Hybrid && ShowPack?UpgradeStack(B,RailStation):0.;
     const double Offset=TrialCabinet?solar::trialac::offset(B):RemoteRack || MountedStation?B.stationOffset(RailStation):0.;
     bool DrawingRail=false;
+    const bool DualMS=TrialCabinet && B.pack==solar::msa2Peer && B.packs==1;
+    double CabinetY=0.;
     double Shift=0.;
     auto At=[&](double X,double Y,double Z){
         if(DrawingRail) return P(B.unitAt(X,Offset+Y,Z+Lift));
         if(Sample) return Sample->Bottom+Rot.RotateVector(FVector(X,Y,Z-FootZ));
-        return P(B.unitAt(X,Offset+Y,Z+Shift));
+        return P(B.unitAt(X,Offset+Y+CabinetY,Z+Shift));
     };
-    auto Block=[&](double X,double Y,double Z,double D,double W,double H,int Tone){
-        Part(At(X,Y,Z),FVector(D,W,H),Tone,Rot);
-    };
-    auto Disk=[&](double X,double Y,double Z,double D,double Diam,int Tone){
-        Beam(At(X,Y,Z),At(X-D,Y,Z),Diam,Tone,true);
-    };
-    auto Cap=[&](double X,double Y,double Z,double D,double W,double H,double Radius,int Tone){
-        // Extruded round-corner fascia. Slight recesses prevent coplanar lids.
-        Block(X,Y,Z,D,W-2.*Radius,H,Tone);
-        Block(X,Y,Z,D-.035,W,H-2.*Radius,Tone);
-        for(double S:{-1.,1.}) for(double J:{-1.,1.})
-            Disk(X+D*.5-.025,Y+S*(W*.5-Radius),Z+J*(H*.5-Radius),D-.05,Radius*2.,Tone);
-    };
-    auto Case=[&](double X,double Y,double Z,double D,double W,double H,double Radius,int Tone){
-        const double A=D*.5-Radius,C=W*.5-Radius,E=H*.5-Radius;
-        Block(X,Y,Z,D,2.*C,2.*E,Tone);
-        Block(X,Y,Z,2.*A,W,2.*E,Tone);
-        Block(X,Y,Z,2.*A,2.*C,H,Tone);
-        for(double S:{-1.,1.})for(double J:{-1.,1.}){
-            Beam(At(X-A,Y+S*C,Z+J*E),At(X+A,Y+S*C,Z+J*E),2.*Radius,Tone,true);
-            Beam(At(X+S*A,Y-C,Z+J*E),At(X+S*A,Y+C,Z+J*E),2.*Radius,Tone,true);
-            Beam(At(X+S*A,Y+J*C,Z-E),At(X+S*A,Y+J*C,Z+E),2.*Radius,Tone,true);
-            for(double K:{-1.,1.})Ellipsoid(At(X+S*A,Y+J*C,Z+K*E),FVector(2.*Radius),Tone);
-        }
-    };
+    #include "SolarEnclosureParts.inl"
     auto Cord=[&](FVector Start,FVector C1,FVector C2,FVector End,double Size,int Count=8,int Tone=0){
         FVector Prev=Start;
         for(int K=1;K<=Count;K++){
@@ -639,7 +658,8 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
     }
     if(Lift>0.){
         for(int I=0;I<B.packs;++I)
-            UpgradeModule(At(UpgradePackX(Id,B.pack),0.,FootZ+I*UpgradePitch(B.pack)),Rot,B.pack,Ready);
+            UpgradeModule(At(B.pack==solar::venusDPack?-4.:UpgradePackX(Id,B.pack),0.,
+                (B.pack==solar::venusDPack?Plinth:FootZ)+I*UpgradePitch(B.pack)),Rot,B.pack,Ready);
         Shift=Lift;
     }
     if(Hybrid || Micro){
@@ -746,8 +766,21 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             Part(At(X,Y,Z),{.23,Width,Height*std::hypot(1.,Slope)},Tone,
                 Rot*FQuat(FVector::RightVector,FMath::Atan(Slope)));
         };
-        if(TrialCabinet && Ready)TrialACLead(B,*TrialModel,Plinth,Offset);
-        #include "SolarLabCabinets.inl"
+        // The second MS-A2 is a complete cabinet on its own feet. Share a
+        // wide bench while keeping the microinverter and grid lead in place.
+        if(DualMS && G){
+            for(double K:{-1.,1.}){
+                Block(-1.5,K*42.,Plinth-.42,36.,28.,.84,Zinc);
+                Block(0.,K*47.,(Plinth-.84+1.02)*.5,26.,2.8,Plinth-.84-1.02,Iron);
+                Block(0.,K*47.,.51,30.,4.,1.02,Rubber);
+            }
+        }
+        if(TrialCabinet && Ready)TrialACLead(B,*TrialModel,Plinth,Offset-(DualMS?29.:0.));
+        for(int Cabinet=0;Cabinet<(DualMS?2:1);++Cabinet)
+        {
+            CabinetY=DualMS?(Cabinet?29.:-29.):0.;
+            #include "SolarLabCabinets.inl"
+        }
         if(IsTrial("indevolt3000pro"))
         {
             // SolidFlex main unit: four staggered DC pairs on the left,
@@ -933,21 +966,15 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             const bool Neo=IsTrial("neo800mx"), EZ=IsTrial("ez1m"), Stream800=IsTrial("streammicro");
             if(!Deye && !Neo && !EZ && !Stream800 && !IsTrial("evt800b"))return;
             #include "SolarTrialMicro.inl"
-            if(EZ || Deye || Neo || Stream800){
+            if(EZ || Deye || Neo){
                 // Q0, NEO and EZ1 have downward DC pairs. The Q0 AC
                 // tail descends from the relay, not from the silver case.
-                const double Centre=Deye?3.425:0.,Base=44.-(Neo?20.9:EZ?17.7:Stream800?TH-2.:TH)*.5;
+                const double Centre=Deye?3.425:0.,Base=44.-(Neo?20.9:EZ?17.7:TH)*.5;
                 for(double S:{-1.,1.})for(double K:{-1.,1.}){
                     const double Y=Centre+S*(Deye?7.2:Neo?7.9:4.4)+K*(Deye?1.05:Neo?1.6:1.3);
                     Beam(At(13.,Y,Base+.12),At(13.,Y,Base-1.36),1.78,Seal,true);
                     Beam(At(13.,Y,Base-1.34),At(13.,Y,Base-3.37),1.32,Carbon,true);
                     Beam(At(13.,Y,Base-3.37),At(13.,Y,Base-3.52),.82,K>0.?Steel:Iron,true);
-                }
-                if(Stream800){
-                    Beam(At(13.,-9.25,Base+.24),At(13.,-9.25,Base-.14),.66,Light,true);
-                    Beam(At(13.,9.1,Base+.16),At(13.,9.1,Base-2.67),2.71,Seal,true);
-                    Beam(At(13.,9.1,Base-2.67),At(13.,9.1,Base-3.1),2.09,Steel,true);
-                    return;
                 }
                 Beam(At(13.,Centre,Base+.12),At(13.,Centre,Base-3.88),1.28,Seal,true);
                 if(Deye){
@@ -1341,13 +1368,13 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         const double Depth=Four?30.5:25.4, Rear=Front+Depth, EdgeX=Front+1.52;
         const double Belt=Base+H*(Four?.764:.571), Left=Belt-(Four?0.:1.26), Right=Belt+(Four?0.:1.26);
         const double Upper=Top-Right,Lower=Left-Base;
-        const int UpperTone=Four?0x0d1118:0x8c8d92,LowerTone=Four?0x797b80:0x494b50;
+        const int UpperTone=Four?0x0d1118:0x8c8d91,LowerTone=Four?0x797b80:0x494b50;
         Block((EdgeX+Rear)*.5,0.,Base+H*.5,Rear-EdgeX,45.3,H,Steel);
         // Low-profile rear sink, finger wells under the top rails and rubber
         // end stops. The scallop stays dark when viewed from above.
         for(int J=-10;J<=10;J++)Block(Rear-.21,J*1.94,Base+H*.5,1.1,.51,H-.59,Carbon);
         Block((EdgeX+Rear)*.5,0.,Top+.035,Rear-EdgeX-.1,36.98,.08,Carbon);
-        Block((EdgeX+Rear)*.5,0.,Top+.10,Rear-EdgeX-.67,36.31,.11,Four?0x606268:Steel);
+        Block((EdgeX+Rear)*.5,0.,Top+.10,Rear-EdgeX-.67,36.31,.11,0x75797f);
         Block(EdgeX+.38,0.,Base+.32,.94,44.1,.59,Carbon);
         Block(EdgeX+.55,0.,Top-.061,1.13,44.04,.24,Steel);
         for(double S:{-1.,1.}){
@@ -1389,7 +1416,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
                 const double A=Left-Lower*U, End=Right+Upper*U;
                 Plane(Base,A,Y,StripWidth,LowerTone,false);
                 Plane(End,Top,Y,StripWidth,UpperTone,true);
-                Part(At(Front+1.52*U,Y,(A+End)*.5),{.29,FoldWidth,End-A+.061},Four?SlateGrey:Steel,
+                Part(At(Front+1.52*U,Y,(A+End)*.5),{.29,FoldWidth,End-A+.061},0x6b6d72,
                     Rot*FQuat(FVector::UpVector,-S*FMath::Atan(1.52/6.5)));
             }
             for(bool Above:{false,true}){
@@ -1492,7 +1519,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         // ZDA2503. The 392.7 mm width includes the rails, as in the
         // comparison model. Bare casting and terminal offsets are estimates.
         const double JointZ=Base+17.31,Half=17.75;
-        Case(-1.,0.,Base+8.65,23.63,2.*Half,17.3,1.04,Silver);
+        Case(-1.,0.,Base+8.65,23.63,2.*Half,17.3,1.04,0x9fa1a8);
         Block(-12.82,0.,Base+11.8,.12,33.41,.19,Steel);
         Mark("SOLARFLOW",-12.92,0.,Base+3.09,.77,0.,White);
         for(double S:{-1.,1.}){
@@ -1507,7 +1534,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         Beam(At(-1.,11.91,Base+.12),At(-1.,11.91,Base-.07),3.7,Seal,true);
         if(!Ready)return;
         Case(-1.,0.,JointZ+4.25,23.63,2.*Half,8.48,1.,0xb7b9be);
-        Case(-1.,0.,JointZ+8.5,23.7,35.9,1.11,.53,Silver);
+        Case(-1.,0.,JointZ+8.5,23.7,35.9,1.11,.53,0xbcbec4);
         Block(-1.,0.,JointZ+.14,23.8,36.4,.64,Steel);
         Cap(-12.91,0.,JointZ+4.2,.48,10.5,2.98,1.46,Screen);
         for(int J=0;J<5;J++)Block(-13.19,-1.7+.85*J,JointZ+4.2,.08,.51,.81,Light);
@@ -1728,21 +1755,60 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         }
         return;
     }
-    // HMS-800-2WB, HMS-1600-4WB and HMS-2000-4WB. The bridge above is an
-    // actual opening with slotted ears, visible from both sides of the rack.
-    const bool Quad=Id!=0;
+    // The 1T has one open mounting slot, a Sub-1G antenna and one PV pair.
+    // The case and the wired terminals share a datum.
+    const bool Quad=Id!=0 && !SingleHMS;
     // HiFlow Pro 4WB and 2WB. The folded bracket rises above the rated
     // lid and ribs. Both the bracket and the leads project from the case.
-    const double Width=Quad?33.1:26.1, Depth=Quad?3.18:2.49;
+    const double Width=SingleHMS?FOneHMS::width:Quad?33.1:26.1;
+    const double Depth=SingleHMS?FOneHMS::depth:Quad?3.18:2.49;
     // Both 4WB variants share a 218 mm case. The AC bundle sits above
     // the storage lid. HMSTail stays on its original datum.
-    const double Height=Quad?21.8:18.;
-    const double Z0=Id==6?53.6:43.7, Top=Z0+Height*.5, Side=Width*.5;
+    const double Height=SingleHMS?FOneHMS::height:Quad?21.8:18.;
+    const double Z0=SingleHMS?FOneHMS::centre:Id==6?53.6:43.7, Top=Z0+Height*.5, Side=Width*.5;
     const double Front=-3.-Depth*.5, Back=-3.+Depth*.5;
     // Both HiFlow Pro drawings §3.2 give the hanger rise separately.
     // The Wi-Fi stub is on the left of the 4WB and right of the 2WB
     // when the AC lead is on the right. Bluetooth is on the left of both.
     const double Rise=Quad?4.298:4.5,Slot=Quad?7.323:7.6,HalfBar=Quad?10.84:10.498;
+    if(SingleHMS){
+        // HMS-400-1T V202402, p.1. The visible side is a plain silver
+        // cover. The status lens sits in the black fins on the reverse.
+        // https://www.hoymiles.com/uploadfile/1/202506/58fe515e9a.pdf
+        Cap(-3.17,0.,Z0,Depth-.86,Width-.12,Height-.12,.78,Carbon);
+        // Exposed stamped edge and satin-painted lid use separate surface finishes.
+        Cap(Front+.24,0.,Z0,.22,Width,Height,.79,0x8e9697);
+        Cap(Front+.137,0.,Z0,.147,Width-.13,Height-.13,.74,0xc4c8ca);
+        for(int I=-10;I<=10;++I){
+            const double Z=Z0+I*.818;
+            if(I==-6 || I==-5){
+                for(double S:{-1.,1.})Block(Back-.31,S*4.29,Z,.62,7.23,.33,Graphite);
+            }else Block(Back-.31,0.,Z,.62,Width-(std::abs(I)==10?1.36:.52),.33,Graphite);
+        }
+        Disk(Back-.04,0.,Z0-.255*Height,.63,1.12,Seal);
+        Disk(Back+.04,0.,Z0-.255*Height,.12,.58,Light);
+        const double Plate=Back-.31;
+        for(double S:{-1.,1.}){
+            if(!Sample)Block((16.59+Back)*.5,S*5.7,Z0,16.61-Back,1.71,2.72,Iron);
+            for(double K:{-1.,0.,1.})Pin(Front+.086,K*(Side-.92),Z0+S*(Height*.5-.47),.51);
+            for(double F:{-.26,.235})Pin(Front+.086,S*(Side-.47),Z0+Height*F,.51);
+            Block(Plate,S*2.9,Top+3.26,.51,4.93,1.34,Carbon);
+            Block(Plate,S*2.77,Top+4.08,.51,4.65,.42,Carbon);
+            Block(Plate-.23,S*4.93,Top+1.52,.62,.44,3.54,Rim);
+        }
+        // An open, stepped dogleg slot in the 108 mm folded tab.
+        Block(Plate,0.,Top-.03,.51,10.8,.89,Carbon);
+        Block(Plate,-3.2,Top+1.51,.51,4.4,2.29,Carbon);
+        Block(Plate,2.625,Top+1.32,.51,5.55,1.93,Carbon);
+        Block(Plate,2.92,Top+2.42,.51,4.95,.36,Carbon);
+        Pin(Plate-.22,-3.,Top+2.98,.65);
+        Disk(Front+.09,-4.72,Z0+.32*Height,.071,1.03,Silver);
+        const double RFZ=Z0-.139*Height;
+        Beam(At(-3.,Side-.12,RFZ),At(-3.,Side+.63,RFZ),1.43,Carbon,true);
+        Beam(At(-3.,Side+.6,RFZ),At(-3.,Side+3.45,RFZ),1.11,Seal,true);
+        Beam(At(-3.,Side+3.44,RFZ),At(-3.,Side+3.58,RFZ),.97,Carbon,true);
+        Beam(At(-3.,-Side+.1,FOneHMS::ac),At(-3.,-Side-1.29,FOneHMS::ac),2.08,Seal,true);
+    }else{
     Cap(-3.,0.,Z0,Depth,Width,Height,.98,Carbon);
     for(double S:{-1.,1.}){
         if(!Sample)Block((16.59+Back)*.5,S*8.15,Z0,16.61-Back,1.71,2.72,Iron);
@@ -1768,10 +1834,14 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             Block(Back+.23,0.,Z0+1.48*J,.22,Width-2.67,.31,0x35373a);
         Disk(Back+.39,-9.83,Z0,.23,.95,Seal);
         Disk(Back+.45,-9.83,Z0,.07,.45,Light);
-        const int Fins=21;
+        const int Fins=26;
         for(int J=0;J<Fins;J++)
-            Block(Front-.14,0.,Z0+(Height-1.43)*(J/(Fins-1.)-.5),.44,
-                  Width-((J==0||J==Fins-1)?2.44:.74),.38,0x2d3034);
+        {
+            const double T=(J+.5)/Fins,Z=Z0+.92*Height*(T-.5);
+            if(T>.348 && T<.87){
+                for(double S:{-1.,1.})Block(Front-.14,S*(Side-1.42),Z,.44,2.38,.36,0x2d3034);
+            }else Block(Front-.14,0.,Z,.44,Width-((J==0||J==Fins-1)?2.44:.74),.36,0x2d3034);
+        }
         for(int J=-9;J<=9;J++)
             Block(-3.+.14,J*1.62,Top-.39,Depth-.38,.46,1.02,0x2d3034);
         for(double S:{-1.,1.})
@@ -1785,10 +1855,6 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         Block(Front-.31,0.,IslandZ,.15,Width-5.3,IslandH,Rim);
         Block(Front-.36,0.,IslandZ,.091,Width-5.82,IslandH-.49,Carbon);
         for(double S:{-1.,1.})Pin(Front-.41,S*(Side-4.1),IslandZ+IslandH*.293,.72);
-        const double LabelZ=Z0+Height*.217;
-        Block(Front-.32,-3.15,LabelZ,.21,12.37,2.58,Rim);
-        Block(Front-.431,-3.15,LabelZ,.044,12.1,2.28,Carbon);
-        Mark(Id==17?"HMS 2000":"HMS 1600",Front-.513,-2.62,LabelZ,1.28,0.,Pearl);
     } else {
         Cap(Front-.08,0.,Z0,.44,Width-.21,Height-.21,.83,0xc4c8ca);
         Block(Front-.31,0.,Z0,.13,Width-2.27,Height-2.29,Zinc);
@@ -1820,6 +1886,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
             for(int J=-1;J<=1;J++)Pin(Front-.31,S*(Side-.55),Z0+J*(Height-2.02)*.45,.63);
         }
     }
+    }
     // Each input ends on a pair of case leads. Unused inputs and samples
     // show the free housings. Only Harness / WorkHands adds a mating pair.
     for(int J=0;J<Channels;++J){
@@ -1827,7 +1894,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
         const double S=Jack.sign();
         const auto Out=Rot.RotateVector(FVector::RightVector)*S;
         for(int K:{-1,1}){
-            const double Z=Z0-Height*(Quad?.358-.144*(J%2):.273)+K*.78;
+            const double Z=(SingleHMS?Jack.level():Z0-Height*(Quad?.358-.144*(J%2):.273))+K*.78;
             const auto End=At(-3.,Jack.face(K)-S*(InCarton?1.95:0.),Jack.z(K)-(InCarton?1.06:0.));
             const auto Tail=End-Out*HMSLength(K>0);
             Beam(At(-3.,S*(Side-.11),Z),At(-3.,S*(Side+1.),Z),1.27,Seal,true);
@@ -1838,7 +1905,7 @@ void DeviceBody(const solar::Build& B,const solar::Game* G,bool Preview,const FU
     // Right-hand AC tail. A stepped Flex-S3 style coupler with a key,
     // seal and strain relief replaces the old solid tapered end.
     // The short AC-bundle bracket lifts its outlet clear of the upper PV pair.
-    const double ACZ=Id==6?57.216:Z0+Height*.335;
+    const double ACZ=SingleHMS?FOneHMS::ac:Id==6?57.216:Z0+Height*.335;
     auto Coupling=[&](double Start,double End,double D,int Tone){
         Beam(At(-3.,Side+Start,ACZ),At(-3.,Side+End,ACZ),D,Tone,true);
     };

@@ -199,7 +199,9 @@ inline bool collisionWithUnit(const Build& b,Face floor,double x,double y,double
 {
     const auto unit=b.unitAnchor();
     if(unit.face!=floor || std::abs(unit.u-b.house().front-x)>=30.+dx) return false;
-    if(std::abs(unit.v-y)<49.+dy || (b.hasACStore() && std::abs(b.acStoreAnchor().v-y)<49.+dy)) return true;
+    if(std::abs(unit.v-y)<49.+dy ||
+       (b.hasACStore() && std::abs(b.acStoreAnchor().v-y)<streamACClearance(b.acStore)+dy) ||
+       (b.sharedStore>=0 && std::abs(unit.v+b.sharedOffset-y)<streamACClearance(b.sharedStore)+dy)) return true;
     const int stations=b.luna()?2:b.stationCount();
     for(int j=1;j<stations;++j)
         if(std::abs(unit.v+b.stationOffset(j)-y)<49.+dy) return true;
@@ -499,7 +501,9 @@ struct FloorSpace
             for(int i=0;i<(b.luna()?2:b.stationCount());++i)
                 occupied.push_back(box(unit.u-b.house().front,unit.v+b.stationOffset(i),32.,51.));
         if(unit.face==floor && b.hasACStore())
-            occupied.push_back(box(unit.u-b.house().front,b.acStoreAnchor().v,32.,51.));
+            occupied.push_back(box(unit.u-b.house().front,b.acStoreAnchor().v,32.,streamACClearance(b.acStore)+2.));
+        if(unit.face==floor && b.sharedStore>=0)
+            occupied.push_back(box(unit.u-b.house().front,unit.v+b.sharedOffset,32.,streamACClearance(b.sharedStore)+2.));
     }
     void add(const RoomDevice& a)
     {

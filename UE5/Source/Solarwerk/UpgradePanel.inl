@@ -44,7 +44,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
     auto name=[](const solar::UpgradeOffer& Q)
     {
         if(Q.addPanel()) return FString(Modules[Q.panel]);
-        if(Q.addAC()) return FString(UTF8_TO_TCHAR(solar::acStores[Q.acStore].name));
+        if(Q.addAC()) return catalog::acTitle(Q);
         return Q.expansion()?FString(UTF8_TO_TCHAR(Q.packName())):FString(Units[Q.unit]);
     };
     auto device=[](int Index) {return FString::Printf(TEXT("Gerät %d"),Index+1);};
@@ -75,7 +75,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
     const auto SensorPrice=solar::meterprice::exchange(O);
     const FString Batteries=FString::Printf(TEXT("%d × "),Added)+catalog::packTitle(O.newPack());
     const FString YPairs=Branches?FString(TEXT("Y-Paare (+/−)   "))+solarbranch::pairs(O.y2,O.y3):FString();
-    const FString Target=O.extendAC()?FString(TEXT("Max AC")):device(O.station);
+    const FString Target=O.extendAC()?FString(catalog::rackTitle(O.acStore)):device(O.station);
     const FString Bridge=Pair?FString(UTF8_TO_TCHAR(O.dockName())):FString();
     const FString Before=PV?wp(O.panels*O.watts):wh(O.beforeWh);
     const FString After=PV?wp((O.panels+O.quantity)*O.watts):wh(O.afterWh);
@@ -142,7 +142,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         auto Preview=B;
         Preview.acStore=O.acStore;
         Preview.acStoreOffset=O.acStoreOffset;
-        if(O.addAC()) { Preview.pack=-1; Preview.packs=0; }
+        if(O.addAC() && !O.streamACUpgrade()) { Preview.pack=-1; Preview.packs=0; }
         if(Added) { Preview.pack=O.newPack(); Preview.packs+=Added; }
         return Preview.acStoreLead(Preview.outletAnchor(),solar::retrofit::owns15(G,true));
     }();
@@ -174,9 +174,10 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         const int Stations=B.stationCount();
         if(!Pawn.UpgradePlan && !Pawn.UpgradeConfirm)
         {
-            const TCHAR* Headings[]={U.swapCatalog && !ACOnly?TEXT("Speicher tauschen"):solar::replaceableHMS(B.unit)?TEXT("Wechselrichter tauschen"):
+            const TCHAR* Headings[]={U.swapCatalog && !ACOnly?TEXT("Speicher tauschen"):
+                solar::streamACHeads(B.acStore)?TEXT("Hauptgerät und Gateway"):solar::replaceableHMS(B.unit)?TEXT("Wechselrichter tauschen"):
                 B.unit==16?TEXT("Hauptgerät und Gateway"):B.unit==2 || B.unit==4?TEXT("Hauptgerät und Dock"):
-                TEXT("Hauptgerät und Verbund"),U.swapCatalog && ACOnly?TEXT("Speicher tauschen"):solar::replaceableHMS(B.unit) || B.dualHMS()?
+                TEXT("Hauptgerät und Verbund"),U.swapCatalog && ACOnly?TEXT("Speicher tauschen"):B.hasACStore()?TEXT("Zusatzakkus"):solar::replaceableHMS(B.unit) || B.dualHMS()?
                 TEXT("AC-Speicher ergänzen"):TEXT("Zusatzakkus"),TEXT("PV-Module   ·   1 bis 8"),TEXT("Tigo   ·   Modul wählen")};
             bool Available[4]={false,false,false,true};
             for(int J=0;J<N;++J) Available[catalog::group(G.upgradeOffer(J))]=true;
@@ -322,8 +323,9 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
         if(O.replacesStorage() && B.hasACStore())
             Label(46,266,FString(Pawn.UpgradeConfirm?TEXT(""):TEXT("Z   ·   "))+
                 UTF8_TO_TCHAR(solar::meterchoice::name(O.meterProfile(),O.proposedMeter())),17,Mint,292);
-        else if(B.solarbankMaxACStore() && B.packs)
-            Label(46,266,FString::Printf(TEXT("Max AC   ·   %d × BP7000"),B.packs),17,Mint,292);
+        else if(B.hasACStore() && B.packs)
+            Label(46,266,FString(catalog::rackTitle(B.acStore))+FString::Printf(TEXT("   ·   %d × "),B.packs+int(B.acStore==1))+
+                catalog::packTitle(B.pack),17,Mint,292);
         else if(B.hasACStore()) Label(46,266,UTF8_TO_TCHAR(solar::acStores[B.acStore].name),17,Mint,292);
         else if(O.commissionsMeter()) Label(46,266,FString(Pawn.UpgradeConfirm?TEXT(""):TEXT("Z   ·   "))+
             UTF8_TO_TCHAR(solar::meterchoice::name(O.meterProfile(),O.proposedMeter())),17,Mint,292);
@@ -361,7 +363,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             const bool Active=!ReviewOnly && J==I;
             Box(R.x,R.y,R.w,R.h,Active?Teal:Sub);
             if(!Pawn.UpgradeConfirm) Hover(R.x,R.y,R.w,R.h);
-            const FString Title=Q.extendAC()?FString(TEXT("Max AC  ·  BP7000")):Q.addPanel()?modules(Q.quantity)+TEXT("  ·  gleicher Typ"):
+            const FString Title=Q.extendAC()?FString(catalog::rackTitle(Q.acStore))+TEXT("  ·  ")+catalog::packTitle(Q.pack):Q.addPanel()?modules(Q.quantity)+TEXT("  ·  gleicher Typ"):
                 Q.pair() || Q.expansion()?device(Q.station)+TEXT("  ·  ")+shortName(Q):name(Q);
             Label(R.x+10,R.y+1,Title,18,Active?Mint:Snow,R.w-20);
             const FString Kind=Q.pair()?TEXT("Verbund  "):Q.expansion()?TEXT("Akku  "):TEXT("");
@@ -413,7 +415,7 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
                     FString(TEXT("Ohne Zusatzakku")),22,Added?Mint:Soft,206);
                 if(Offers.least>0) Label(catalog::amount(0).center(),250,TEXT("Stück"),19,Soft,58,true);
                 for(int Count=Offers.least;Count<=Offers.limit;++Count)
-                    key(catalog::amount(Count),FString::FromInt(Count),Count==Added);
+                    key(catalog::amount(Count,Offers.limit),FString::FromInt(Count),Count==Added);
             }
         }
         const bool Buy=canOrder(G,O),Funds=O.dueCents<=G.balanceCents;
@@ -454,9 +456,15 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             const bool SoldOut=SensorPrice.separate() && !solar::meterprice::retail(O.proposedMeter()).available;
             right(344,DisplayLanguage?TEXT("Batterieladung / Entladen"):TEXT("Laden / Entladen"),
                 FString::Printf(TEXT("%d / %d W"),int(Store.acIn),int(Store.acOut)),Snow);
-            if(Added)
+            if(O.streamACUpgrade())
             {
-                right(371,O.bought15()?TEXT("Max AC + 15 m"):TEXT("Max AC"),Euros(Store.cents+O.cableCents),Snow);
+                right(371,name(O),Euros(O.priceCents-O.freightCents-O.packCents()),Snow);
+                if(Added) right(398,Batteries,Euros(O.packCents()),Mint);
+                else right(398,TEXT("Smart Meter"),Local(TEXT("vorhanden")),Mint);
+            }
+            else if(Added)
+            {
+                right(371,FString(catalog::rackTitle(O.acStore))+(O.bought15()?TEXT(" + 15 m"):TEXT("")),Euros(Store.cents+O.cableCents),Snow);
                 right(398,Batteries,Euros(O.packCents()),Mint);
             }
             else
@@ -603,9 +611,10 @@ void ASolarHUD::UpgradePanel(const ASolarPawn& Pawn)
             Label(1070,413,Mount,17,Soft,292);
             Label(1070,436,Branches?YPairs:FString(TEXT("Mit Kabeln und Steckern")),16,Soft,292);
         }
+        else if(O.streamACUpgrade()) Label(1070,413,TEXT("Die PV-Kabel bleiben angeschlossen."),17,Soft,292);
         else if(ACOnly) Label(1070,413,TEXT("AC-Speicher mit Smart Meter"),17,Soft,292);
         else if(Bundle) Label(1070,413,Bridge,17,Soft,292);
-        else if(O.extendAC()) Label(1070,413,TEXT("Für Solarbank Max AC"),17,Soft,292);
+        else if(O.extendAC()) Label(1070,413,UTF8_TO_TCHAR(solar::acStores[O.acStore].name),17,Soft,292);
         else if(Pack) Label(1070,413,FString(TEXT("Für "))+Target+TEXT("  ·  ")+model(O.unit),17,Soft,292);
         else if(Pair) Label(1070,413,Target+TEXT("  ·  Anschluss vorhanden"),17,Soft,292);
         else if(O.includesMeter())

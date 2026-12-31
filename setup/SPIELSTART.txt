@@ -1,5 +1,5 @@
 MINI POWER  /  SOLARANLAGE SIMULATOR 2027
-Kraftwerk   ·   Win64   ·   1.013
+Kraftwerk   ·   Win64   ·   1.014
 
 SPRACHE  /  LANGUAGE  /  语言
 Windows: F10 oder „Sprache“ im Hauptmenü. Web: Sprachauswahl im Menü
@@ -174,7 +174,8 @@ Das Spiel vergleicht Varianten. Es bestätigt keine elektrische Auslegung.
 Bei hohen Strömen kann eine Kombination im Spiel in der Praxis unzulässig sein.
 Beim Ziehen rasten benachbarte Kanten ein. Halte Umschalt für freie Platzierung.
 Abstände im Spiel sind keine Vorgabe für echte Montagesysteme.
-M öffnet die Nachricht der Spedition. Enter bestätigt die Anlieferung.
+Nach dem Kauf wählst du „Selbst montieren“ (M) oder „Montage überspringen“ (X).
+Bei Selbstmontage öffnet sich die Nachricht der Spedition. Enter bestätigt die Anlieferung.
 
 LIEFERUNG UND MONTAGE
 Unter F10 → Lieferland das Ziel wählen. Beim Start gilt Deutschland.
@@ -188,7 +189,8 @@ Teil für die Nahansicht. Mit der Maus drehen und zoomen, F setzt die Ansicht
 zurück. Weiter mit E.
 WASD zum Ziel, F zum Ausrichten. An der markierten Verbindung schaltet die
 Leertaste in die Nahansicht. Nimm das Werkzeug mit Q, wenn die Aufforderung
-erscheint. Halte E zum Befestigen. Nach dem ersten montierten Modul
+erscheint. Beim Ausrichten legt E das Modul automatisch auf die Markierungen.
+Halte E zum Befestigen. Nach dem ersten montierten Modul
 übernimmt X alle übrigen Module. Kabelarbeit und Anschluss folgen getrennt.
 Am Ziegeldach hebt das Spiel zuerst den Ziegel an. Erst dann setzt es den
 Dachhaken ein und legt den Ziegel zurück. Die Schiene folgt danach.
@@ -205,9 +207,14 @@ Diese verkürzte Spielszene ersetzt keine gerätespezifische Anleitung.
 P pausiert. In der Pause kannst du weiterspielen oder zur Planung zurückkehren.
 
 HAUS GESTALTEN
-Im freien Spiel führt »Direkt starten« sofort zur Modulauswahl. Über »Haus
+Im freien Spiel führt »Direkt starten« sofort zur Anlagenwahl. Über »Haus
 gestalten« öffnest du das Modell. Die vier Seiten kannst du in beliebiger
-Reihenfolge bearbeiten. »Weiter zu den Modulen« übernimmt deinen Entwurf.
+Reihenfolge bearbeiten. Wechsle per Klick oder mit Bild auf/Bild ab.
+»Weiter zur Anlagenwahl« übernimmt deinen Entwurf. Wähle die Empfehlung
+oder plane selbst. Zum Ändern der Empfehlung gehst du vom Entwurf zurück
+zur Ausstattung und dann mit »Zur Auswahl« zur gefilterten Liste.
+Deine Verbrauchsangaben gelten für die Planung. Im Betrieb bestimmen die
+Geräte im Haus und ihre Laufzeiten deinen tatsächlichen Spielverbrauch.
 
 Haus    Platziere Schornsteine und Dachfenster. Länge und Breite sind getrennt
         einstellbar. Sperrflächen halten Bereiche für Wege oder Wartung frei.
@@ -251,7 +258,15 @@ In der Webfassung kannst du den Grundriss und die 3D-Ansicht nebeneinander
 einem 5-cm-Raster. Maße, Zeitpläne und Raumnamen lassen sich direkt ändern.
 
 DAUERBETRIEB
-Wähle nach der Abnahme »Dauerbetrieb starten«. Mit K pausieren oder fortsetzen,
+Himmel in der 3D-Außenansicht
+Ziehe im Dauerbetrieb oder im Vergleich mit der rechten Maustaste nach oben.
+Ziehe seitlich, um den Blick zu drehen. Die Sonne folgt dem simulierten Ort
+und der Uhrzeit. Nach einem sonnigen Tag siehst du bei klarem Himmel Sterne.
+Ob der Mond über dem Horizont steht und wie viel von ihm beleuchtet ist,
+hängt von Ort, Datum und Uhrzeit der Simulation ab. Die Mondphase ist
+angenähert. Der Wetterverlauf im Spiel ist keine aktuelle Beobachtung.
+
+Wähle nach der Abnahme »Dauerbetrieb starten« (im freien Spiel auch Enter). Mit K pausieren oder fortsetzen,
 mit N das Tempo wechseln. 360.000× und 10.800.000× sind Zielwerte. Die tatsächlich
 erreichte Geschwindigkeit hängt vom Rechner und der Anlagengröße ab.
 Klicke oben auf das Datum oder drücke D. Du kannst Zeit verstreichen lassen
@@ -271,6 +286,10 @@ Die App steuert ausschließlich die Simulation. Mit Tab kommst du zurück.
 Mit M öffnest du den Service. WLAN, Cloud und API können gestört bleiben, während
 der lokale Zähler weiterläuft. Automatische Ereignisse sind abschaltbar.
 Mit I siehst du Investition, bisherige Ersparnis und Amortisation.
+B, dann 7 öffnet Standort und Ausrichtung. K wählt Stadt oder Koordinaten,
+Q/E dreht das Haus. Enter vergleicht den Jahresertrag, erneut Enter übernimmt.
+A4-Bauplan bei 100 % drucken, 50 mm nachmessen. Vor Ort Maße, Befestigung
+und Statik prüfen. Die Zeichnung ist keine Montagefreigabe.
 R speichert PDF, CSV und PNG in Solarwerk/Saved/Berichte. »Ordner« zeigt alle
 Dateien. Die PNG-Karte zum Teilen enthält weder Standort noch Tagesablauf.
 Prüfe PDF und CSV vor der Weitergabe. »Öffnen« zeigt den PDF-Bericht.
@@ -391,16 +410,57 @@ Menü ein Stück. Der Browser merkt sich deine Wahl. Es gibt keinen Autostart.
 FREIER TEST
 »Freier Test« im Hauptmenü öffnet ein Beispiel im selben Fenster. Wähle mit − / +
 oder ↑ / ↓ die Modulzahl. Ein Klick auf die Stadt wechselt den Standort.
-Die Musteranlage steht bis zwölf Module im Garten, darüber auf einem Schrägdach.
-»Testen« oder L übernimmt deine Anlage in drei synchron laufende 3D-Ansichten.
+Die Musteranlage steht bei weniger als zwölf Modulen im Garten, sonst auf einem Schrägdach.
+Mit L öffnest du den Vergleich. Lass A unverändert und wähle mit Q/E ein
+anderes Gerät in B. Mit J siehst du die Jahresbilanz. B und C zeigen die
+Amortisation des Aufpreises gegenüber A. Mit L kehrst du zurück.
 Ziehe zum Drehen, zoome mit dem Mausrad. V wechselt zwischen Anlage und Gerät.
-Stelle A mit A/S, B mit Q/E und C mit ←/→ um oder nutze die Pfeile im Bild.
-Klicke in der gewünschten Spalte auf den Modellnamen. »Meine Auswahl« oder M
-öffnet die Liste für Spalte A. Markiere links einen der zwölf Plätze und wähle
-rechts ein passendes Gerät. »Übernehmen« aktiviert das markierte Gerät und
-merkt sich die Auswahl auf diesem PC. Esc verwirft den Entwurf. Die anderen
-Spalten behalten ihren Aufbau. »Standard« holt die Startliste zurück.
-Bei großen Anlagen und besonderen Verschaltungen passen teils weniger Modelle.
+Die Einführung zeigt an einem Bild, wie du Geräte auswählst.
+Im Hauptmenü steht »Geräteauswahl« über »Münzen einlösen«. Auch K öffnet
+die Auswahl. Zwölf Geräte sind vorausgewählt. Klicke auf die Bilder, um
+Geräte hinzuzufügen oder abzuwählen. Du kannst alle freigeschalteten
+Geräte auswählen. »Meine Auswahl« zeigt deine Auswahl auf mehreren Seiten.
+Ein Schloss führt zur Freischaltung mit Spielmünzen. Mit »Standardwerte«
+stellst du die Vorauswahl wieder her. Enter speichert, Esc verwirft Änderungen.
+Die Lupe oder V öffnet Modell und Daten. I blendet die Daten ein und aus.
+Mit Bild auf/ab oder dem Rad über der Liste blätterst du durch die Werte.
+Fehlen Messwerte, nutzen wir für vergleichbare Geräte zuerst den Marken-,
+dann den Gruppenmittelwert. Schätzungen ersetzen keine Anschlussfreigabe.
+Im Anlagentest folgt das Dach der Uhr und dem Wetter. Für die Geräteansicht
+gilt das Licht des Katalogs. Frühnebel wird für kalte Morgen von November
+bis März anhand von Temperatur und Niederschlag geschätzt.
+Ziehe mit der linken Maustaste oder nutze die Pfeile zum Drehen. Das Mausrad zoomt. Mit A und D
+verschiebst du das Licht. R setzt die Ansicht zurück. Esc schließt sie.
+Glanz und Reflexionen sind angenähert. Die Vorschau ändert deine Auswahl nicht.
+»Alle« zeigt zuerst die ausgewählten Geräte. Innerhalb beider Gruppen
+sind die Produkte nach Marke sortiert. HMS-2000 und STREAM 800 sind
+auch einzeln im Shop zu finden. Unter
+»Nachrüsten« findest du AC-Speicher, Akkus und Verbindungen. SolarFlow
+2400 AC verwendet 1–4 AB3000X. Der 2400 AC+ hat 2,4 kWh eingebaut und
+nimmt bis zu fünf AB3000L auf. Pro STREAM AC 5000 sind zwei Zusatzakkus
+möglich. Ein STREAM Gateway verbindet bis zu drei dieser Hauptgeräte.
+VENUS D enthält einen MST-E2.5ST-D. Bis zu fünf weitere sind möglich.
+Die MS-A2 lässt sich nur mit einer zweiten MS-A2 erweitern.
+Im Anlagentest stellst du die AC-Grenze oben in jeder Spalte ein. Über
+800 W ist eine Bestätigung im Spiel nötig. Die angezeigte Obergrenze hängt
+vom Modell ab. Sie ersetzt keine Freigabe durch den Hersteller, eine
+Elektrofachkraft oder den Netzbetreiber.
+Im Vergleich und in der Empfehlung siehst du nur passende Geräte. Reine
+Vergleichsmodelle erscheinen nicht als Kaufvorschläge. Eine bestehende
+Anlage bleibt die Referenz.
+Mit Q/E änderst du B, mit ←/→ die Spalte C. Bei deiner Anlage öffnet M die
+Auswahl für B. Im freien Test kannst du auch A ändern. Dort öffnet M die
+Auswahl für A.
+Mit »1 Jahr« und »Zum Ende« vergleichst du ein ganzes Jahr. B öffnet die Bilanz.
+In F10 blätterst du mit dem Mausrad oder Bild ab zur Berechnung. Mit R
+schaltest du dort den Rückseitenertrag ein oder aus. Nur bifaziale Module
+mit freier Rückseite profitieren. Eine Fläche direkt am Ziegeldach oder an
+der Wand liefert im Modell keinen zusätzlichen Ertrag.
+Am Gartenzaun nutzt die Einzelvariante ein Modul und ein HMS-400-1T.
+Du bezahlst das Zweierpack. Ein Modul bleibt in Reserve. Die Variante mit
+zwei Modulen nutzt das NEP-BDM-600X-Set mit 3-m-Anschlussleitung.
+Beachte bei beiden Varianten die zusätzlichen Kosten für Befestigung und
+Leitungen. Eine Empfehlung ersetzt keine elektrische Anschlussprüfung.
 »Weitere Marken« und »Ruhmeshalle« kannst du mit Münzen freischalten.
 Gerätepreise in der Liste gelten für die angezeigte Variante. Sie enthalten
 keine zusätzliche Montage. Ohne vollständige Kosten entfällt die Amortisation.
@@ -550,7 +610,7 @@ Windows 版按 W 切换自动、晴、多云、雨和雪。预览只改变画面
 重新读档后恢复自动天气，已累计的发电量保留。
 
 Windows 主菜单的 Freier Test 在游戏内打开示例系统。点击城市切换地点，用 − / + 改板数。
-按 L 复制当前系统，三栏共用同一时钟。A/S、Q/E、左右键分别替换三栏设备。
+按 L 复制当前系统，三栏共用同一时钟。已安装的系统留在 A 栏。Q/E 和左右键分别切换 B、C 栏。
 V 切换系统和设备视角，1 到 4 选择 1 天、7 天、30 天和 1 年，Tab 调速，空格暂停。
 Shift 加数字 1 至 6 分别前进 1、3、5、7 天、一个月或一年，网页版点对应按钮。
 每栏可单独选择兼容副电池，数量从零到该主机允许的上限。
@@ -558,12 +618,29 @@ Shift 加数字 1 至 6 分别前进 1、3、5、7 天、一个月或一年，�
 网页扩容报价按 Anlagentest 算到次年同日。点开 Dauerbetrieb，可看游戏连续运行
 365 天的估算。天气、时间步长和储能算法不同，两种结果可能有差异。
 B 查看收支，J 看年度变化，Esc 返回。测评不扣主存档预算。
-Windows 比较页点机型名可调整该栏，按 M 打开 A 栏。左选位置，右选机型，点 Übernehmen
-应用，Esc 取消。默认最多 12 款，屋顶和接线条件影响可选数量。解锁后可替换为其他品牌
-或名人堂机型。名单保存在这台电脑上，不改变存档和解锁状态。
+首次选择新手引导会打开设备库。主菜单按 K 也能进入。预选 12 款，可继续点图勾选所有已解锁设备。回车保存，Esc 取消。
+点放大镜或按 V 打开模型和参数。按 I 收起或展开参数，Page Up / Page Down 或在多页参数上滚动翻页。
+部分效率与待机参数缺少机型实测值时，优先使用同类设备的品牌均值，再用同类总体均值。估算值不作为接线许可。
+比较页屋顶按模拟时间和天气受光，单独看设备时沿用设备库灯光。11 月到 3 月的低温清晨，
+系统根据当地气温和降水估计是否起雾。雾的画面不会再次扣减发电量。
+按住鼠标左键拖动或按左右键旋转，滚轮缩放，A 和 D 移动光源，R 复位，Esc 返回。
+光泽和反射为近似模拟。预览不会改变勾选或解锁状态。
+默认先显示已选中的设备，已选和未选两组内按品牌排序。Shop 里可单选 HMS-2000 和 STREAM 800。Nachrüsten 列出交流储能、扩展电池和联动设备。
+2400 AC 套装含 1–4 块 AB3000X。2400 AC+ 内置 2.4 kWh，可另加 0–5 块 AB3000L。
+VENUS D 已含一块 MST-E2.5ST-D，可再加 0–5 块。MS-A2 只能再接一台同款。
+比较页点击每栏上方的 AC 功率选择上限。高于 800 W 要在游戏里确认。
+真实接入请核实具体型号、厂家授权、电工验收和并网条件。
+STREAM AC 5000 每台可加 0–2 块扩展电池，使用 STREAM Gateway 最多接三台主机。
+其他品牌和名人堂需用游戏金币解锁。标注 Nur im Vergleich 的机型只用于比较。
+推荐只计算已选、可购买且适合当前安装位置的组合。已装系统比较按 M 选择 B 栏机型，自由测试按 M 选择 A 栏。
+点 1 Jahr 和 Zum Ende 可直接对比全年。F10 用滚轮或 Page Down 查看计算说明，
+按 R 切换背面发电。仅背面有空间的双面组件才有增益。贴瓦和贴墙安装无此增益。
+围栏单板方案按两片整包装计费，一片发电、一片备用。双板套装含 NEP 和 3 米交流线。
 点 OpenDTU 可读取网关的 JSON 快照，或在可信局域网输入私有 IPv4 地址后点 Jetzt lesen。
 游戏只向该网关发起一次 HTTP 读取，不会扫描设备、设置功率或保存密码。快照中启用的
 逆变器须全部在线，读数在采集时不超过 120 秒。只对照同时间、同天气、无电池的交流输出。
+运营页按 B、7，按 K 选地点或坐标，Q/E 调朝向。按 Enter 比较年发电量，再按一次应用。
+施工图按 A4 原尺寸 100% 打印，先复核 50 毫米校验尺。尺寸、固定方式及承重须现场核实。
 户外发电页按 I 查回本，按 R 导出 PDF、CSV 和 PNG，文件在 Solarwerk/Saved/Berichte。
 PNG 不含地点和电器作息，适合分享。PDF 和 CSV 含更多明细，分享前请检查。
 点 Öffnen 打开，按 Ctrl+P 选择 A4 打印。网页版点 PDF 保存到本机。
@@ -605,12 +682,12 @@ Mehr → Sortiment 可搜货号并批量计算。Mehr → Anlagen 可导入导�
 文件未加密，最大 1 MiB，只含一个存档。个人档案和金币留在原设备上。
 Windows 与网页各自存档，不联网同步。
 清浏览器缓存后本地存档可能丢失。涉及家庭用电的文件请妥善保管。
-按 M 打开物流短信，回车确认。E 逐箱打开。1～4 选箱，点清单中的物品看特写，
+购买后按 M 自己安装，按 X 跳过安装。选择自己安装后，回车确认物流短信。E 逐箱打开。1～4 选箱，点清单中的物品看特写，
 0 或 V 看四箱全景。拖动鼠标旋转，滚轮缩放，F 复位。
 WASD 移动，F 看向目标。在连接点附近按空格切到特写。提示时按 Q 拿工具，按住 E
-固定。出现 X 时可让施工队处理重复动作。P 暂停。离开当前项目会结束本轮施工及模拟。
+固定。对齐组件时按 E 可自动对齐并放下。出现 X 时可让施工队处理重复动作。P 暂停。离开当前项目会结束本轮施工及模拟。
 自由模式右下角可调宽度、进深，Standard 恢复尺寸。网页版可按厘米设置。
-选 Freies Spiel 后，Direkt starten 直接选组件。Haus gestalten 打开房屋设计。
+选 Freies Spiel 后，Direkt starten 直接进入选方案。Haus gestalten 打开房屋设计。
 Haus 调房屋和屋面障碍，Außen 选外墙、瓦色和窗框，Räume 分层画墙、开门和选地板，
 Einrichten 摆家具及电器。点目录自动找空位，或按住物品拖到平面图中。
 天窗和烟囱的长、宽可以分开改。Windows 版新建整栋住宅首次进入室内时，按每面外墙
@@ -620,7 +697,9 @@ Räume 中取消隔墙选择可改净尺寸，Hausmaße übernehmen 可重新套
 平面图上设置 AC 接入点，选好楼层和位置。Windows 版点 AC-Anschluss setzen，
 网页版在 Grundriss 选 AC。若跳过这步，在布线阶段也可重新选点。
 接入点和设备之间的走线会影响 AC 线长度和费用，购买前先核对。
-3D-Vorschau 切换三维预览，右键拖动旋转，滚轮缩放，中键居中。Weiter zu den Modulen 确认。
+3D-Vorschau 切换三维预览，右键拖动旋转，滚轮缩放，中键居中。Weiter zur Anlagenwahl 确认。
+用 Page Up、Page Down 切换房屋设计页。规划时退回设备页，再点 Zur Auswahl 可返回上次的推荐和筛选。
+推荐用电量用于规划，运营用电量由室内电器和使用时段决定。
 电脑版保留六件基础家电，可移位、关机和改用电时段。24 种普通家具不耗电。
 Windows 平面图可直接点尺寸输入数值，滚轮放大到 500%，右键拖动画布，
 中键复位。Shift 拖动可精调到 1 厘米。3D 里点墙或家具可回到平面编辑。
@@ -633,7 +712,11 @@ Windows 平面图可直接点尺寸输入数值，滚轮放大到 500%，右键�
 7 天及 30 天趋势都含今天。旧档缺少的每日记录会留空，原累计值保留。
 按住柱状图并左右拖动，可以查看单日发电、自用和省下的电费。
 手机只控制游戏里的设备。按 Tab 返回，M 打开检修页面。
-完工选 Dauerbetrieb starten 进入持续模拟。K 暂停或继续，N 换速，M 处理故障，
+自由模式完工后按 Enter 或点 Dauerbetrieb starten 进入运营。
+运营和比较页的室外 3D 视图中，按住右键向上拖可仰视，左右拖可转向。运营中按 F 复位。
+晴天入夜后可以看星空。月亮是否升起、月相与位置按游戏地点、日期和时刻估算。
+按 L 进入比较，保留 A 作为参照，Q/E 换 B 的机型，J 看年度结果，L 返回。B、C 的回本针对相对 A 的差价。
+K 暂停或继续，N 换速，M 处理故障，
 T 查看各板发电。H 看屋内，G 添家具，Tab 选物品，V 近看，U 移动，R 旋转，
 双层房屋用 F 换层。点空地放下，或用方向键微调、E 确认。拖动鼠标右键转视角，
 滚轮缩放，Home 居中。A 看设备，选 Plan 后用加减号设定时段，可跨午夜。

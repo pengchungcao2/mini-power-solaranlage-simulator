@@ -1,4 +1,5 @@
 #include "SolarRuntime.h"
+#include "SolarReserveDisplay.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/Base64.h"
@@ -21,7 +22,7 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
         TEXT("hiX"),TEXT("hiAC"),TEXT("eco"),TEXT("hit10"),TEXT("hit12"),TEXT("hit15"),TEXT("hit20"),
         TEXT("hit10b"),TEXT("hit12b"),TEXT("hit15b"),TEXT("hit20b"),TEXT("eco5"),
         TEXT("hms2000"),TEXT("hmsduo"),TEXT("hmsmix"),TEXT("huawei15"),TEXT("huawei15b"),
-        TEXT("sxt500"),TEXT("sf2400pro"),TEXT("sxt500pro"),TEXT("bdm600x"),*Series,*One,*Two,*Three,TEXT("sbmax")};
+        TEXT("sxt500"),TEXT("sf2400pro"),TEXT("sxt500pro"),TEXT("bdm600x"),*Series,*One,*Two,*Three,TEXT("sbmax"),TEXT("hms4001t")};
     static_assert(UE_ARRAY_COUNT(Devices)==solar::deviceCount);
     const TCHAR* Sites[]={TEXT("fence"),TEXT("balcony"),TEXT("wall"),TEXT("garden"),TEXT("flat"),TEXT("pitch")};
     static_assert(UE_ARRAY_COUNT(weather::ids)==weather::cityCount);
@@ -45,7 +46,8 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
     W->WriteValue(TEXT("tilt"),B.tilt());
     W->WriteValue(TEXT("limit"),B.acLimitW());
     W->WriteValue(TEXT("rate"),Life::tariff);
-    W->WriteValue(TEXT("reserve"),Game.settledPolicy==Policy::Reserve?Live.reservePercent:Game.settledPolicy==Policy::Direct?100:10);
+    W->WriteValue(TEXT("reserve"),Game.settledPolicy==Policy::Direct?100:
+        reserveui::limits(B.spec(),Live.reservePercent).percent(Game.settledPolicy==Policy::Reserve));
     // The receipt is immutable. A later PV delivery changes wiring, not that receipt.
     int Runs=FMath::Max(1,Q.schedule.runs);
     double Measured=Q.measured;
@@ -204,7 +206,7 @@ FString Snapshot(const solar::Game& Game,const solar::Life& Live)
         W->WriteObjectStart(TEXT("rig"));
         W->WriteValue(TEXT("primary"),Devices[B.unit]);
         W->WriteValue(TEXT("count"),B.packs);
-        const TCHAR* Packs[]={TEXT("bp1600"),TEXT("bp2700"),TEXT("bp5000"),TEXT("ab2000l"),TEXT("hb4020s"),TEXT("stream5000"),TEXT("sxtb500"),TEXT("ab3000l"),TEXT("bp7000")};
+        const TCHAR* Packs[]={TEXT("bp1600"),TEXT("bp2700"),TEXT("bp5000"),TEXT("ab2000l"),TEXT("hb4020s"),TEXT("stream5000"),TEXT("sxtb500"),TEXT("ab3000l"),TEXT("bp7000"),TEXT("ab3000x"),TEXT("venusdext"),TEXT("msa2")};
         static_assert(UE_ARRAY_COUNT(Packs)==solar::storagePackCount);
         if(B.packs) W->WriteValue(TEXT("pack"),Packs[B.pack]);
         if(B.paired())

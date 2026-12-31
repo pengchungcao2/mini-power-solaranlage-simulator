@@ -55,6 +55,7 @@ constexpr Rect control(int Col,int Dir,int Row)
 }
 constexpr Rect models{1053,6,190,40};
 constexpr Rect chooseModel(int Col){return {left(Col)+168,465,236,37};}
+constexpr Rect chosenBack{432,36,51,39},chosenNext{612,36,51,39};
 constexpr Rect chosenModel(int I){return {49,135.f+47*I,614,41};}
 constexpr Rect swapGroup(int I){return {707.f+230*I,91,222,42};}
 constexpr Rect swapModel(int I){return {707,151.f+64*I,682,57};}
@@ -64,7 +65,10 @@ constexpr Rect station(int Col){return {left(Col)+12,509,110,37};}
 constexpr Rect packType(int Col,int Pack)
 { return {left(Col)+172.f+(Pack-1)*116.f,509,111,37}; }
 constexpr Rect packCount(int Col,int Number,int Limit)
-{ return {left(Col)+402.f-46.f*(Limit-Number),554,42,37}; }
+{
+    if(Limit==6) return {left(Col)+409.f-39.f*(Limit-Number),554,35,37};
+    return {left(Col)+402.f-46.f*(Limit-Number),554,42,37};
+}
 constexpr Rect mode(int Col){return {left(Col)+12,598,432,35};}
 // Technik: data sheet pager in the head line of each column's table.
 constexpr Rect sheetStep(int Col,int Dir){return {left(Col)+(Dir<0?352.f:420.f),556,28,26};}
@@ -102,6 +106,7 @@ static_assert(above(view(0),control(0,-1,0)) && above(control(0,1,0),station(0))
               before(station(0),control(0,-1,1)) && before(control(0,-1,1),packType(0,1)) &&
               before(packType(0,1),packType(0,2)) && before(packType(0,2),control(0,1,1)) &&
               above(control(0,1,1),packCount(0,5,5)) && packCount(0,0,5).x-left(0)>=170.f &&
+              packCount(0,0,6).x-left(0)>=170.f && before(packCount(0,0,6),packCount(0,1,6)) &&
               above(packCount(0,0,5),mode(0)) && before(view(0),view(1)) && before(pairView(0),pairView(1)));
 static_assert(above(control(0,1,1),sheetStep(0,1)) && before(sheetStep(0,-1),sheetStep(0,1)) &&
               sheetStep(0,1).x+sheetStep(0,1).w<=left(0)+452.f && sheetLine(7)+20.f<=779.f &&

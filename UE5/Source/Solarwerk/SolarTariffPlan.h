@@ -207,9 +207,10 @@ inline void forecast(Input& in,Plan plan)
     }
 }
 
-inline void run(const detail::gd::System& sys,const Input& in,Strategy strategy,gridcharge::Window window,Row& out,int horizon=36,Idle idle={})
+inline void run(const detail::gd::System& dispatch,const Input& in,Strategy strategy,gridcharge::Window window,Row& out,int horizon=36,Idle idle={})
 {
     using namespace detail;
+    const auto sys=strategy==Strategy::Window?dispatch.timed():dispatch;
     gd::Store soc{};
     double mean=0.;
     out={};

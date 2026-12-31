@@ -190,6 +190,7 @@ Hit penetration(const Shape& a,const Shape& b){
 }
 struct Recorder {
     std::vector<Shape> solids;
+    int acPackSerial=0;
     std::string role="unit0";
     std::string actor;
     solar::routing::HookBatches HookBatches{};
@@ -297,6 +298,13 @@ constexpr Catalogue names[]={
 struct Case {
     int unit,lab,pack,packs,ac,house,mount,map;
     std::string name()const{
+        if(lab>=solar::Selection::retrofitLab)return solar::labModels[lab].key;
+        if(unit==solar::hms400)return "hms4001t";
+        if(ac>=4){
+            for(const auto& model:solar::labModels)
+                if(std::string_view(model.name)==solar::acStores[ac].name)return model.key;
+            throw std::runtime_error("Missing AC product name");
+        }
         if(unit==18) return "hms2000+hms2000";
         if(unit==19) return "hms2000+hms800";
         const int id=map>=0?26:unit==21?20:unit>=12 && unit<=15?unit-4:unit;
@@ -308,6 +316,9 @@ struct Case {
         throw std::runtime_error("Missing product name");
     }
     std::string packName()const{
+        if(pack==9)return "ab3000x";
+        if(pack==solar::venusDPack)return "mst-e2.5st-d";
+        if(pack==solar::msa2Peer)return "msa2-peer";
         for(const auto& n:names)if(n.type==1 && n.id==pack)return n.key;
         return "";
     }
@@ -556,7 +567,17 @@ bool scan(solar::Game& g,Case c){
                           <<','<<(separation.at(group)>1e-6?"clear":"review")
                           <<','<<lo<<','<<hi<<','<<hostLo<<','<<hostHi<<'\n';
     }
-    for(int k=1;k<=c.packs;++k) if(!bounds.contains("pack"+std::to_string(k)))
+    if(c.pack==solar::msa2Peer){
+        // The extra device shares the AC trial harness and sits beside the
+        // first unit. A stacked battery or two bodies at the same spot fail.
+        std::vector<FVector> centres;
+        for(const auto& part:r.solids)if(part.group=="trial-ac-msa2" && part.type==0 &&
+                std::abs(part.h.Y*2.-b.labModel()->width)<1.e-6 && part.h.Z>20.)
+            centres.push_back(part.c);
+        if(centres.size()!=2 || std::abs(std::abs(centres[0].Y-centres[1].Y)-58.)>1.e-5 ||
+           std::abs(centres[0].Z-centres[1].Z)>1.e-5 || std::abs(centres[0].X-centres[1].X)>1.e-5)
+            throw std::runtime_error("MS-A2 must use two side-by-side cabinets");
+    }else for(int k=1;k<=c.packs;++k) if(!bounds.contains("pack"+std::to_string(k)))
         throw std::runtime_error("Missing installed expansion module");
     for(auto& [key,p]:pairs)results.push_back(p);
     coverage<<"checked,"<<anchor.u<<','<<anchor.v<<','<<subjects.size()<<','<<others.size()<<','<<pairs.size()<<','<<b.count<<"\n";
@@ -620,8 +641,24 @@ void maxDockClearance(solar::Game& g)
     std::cout<<"4 Pro + Power Dock + MAX: 8 mounted assemblies clear"<<std::endl;
 }
 #include "ProductServiceChecks.inl"
-int main(){
+int main() try {
     controls();
+    {
+        Recorder loose;
+        loose.UpgradeModule({},FQuat::Identity,solar::venusDPack,false,true);
+        FVector hi(-1.e9),lo(1.e9);
+        for(const auto& part:loose.solids){
+            const auto e=part.extents();
+            lo={std::min(lo.X,part.c.X-e.X),std::min(lo.Y,part.c.Y-e.Y),std::min(lo.Z,part.c.Z-e.Z)};
+            hi={std::max(hi.X,part.c.X+e.X),std::max(hi.Y,part.c.Y+e.Y),std::max(hi.Z,part.c.Z+e.Z)};
+        }
+        const auto size=hi-lo;
+        if(std::abs(size.X-32.)>.01 || size.Y<48. || size.Y>49. ||
+           size.Z<=solar::packPitch(solar::venusDPack) || size.Z>21. ||
+           faceConflicts(loose.solids,loose.solids.size(),FQuat::Identity))
+            throw std::runtime_error("Unexpected loose MST-E2.5ST-D geometry");
+        std::cout<<"MST-E2.5ST-D loose envelope cm incl. handles and connector "<<size<<std::endl;
+    }
     auto g=std::make_unique<solar::Game>();
     maxDockClearance(*g);
     const bool servicePassed=serviceChecks(*g);
@@ -636,14 +673,20 @@ int main(){
     auto variants=[&](int unit,int lab=-1,int ac=-1){
         for(int map=solar::mapSeries::has(unit)?0:-1;map<(solar::mapSeries::has(unit)?solar::mapSeries::models:0);++map)
             for(int p=-1;p<solar::storagePackCount;++p){
-                const int limit=lab>=0?0:ac<0?solar::stackLimit(unit,p):solar::acStackLimit(ac,p);
+                const int limit=lab==solar::labIndex("venusd") && p==solar::venusDPack?5:
+                    lab==solar::labIndex("msa2") && p==solar::msa2Peer?1:
+                    lab>=0?0:ac<0?solar::stackLimit(unit,p):solar::acStackLimit(ac,p);
                 for(int n=p<0?0:1;n<=limit;++n)for(int h=0;h<2;++h){
                     int count=0;
                     for(int m=0;m<3;++m){
                         Case c{unit,lab,p,n,ac,h,m,map};
                         if(scan(*g,c))++count;
                     }
-                    if(!count)++missing;
+                    if(!count){
+                        ++missing;
+                        std::cerr<<"Missing placements for unit "<<unit<<" lab "<<lab<<" ac "<<ac
+                                 <<" pack "<<p<<" x "<<n<<" house "<<h<<std::endl;
+                    }
                     checked+=count;
                 }
             }
@@ -701,4 +744,7 @@ int main(){
     }
     std::cout<<"exposed contrasting faces "<<visibleFaces<<" MAX PV conflicts "<<maxLeadConflicts<<std::endl;
     return used.size()==10 && missing==0 && !visibleFaces && !maxLeadConflicts && servicePassed?0:1;
+} catch(const std::exception& e) {
+    std::cerr<<"Geometry check failed: "<<e.what()<<std::endl;
+    return 1;
 }

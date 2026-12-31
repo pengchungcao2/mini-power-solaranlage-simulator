@@ -213,6 +213,46 @@ void physicalMove()
     saved.verify(owner,paid.dueCents);
 }
 
+void fineLocation()
+{
+    Owner owner(Site::Garden,0,0,2,true);
+    auto& g=owner.g;
+    const Snapshot saved(owner);
+    const auto original=g.cfg;
+    auto cell=original.localWeather;
+    ++cell.cell;
+    cell.longitude+=.01;
+    for(double& monthly:cell.ghi) monthly+=30.;
+    assert(!g.setInstalledLocation(0,original.city+1,cell));
+    assert(!g.setInstalledLocation(0,weather::cityCount,{}));
+    auto bad=cell;
+    bad.ghi[8]=-1.;
+    assert(!g.setInstalledLocation(0,original.city,bad));
+    assert(!g.panelMove.adjusted());
+    assert(g.setInstalledLocation(0,original.city,cell));
+    assert(g.panelMove.adjusted() && g.movePreview().localWeather==cell);
+    assert(g.adjustmentEnergy(owner.home,true)>g.adjustmentEnergy(owner.home,false));
+    assert(g.setInstalledLocation(0,original.city,original.localWeather) && !g.panelMove.adjusted());
+    assert(g.adjustInstalled(0,1,-1,true));
+    assert(g.setInstalledLocation(0,original.city,cell));
+    assert(g.adjustInstalled(0,1,3,true));
+    Build preview;
+    assert(g.previewUpgrade(g.panelMove.offer,preview));
+    assert(preview.localWeather==cell && preview.headingDeg==2);
+    near(g.adjustmentEnergy(owner.home,true),annualAC(preview));
+    assert(g.cfg.localWeather==original.localWeather && owner.home.currentBuild(original));
+    saved.verify(owner);
+    g.panelMove={};
+    assert(!g.commitInstalled(owner.home));
+    assert(g.setInstalledLocation(0,original.city,cell));
+    assert(g.commitInstalled(owner.home) && owner.home.currentBuild(g.cfg));
+    assert(g.cfg.localWeather==cell && g.cfg.headingDeg==original.headingDeg);
+    assert(g.setInstalledLocation(0,original.city,{}) && g.commitInstalled(owner.home));
+    assert(g.cfg.localWeather==weather::LocalClimate{} && owner.home.currentBuild(g.cfg));
+    saved.verify(owner);
+    std::puts("PASS same station, new fine cell, preview + compass, cancel, commit and return to coarse data.");
+}
+
 void unavailable()
 {
     Owner owner(Site::Garden,1,0,2);
@@ -236,6 +276,7 @@ int main()
     adjustAndCancel();
     siteAndYaw();
     physicalMove();
+    fineLocation();
     unavailable();
     std::puts("PASS installed adjustments, location, panel geometry, preview, AC meter and paid/free separation.");
 }

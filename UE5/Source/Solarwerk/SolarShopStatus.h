@@ -40,6 +40,7 @@ constexpr Variant unit(int id,int mapIndex=0)
         case 22: return listed("29001","53491878691163");
         case 23: return listed("12007","52040742273371");
         case 24: return listed("29002","53491890880859");
+        case hms400: return listed("11011","52670171480411");
         case bdm600x: return listed("82001","55609555288411");
         case 26: case 27: case 28: case 29:
         {
@@ -58,18 +59,22 @@ constexpr Variant unit(int id,int mapIndex=0)
 inline constexpr Variant modules[]={
     listed("27101","51530527113563"),listed("20104","54716483731803"),
     listed("70100","54716483666267"),
-    {nullptr,nullptr,Status::PriceOpen} // RENEPV only verified as a four-pack
+    {nullptr,nullptr,Status::PriceOpen} // no single-module price. Match exact offers in order()
 };
 inline constexpr Variant packs[]={
     soldOut("10011","48796093743451"),listed("10012","50392702779739"),
     listed("10013","53049896894811"),listed("12001","53368473190747"),
     listed("11047","53748244709723"),listed("15005","53450613358939"),
     listed("29003","53567562613083"),listed("12010","53748077756763"),
-    listed("10014","53102188691803")
+    listed("10014","53102188691803"),listed("12003","50555106492763"),
+    listed("14006","51685926273371"), // VENUS D, one extra MST-E2.5ST-D (battery only)
+    soldOut("11041","50344971993435") // MS-A2, second identical unit
 };
 inline constexpr Variant stores[]={
     listed("15003","53450642555227"),listed("12208","50472736555355"), // one AB3000X
-    listed("12006","52056149590363"),listed("10005","55291409531227")
+    listed("12006","52056149590363"),listed("10005","55291409531227"),
+    listed("12016","53143304733019"),listed("12017","53143416865115"),
+    soldOut("15102","54203626488155"),soldOut("15102","54203626488155") // STREAM sets require Gateway
 };
 inline constexpr Variant joins[]={
     listed("10105","51300489593179"),soldOut("15102","54203626488155"),{}
@@ -82,6 +87,18 @@ static_assert(std::size(modules)==panelCount && std::size(packs)==storagePackCou
 
 constexpr Variant trial(std::string_view key)
 {
+    if(key=="sf3000mixacplus") return listed("12016","53143304733019");
+    if(key=="sf4000mixpro") return listed("12018","53599259197787");
+    if(key=="sf4000mixacplus") return listed("12017","53143416865115");
+    if(key=="streamac5000") return stores[0];
+    if(key=="streamac5000x2" || key=="streamac5000x3")
+        return {nullptr,nullptr,combine(stores[0].status,joins[1].status)};
+    if(key=="sf2400ac") return stores[1];
+    if(key=="sf2400ac2") return listed("12209","50472736588123");
+    if(key=="sf2400ac3") return listed("12210","50472736620891");
+    if(key=="sf2400ac4") return listed("12211","50472736653659");
+    if(key=="sf2400acplus") return stores[2];
+    if(key=="sbmaxac") return stores[3];
     if(key=="hb1920ac") return listed("11002","51372959072603");
     if(key=="venusd") return listed("14205","51685926043995"); // D + one 2.56 kWh pack
     if(key=="sf1600acplus") return listed("12200","52042610639195"); // with one AB2000X
@@ -95,7 +112,7 @@ constexpr Variant trial(std::string_view key)
     if(key=="sb1") return soldOut("10020","48759613882715");
     if(key=="pvhub1200") return soldOut("12228","47601874829659"); // + AB1000
     if(key=="pvhub2000") return soldOut("12222","47687568327003"); // + AB2000
-    if(key=="msa2") return soldOut("11041","50344971993435");
+    if(key=="msa2") return packs[msa2Peer];
     if(key=="streamacpro") return {"15004","52088131354971",Status::Archived};
     // The historical Hyper + AB2000 cannot use an AB2000X bundle price.
     return {nullptr,nullptr,Status::PriceOpen};
@@ -104,8 +121,9 @@ constexpr Variant trial(std::string_view key)
 // Device-only comparison prices in cents. These are not installed quotes.
 constexpr int trialPrice(std::string_view key)
 {
+    const int i=labIndex(key);
+    if(i>=0 && labModels[i].cents>0) return labModels[i].cents;
     if(key=="hb1920ac") return 53900;
-    if(key=="venusd") return 119800;
     if(key=="sf1600acplus") return 91900;
     if(key=="streammicro") return 7498;
     return -1;
@@ -122,7 +140,12 @@ constexpr Variant meter(meterchoice::Id id)
 // installed panels, commissioning or whether a meter is included in a box.
 inline Status equipment(const Build& b)
 {
-    if(const auto* model=b.labModel()) return trial(model->key).status;
+    if(const auto* model=b.labModel())
+    {
+        const auto state=trial(model->key).status;
+        if(!b.packs) return state;
+        return combine(state,b.pack>=0 && b.pack<storagePackCount?packs[b.pack].status:Status::Unknown);
+    }
     Status state=Status::Listed;
     for(int s=0;s<b.stationCount();++s)
     {
@@ -144,7 +167,10 @@ inline Status equipment(const Build& b)
 inline Status order(const Build& b)
 {
     auto state=equipment(b);
-    state=combine(state,b.panel>=0 && b.panel<panelCount?modules[b.panel].status:Status::Unknown);
+    const auto panels=flexkit::nep(b)?listed("82450","55609555419483").status:
+        flexkit::spare(b)?listed("35100","53621135376731").status:
+        b.panel>=0 && b.panel<panelCount?modules[b.panel].status:Status::Unknown;
+    state=combine(state,panels);
     // A selected, explicitly sold-out sensor blocks the recommendation.
     // Generic metering supplied in a kit has no separate purchase line.
     if(b.needsMeter())

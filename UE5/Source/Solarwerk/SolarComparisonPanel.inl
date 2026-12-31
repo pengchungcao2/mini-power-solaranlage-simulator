@@ -24,12 +24,16 @@ auto Capacity=[&](int Id)
 };
 Round(24,22,663,699,16,Ink);
 Round(697,22,719,699,16,Ink);
-Typeface(49,39,TEXT("Meine Auswahl"),30,Snow,372,false,1);
-Typeface(600,44,FString::Printf(TEXT("%d / %d"),List.size,solar::ComparisonList::limit),23,Mint,118,true,1);
-Label(49,88,TEXT("Platz wählen und rechts ein Modell einsetzen."),19,Soft,602);
-for(int I=0;I<List.size;++I)
+Typeface(49,39,Local(TEXT("Meine Auswahl"))+FString::Printf(TEXT("  ·  %d"),List.size),30,Snow,372,false,1);
+if(Picker.leftPages()>1)
 {
-    const auto R=chosenModel(I);
+    Button(chosenBack,TEXT("‹")); Button(chosenNext,TEXT("›"));
+    Label(547,45,FString::Printf(TEXT("%d / %d"),Picker.leftPage+1,Picker.leftPages()),19,Soft,114,true);
+}
+Label(49,88,TEXT("Platz wählen und rechts ein Modell einsetzen."),19,Soft,602);
+for(int I=Picker.firstRow();I<Picker.endRow();++I)
+{
+    const auto R=chosenModel(I-Picker.firstRow());
     const int Id=List.items[I];
     const bool Active=Picker.slot==I;
     Round(R.x,R.y,R.w,R.h,8,Active?Teal:Sub);

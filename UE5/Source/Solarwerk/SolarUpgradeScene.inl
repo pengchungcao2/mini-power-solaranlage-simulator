@@ -188,7 +188,7 @@ void UpgradeDock(FVector C,FQuat Q,int Dock,double Connected,bool On)
         }
     }
     if(AE){
-        Plate(-6.38,0.,7.53,{.18,W-2.13,18.05},0x9ea0a6);
+        Plate(-6.38,0.,7.53,{.18,W-2.13,18.05},0x9ea0a5);
         DeviceLettering(At,"ANKER",-6.59,0.,9.2,1.83,0.,White);
         DeviceLettering(At,"SOLIX",-6.55,0.,6.38,1.18,0.,White);
         Plate(-6.38,0.,-9.08,{.18,W-2.13,15.1},Rim);
@@ -390,8 +390,20 @@ static double UpgradeAddedHeight(const solar::UpgradeOffer& Offer)
 {
     return UpgradePitch(Offer.newPack())*Offer.newPacks();
 }
+// A STREAM order can add a single head to an existing pair. The carton
+// contains only the incoming hardware, in columns of at most two packs.
+static int ACDeliveryColumns(const solar::UpgradeOffer& Offer)
+{
+    return std::max(1,std::max(Offer.addAC()?Offer.quantity:0,(Offer.newPacks()+1)/2));
+}
 static double UpgradeBoxHeight(const solar::UpgradeOffer& Offer,double Open=0.)
 {
+    const int Heads=solar::streamACHeads(Offer.acStore);
+    if(Heads>1){
+        const int Columns=ACDeliveryColumns(Offer),Rows=(Offer.newPacks()+Columns-1)/Columns;
+        const double Full=7.+Rows*solar::packPitch(5)+(Offer.addAC()?48.9:0.)+(Offer.streamACGateway()?36.685:0.);
+        return Rows?FMath::Lerp(Full,7.+solar::packPitch(5),UpgradeEase(Open,.35,.48)):Full;
+    }
     const double Stack=UpgradeAddedHeight(Offer);
     // The AE100 top cap and the two glands also need to clear the lid
     // when it is shipped alongside the shorter Solarbank 3.
@@ -425,11 +437,14 @@ static double UpgradeSpacing(const solar::Build& B,const solar::UpgradeOffer& Of
 }
 static double UpgradeBoxWidth(const solar::UpgradeOffer& Offer)
 {
+    if(solar::streamACHeads(Offer.acStore)>1)
+        return std::max(Offer.streamACGateway()?52.:40.,33.5*ACDeliveryColumns(Offer)+3.);
     // Allow room on both sides for the grid socket and the PV collars.
     return UpgradeWideCarton(Offer)?76.:65.;
 }
 static double UpgradeBoxDepth(const solar::UpgradeOffer& Offer)
 {
+    if(solar::streamACHeads(Offer.acStore)>1)return 44.;
     if(Offer.newDock() && Offer.dock==0)return 65.;
     if(UpgradeWideCarton(Offer))return 42.;
     return Offer.newDock()?55.:solar::Sun500::supports(Offer.unit)?42.:39.;

@@ -16,6 +16,7 @@
 #include "ModulePanel.inl"
 #include "SolarStartTime.inl"
 #include "SolarReport.h"
+#include "SolarExportFiles.h"
 #include "Async/Async.h"
 #include "RHI.h"
 #include "Misc/CommandLine.h"
@@ -50,34 +51,46 @@ struct FSolarReportWrite
     FSolarReportWrite(const solar::Game& Game,const solar::Life& Life,int InLanguage)
         : Contract(Game),Home(Life),Language(InLanguage),Root(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Berichte"))),
           Path(Root/FDateTime::Now().ToString(TEXT("Anlagenbericht-%Y%m%d-%H%M%S-%s.pdf"))),Style(CaptureStyle()) {}
-    enum class EResult { Empty,Failed,Partial,Saved };
+    using EResult=solar::report::output::Result;
     EResult Write(bool Trace=false) const
     {
         const double Begin=Trace?FPlatformTime::Seconds():0.;
         const auto Data=solar::report::exportFiles(Contract,Home,Style,Language);
         const double Produced=Trace?FPlatformTime::Seconds():0.;
-        if(Data.pdf.empty()) return EResult::Empty;
         auto& Files=IFileManager::Get();
-        auto Save=[&](const FString& Target,const std::string& Contents)
+        using EPart=solar::report::output::Part;
+        auto Target=[&](EPart Kind)
         {
-            if(Contents.empty()) return false;
+            return Kind==EPart::Document?Path:FPaths::ChangeExtension(Path,Kind==EPart::Table?TEXT("csv"):TEXT("png"));
+        };
+        auto Save=[&](EPart Kind,const std::string& Contents)
+        {
+            if(Kind==EPart::Document && !Files.MakeDirectory(*Root,true)) return false;
             TArray64<uint8> Bytes;
             Bytes.Append(reinterpret_cast<const uint8*>(Contents.data()),int64(Contents.size()));
-            return FFileHelper::SaveArrayToFile(Bytes,*Target,&Files,FILEWRITE_NoReplaceExisting) &&
-                   Files.FileSize(*Target)==Bytes.Num();
+            return FFileHelper::SaveArrayToFile(Bytes,*Target(Kind),&Files,FILEWRITE_NoReplaceExisting);
         };
-        if(!Files.MakeDirectory(*Root,true) || !Save(Path,Data.pdf)) return EResult::Failed;
-        const bool Ledger=Save(FPaths::ChangeExtension(Path,TEXT("csv")),Data.csv);
-        const bool Picture=Save(FPaths::ChangeExtension(Path,TEXT("png")),Data.png);
+        TArray64<uint8> Check;
+        auto Read=[&](EPart Kind)->std::string_view
+        {
+            Check.Reset();
+            if(!FFileHelper::LoadFileToArray(Check,*Target(Kind)) || Check.IsEmpty()) return {};
+            return {reinterpret_cast<const char*>(Check.GetData()),size_t(Check.Num())};
+        };
+        const auto Result=solar::report::output::publish(Data,Save,Read);
         if(Trace)
             UE_LOG(LogTemp,Display,TEXT("SolarPerf export pdfMs=%.3f saveMs=%.3f"),(Produced-Begin)*1000.,(FPlatformTime::Seconds()-Produced)*1000.);
-        return Ledger && Picture?EResult::Saved:EResult::Partial;
+        return Result;
     }
 };
 
 void ASolarPawn::ExportReport(bool FinalArtifact)
 {
-    if(ReportWrite) return;
+    if(ReportWrite) { Message(TEXT("PDF wird erstellt …")); return; }
+    // Hide the previous snapshot immediately. A failure must never leave a
+    // button pointing at a different configuration or simulation day.
+    LatestReport.Reset();
+    Message(TEXT("PDF wird erstellt …"));
     const double Started=FPlatformTime::Seconds();
     ReportWrite=MakeShared<FSolarReportWrite,ESPMode::ThreadSafe>(Session,Life,Settings.language);
     auto Complete=[OwnerRef=TWeakObjectPtr<ASolarPawn>(this),Job=ReportWrite,Started](FSolarReportWrite::EResult Result)
@@ -87,8 +100,12 @@ void ASolarPawn::ExportReport(bool FinalArtifact)
         auto* Pawn=OwnerRef.Get();
         if(!Pawn || Pawn->ReportWrite!=Job) return;
         Pawn->ReportWrite.Reset();
+        if(Result!=FSolarReportWrite::EResult::Saved)
+            UE_LOG(LogTemp,Warning,TEXT("SolarReport export incomplete result=%d"),int32(Result));
         if(Result==FSolarReportWrite::EResult::Empty)
             Pawn->Message(TEXT("Für diese Anlage ist noch kein Bericht verfügbar."));
+        else if(Result==FSolarReportWrite::EResult::Malformed)
+            Pawn->Message(TEXT("PDF konnte nicht erstellt werden. Bitte prüfe den Spielstand."));
         else if(Result==FSolarReportWrite::EResult::Failed)
             Pawn->Message(TEXT("PDF konnte nicht gespeichert werden. Bitte Speicherort prüfen."));
         else
@@ -96,10 +113,10 @@ void ASolarPawn::ExportReport(bool FinalArtifact)
             Pawn->LatestReport=Job->Path;
             UE_LOG(LogTemp,Display,TEXT("SolarReport saved %s"),*Job->Path);
             Pawn->Message(Result==FSolarReportWrite::EResult::Saved?
-                TEXT("PDF und CSV im Ordner. PNG ohne Standort zum Teilen."):
+                TEXT("PDF, PNG und CSV gespeichert. Öffne „Ordner“ für alle drei Dateien."):
                 TEXT("PDF gespeichert. PNG oder CSV fehlt. Bitte den Ordner prüfen."));
         }
-        Pawn->NoticeTime=4.f;
+        Pawn->NoticeTime=6.f;
         if(FParse::Param(FCommandLine::Get(),TEXT("SolarPerf")))
             UE_LOG(LogTemp,Display,TEXT("SolarPerf report readyMs=%.3f"),(FPlatformTime::Seconds()-Started)*1000.);
     };
@@ -110,7 +127,7 @@ void ASolarPawn::ExportReport(bool FinalArtifact)
     // A user-requested annual study can starve behind background work
     // while drawing a busy scene. Only one snapshot may run per player.
     // Keep the worker independent of the pawn and return via the game thread.
-    Async(EAsyncExecution::Thread,[Job=ReportWrite,Complete,Started,Trace]()
+    AsyncThread([Job=ReportWrite,Complete,Started,Trace]()
     {
         const double Begin=FPlatformTime::Seconds();
         const auto Result=Job->Write(Trace);
@@ -118,7 +135,7 @@ void ASolarPawn::ExportReport(bool FinalArtifact)
             UE_LOG(LogTemp,Display,TEXT("SolarPerf report waitMs=%.3f workMs=%.3f"),
                 (Begin-Started)*1000.,(FPlatformTime::Seconds()-Begin)*1000.);
         if(!IsEngineExitRequested())AsyncTask(ENamedThreads::GameThread,[Complete,Result](){ Complete(Result); });
-    });
+    },8*1024*1024,TPri_Normal);
     if(FParse::Param(FCommandLine::Get(),TEXT("SolarPerf")))
         UE_LOG(LogTemp,Display,TEXT("SolarPerf report submitMs=%.3f"),(FPlatformTime::Seconds()-Started)*1000.);
 }
@@ -251,7 +268,7 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
             if(Way==solarupgrade::ways::Balcony)
             {
                 AuxiliaryOpen=true;
-                AuxiliaryChoice=solar::auxiliary::initial(B);
+                AuxiliaryChoice=solar::addon::initial(B,Library);
             }
             if(Way==solarupgrade::ways::Shade)
             {
@@ -355,7 +372,7 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
                 {
                     const int Pick=solarupgrade::catalog::first(G,K);
                     if(Pick<0) return;
-                    solarupgrade::catalog::select(*this,Pick);
+                    solarupgrade::catalog::openGroup(*this,Pick);
                 }
                 UpgradeSpot=-1;
                 UpgradeDragging=false;
@@ -457,11 +474,27 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         const int Horizontal=int(Press(EKeys::Right))-int(Press(EKeys::Left));
         const bool InView=Viewport && !ShopGrip;
         if(!Draft || !PC->IsInputKeyDown(EKeys::LeftMouseButton) || Click) UpgradeDragging=false;
-        if(Draft && Relocating && !G.panelMove.offer.valid() && Cursor && !UpgradeDragging && !Back && !Enter)
+        if(Draft && Relocating && !G.panelMove.offer.valid() && !UpgradeDragging && !Back && !Enter)
         {
+            if(On(solarupgrade::installedLocation) || Press(EKeys::K))
+            {
+                const auto Proposed=G.movePreview();
+                CityChoice=solarcity::first(Proposed.city);
+                CityCoordinates.reopen(Proposed.localWeather);
+                ShopGrip=0;
+                UpgradeError=false;
+                return;
+            }
+            const int HeadingStep=int(Press(EKeys::E))-int(Press(EKeys::Q));
+            if(HeadingStep)
+            {
+                UpgradeError=!G.adjustInstalled(UpgradePanelSlot,1,HeadingStep,ClockStep==1);
+                ++UpgradeRevision;
+                return;
+            }
             int Field=-1,Steps=0;
             if(On(solarupgrade::installedRear)) {Field=4;Steps=1;}
-            else for(int Param=0;Param<4;++Param)
+            else if(Cursor) for(int Param=0;Param<4;++Param)
                 for(int Direction:{-1,1})
                     if(solarupgrade::installedStep(Param,Direction).hit(X,Y))
                     {
@@ -571,16 +604,20 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
         return;
     }
     if(AppView==0 && (On(reportLive(!LatestReport.IsEmpty())) || Press(EKeys::R))) { ExportReport(); return; }
-    if(AppView==0 && !LatestReport.IsEmpty() && On(reportFolder))
+    if(AppView==0 && !LatestReport.IsEmpty() && (On(reportFolder) || On(reportOpen)))
     {
-        FPlatformProcess::ExploreFolder(*FPaths::GetPath(LatestReport));
-        return;
-    }
-    if(AppView==0 && !LatestReport.IsEmpty() && On(reportOpen))
-    {
-        if(IFileManager::Get().FileExists(*LatestReport))
-            FPlatformProcess::LaunchFileInDefaultExternalApplication(*LatestReport);
-        else { LatestReport.Reset(); Message(TEXT("Datei nicht gefunden. Bitte erneut exportieren.")); }
+        if(Tour.IsValid() || CaptureIndex>=0 || GUsingNullRHI) return;
+        auto& Files=IFileManager::Get();
+        const FString External=Files.ConvertToAbsolutePathForExternalAppForRead(*LatestReport);
+        if(On(reportFolder) && Files.DirectoryExists(*FPaths::GetPath(LatestReport)))
+        {
+            Message(TEXT("Ordner mit dem Bericht wird geöffnet …"));
+            FPlatformProcess::ExploreFolder(*FPaths::GetPath(External));
+        }
+        else if(Files.FileSize(*LatestReport)<=0)
+        { LatestReport.Reset(); Message(TEXT("Datei nicht gefunden. Bitte erneut exportieren.")); }
+        else if(!FPlatformProcess::LaunchFileInDefaultExternalApplication(*External))
+            Message(TEXT("PDF lässt sich nicht öffnen. Wähle „Ordner“ und öffne die Datei dort."));
         return;
     }
     if(AppView==0 && (On(startLive) || Press(EKeys::D))) { OpenStartTime(); return; }
@@ -702,7 +739,7 @@ void ASolarPawn::Household(APlayerController* PC,double Dt)
             YardPan.Y=FMath::Clamp(YardPan.Y,-680./YardZoom,680./YardZoom);
         }
         YardTurn=FRotator::NormalizeAxis(YardTurn);
-        YardLift=FMath::Clamp(YardLift,YardTop?-83.:-36.,YardTop?1.:78.);
+        YardLift=FMath::Clamp(YardLift,YardTop?-83.:YardInstall?-36.:-157.,YardTop?1.:78.);
     }
     if(AppView==0 && (On(weatherLive) || Press(EKeys::W)))
     {
@@ -1132,7 +1169,7 @@ void ASolarHUD::LifeScreen(const ASolarPawn& Pawn)
         Chip(investmentLive.x,investmentLive.y,investmentLive.w,investmentLive.h,TEXT("Wirtschaftlichkeit  ·  I"),false,true);
         const bool HasFile=!Pawn.LatestReport.IsEmpty();
         const auto ExportButton=reportLive(HasFile);
-        Chip(ExportButton.x,ExportButton.y,ExportButton.w,ExportButton.h,Pawn.ReportWrite?TEXT("..."):HasFile?TEXT("Neu"):TEXT("PDF + PNG + CSV  ·  R"),false,false);
+        Chip(ExportButton.x,ExportButton.y,ExportButton.w,ExportButton.h,Pawn.ReportWrite?TEXT("PDF wird erstellt …"):HasFile?TEXT("Neu"):TEXT("PDF + PNG + CSV  ·  R"),false,false);
         if(HasFile)
         {
             Chip(reportOpen.x,reportOpen.y,reportOpen.w,reportOpen.h,TEXT("PDF"),false,false);

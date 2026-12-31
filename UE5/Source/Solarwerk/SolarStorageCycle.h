@@ -8,6 +8,22 @@
 
 namespace solar::storagecycle
 {
+// Generated from public evidence and class estimates. These defaults do
+// not authorize grid power or change the device's technical discharge cutoff.
+struct BatteryDefaults
+{
+    std::string_view key;
+    int reservePct,dcIn,dcOut;
+};
+inline constexpr BatteryDefaults batteryDefaults[]={
+#include "SolarBatteryDefaults.inl"
+};
+constexpr BatteryDefaults defaultsFor(std::string_view key)
+{
+    key=standby::trialBase(key);
+    for(const auto& item:batteryDefaults) if(item.key==key && item.reservePct>=0) return item;
+    return {"",10,0,0};
+}
 struct Record
 {
     std::string_view id;
@@ -24,12 +40,21 @@ struct Record
         return watts/((1.-f)*(pvLowW/pvLow)+f*(800./pv));
     }
 };
+// SMARTzone MS-A2 Dual, 10% -> 100%, grid charge and mixed/500 W draw.
+// No paired load curve is known. Keep measured throughput for both anchors.
+inline constexpr double msa2PairTrip=3930./4590.;
+inline constexpr Record msa2Pair={"msa2",msa2PairTrip,msa2PairTrip,0.,3930./4480.};
 inline constexpr Record records[]={
 #include "SolarStorageData.inl"
 };
+// SMARTzone T27 tested AB2000, not AB2000X. Only the 400 W AC round
+// trip is documented. Retain the family's estimated PV path and output
+// share because the reported duration cannot establish usable capacity.
+inline constexpr Record hyperAB2000={"hallhyper2000",.7923,.7923,.92,.882};
 constexpr const Record* find(std::string_view id)
 {
-    if(id=="hallhyper2000") id="hyper2000";
+    if(id=="hallhyper2000") return &hyperAB2000;
+    id=standby::trialBase(id);
     for(const auto& r:records) if(id==r.id) return &r;
     return nullptr;
 }
@@ -61,6 +86,9 @@ struct Profile
     // without a flow, of which awakeGridW comes from the socket. Rest is
     // the draw at the floor. See SolarStandby.h.
     double awakeW=0.,awakeGridW=0.,restW=0.;
+    // External PV port only. Never include a battery's own AC port twice.
+    double nightW=0.;
+    double inverterIdleW(double generation) const { return generation<=0.?nightW:0.; }
     // On the mixed Power Dock only the 4 Pro is wired to the modules.
     // Use the AE111's AC curve for its share of the common stock.
     bool acPeer=false;
@@ -73,6 +101,11 @@ struct Profile
         double wh=0.,acW=0.,dcW=0.,awake=0.;
         bool operator==(const DockHead&) const = default;
     } dock[3]{};
+    int parallelAC=1; // One AC bus and SOC, identical controllers sharing load.
+    // PV surplus and clipped power are recorded in AC-equivalent W. This
+    // is only the inverter part already charged by the production model.
+    double pvInverter=1.;
+    double reserveShare=.10;
     bool docked() const { return dock[0].wh>0.; }
     double dockWh() const { return dock[0].wh+dock[1].wh+dock[2].wh; }
     double nextDockEdge(double stored,double reserve=.1) const
@@ -108,10 +141,10 @@ constexpr const Record* installed(int unit)
     }
 }
 // A profile without a cycle record still carries what the unit takes for itself.
-template<class B> inline Profile ownDraw(const B& b)
+template<class B> inline Profile ownDraw(const B& b,bool enabled=ownDrawEnabled())
 {
     Profile p;
-    if(!ownDrawEnabled()) return p;
+    if(!enabled) return p;
     const auto add=[&p](const standby::Draw* d,int units=1){
         if(!d || units<=0) return;
         p.awakeW+=units*d->awakeW;
@@ -120,14 +153,15 @@ template<class B> inline Profile ownDraw(const B& b)
     };
     if(b.hasACStore())
     {
-        constexpr std::string_view acIds[]={"streamac5000","sf2400ac","sf2400acplus","sbmaxac"};
-        if(b.acStore>=0 && b.acStore<int(sizeof(acIds)/sizeof(acIds[0]))) add(standby::find(acIds[b.acStore]));
-        if(b.packs>0) add(standby::forPack(b.pack),b.packs);
+        add(standby::find(standby::acKey(b.acStore)));
+        if(b.packs>0 && b.packs<=b.stationPackCapacity(0,b.pack)) add(standby::forPack(b.pack),b.packs);
     }
     else if(const auto* model=b.labModel())
     {
+        if(standby::pairedMSA2(b)) { add(&standby::msa2Pair); return p; }
         add(standby::find(model->key));
         add(standby::trialExpansion(model->key));
+        if(b.packs>0 && b.packs<=b.stationPackCapacity(0,b.pack)) add(standby::forPack(b.pack),b.packs);
     }
     else for(int s=0;s<b.stationCount();++s)
     {
@@ -141,13 +175,18 @@ template<class B> inline Profile forBuild(const B& b)
 {
     const auto wh=b.storage();
     if(wh<=0) return {};
-    const Profile own=ownDraw(b);
+    Profile own=ownDraw(b);
+    const auto* host=b.labModel();
+    const auto hostKey=b.hasACStore()?standby::acKey(b.acStore):
+        host?std::string_view(host->key):standby::unitId(b.unit);
+    own.reserveShare=defaultsFor(hostKey).reservePct*.01;
     Profile p=own;
     if(b.hasACStore())
     {
-        constexpr std::string_view acIds[]={"streamac5000","sf2400ac","sf2400acplus","sbmaxac"};
-        if(b.acStore<0 || b.acStore>=int(sizeof(acIds)/sizeof(acIds[0]))) return own;
-        p.device[0]=find(acIds[b.acStore]);
+        const auto key=standby::acKey(b.acStore);
+        p.device[0]=find(key);
+        if(!p.device[0]) return own;
+        p.parallelAC=standby::streamHeads(key);
         p.path=Path::AC;
         p.count=1;
         p.share[0]=1.;
@@ -155,7 +194,8 @@ template<class B> inline Profile forBuild(const B& b)
     else if(const auto* model=b.labModel())
     {
         p.path=model->coupling==1?Path::AC:Path::DirectPV;
-        p.device[0]=model->coupling==2?nullptr:find(model->key);
+        p.parallelAC=standby::streamHeads(model->key);
+        p.device[0]=standby::pairedMSA2(b)?&msa2Pair:model->coupling==2?nullptr:find(model->key);
         if(p.device[0])
         {
             p.count=1;
@@ -191,6 +231,12 @@ template<class B> inline Profile forBuild(const B& b)
             p.device[p.count]=r;
             p.share[p.count++]=double(part)/wh;
         }
+    }
+    if(p.count>1)
+    {
+        p.reserveShare=0.;
+        for(int i=0;i<p.count;++i)
+            p.reserveShare+=p.share[i]*defaultsFor(p.device[i]->id).reservePct*.01;
     }
     if((!p.count || !p.device[0]) && p.thermalOnly.empty()) return own;
     if(!b.hasACStore() && b.unit<12 && !b.packs && !b.paired())
@@ -252,7 +298,7 @@ inline double roundTrip(const Profile& p,double demandW)
     for(int i=0;i<p.count;++i)
     {
         const auto& r=*p.device[i];
-        const double w=demandW*p.share[i];
+        const double w=demandW*p.share[i]/p.parallelAC;
         const auto ac=acMeasure(r.id);
         result+=p.share[i]*(p.pathFor(i)==Path::DirectPV && r.pv>0.?r.pvCycle(w):
             ac.fastTo200?ac.dischargeCycle(w,r.ac):interpolate(w,400.,500.,r.low,r.ac));
@@ -288,7 +334,7 @@ inline double idleW(const Profile& p,bool atFloor)
 struct SingleSetup
 {
     Climate climate;
-    double inLeg=1.,floor=0.;
+    double inLeg=1.,floor=0.,solarIn=1.;
 };
 inline SingleSetup prepareSingle(const Profile& p,double outdoorC,double inLimit,double outLimit)
 {
@@ -306,11 +352,12 @@ inline SingleSetup prepareSingle(const Profile& p,double outdoorC,double inLimit
         else if(!p.thermalOnly.empty()) climate=singleClimate(p.thermalOnly,p.path,t,inLimit,outLimit);
     }
     if(!p.count) return {climate};
-    double normal=0.,peak=0.,delivered=0.;
+    double normal=0.,peak=0.,delivered=0.,directCycle=0.;
     for(int i=0;i<p.count;++i)
     {
         const auto& r=*p.device[i];
         const bool direct=p.pathFor(i)==Path::DirectPV && r.pv>0.;
+        if(direct) directCycle+=p.share[i]*r.pv;
         normal+=p.share[i]*(direct?r.pv:r.ac);
         peak+=p.share[i]*(direct?r.pv:std::max(r.ac,r.low));
         delivered+=p.share[i]*r.delivered;
@@ -320,9 +367,30 @@ inline SingleSetup prepareSingle(const Profile& p,double outdoorC,double inLimit
     // legs <= 1, including the MS-A2 whose low-load result exceeds normal.
     // The full-to-technical-floor AC yield is calibrated at normal load:
     // (1-floor)*normalOut = delivered. Policy reserves overlap this floor.
-    const double normalOut=std::clamp(std::sqrt(normal),delivered,normal/peak);
+    // Where the full-to-empty energy and the remaining SOC were reported
+    // together, constrain the split by that window. Otherwise applying a
+    // reserve after a symmetric split can withhold the same energy twice.
+    // These are normal grid measurements, never a configurable minimum,
+    // a paired system, the user's reserve setting or an EPS-only result.
+    double inferred=std::sqrt(normal);
+    if(p.count==1 && p.device[0]!=&msa2Pair)
+    {
+        const auto id=p.device[0]->id;
+        if(id=="hb4020x" || id=="hb1920ac" || id=="msa2" ||
+            id=="venusa" || id=="venusd" || id=="venuse3" || id=="jupitercplus")
+            inferred=delivered/.90;
+    }
+    const double normalOut=std::clamp(inferred,std::max(normal,delivered),normal/peak);
     const double inLeg=normal/normalOut;
-    return {climate,inLeg,1.-delivered/normalOut};
+    // Direct measurements start at DC and include the inverter on the
+    // way out. Undo the upstream inverter term once, only for this share.
+    // Keep the physical discharge curve, floor and grid inlet unchanged.
+    // For estimated cycles the split can imply more cell Wh than the
+    // AC-equivalent surplus. Never credit more than the metered charge.
+    double solarIn=inLeg;
+    if(!p.gridInput && directCycle>0. && p.pvInverter>0. && p.pvInverter<1.)
+        solarIn=std::min(1.,inLeg+directCycle*(1./p.pvInverter-1.)/normalOut);
+    return {climate,inLeg,1.-delivered/normalOut,solarIn};
 }
 // Same cells and same inverter irrespective of the energy ledger. At
 // nominal load, eta_grid_in / eta_pv_in = grid_cycle / pv_cycle. For
@@ -376,19 +444,19 @@ inline Point singlePrepared(const Profile& p,const SingleSetup& base,double lega
     // Below the lowest test point the fixed draw of the electronics takes a
     // growing share of what leaves the cells.
     const double floorW=p.count==1 && p.path==Path::DirectPV && p.device[0]->pvLowW>0.?
-        p.device[0]->pvLowW:standby::testFloorW;
+        p.device[0]->pvLowW:standby::testFloorW*p.parallelAC;
     const double outLeg=standby::smallLoadLeg(roundTrip(p,output)/inLeg,p.awakeW,output,floorW);
     // Heater consumption belongs to the available charging supply. If there
     // is not enough surplus to sustain it, defer charging, never import silently.
     const bool charging=input>climate.heatW;
     const double net=charging?1.-climate.heatW/input:1.;
-    double chargeLeg=p.gridInput?gridInlet(p,input,inLeg):inLeg;
+    double chargeLeg=p.gridInput?gridInlet(p,input,inLeg):base.solarIn;
     // A standalone AC store has the same physical inlet for both sources.
     if(p.count==1 && p.path==Path::AC)
     {
         const auto& r=*p.device[0];
         const auto ac=acMeasure(r.id);
-        if(ac.fastTo200) chargeLeg*=ac.chargeRatio(input,r.ac);
+        if(ac.fastTo200) chargeLeg*=ac.chargeRatio(input/p.parallelAC,r.ac);
     }
     return {charging?input:0.,output,chargeLeg*climate.leg*net,outLeg*climate.leg,base.floor};
 }
@@ -441,6 +509,7 @@ inline Point dispatch(const Profile& p,double outdoorC,double legacyLeg,
         one.share[0]=1.;
         one.path=p.pathFor(i);
         one.gridInput=p.gridInput;
+        one.pvInverter=p.pvInverter;
         one.thermal=p.thermal;
         one.indoor=p.indoor;
         one.roomC=p.roomC;

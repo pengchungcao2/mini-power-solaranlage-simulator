@@ -8,6 +8,7 @@
 #include "SolarPeakScan.h"
 #include "SolarPacking.h"
 #include "SolarLabModels.h"
+#include "SolarEfficiency.h"
 #include "SolarMeterChoice.h"
 #include "SolarUpgrade.h"
 #include "SolarPowerSetting.h"
@@ -21,11 +22,12 @@ constexpr double eaves = 330.0;
 constexpr double ladderY = -515.0;
 constexpr double liftY = 513.0;
 
-constexpr int panelCount=4, deviceCount=31;
+constexpr int panelCount=4, deviceCount=32;
 // Append only. Existing projects store the numeric device id.
 // Indices 0–3 retain the old equipment IDs for existing presets.
 constexpr int batteryWh[deviceCount]={0,0,2688,1920,5024,4020,4020,1920,0,0,0,0,10000,10000,10000,10000,5024,
-                                     0,0,0,0,13800,5024,2400,5024,0,0,6900,13800,20700,7000};
+                                     0,0,0,0,13800,5024,2400,5024,0,0,6900,13800,20700,7000,0};
+static_assert(hms400==31 && batteryWh[hms400]==0 && deviceCount<=32);
 static_assert(batteryWh[solarbankMaxUnit]==7000 && storagePacks[bp7000Pack].wh==7000);
 
 // Huawei FusionSolar DE, SUN2000-5..12K-MAP0 and LUNA2000-7/14/21-S1.
@@ -107,7 +109,7 @@ constexpr double packPitch(int pack)
 {
     // Installed rise in cm. AB2000L is 21.4 cm loose, including an
     // estimated 1.3 cm connector that nests in the module above.
-    constexpr double heights[]={18.8,21.75,31.,20.1,27.5,51.9,Sun500::packHeight,Flow2400::packHeight,maxbank::pitch};
+    constexpr double heights[]={18.8,21.75,31.,20.1,27.5,51.9,Sun500::packHeight,Flow2400::packHeight,maxbank::pitch,19.4,20.2,45.7};
     static_assert(int(sizeof(heights)/sizeof(heights[0]))==storagePackCount);
     return pack>=0 && pack<storagePackCount?heights[pack]:0.;
 }
@@ -336,6 +338,23 @@ struct Build
     int stationPackCapacity(int s,int id) const
     {
         if(maxDocked() && s==1) return 0;
+        if(const auto* model=labModel())
+        {
+            // Fixed AB3000X kits have distinct retail prices. Do not add a
+            // loose pack to one of them via the microinverter's own selector.
+            const std::string_view key=model->key;
+            // SKU 14205 already contains one MST-E2.5ST-D. One controller
+            // takes six batteries total, with no additional MPPT or AC stage.
+            if(key=="venusd") return !s && id==venusDPack?5:0;
+            if(key=="msa2") return !s && id==msa2Peer?1:0;
+            if(s || model->coupling!=1) return 0;
+            if(key=="sbmaxac") return acStackLimit(solarbankMaxAC,id);
+            if(key=="streamac5000") return acStackLimit(0,id);
+            if(key=="streamac5000x2") return acStackLimit(6,id);
+            if(key=="streamac5000x3") return acStackLimit(7,id);
+            if(key=="sf2400acplus") return acStackLimit(2,id);
+            return 0;
+        }
         return hasACStore()?(s==0?acStackLimit(acStore,id):0):stackLimit(stationUnit(s),id);
     }
     bool maxWallMount() const { return solarbankMax() && unitAnchor().face==Face::Facade; }
@@ -480,10 +499,25 @@ struct Build
     }
     bool dtsuMeter() const { return meterId==meterchoice::Id::Dtsu || unit==21; }
     const char* meterName() const { return meterchoice::name(unit,meterId,meterLan); }
+    int meterProfile() const
+    {
+        if(const auto* model=labModel();model && model->cents>0)
+        {
+            // The AC battery, not its retained microinverter, selects the sensor.
+            const auto key=standby::trialBase(model->key);
+            if(key=="streamac5000" || key=="streamac5000x2" || key=="streamac5000x3") return 16;
+            if(key=="venusd") return meterchoice::venusD;
+            if(key=="msa2") return meterchoice::microStorage;
+            if(key=="sbmaxac") return solarbankMaxUnit;
+            if(key=="sf2400ac") return 3;
+            return 23; // SolarFlow 2400 AC+ and Mix series
+        }
+        return meterchoice::profile(unit,acStore);
+    }
     bool validMeter() const
     {
         return meterId==meterchoice::Id::Legacy ||
-            (needsMeter() && meterchoice::allowed(meterchoice::profile(unit,acStore),dock,meterId) &&
+            (needsMeter() && meterchoice::allowed(meterProfile(),dock,meterId) &&
              meterLan==(meterId==meterchoice::Id::ShellyPro));
     }
     void chooseMeter(meterchoice::Id id)
@@ -494,11 +528,11 @@ struct Build
     void fitMeter()
     {
         if(!needsMeter() || hasACStore()) chooseMeter(meterchoice::Id::Legacy);
-        else if(meterId==meterchoice::Id::Legacy || !validMeter()) chooseMeter(meterchoice::next(unit,dock));
+        else if(meterId==meterchoice::Id::Legacy || !validMeter()) chooseMeter(meterchoice::next(meterProfile(),dock));
     }
     bool meterSwitchable() const
     {
-        return needsMeter() && !hasACStore() && meterchoice::next(unit,dock,meterId)!=meterId;
+        return needsMeter() && !hasACStore() && meterchoice::next(meterProfile(),dock,meterId)!=meterId;
     }
     static bool supports(int style,Site place)
     {
@@ -571,8 +605,12 @@ struct Build
     bool sunEnergyXT() const { return Sun500::supports(unit); }
     bool dualHMS() const { return unit==18 || unit==19; }
     bool nep() const { return unit==bdm600x; }
-    int flexUnit() const { return flex() && count==2 && !park()?bdm600x:-1; }
-    bool microPV() const { return unit==0 || unit==1 || unit==6 || unit==17 || dualHMS() || nep(); }
+    int flexUnit() const
+    {
+        if(!flex() || park()) return -1;
+        return count==2?bdm600x:fence() && count==1?hms400:-1;
+    }
+    bool microPV() const { return unit==0 || unit==1 || unit==6 || unit==17 || dualHMS() || nep() || unit==hms400; }
     bool solarbankMax() const { return unit==solarbankMaxUnit; }
     // Power Dock adds a storage station, not an array or string inverter.
     bool maxDocked() const { return maxDockPair(unit,peer) && dock==0; }
@@ -619,6 +657,7 @@ struct Build
         if(commissionedMap0>=0 && commissionedMap0<mapSeries::models) return commissionedMap0;
         return mapSeries::recommend(count*watts());
     }
+    double mapEfficiency() const { return mapSeries::model[map0Index()].efficiency; }
     int map0KW() const { return map0()?mapSeries::model[map0Index()].kw:0; }
     int map0Price() const { return mapSeries::model[map0Index()].cents+mapSeries::storageCents[map0Modules()]; }
     bool map0Fits(int index) const
@@ -631,10 +670,19 @@ struct Build
         const int id=comparisonAC.product;
         return id>=0 && id<labModelCount?&labModels[id]:nullptr;
     }
+    bool acCoupledTrial() const
+    {
+        const auto* model=labModel();
+        return model && model->coupling==1;
+    }
+    bool pricedACTrial() const { return acCoupledTrial() && labModel()->cents>0; }
     double installedACW() const
     {
-        if(const auto* model=labModel();model && model->coupling!=1) return model->ac;
+        // A DC buffer has no grid converter. Its output feeds the retained
+        // microinverter and cannot raise the latter's AC nameplate.
+        if(const auto* model=labModel();model && model->coupling==0) return model->ac;
         constexpr double ac[]={10000.,12000.,15000.,20000.};
+        if(unit==hms400) return 400.;
         if(nep()) return 600.; // EU continuous rating, not the 650 VA peak
         if(map0()) return map0KW()*1000.;
         if(solarbankMax()) return maxbank::acW;
@@ -646,20 +694,38 @@ struct Build
     // have different ratings. The installed plug remains at 800 W.
     static constexpr int hb4020PVW=4*1000,hb4020ACW=2500;
     bool hiBatteryX() const { return unit==5 && !labModel(); }
+    bool hiBatteryAC() const { return unit==6 && !labModel() && !hasACStore(); }
     double hiBatteryStackW(bool charging) const
     {
-        const int n=extensionWh(5,pack,packs)>0?packs:0;
+        const int n=extensionWh(unit,pack,packs)>0?packs:0;
         return std::min(2000.*(1+n),charging?6500.:double(hb4020ACW));
+    }
+    // Firmware 2.0 dual operation, one cascaded master/slave chain.
+    // Two independently grid-connected units do not form this arrangement.
+    bool dynamicMSA2Pair() const
+    {
+        return standby::pairedMSA2(*this) && microPV() && !paired() && !hasACStore() &&
+               (meterId==meterchoice::Id::ShellyPro || meterId==meterchoice::Id::TrackerIR) && validMeter();
+    }
+    static constexpr int msa2DualW=2000;
+    double msa2ConverterW() const
+    {
+        // Higher power is opt-in. The comparison draft is never stored in watts.
+        return comparisonAC.watts>1000 && comparisonAC.watts<=msa2DualW && dynamicMSA2Pair()?
+            double(comparisonAC.watts):1000.;
     }
     double acLimitW() const
     {
+        if(comparisonAC.watts>1000 && labModel() && std::string_view(labModel()->key)=="msa2" &&
+           (!dynamicMSA2Pair() || comparisonAC.watts>msa2DualW)) return installedACW();
         if(singleE2700() && comparisonAC.watts>e2700MaxACW) return installedACW();
-        if(hiBatteryX() && comparisonAC.watts>hb4020ACW) return installedACW();
+        if((hiBatteryX() || hiBatteryAC()) && comparisonAC.watts>hb4020ACW) return installedACW();
         return comparisonAC.watts?comparisonAC.watts:installedACW();
     }
     double pvLimitW() const
     {
         if(const auto* model=labModel();model && model->coupling!=1) return model->pv;
+        if(unit==hms400) return 540.; // upper end of typical module sizes, not an electrical rating
         if(nep()) return 900.; // two recommended 450 Wp inputs
         if(map0()) return mapSeries::model[map0Index()].pv;
         if(solarbankMax()) return maxbank::maxPV;
@@ -714,13 +780,23 @@ struct Build
            packs<0 || packs>acStackLimit(acStore,pack) || (!packs && pack!=-1) ||
            peerPacks || thirdPacks || dock!=-1 || directStations)) return false;
         if(acStore==-1 && acStoreOffset) return false;
+        if(const auto* model=labModel();model && std::string_view(model->key)=="msa2")
+            return !directStations && !paired() && !hasACStore() && !peerPacks && !thirdPacks &&
+                   microPV() && count>=1 && count<=inputs() &&
+                   (packs==0?pack==-1:packs==1 && pack==msa2Peer);
+        if(const auto* model=labModel();model && std::string_view(model->key)=="venusd")
+            return !directStations && !paired() && !hasACStore() && !peerPacks && !thirdPacks &&
+                   count>=1 && count<=model->inputs && (packs==0?pack==-1:packs>0 && packs<=stationPackCapacity(0,pack));
+        if(const auto* model=labModel();model && std::string_view(model->key)=="sf4000mixpro")
+            return !directStations && !paired() && !packs && !tigoMask && pvplan::mixSeries(*this).groups>0;
         if(third==solarbankMaxUnit) return false;
         if(peer==solarbankMaxUnit)
             return maxDocked() && !directStations && !park() && count>=1 && count<=inputs() &&
                    third==-1 && peerPack==-1 && !peerPacks && thirdPack==-1 && !thirdPacks &&
                    (packs==0?pack==-1:packs>0 && packs<=stackLimit(unit,pack));
-        if(nep()) return flexUnit()==unit && !directStations && peer==-1 &&
-            third==-1 && dock==-1 && (!packs || solarbankMaxACStore()) && !peerPacks && !thirdPacks;
+        if(nep() || unit==hms400) return flexUnit()==unit && !directStations && peer==-1 &&
+            third==-1 && dock==-1 && (!packs || hasACStore() ||
+                (pricedACTrial() && packs>0 && packs<=stationPackCapacity(0,pack))) && !peerPacks && !thirdPacks;
         if(sunEnergyXT()) return count>=4 && count<=8 && !directStations && peer==-1 && third==-1 && dock==-1;
         if(dualHMS()) return count>=4 && count<=inputs() && peer==-1 && third==-1 && dock==-1 && !directStations;
         if(solarbankMax()) return solarbankMaxFits() && !directStations && peer==-1 &&
@@ -741,6 +817,7 @@ struct Build
         if(stringInverter()) return 40;
         if(groupedPV()) return unit==2 || sunEnergyXT()?8:12;
         if(dualHMS()) return unit==18?8:6;
+        if(unit==hms400) return 1;
         return multiPV()?4*stationCount():(unit==0 || nep())?2:4;
     }
     // Per head, never a single 8- or 12-input enclosure.
@@ -827,7 +904,12 @@ struct Build
     }
     int stationWh(int s) const
     {
-        if(const auto* model=labModel()) return s==0?model->wh:0;
+        if(const auto* model=labModel())
+        {
+            if(s) return 0;
+            const int extra=packs>0 && packs<=stationPackCapacity(0,pack)?packs*storagePacks[pack].wh:0;
+            return model->wh+extra;
+        }
         const int id=stationUnit(s);
         if(s<0 || s>=stationCount() || id<0 || id>=deviceCount) return 0;
         return batteryWh[id]+extensionWh(id,stationPack(s),stationPacks(s));
@@ -995,6 +1077,40 @@ struct Build
             for(int i=0;i<count;++i) if(rearView(i).clearance>0.) return true;
         return balconyUnit>=0 && balconyPanels>0 && (balconyPanel==0 || balconyPanel==2);
     }
+    // A standalone inverter is powered by AC when its PV input is asleep.
+    // Tower and hybrid system readings already include their grid port.
+    struct NightDraw
+    {
+        double watts=0.;
+        bool upper=false;
+        int meanBasis=0;
+    };
+    NightDraw inverterNight() const
+    {
+        NightDraw result;
+        const auto add=[&](const standby::Draw* d)
+        {
+            if(!d) return;
+            result.watts+=d->restW;
+            if(d->source()==standby::Basis::BrandMean) result.meanBasis=std::max(result.meanBasis,2);
+            if(d->source()==standby::Basis::GroupMean) result.meanBasis=3;
+            const auto key=d->id;
+            result.upper|=key.starts_with("hms") || key.starts_with("sun2000") ||
+                key=="ez1m" || key.starts_with("sunm") || key=="evt800b";
+        };
+        if(const auto* model=labModel();model && model->coupling==0)
+        {
+            if(!model->wh) add(standby::find(model->key));
+            return result;
+        }
+        // AC additions and external DC buffers keep the installed inverter.
+        for(int s=0;s<pvStations();++s)
+        {
+            const int id=stationUnit(s);
+            if(id>=0 && id<deviceCount && !batteryWh[id]) add(standby::forUnit(id));
+        }
+        return result;
+    }
     energy::ArraySpec spec() const
     {
         energy::ArraySpec values{city,int(tilt()),watts(),count};
@@ -1011,29 +1127,55 @@ struct Build
             values.panelTilt[i]=int(panelTilt(i));
             if(rearEnabled) values.rear[i]=rearView(i);
         }
+        values.conversion=efficiency::systemFactor(*this);
         values.acLimitW=acLimitW();
         values.storageWh=storage();
         if(const auto* model=labModel())
         {
-            // Same generic 0.5 C charge model as other unmeasured packs.
+            // Configured stack limits override single-device or class estimates.
             // The common production path already applies yieldFactor once.
             values.backupLimitW=model->backupLimit;
             if(model->coupling==1)
             {
                 // An AC battery sees only the microinverter's AC surplus.
                 // Its own bidirectional limit never caps PV generation.
-                values.batteryLimitW=model->ac;
+                const std::string_view key=model->key;
+                const bool dedicated=key=="sbmaxac" && comparisonAC.watts>800;
+                const int stream=streamACPowerW();
+                const int inW=stream?stream:model->chargeLimit>0?model->chargeLimit:model->ac;
+                const int outW=stream?stream:model->dischargeLimit>0?model->dischargeLimit:model->ac;
+                if(key=="sbmaxac") values.backupLimitW=maxbank::backupW;
+                // Independent converter and battery paths. A 400 W micro
+                // remains a 400 W PV source after increasing the AC limit.
+                values.acLimitW=std::min(acLimitW(),installedACW());
+                values.batteryLimitW=std::min(acLimitW(),double(dedicated?maxACDedicatedW:outW));
+                values.acChargeW=dedicated?maxACDedicatedW:inW;
+                if(key=="hb1920ac") values.gridPortW=acLimitW();
+                if(key=="msa2")
+                {
+                    values.acChargeW=msa2ConverterW();
+                    values.batteryLimitW=std::min(acLimitW(),values.acChargeW);
+                }
+                if(key=="sf3000mixacplus" || key=="sf4000mixacplus")
+                    values.acChargeW=std::min(acLimitW(),values.acChargeW);
             }
             else if(model->wh)
             {
                 values.dcInputW=model->pv;
-                values.dcChargeW=model->chargeLimit>0?model->chargeLimit:model->wh*.5;
-                if(model->coupling==2) values.batteryLimitW=model->ac;
+                const auto limits=storagecycle::defaultsFor(model->key);
+                const double dcIn=model->chargeLimit>0?model->chargeLimit:limits.dcIn>0?limits.dcIn:model->wh*.5;
+                values.dcChargeW=model->pv>0?std::min(double(model->pv),dcIn):dcIn;
+                // Integrated VENUS D uses its grid-charge profile. acChargeW
+                // is reserved for a separate AC-coupled inverter.
+                if(model->coupling==2)
+                {
+                    values.batteryLimitW=model->ac;
+                    values.batteryLeg=std::sqrt(efficiency::bufferTrip(model->key).percent*.01);
+                }
                 if(model->dischargeLimit>0) values.batteryLimitW=model->dischargeLimit;
+                else if(limits.dcOut>0) values.batteryLimitW=std::min(double(model->ac),double(limits.dcOut));
             }
-            // Mirrors src/lab-operation.js with the default 5% other loss.
-            // This replaces the bundled loss, not an additional PV derate.
-            else values.conversion=.95*model->euroEfficiency*.01;
+
         }
         else
         {
@@ -1044,7 +1186,7 @@ struct Build
             values.dcInputW=inverter.pv;
             values.dcChargeW=3500.*map0Modules();
             values.batteryLimitW=std::min(values.dcChargeW,double(inverter.discharge));
-            values.conversion=.95*inverter.efficiency*.01;
+
         }
         // Per-head battery acceptance is independent of PV input and grid AC.
         // Only documented pack combinations raise it (research/spec/storage-aging-filled.md).
@@ -1079,7 +1221,20 @@ struct Build
                     // cannot draw more than 2000 W from a single battery.
                     values.backupLimitW=values.batteryLimitW;
                     break;
-                case 7: values.dcInputW+=2000.; values.dcChargeW+=batteryWh[id]*.5; break;
+                case 6:
+                    // The 4020 AC retains its HMS-800. The signed grid port
+                    // may pass that PV plus up to 2 kW from one battery.
+                    values.acLimitW=std::min(acLimitW(),installedACW());
+                    values.gridPortW=acLimitW();
+                    values.acChargeW=hiBatteryStackW(false);
+                    values.batteryLimitW=hiBatteryStackW(false);
+                    values.backupLimitW=values.batteryLimitW;
+                    break;
+                case 7:
+                    values.dcInputW+=2000.;
+                    values.dcChargeW+=storagecycle::defaultsFor("streamultra").dcIn;
+                    values.backupLimitW=1200.;
+                    break;
                 case 16: values.dcInputW+=5000.; values.dcChargeW+=installedPack==5?4000.:2500.; break;
                 // SunEnergyXT 500 (standard). Grid-tied AC is 800 W.
                 // Its 2400 W backup socket is not a second grid output.
@@ -1145,19 +1300,34 @@ struct Build
         if(hasACStore())
         {
             values.batteryLeg=std::sqrt(acStores[acStore].roundTrip);
-            values.batteryLimitW=acStores[acStore].acOut;
-            if(solarbankMaxACStore())
+            values.acLimitW=std::min(acLimitW(),installedACW());
+            values.acChargeW=acStores[acStore].acIn;
+            values.batteryLimitW=std::min(acLimitW(),double(acStores[acStore].acOut));
+            if(const int stream=streamACPowerW())
+            {
+                values.acChargeW=stream;
+                values.batteryLimitW=std::min(acLimitW(),double(stream));
+            }
+            else if(acStore==4 || acStore==5)
+            {
+                // German Mix AC+ settings apply to both directions.
+                values.acChargeW=std::min(acLimitW(),values.acChargeW);
+            }
+            else if(solarbankMaxACStore())
             {
                 // Raising a signed trial limit never raises the retained PV
                 // inverter's nameplate. The AC battery sees surplus only.
                 values.acChargeW=comparisonAC.watts>800?maxACDedicatedW:acStores[acStore].acIn;
                 values.batteryLimitW=std::min(acLimitW(),double(maxACDedicatedW));
                 values.backupLimitW=maxbank::backupW;
-                values.acLimitW=std::min(acLimitW(),installedACW());
             }
         }
         values.storage=storagecycle::forBuild(*this);
+        if(values.storage.count && values.storage.path==storagecycle::Path::DirectPV)
+            values.storage.pvInverter=efficiency::conversion(*this).percent*.01;
+        if(storagecycle::ownDrawEnabled()) values.storage.nightW=inverterNight().watts;
         if(!park()) values.inputs=pvplan::plan(*this);
+        if(values.inputs.id(0)=="sf4000mixpro") values.strings=values.inputs.groups;
         if(balconyUnit>=0 && balconyUnit<deviceCount && balconyPanels>0 && balconyPanels<=2)
         {
             auto second=balconySystem().spec();
@@ -1166,7 +1336,14 @@ struct Build
             values.balcony=std::make_shared<const energy::ArraySpec>(std::move(second));
         }
         const int acId=hasACStore()?acStore:sharedStore;
-        if(hasAuxiliary() && acId>=0 && acId<acStoreCount)
+        if(values.balcony && acCoupledTrial())
+        {
+            // The trial's capacity is already in storageWh. Dispatch it
+            // once on the common AC bus, behind both microinverters.
+            values.acBranch={values.storageWh,values.acChargeW,values.batteryLimitW,
+                values.batteryLeg,values.storage,true};
+        }
+        else if(hasAuxiliary() && acId>=0 && acId<acStoreCount)
         {
             const auto& model=acStores[acId];
             // Reuse the installed AC profile and its extensions where possible.
@@ -1181,6 +1358,15 @@ struct Build
                 rack.acStore=acId;
                 rack.mount=unitAnchor();
                 ac.profile=storagecycle::forBuild(rack);
+                // Sharing the meter with two PV inverters does not double
+                // the default plug setting of the separate AC battery.
+                ac.outW=std::min(ac.outW,energy::limitW);
+                if(acId==4 || acId==5) ac.inW=std::min(ac.inW,energy::limitW);
+            }
+            else
+            {
+                ac.inW=values.acChargeW;
+                ac.outW=values.batteryLimitW;
             }
         }
         if(values.totalWh()>0.)
@@ -1190,20 +1376,36 @@ struct Build
         }
         return values;
     }
+    // Distribute packs across controllers before applying the common
+    // single-phase Gateway ceiling. A second pack adds capacity only.
+    int streamACPowerW() const
+    {
+        int id=acStore;
+        if(const auto* model=labModel()) id=standby::streamStore(model->key);
+        const int heads=streamACHeads(id);
+        if(!heads) return 0;
+        const int n=pack==5 && packs>0 && packs<=acStackLimit(id,pack)?packs:0;
+        int sum=0;
+        for(int i=0;i<heads;++i) sum+=streamPacksAt(id,n,i)>0?3000:2500;
+        return std::min(sum,7400);
+    }
     // Slider endpoints are equipment sums before the operating setting,
     // temperature, available surplus or the separate household outlet cap.
     double storagePowerW(bool charging) const
     {
         double result=0.;
-        if(hasACStore()) result=charging?acStores[acStore].acIn:acStores[acStore].acOut;
+        if(const int stream=streamACPowerW()) result=stream;
+        else if(solarbankMaxACStore() && comparisonAC.watts>800) result=maxACDedicatedW;
+        else if(hasACStore()) result=charging?acStores[acStore].acIn:acStores[acStore].acOut;
         else if(powerDock()) result=charging?dockChargeW():dockDischargeW();
-        else if(hiBatteryX()) result=hiBatteryStackW(charging);
+        else if(hiBatteryX() || hiBatteryAC()) result=hiBatteryStackW(charging && hiBatteryX());
         else if(storage()>0.)
         {
             const auto s=spec();
             if(unit==4 && !paired()) result=2500.;
             else if(unit==2 && !paired() && !charging) result=1200.;
             else if(charging && s.dcChargeW>0.) result=s.dcChargeW;
+            else if(charging && s.acChargeW>0.) result=s.acChargeW;
             else if(s.batteryLimitW>0.) result=s.batteryLimitW;
             else result=std::min(s.busLimitW(),s.storageWh*.5);
             if(charging && !paired())
@@ -1231,7 +1433,7 @@ struct Build
     int column(Policy mode) const
     {
         if(!storage() || mode==Policy::Direct) return 0;
-        if(hasACStore() || unit>=12 || packs>0 || paired()) return mode==Policy::Reserve?10:9;
+        if(hasACStore() || labModel() || unit>=12 || packs>0 || paired()) return mode==Policy::Reserve?10:9;
         const int base=unit==2?1:unit==4?5:(unit==5 || unit==6)?7:3;
         return base+(mode==Policy::Reserve?1:0);
     }

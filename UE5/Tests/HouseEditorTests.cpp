@@ -39,7 +39,7 @@ namespace EKeys
 {
 enum Key { None,LeftMouseButton,Enter,Tab,LeftShift,RightShift,F,R,V,Delete,BackSpace,Escape,Hyphen,Subtract,
            Comma,Decimal,Period,Zero,One,Two,Three,Four,Five,Six,Seven,Eight,Nine,NumPadZero,NumPadOne,
-           NumPadTwo,NumPadThree,NumPadFour,NumPadFive,NumPadSix,NumPadSeven,NumPadEight,NumPadNine };
+           NumPadTwo,NumPadThree,NumPadFour,NumPadFive,NumPadSix,NumPadSeven,NumPadEight,NumPadNine,PageUp,PageDown };
 }
 namespace solarfront
 {
@@ -896,15 +896,24 @@ void floorViews()
             assert(live.apps[0].x!=prior.x || live.apps[0].y!=prior.y);
             for(bool technical:{false,true})
             {
-                ui.labels.clear();
+                ui.labels.clear(); ui.captions.clear();
                 ui.FloorView(editorBuild,&live,level,technical,320,207,774,490);
                 assert(!ui.labels.empty());
                 const auto& item=live.apps[0];
-                const auto badge=ui.labels[technical?1:0];
-                assert(badge.hit(map.px(item.y),map.py(item.x)));
-                ui.labels.clear();
+                const auto badge=std::find(ui.captions.begin(),ui.captions.end(),L"1");
+                assert(badge!=ui.captions.end());
+                assert(ui.labels[badge-ui.captions.begin()].hit(map.px(item.y),map.py(item.x)));
+                ui.labels.clear(); ui.captions.clear();
                 ui.FloorView(editorBuild,nullptr,level,technical,100,200,370,230);
-                assert(ui.labels.size()==size_t(technical));
+                if(!technical) assert(ui.labels.empty());
+                else
+                {
+                    assert(ui.shows(*solarui::Num(d.roomWidth*.01,2)));
+                    assert(ui.shows(*solarui::Num(d.roomDepth*.01,2)));
+                    assert(ui.shows(custom?L"Eiche":L"Bestand"));
+                    for(auto r:ui.labels)
+                        assert(r.x>=100 && r.x+r.w<=470 && r.y>=200 && r.y+r.h<=430);
+                }
             }
             if(!custom)
             {
@@ -918,6 +927,32 @@ void floorViews()
                 assert(!live.fits(editorBuild) && !live.placeDevice(editorBuild));
             }
         }
+    }
+    // At either aspect extreme the scale must still reflect the same
+    // centimetres-to-pixels transform as the floor and stay inside its strip.
+    for(int width:{600,1800}) for(int depth:{550,2400}) for(int finish:{0,3,5})
+    {
+        solar::Build sample=editorBuild;
+        auto& plan=sample.design;
+        plan.roomWidth=width; plan.roomDepth=depth;
+        plan.floorStyle[0]=finish;
+        plan.apps.clear(); plan.walls.clear();
+        const solar::FloorViewport map(plan,24,252,456,203);
+        ui.labels.clear(); ui.captions.clear();
+        ui.FloorView(sample,nullptr,solar::Face::EG,true,24,252,456,203);
+        assert(ui.shows(*solarui::Num(width*.01,2)) && ui.shows(*solarui::Num(depth*.01,2)));
+        assert(ui.shows(finish==0?L"Eiche":finish==3?L"Kalkstein":L"Terrakotta"));
+        bool scale=false;
+        for(size_t i=0;i<ui.labels.size();++i)
+        {
+            const auto r=ui.labels[i];
+            assert(r.x>=24 && r.x+r.w<=480 && r.y>=252 && r.y+r.h<=455);
+            if(r.y<=map.D || r.x>=252) continue;
+            const double metres=std::stod(ui.captions[i]);
+            assert(std::abs(r.x-6.-(252.-124.)-100.*map.scale*metres)<.01);
+            scale=true;
+        }
+        assert(scale);
     }
     std::puts("Floor views OK: 3D, colour, construction, zoom, hit mapping, occupied layouts and comparison thumbnails");
 }
@@ -1242,6 +1277,13 @@ int main()
         assert(e.floor==(style==1?0:1));
         hit(hp::classic); assert(!d.custom && !e.page);
     }
+    begin(0);
+    type({EKeys::PageUp});
+    assert(e.page==3 && d.custom && d.valid(editorBuild));
+    type({EKeys::PageDown});
+    assert(e.page==0 && ui.shows(L"Weiter zur Anlagenwahl"));
+    type({EKeys::PageDown,EKeys::PageDown});
+    assert(e.page==2 && d.valid(editorBuild));
     std::puts("House editor OK: zoom, pan, dimensions, 3D hits and one-click additions on both floors, room sizes, doors, catalogue, power, undo, roof and order");
     return 0;
 }

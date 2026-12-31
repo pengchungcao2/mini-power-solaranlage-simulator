@@ -2,6 +2,65 @@
 // Illustration only. The physical connector count need not equal the tracker
 // count. AC-coupled cabinets have no direct panel leads.
 {
+    const int ExtraAB=solar::standby::additionalAB3000X(TrialModel->key);
+    const bool StackAC=IsTrial("sf2400ac") || ExtraAB>0;
+    const bool MaxAC=IsTrial("sbmaxac");
+    const int Group=solar::trialac::streamGroup(*TrialModel);
+    const bool Multi=Group>=0;
+    if(StackAC || MaxAC || Multi || IsTrial("streamac5000") || IsTrial("sf2400acplus"))
+    {
+        const int Store=StackAC?1:MaxAC?solar::solarbankMaxAC:Multi?Group:
+            IsTrial("streamac5000")?0:2;
+        // Clear the crossbar at X=15.2 cm on the deeper enclosures.
+        const auto Seat=At(StackAC || MaxAC?StackBenchX:0.,0.,Plinth);
+        if(G && (MaxAC || Multi))for(double S:{-1.,1.}){
+            const double Width=Multi?TW*.5+3.-Span:8.;
+            Block(-.5,S*(Span+Width*.5),Plinth-.43,38.,Width,.86,Zinc);
+            if(Multi)Block(1.,S*(Span+Width-5.),Plinth*.5-.42,31.,3.,Plinth-.85,Iron);
+        }
+        ACStoreUnit(Store,Seat,Rot,Powered,StackAC?ExtraAB:B.packs);
+        return;
+    }
+
+    const bool MixSmall=IsTrial("sf3000mixacplus"),MixPro=IsTrial("sf4000mixpro");
+    if(MixSmall || MixPro || IsTrial("sf4000mixacplus"))
+    {
+        // A tall integrated unit stands in front of the rack. The short
+        // service leads wrap around the left, clear of the cabinet.
+        const double MixX=MixPro?MixBenchX(B):0.,Rear=MixX+TD*.5,Edge=TW*.5;
+        if(G && MixPro){
+            // End both rails at the existing front rim, clear of the
+            // original support bars and the floor-level wire channel.
+            constexpr double RimX=-19.67;
+            const double EndX=MixX-TD*.5-.8,MidX=(EndX+RimX)*.5;
+            // Leave an open slot above the indoor riser at x = -28 cm.
+            const double TrayBack=std::min(RimX,Rear+.5);
+            Block((EndX+TrayBack)*.5,0.,Plinth-.42,TrayBack-EndX,Span*2.,.84,Zinc);
+            for(double S:{-1.,1.})Block(MidX,16.*S,Plinth-1.59,RimX-EndX,3.,1.5,Iron);
+        }
+        MixHousing(*TrialModel,At(MixX,0.,Plinth),Rot,Powered);
+        // Use the same string grouping as the electrical calculation. A
+        // single string may own several panel slots but only one DC pair.
+        const int MixGroups=MixPro && G && Ready?solar::pvplan::mixSeries(B).groups:0;
+        if(MixPro)for(int J=0;J<TrialModel->inputs;++J){
+            const double X=MixX-4.2,Z=Plinth+TH*.774-6.6*J;
+            Block(X,-Edge-.41,Z,2.62,.45,5.71,Graphite);
+            for(double Pole:{-1.,1.}){
+                const double H=Z+Pole*1.6;
+                Beam(At(X,-Edge-.54,H),At(X,-Edge-1.38,H),2.13,Seal,true);
+                Beam(At(X,-Edge-1.38,H),At(X,-Edge-1.78,H),1.94,Pole>0.?0xab4231:Steel,true);
+                Beam(At(X,-Edge-1.78,H),At(X,-Edge-2.29,H),1.52,Carbon,true);
+                if(J>=MixGroups)continue;
+                const double Lane=-Edge-6.1-1.46*J+Pole*.43;
+                const auto Corner=At(Rear+3.,Lane,H);
+                Cord(At(X,-Edge-2.29,H),At(X,Lane,H),At(Rear,Lane,H),Corner,.54);
+                Cord(Corner,At(Rear+8.,Lane,H),At(8.,Socket(J)+Pole,58.),At(2.,Socket(J)+Pole*.46,63.4),.54);
+            }
+        }
+        return;
+    }
+}
+{
     const bool Orbit=IsTrial("avocadoorbitm");
     const bool One=IsTrial("solakonone")||Orbit,Maxxi=IsTrial("maxxicharge5v2");
     const bool EET=IsTrial("solmate3"),Hoy=IsTrial("msa2");
@@ -80,14 +139,14 @@
             const double Joint=TopZ-(Flow800?8.9:8.6),Lower=Plinth+1.;
             const double Split=Flow1600?Plinth+29.2:Lower;
             if(Flow1600){
-                Case(0.,0.,(Lower+Split)*.5,22.4,38.8,Split-Lower,1.21,SlateGrey);
+                Case(0.,0.,(Lower+Split)*.5,22.4,38.8,Split-Lower,1.21,0xa8aab0);
                 for(double K:{-1.,1.}) Block(0.,K*19.42,Split-4.8,10.6,.3,2.37,Graphite);
                 Mark("ZENDURE", -11.31,0.,Lower+4.1,.98,0.,Pearl);
             }
-            Case(0.,0.,(Split+Joint)*.5,TD-.78,TW-.78,Joint-Split,1.16,Alloy);
-            Case(0.,0.,Joint+4.,TD,TW,7.86,.75,Silver);
+            Case(0.,0.,(Split+Joint)*.5,TD-.78,TW-.78,Joint-Split,1.16,0x9fa1a8);
+            Case(0.,0.,Joint+4.,TD,TW,7.86,.75,0xb7b9be);
             Block(0.,0.,Joint+.1,TD-.97,TW-.94,.27,Steel);
-            for(int J=-14;J<=14;J++) Block(0.,J*(TW-2.4)/28.,TopZ-.52,TD-1.84,.39,1.04,Graphite);
+            for(int J=-14;J<=14;J++) Block(0.,J*(TW-2.4)/28.,TopZ-.52,TD-1.84,.39,1.04,0x8e949a);
             Mark("ZENDURE",Front-.1,-.31*TW,Joint+4.3,.81,0.,Graphite);
             Cap(Front-.03,0.,Joint+4.3,.27,8.7,2.6,.98,Screen);
             for(int J=-2;J<=2;J++) Block(Front-.19,J*1.21,Joint+4.3,.12,.87,.41,Light);
@@ -275,7 +334,21 @@
                 Block(0.,-Edge-.04,TopZ-23.7,11.8,.14,9.85,Silver);
                 Block(0.,-Edge-.12,TopZ-23.7,11.35,.09,9.4,0xbec1c5);
                 SideAC(2.1,-Edge,TopZ-10.,false);
-                SideAC(-3.1,-Edge,TopZ-13.4,true);
+                SideAC(-3.1,-Edge,TopZ-13.4,!DualMS || Cabinet!=0);
+                if(DualMS && Cabinet==0)
+                {
+                    // Loop from the accessory port of the first unit to the
+                    // input on the second. Both ports face their own left side.
+                    const double StartY=-Edge-3.85,EndY=58.-Edge-3.85;
+                    const double ZA=TopZ-13.4,ZB=TopZ-10.;
+                    const FVector LeadA=At(-3.1,StartY,ZA),LeadB=At(2.1,EndY,ZB);
+                    Beam(At(-3.1,-Edge-1.42,ZA),LeadA,2.4,Carbon,true);
+                    Beam(At(2.1,58.-Edge-1.42,ZB),LeadB,2.4,Carbon,true);
+                    const FVector LowA=At(-14.,StartY,ZA-9.),LowB=At(-14.,EndY,ZB-9.);
+                    Cord(LeadA,At(-3.1,StartY-3.,ZA),At(-14.,StartY-5.,ZA-6.),LowA,1.08,10,Graphite);
+                    Cord(LowA,At(-14.,StartY+15.,ZA-17.),At(-14.,EndY-15.,ZB-17.),LowB,1.08,14,Graphite);
+                    Cord(LowB,At(-14.,EndY+1.,ZB-5.),At(2.1,EndY-4.,ZB),LeadB,1.08,12,Graphite);
+                }
                 Beam(At(Back,0.,Plinth+11.7),At(Back+.81,0.,Plinth+11.7),3.52,Steel,true);
             } else {
                 Cap(Front+.78,0.,CenterZ,2.,TW,TH-1.,2.,Pearl);
@@ -311,13 +384,19 @@
             PressedSheet(Front+.75,0.,TopZ-Upper*.5,Width,Upper,1.5/Upper,First?0x777980:0x99989a);
             Block(Front,0.,Belt,.22,Width,GlassH,Screen);
             for(double D:{-1.,1.}){
+                // Continue the folded side as one inclined plane. The old
+                // eight parallel steps produced a jagged vertical highlight.
                 const double Wing=(TW-Width)*.5;
-                for(int J=0;J<8;J++){
-                    const double U=(J+.5)*.125;
+                constexpr int Strips=24;
+                const double Strip=Wing/Strips;
+                const double ReturnWidth=std::hypot(Wing,1.5)/Strips;
+                const auto Fold=Rot*FQuat(FVector::UpVector,-D*std::atan2(1.5,Wing));
+                for(int J=0;J<Strips;J++){
+                    const double U=(J+.5)/Strips;
                     const double H=Crease*(1.-U),V=Upper*(1.-U),Y=D*(Width*.5+Wing*U);
-                    PressedSheet(Front+.75*(1.+U),Y,Lower+H*.5,Wing*.126,H,-1.5/Crease,0x50535a);
-                    PressedSheet(Front+.75*(1.+U),Y,TopZ-V*.5,Wing*.126,V,1.5/Upper,First?0x777980:0x99989a);
-                    Block(Front+1.5*U,Y,Lower+(Rise+H-V)*.5,.25,Wing*.126,Rise-H-V+.03,0x6c7077);
+                    PressedSheet(Front+.75*(1.+U),Y,Lower+H*.5,Strip,H,-1.5/Crease,0x50535a);
+                    PressedSheet(Front+.75*(1.+U),Y,TopZ-V*.5,Strip,V,1.5/Upper,First?0x777980:0x99989a);
+                    Part(At(Front+1.5*U,Y,Lower+(Rise+H-V)*.5),{.25,ReturnWidth,Rise-H-V+.03},0x6c7077,Fold);
                 }
                 Block(0.,D*(Edge-3.3),TopZ,.73*TD,2.75,.12,Steel);
             }
@@ -471,6 +550,7 @@
                 Cord(At(Wall,10.2,Joint+3.),At(Wall,10.2,Joint+1.),At(0.,11.9,Joint+3.),At(0.,11.9,Joint+1.3),1.1);
             }
         }
+        if(DualMS && Cabinet==0) continue;
         return;
     }
 }

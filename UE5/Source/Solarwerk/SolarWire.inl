@@ -13,6 +13,14 @@ constexpr double sideLane=32.;
 // The MAX shares the household's AC dock only. The original 4 Pro
 // retains its DC inlets, facade clips and surveyed cable lengths.
 inline bool pairedPV(const Build& b) { return b.paired() && !b.maxDocked(); }
+// A trial AC tower can have expansion packs without carrying a purchased
+// acStore ID. Neither its weight nor its lift belongs to the PV rack.
+inline double pvStackRise(const Build& b,int station)
+{
+    const auto* trial=b.labModel();
+    if(b.hasACStore() || (trial && trial->coupling==1))return 0.;
+    return packPitch(b.stationPack(station))*b.stationPacks(station);
+}
 inline bool sideEntry(const Build& b)
 {
     return b.microPV() || b.solarbankMax() || b.sunEnergyXT() || b.unit==Flow2400::id ||
@@ -195,7 +203,7 @@ struct Strip
         {
             const auto outlet=b.exteriorSocket();
             if(mount.face!=Face::Facade || std::abs(mount.v-outlet.y)>56. ||
-               std::abs(mount.u-outlet.z)>80.+packPitch(b.pack)*b.packs)
+               std::abs(mount.u-outlet.z)>80.+pvStackRise(b,0))
                 block({Face::Facade,outlet.z-2.,outlet.y},21.,10.);
         }
         if(mount.face==Face::Facade)
@@ -208,12 +216,12 @@ struct Strip
                 // plugs. Reserve their full height in the surveyed graph.
                 // Otherwise the renderer alone goes diagonally over them.
                 double height=70.5;
-                if(!b.solarbankMax() && !b.hasACStore() && b.packs>0)
+                if(!b.solarbankMax() && pvStackRise(b,0)>0.)
                 {
                     const double post=b.unit==6?54.:b.unit==2?19.65+26.25-6.:
                         b.unit==4?15.65+33.85-6.:b.sunEnergyXT()?Sun500::base+Sun500::height-6.:
                         b.unit==Flow2400::id?Flow2400::base+Flow2400::height-6.:46.;
-                    height=std::max(height,post+packPitch(b.pack)*b.packs+3.6);
+                    height=std::max(height,post+pvStackRise(b,0)+3.6);
                 }
                 const double bottom=mount.u-35.5,top=mount.u-35.+height;
                 block({mount.face,(bottom+top)*.5,mount.v},(top-bottom)*.5,sideLane);
@@ -451,6 +459,16 @@ inline int successor(const Build& b,int slot)
     for(int k=0;k<b.count;++k) if(b.lines[k].port==slot+1) return k;
     return -2;
 }
+// HMS-400-1T, EU datasheet V202402. The mounting tab and short leads
+// project beyond the enclosure. The rack datum is in game centimetres.
+// https://www.hoymiles.com/uploadfile/1/202506/58fe515e9a.pdf
+struct HMSOne
+{
+    // With the hanger up the 182 mm edge runs vertically. Looking at the
+    // silver cover, the AC lead and the only PV pair both exit on the right.
+    static constexpr double width=16.4,height=18.2,depth=3.,centre=43.7;
+    static constexpr double pv=centre-(.5-.146)*height,ac=centre+.366*height;
+};
 // One PV input on an HMS is a pair of opposed inline couplers on short
 // tails, not a connection on top of the inverter. Measurements are cm
 // in the equipment frame. The compact wire bends are a game drawing.
@@ -458,11 +476,12 @@ struct HMSTail
 {
     int model, pin;
     double offset;
-    bool twin() const { return model==0 || model==bdm600x; }
-    double sign() const { return pin<(twin()?1:2)?-1.:1.; }
-    double edge() const { return model==bdm600x?11.35:model==0?13.05:16.55; }
-    double level() const
+    constexpr bool twin() const { return model==0 || model==bdm600x; }
+    constexpr double sign() const { return model==hms400?1.:pin<(twin()?1:2)?-1.:1.; }
+    constexpr double edge() const { return model==hms400?HMSOne::width*.5:model==bdm600x?11.35:model==0?13.05:16.55; }
+    constexpr double level() const
     {
+        if(model==hms400) return HMSOne::pv;
         return model==bdm600x?39.68:model==0?40.6:(model==6?48.2:37.95)+(pin%2)*5.25;
     }
     double face(int pole=0) const { return offset+sign()*(edge()+9.18+pole*.89); }
@@ -474,10 +493,13 @@ struct HMSTail
     V tie(const Build& b,double lift=0.) const
     {
         // The extra service loop turns below the mating faces.
-        const double lane=twin()?0.:(pin%2?1.05:-1.05);
+        const double lane=twin() || model==hms400?0.:(pin%2?1.05:-1.05);
         return b.unitAt(5.6,offset+sign()*(edge()+15.4+lane),level()-12.1+lift);
     }
 };
+static_assert(HMSOne::height==18.2 && HMSOne::width==16.4 && HMSOne::depth==3. &&
+              HMSTail{hms400,0,0.}.sign()==1. && HMSTail{hms400,0,0.}.level()<HMSOne::centre &&
+              HMSTail{0,0,0.}.sign()==-1. && HMSTail{0,1,0.}.sign()==1.);
 inline HMSTail hmsTail(const Build& b,int slot)
 {
     const int s=b.stationForSlot(slot);
@@ -1151,7 +1173,7 @@ inline Wire path(const Build& b,const Strip& sheet,int i,const Circuit& lead,
     if(wall && target<0 && !pairedPV(b))
     {
         const int rack=b.stationForSlot(lead.port);
-        const double lift=b.hasACStore()?0.:packPitch(b.stationPack(rack))*b.stationPacks(rack);
+        const double lift=pvStackRise(b,rack);
         // The wall turns level with the actual inlet. The last few cm on
         // the bracket are the service loop, not a diagonal across the wall.
         V input=terminal(b,lead.port,lift);

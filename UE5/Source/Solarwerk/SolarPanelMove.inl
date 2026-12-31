@@ -91,10 +91,10 @@ inline Build Game::movePreview() const
         next.adjustTilt(cfg.panelSite(d.slot),d.tiltDelta,true);
         next.headingDeg=(cfg.headingDeg+d.headingDelta+360)%360;
         next.pose[d.slot].yaw=(cfg.pose[d.slot].yaw+d.yawDelta+360)%360;
-        if(d.city>=0 && d.city!=cfg.city)
+        if(d.city>=0)
         {
             next.city=d.city;
-            next.localWeather={};
+            next.localWeather=d.localWeather;
         }
         if(d.toggleRear) next.rearEnabled=!cfg.rearEnabled;
         return next;
@@ -105,6 +105,25 @@ inline Build Game::movePreview() const
         if(i>=0) next.pose[i]=panelMove.pose;
     }
     return next;
+}
+inline bool Game::setInstalledLocation(int i,int city,const weather::LocalClimate& local)
+{
+    if(i<0 || i>=cfg.count || city<0 || city>=weather::cityCount ||
+       (local!=weather::LocalClimate{} && (!local.valid() || !local.active(city))) ||
+       !retrofit::canPlan(*this) || cfg.park() || replacement.active || panelMove.offer.movesPanel() ||
+       (panelMove.adjusted() && panelMove.slot!=i)) return false;
+    auto next=movePreview();
+    next.city=city;
+    next.localWeather=local;
+    if(!retrofit::planFits(cfg,next) || pvplan::plan(next).unsafe()) return false;
+    // Two addresses (or weather years) can share the same source station.
+    // Keep this selection local to the proposal until the comparison is accepted.
+    const bool changed=city!=cfg.city || local!=cfg.localWeather;
+    auto& d=panelMove;
+    d.city=changed?city:-1;
+    d.localWeather=changed?local:weather::LocalClimate{};
+    d.slot=changed || d.tiltDelta || d.headingDelta || d.yawDelta || d.toggleRear?i:-1;
+    return true;
 }
 inline bool Game::adjustInstalled(int i,int field,int by,bool fine)
 {
@@ -124,11 +143,11 @@ inline bool Game::adjustInstalled(int i,int field,int by,bool fine)
             // Same named locations as the start page. Keep an existing
             // custom grid point reachable when cycling back to the origin.
             constexpr int presets=27;
-            const int n=presets+int(cfg.city>=presets);
-            const int id=(std::min(next.city,presets)+by%n+n)%n;
-            next.city=id==presets?cfg.city:id;
-            next.localWeather=next.city==cfg.city?cfg.localWeather:weather::LocalClimate{};
-            break;
+            const bool custom=cfg.city>=presets || cfg.localWeather.active(cfg.city);
+            const int n=presets+int(custom);
+            const int at=next.city>=presets || next.localWeather.active(next.city)?(custom?presets:(by>0?-1:0)):next.city;
+            const int id=(at+by%n+n)%n;
+            return setInstalledLocation(i,id==presets?cfg.city:id,id==presets?cfg.localWeather:weather::LocalClimate{});
         }
         case 3:
             if(surface!=Site::Flat && surface!=Site::Garden) return false;
@@ -144,7 +163,8 @@ inline bool Game::adjustInstalled(int i,int field,int by,bool fine)
     draft.tiltDelta=next.mountTilt(surface)-cfg.mountTilt(surface);
     draft.headingDelta=next.headingDeg-cfg.headingDeg;
     draft.yawDelta=next.pose[i].yaw-cfg.pose[i].yaw;
-    draft.city=next.city==cfg.city?-1:next.city;
+    draft.city=panelMove.city;
+    draft.localWeather=panelMove.localWeather;
     draft.toggleRear=next.rearEnabled!=cfg.rearEnabled;
     if(draft.tiltDelta || draft.headingDelta || draft.yawDelta || draft.city>=0 || draft.toggleRear) draft.slot=i;
     panelMove=draft;

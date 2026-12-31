@@ -22,7 +22,9 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
     SurfaceKey=Target;
     if(Dome)
         if(auto* Sky=Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0)))
-            Sky->SetScalarParameterValue(TEXT("WeatherCover"),Cloud);
+            // Diffuse sky fill is still present under overcast. The disc, however,
+            // must disappear behind a fully overcast sky even at high exposure.
+            Sky->SetScalarParameterValue(TEXT("WeatherCover"),FMath::Max(Cloud,Overcast));
     // TimeOfDay already composed weather and the sunrise layer during review.
     if(auto* Mist=Sun && !WasReview?FindComponentByClass<UExponentialHeightFogComponent>():nullptr)
     {
@@ -60,22 +62,34 @@ void ASolarSet::SurfaceWeather(float Rain,float Snow,float Flakes,float Overcast
             if(Leafy) MID->SetScalarParameterValue(TEXT("Breeze"),1.f+Rain*.79f+Flakes*.22f);
             continue;
         }
+        const auto Cladding=solar::cladding::surface(Ref.Key&0xffffff);
+        if(Cladding.wall)
+        {
+            // Rain wets a porous wall less uniformly than a horizontal slab.
+            // Water runs off, and horizontal snow coverage is not a wall mask.
+            FLinearColor WetWall=Ref.Value*(1.f-Rain*Cladding.rainLoss);
+            WetWall.A=1.f;
+            MID->SetVectorParameterValue(TEXT("Color"),WetWall);
+            MID->SetScalarParameterValue(TEXT("Roughness"),Cladding.roughness(Ref.Value.A,Rain));
+            continue;
+        }
         const bool Field=FCString::Strcmp(Kind,TEXT("M_Meadow"))==0;
         const bool Clay=FCString::Strcmp(Kind,TEXT("M_Clay"))==0;
         const bool Wood=FCString::Strcmp(Kind,TEXT("M_Timber"))==0;
         FLinearColor Color=Ref.Value;
         // The clay scan is red. Its daylight compensation for slate
         // overcorrects the blue channel in indirect sunset light only.
-        if(Clay && (Ref.Key&0xffffff)==solarpaint::Slate && Sunset>0.f && Ref.Value.A>.8f)
+        if(Clay && (Ref.Key&0xffffff)==solarpaint::Slate && Sunset>0.f && solarlook::Picture!=1)
             Color*=FMath::Lerp(FLinearColor::White,FLinearColor(1.36f,.72f,.27f),Sunset);
         Color.A=1.f;
-        Color=Color*(1.f-(Field?.21f:.49f)*Rain);
+        Color=Color*(1.f-(Cladding.dry>0.f?Cladding.rainLoss:Field?.21f:.49f)*Rain);
         const FLinearColor IceTint=Field?FLinearColor(1.61f,1.93f,3.8f):
                                    Clay?FLinearColor(1.44f,3.63f,6.12f):FLinearColor(.88f,.95f,1.08f);
         Color=FMath::Lerp(Color,IceTint,Snow*(Wood?.08f:Clay?(Ref.Value.R>.66f?1.f:.96f):.89f));
         Color.A=1.f;
         MID->SetVectorParameterValue(TEXT("Color"),Color);
-        MID->SetScalarParameterValue(TEXT("Roughness"),FMath::Lerp(Ref.Value.A,Field?.64f:.26f,Rain));
+        MID->SetScalarParameterValue(TEXT("Roughness"),Cladding.dry>0.f?
+            Cladding.roughness(Ref.Value.A,Rain):FMath::Lerp(Ref.Value.A,Field?.64f:.26f,Rain));
     }
 }
 

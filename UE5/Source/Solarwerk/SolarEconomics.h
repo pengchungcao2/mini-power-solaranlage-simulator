@@ -47,18 +47,32 @@ inline double payback(double cost,double savedPerYear)
 inline int equipmentCents(const Build& b)
 {
     // A wallet unlock is not a euro price for the simulated installation.
-    if(b.labModel() || b.unit<0 || b.unit>=deviceCount) return -1;
+    if(b.unit<0 || b.unit>=deviceCount) return -1;
+    const auto* trial=b.labModel();
+    if(trial && trial->cents<=0) return -1;
+    const int shared=b.sharedStore>=0 && b.sharedStore<acStoreCount?acStores[b.sharedStore].cents:0;
     const auto sensor=meterprice::initial(b);
     if(sensor.open) return -1;
-    int amount=devicePrice(b)+(b.unit==6?devicePrices[1]:0)+sensor.extra;
-    if(b.hasACStore()) amount+=acStores[b.acStore].cents;
+    if(trial)
+    {
+        // A priced trial is the complete variant, including every bundled
+        // pack. Only AC storage retains and pays for the actual PV head.
+        const int head=trial->coupling==1?(b.unit==6?devicePrices[1]:devicePrice(b)):0;
+        if(b.packs<0 || b.packs>b.stationPackCapacity(0,b.pack)) return -1;
+        const int packs=b.packs?b.packs*storagePacks[b.pack].cents:0;
+        return head+trial->cents+sensor.extra+packs+shared+std::popcount(b.tigoMask)*tigoUnitCents;
+    }
+    int amount=devicePrice(b)+(b.unit==6?devicePrices[1]:0)+sensor.extra+shared;
+    // A replacement-cost comparison quotes a complete 2400 AC variant.
+    // Actual standalone additions are charged from their order history.
+    if(b.hasACStore()) amount+=b.acStore==1?retrofit::legacyACVariant(b.packs).cents:acStores[b.acStore].cents;
     if(b.paired()) amount+=interconnects[b.dock].cents;
     for(int s=0;s<b.stationCount();++s)
     {
         const int unit=b.stationUnit(s),n=b.stationPacks(s),pack=b.stationPack(s);
         if(unit<0 || unit>=deviceCount || n<0 || n>b.stationPackCapacity(s,pack)) return -1;
         if(s && !b.dualHMS()) amount+=devicePrices[unit];
-        if(n) amount+=n*storagePacks[pack].cents;
+        if(n && b.acStore!=1) amount+=n*storagePacks[pack].cents;
     }
     return amount+std::popcount(b.tigoMask)*tigoUnitCents;
 }
@@ -69,12 +83,29 @@ inline int trialCharges(const Build& b,int country,bool additionsOnly=false)
 {
     if(!country) return 0;
     int charges=0;
+    const auto* trial=b.labModel();
+    const auto sensor=meterprice::initial(b);
     if(!additionsOnly)
     {
         Order kit;
         kit.panel=b.panel;
         kit.add(0,Supply::Panel,b.count,0);
-        addPrimaryEquipment(kit,b);
+        if(trial && trial->cents>0)
+        {
+            if(trial->coupling==1)
+            {
+                Build head;
+                head.unit=b.unit==6?1:b.unit;
+                head.count=b.count;
+                addPrimaryEquipment(kit,head);
+            }
+            else
+            {
+                kit.add(2,Supply::Device,1,trial->cents);
+                kit.add(2,Supply::SmartMeter,1,sensor.separate(),int(b.meterId));
+            }
+        }
+        else addPrimaryEquipment(kit,b);
         if(b.paired() && !b.multiPV())
         {
             for(int s=1;s<b.stationCount();++s)
@@ -83,17 +114,36 @@ inline int trialCharges(const Build& b,int country,bool additionsOnly=false)
         }
         charges=kit.pricing(country).total()-delivery::modules(b.panel,b.count).calculate(0,country).total();
     }
+    if(b.pricedACTrial())
+    {
+        // AB3000X units ship individually. The largest carton, not the
+        // combined stack weight, determines postage on the one AC delivery.
+        int grams=standby::trialBase(trial->key)=="sf2400ac"?acStores[1].grams:trial->grams;
+        if(b.packs>0 && b.packs<=b.stationPackCapacity(0,b.pack))
+        {
+            charges+=delivery::tax(b.packs*storagePacks[b.pack].cents,country);
+            grams=std::max(grams,storagePacks[b.pack].grams);
+        }
+        const bool separate=sensor.extra>0 && b.meterId==meterchoice::Id::ShellyPro;
+        return charges+delivery::tax(trial->cents,country)+delivery::tax(sensor.extra,country)
+            +delivery::Shipment{delivery::Contents::Equipment,1,grams,separate}.calculate(0,country).total();
+    }
+    if(b.sharedStore>=0 && b.sharedStore<acStoreCount)
+    {
+        const auto& shared=acStores[b.sharedStore];
+        charges+=delivery::Shipment{delivery::Contents::Equipment,1,shared.grams}.calculate(shared.cents,country).total();
+    }
     int heaviest=0;
     if(b.hasACStore())
     {
         const auto& ac=acStores[b.acStore];
-        charges+=delivery::tax(ac.cents,country);
+        charges+=delivery::tax(b.acStore==1?retrofit::legacyACVariant(b.packs).cents:ac.cents,country);
         heaviest=ac.grams;
     }
     for(int s=0;s<b.stationCount();++s)
     {
         const int n=b.stationPacks(s);
-        if(n<=0) continue;
+        if(n<=0 || b.acStore==1) continue;
         const auto& pack=storagePacks[b.stationPack(s)];
         charges+=delivery::tax(n*pack.cents,country);
         heaviest=std::max(heaviest,pack.grams);

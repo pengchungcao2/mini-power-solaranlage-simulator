@@ -34,9 +34,9 @@
         // equipment is the strongest thing on the floor. Oak keeps its
         // swatch, which selects the timber material.
         constexpr int Clay=0xa98670, Linen=0xe3dccf, Oat=0xc3b8a6, Oak=0xb58a60,
-                      Sage=0x8d9a93, Forest=0x5b6a65, Berry=0x8c6a63, Brass=0xb3a17f,
+                      Sage=0x8d9a93, Forest=0x5b6a65, Berry=0x8c6a63, Brass=0xbfa977,
                       Warm=0xffdb79, Sand=0xb9b4a9, Flint=0x8c9493, Teal=0x5d7e80,
-                      Porcelain=0xf9f6ec, Alert=0xf04a30;
+                      Porcelain=0xf9f6ec, IvoryCloth=0xf8f6ec, Alert=0xf04a30;
         const int Cloth=Upper?Teal:Forest;
         const int DoorTone=Upper?Sage:White;
         FVector Offset=FVector::ZeroVector;

@@ -3,9 +3,10 @@
 // independent of PV module temperature. No hidden persistent thermal state.
 inline Climate singleClimate(std::string_view id,Path path,double t,double inW,double outW)
 {
+    id=standby::trialBase(id);
     const bool ac=path==Path::AC;
     const bool anker=id.starts_with("sb") && id!="sb1", stream=id.starts_with("stream");
-    const bool zendure=id.starts_with("sf") || id=="hyper2000";
+    const bool zendure=id.starts_with("sf") || id=="hyper2000" || id=="hallhyper2000";
     const bool hoy=id.starts_with("hb"), sxt=id.starts_with("sxt");
     const bool ab3000x=id=="sf2400ac";
     // These IDs have LFP evidence, but no family-specific heater allowance.
@@ -99,7 +100,7 @@ inline Climate limits(const Profile& p,double t,double inW,double outW)
         const auto c=singleClimate(p.device[i]->id,p.pathFor(i),t,inW*p.share[i],outW*p.share[i]);
         result.chargeW+=c.chargeW;
         result.dischargeW+=c.dischargeW;
-        result.heatW+=c.heatW;
+        result.heatW+=c.heatW*p.parallelAC;
         result.leg+=p.share[i]*c.leg;
     }
     return result;

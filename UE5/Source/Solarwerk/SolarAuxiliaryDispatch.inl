@@ -84,7 +84,7 @@ void sampleAuxiliary(const energy::Hour& row,double scale,double dcScale,double 
     levelSunW=joint.sun[0]+joint.sun[1];
     const auto* levels=loadseconds::enabled()?&spread():nullptr;
     levelled=levels && !levels->steady();
-    joint.prepare(batteryCelsius(),policy==Policy::Reserve?reservePercent*.01:.1,
+    joint.prepare(batteryCelsius(),policy==Policy::Reserve?reservePercent*.01:-1.,
                   !isolated && policy!=Policy::Direct,levelled);
     energy::SharedMeter::Flow flow;
     if(levelled)

@@ -12,7 +12,7 @@ void Book::basis()
     const double trip=wh<=0.?-1.:profile.count?storagecycle::nominalCycle(profile):spec.batteryLeg*spec.batteryLeg;
     const int limit=int(std::lround(b.installedACW()));
     const auto sheet=ls::sheet(b,limit,limit,trip,l.batteryCelsius());
-    const auto rest=ls::standby(fact);
+    const auto rest=ls::standbyFor(b);
     const tariff::Idle idle{rest.gridW,rest.batteryW};
     tariff::Year year[tariff::planCount];
     for(int i=0;i<tariff::planCount;++i) year[i]=tariff::annual(b,l,tariff::Plan(i),{},idle);
@@ -58,7 +58,12 @@ void Book::basis()
         row("Wirkungsgrad des Speicherpfads",num(trip*100.,1)+" %","Laden und Entladen zusammen; je Richtung die Wurzel daraus");
         if(sheet.cells[19].known) row("Rundlauf AC zu AC",cell(19,1," %"),profile.count?Text("Test des Modells"):origin(fact?fact->tripBasis:-1.f));
         if(sheet.cells[20].known) row("Rundlauf bei kleiner Last",cell(20,1," %"),"Test des Modells, 200 bis 400 W");
-        if(sheet.cells[21].known) row("Rundlauf über den PV-Eingang",cell(21,1," %"),"Test des Modells");
+        if(sheet.cells[21].known)
+        {
+            const auto* sourceModel=b.labModel();
+            row("Rundlauf über den PV-Eingang",cell(21,1," %"),sourceModel && sourceModel->coupling==2?
+                origin(float(efficiency::bufferTrip(sourceModel->key).basis)):Text("Test des Modells"));
+        }
         row("Temperatur am Speicher",cell(24,1," °C"),profile.indoor?"Aufstellung im Haus":"Außentemperatur der laufenden Stunde");
         row("Ladeleistung jetzt",cell(25,0," W"),sheet.cells[29].known?"Bei 5 °C "+cell(29,0," W")+", bei -5 °C "+cell(30,0," W"):
             Text("Für dieses Gerät ohne Temperaturkennlinie"));
@@ -68,8 +73,8 @@ void Book::basis()
             Text("Keine Heizung im Modell"));
         if(rest.known)
         {
-            row("Standby am Netz",num(rest.gridW,1)+" W",origin(fact->idleBasis));
-            row("Standby aus dem Akku",num(rest.batteryW,1)+" W",origin(fact->idleBasis));
+            row("Standby am Netz",num(rest.gridW,1)+" W",origin(fact && fact->id=="msa2"?1.f:fact?fact->idleBasis:-1.f));
+            row("Standby aus dem Akku",num(rest.batteryW,1)+" W",origin(fact?fact->idleBasis:-1.f));
             row("Ladestand-Verlust je Standby-Tag",cell(46,2," %"),"Standby aus dem Akku × 24 h / Nennkapazität");
             if(replayed)
             {

@@ -56,9 +56,9 @@ inline State state(const solar::Game& G,int Which)
     {
         const auto Q=G.upgradeOffer(I);
         const bool Match=Which==Modules || Which==Surface?Q.addPanel():
-            Which==Storage?Q.addAC():
+            Which==Storage?Q.addAC() && !Q.streamACUpgrade():
             Which==Packs?Q.expansion():
-            !Q.addPanel() && !Q.addAC() && !Q.expansion();
+            catalog::group(Q)==0;
         if(!Match) continue;
         if(S.offer<0) S.offer=I;
         ++S.choices;
@@ -101,7 +101,7 @@ inline bool choose(ASolarPawn& P,int Which)
         G.panelMove={};
         return true;
     }
-    catalog::select(P,S.offer);
+    catalog::openGroup(P,S.offer);
     if(Which==Surface)
     {
         // Straight to the planner on the other surface. The quote is still

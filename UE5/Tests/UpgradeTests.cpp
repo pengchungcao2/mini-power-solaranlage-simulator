@@ -1296,7 +1296,7 @@ void unlocks()
     Career c;
     l.begin(0);
     assert(c.deviceReady(16) && g.beginUpgrade(c));
-    g.upgrade.lockedUnits=(1u<<deviceCount)-1; // legacy save
+    g.upgrade.lockedUnits=unsigned((1ull<<deviceCount)-1); // legacy save, including bit 31
     for(int id:{3,5,7,16})
     {
         const int i=l.find(id);

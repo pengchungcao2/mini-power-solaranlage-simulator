@@ -1,15 +1,18 @@
 #include "SolarTestBench.h"
+#include "SolarReserveDisplay.h"
 #include "SolarShopStatus.h"
 #include "SolarTrialAC.h"
 #include "Components/DirectionalLightComponent.h"
 #include "SolarRuntime.h"
 #include "SolarLook.h"
+#include "SolarLabDaylight.inl"
 #include "SolarLabControls.h"
 #include "SolarRoomUI.h"
 #include "SolarCalculation.h"
 #include "SolarTariffPlan.h"
 #include "Async/Async.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Engine/GameViewportClient.h"
@@ -24,6 +27,11 @@
 #include "HAL/FileManager.h"
 #include <cstddef>
 #include <cstring>
+
+class URectLightComponent;
+extern URectLightComponent* SolarPreviewRig(ASolarSet&,const FRotator&,const FVector&,double,double);
+extern void SolarPreviewMeter(FPostProcessSettings&);
+extern void SolarArrayFrame(const solar::Build& B,FVector& Center,double& Distance);
 
 namespace solartestui
 {
@@ -67,7 +75,7 @@ const solar::labspecs::Sheet* LabSheets(const ASolarPawn& P)
 {
     static solar::labspecs::Sheet Sheets[3];
     static LayoutKey Keys[3];
-    static int Limits[3][4]{{-1,-1,-1,-9999},{-1,-1,-1,-9999},{-1,-1,-1,-9999}};
+    static int Limits[3][5]{{-1,-1,-1,-9999,0},{-1,-1,-1,-9999,0},{-1,-1,-1,-9999,0}};
     const auto& Test=P.TestBench;
     for(int Col=0;Col<3;++Col)
     {
@@ -80,10 +88,17 @@ const solar::labspecs::Sheet* LabSheets(const ASolarPawn& P)
         const double Trip=Result.wh?Result.cycle.roundTrip:-1.;
         const double Outdoor=FMath::RoundToDouble(Test.live(Col).batteryCelsius()*2.)*.5;
         const int TripKey=int32(FMath::RoundToInt(Trip*10000.)),HeatKey=int32(FMath::RoundToInt(Outdoor*2.));
-        if(Now==Keys[Col] && Limits[Col][0]==Watts && Limits[Col][1]==Top && Limits[Col][2]==TripKey && Limits[Col][3]==HeatKey) continue;
+        const int Requested=Result.policy==solar::Policy::Reserve?Test.live(Col).reservePercent:0;
+        if(Now==Keys[Col] && Limits[Col][0]==Watts && Limits[Col][1]==Top && Limits[Col][2]==TripKey &&
+           Limits[Col][3]==HeatKey && Limits[Col][4]==Requested) continue;
         Keys[Col]=Now;
         Limits[Col][0]=Watts; Limits[Col][1]=Top; Limits[Col][2]=TripKey; Limits[Col][3]=HeatKey;
         Sheets[Col]=solar::labspecs::sheet(B,Watts,Top,Trip,Outdoor);
+        Limits[Col][4]=Requested;
+        // The active range follows this column's policy. Line 14 remains
+        // the equipment reference and need not equal the active reserve.
+        if(Sheets[Col].cells[13].known && (Requested || B.hasAuxiliary()))
+            Sheets[Col].cells[13].a=100.*solar::reserveui::limits(B.spec(),Requested).effective(Requested!=0);
     }
     return Sheets;
 }
@@ -105,7 +120,7 @@ FString SheetText(const solar::labspecs::Line& Row,const solar::labspecs::Cell& 
         case Form::PercentFine: return Num(Cell.a,2)+TEXT(" %");
         case Form::Celsius: return Num(Cell.a,1)+TEXT(" °C");
         case Form::PercentWhole: return Num(Cell.a,0)+TEXT(" %");
-        case Form::PercentRange: return Num(Cell.a,0)+TEXT("–")+Num(Cell.b,0)+TEXT(" %");
+        case Form::PercentRange: return Trim(Cell.a)+TEXT("–")+Trim(Cell.b)+TEXT(" %");
         case Form::KWh: return Num(Cell.a,2)+TEXT(" kWh");
         case Form::MWh: return Num(Cell.a,1)+TEXT(" MWh");
         case Form::Years: return FString::Printf(TEXT("%d Jahre"),int32(FMath::RoundToInt(Cell.a)));
@@ -174,7 +189,7 @@ const TariffSet* LabTariffs(const ASolarPawn& P,int Col)
     Now.Active=Home.active;
     Now.SingleYear=solar::weather::spread::enabled();
     // Standby of the unit from the device table, beside the bill.
-    const auto Rest=solar::labspecs::standby(solar::labspecs::fact(solar::labspecs::storageId(Test.setup(Col))));
+    const auto Rest=solar::labspecs::standbyFor(Test.setup(Col));
     Now.IdleGrid=Rest.gridW; Now.IdleBattery=Rest.batteryW;
     if(S.Pending.IsValid())
     {
@@ -234,6 +249,11 @@ TariffPreview PreviewTariff(const ASolarPawn& P,int Col)
 
 void ASolarPawn::LabView(bool Device,bool Plan,bool Blueprint)
 {
+    // The softboxes belong only to the isolated stage. Drop them with the
+    // model, including on a direct switch to the blueprint or back to PV.
+    if(LabDevice!=Device)
+        for(int I=0;I<3;++I)
+            solartestui::ReleaseView(LabCameras[I],LabModels[I],LabImages[I]);
     LabDevice=Device;
     LabPlan=Plan && !Device;
     LabBlueprint=LabPlan && Blueprint;
@@ -287,14 +307,26 @@ static FString ComparisonPath(const solar::TestBench& Bench,const FString& Root)
 void ASolarPawn::LoadLabList()
 {
     LabPicker.close();
+    TestBench.filterChoices(Library.keys);
+    // A standalone fence inverter cannot be paired with the 500 Wp
+    // garden example. Switch the demo to the matching flexible kit.
+    if(TestBench.demo && TestBench.noMatch() && TestBench.panels()<=2 &&
+       (Library.equipmentMask() & (std::uint64_t{1}<<(TestBench.panels()==1?solar::hms400:solar::bdm600x))))
+    {
+        auto Fence=Session.cfg;
+        Fence.site=solar::Site::Fence;
+        Fence.panel=3;
+        TestBench.open(Fence,Session.settledPolicy,Life,true,TestBench.previousView,TestBench.panels(),
+                       TestBench.city(),TestBench.days,TestBench.practice(),true);
+        TestBench.filterChoices(Library.keys);
+    }
     std::vector<std::string> Keys;
     const bool Replay=CaptureGroup==12 && CaptureIndex==31;
     if((CaptureIndex<0 && !Tour) || Replay)
     {
         const auto Path=ComparisonPath(TestBench,Replay?CaptureFolder:FPaths::ProjectSavedDir());
         TArray<FString> Rows;
-        if(FFileHelper::LoadFileToStringArray(Rows,*Path) &&
-            Rows.Num()<=solar::ComparisonList::limit)
+        if(FFileHelper::LoadFileToStringArray(Rows,*Path))
             for(const auto& Entry:Rows) Keys.emplace_back(TCHAR_TO_UTF8(*Entry));
     }
     LabList.reset(TestBench,Keys);
@@ -364,7 +396,12 @@ void ASolarPawn::CloseLab()
     LabBuilding=nullptr; LabTrees=nullptr;
     AppView=TestBench.previousView;
     // The main simulation's clock, camera and energy counters never leave the session.
-    Yard->TimeOfDay(Session,&Life,Life.active && AppView==1,ShowingUpgrade());
+    Yard->TimeOfDay(Session,&Life,Life.active && AppView==1,ShowingUpgrade(),RainLevel,FlakeLevel,CloudLevel,
+        solar::render::morningMist(Life,solar::energy::Irradiance(ActiveWeather())));
+    const auto SunVector=Life.active?Life.sun():Session.review.sun();
+    const float Sunset=solarlook::FDayGrade::At(float(SunVector.up),float(SunVector.west)).Gold*
+        (1.f-solar::render::Sky(RainLevel,FlakeLevel,CloudLevel).cloud);
+    Yard->SurfaceWeather(RainLevel,DriftLevel,FlakeLevel,CloudLevel,Sunset);
 }
 
 // The roof and neighbourhood are common to all variants. Each distinct
@@ -373,7 +410,7 @@ void ASolarPawn::CloseLab()
 void ASolarPawn::UpdateLab(double Dt)
 {
     using solartestui::Point;
-    if(LabTrace>=0 || LabLoads.open() || LabPicker.open() || LabMeter.Visible || CityChoice>=0) return;
+    if(TestBench.noMatch() || LabTrace>=0 || LabLoads.open() || LabPicker.open() || LabMeter.Visible || CityChoice>=0) return;
     // Show the exact destination on the click frame, even at maximum speed.
     if(!StartTime.open && !LabJumped && ACLane<0) TestBench.tick(Dt);
     LabJumped=false;
@@ -388,23 +425,22 @@ void ASolarPawn::UpdateLab(double Dt)
     // The three views are drawn smaller than they are rendered. Quarter
     // steps keep the shown size an exact divisor of the target.
     const int Sharp=FMath::Clamp(FMath::RoundToInt(solarlook::Scene.LabScale*4.f),4,12);
-    // Wohnlicht's installation views were authored on a linear RGBA8
-    // target. Miniatur and the device close-ups use the sRGB target.
-    // Honour explicit encoding choices from the existing Game.ini option.
-    static const bool ExplicitEncoding=[]()
+    // FinalColorLDR is a display image. An sRGB texture decodes it once
+    // before HUD composition. A linear texture would brighten the shadows twice.
+    // Leave explicit camera overrides available for the render diagnostics.
+    static const bool CustomMeter=[]()
     {
         int32 Value=0;
-        return GConfig->GetInt(TEXT("Solarwerk"),TEXT("LabGamma"),Value,GGameIni) && Value>=0 && Value<=2;
+        return GConfig->GetInt(TEXT("Solarwerk"),TEXT("LabAuto"),Value,GGameIni) && Value==1;
     }();
-    const bool LinearInstallation=!ExplicitEncoding && !LabDevice && !TestBench.upgradeView() && solarlook::Picture==0;
-    const int32 Encoding=LinearInstallation?0:solarlook::Scene.LabGamma;
+    const int32 Encoding=solarlook::Scene.LabGamma;
     const auto Format=Encoding==1?RTF_RGBA8_SRGB:RTF_RGBA8;
     const bool Reformat=LabImages[0] && LabImages[0]->RenderTargetFormat!=Format;
     const int Allocated=LabImages[0]?LabImages[0]->SizeY*4/Sharp:0;
     const auto Extent=solar::TestBench::previewSize(W,H,Allocated);
     const bool Resize=Allocated && Allocated!=Extent.height;
     const auto& Clock=TestBench.live();
-    const int Light=LabDevice?-1:int(Clock.hour*12.)+Clock.days*288;
+    const int Light=LabDevice?0:solar::render::comparisonLight(Clock);
     // Orbit/zoom changes invalidate the camera immediately. Only clock-driven
     // updates are rate-limited, including when all three devices differ.
     if(!LabDirty && !Resize && !Reformat && LabLight!=-999 && (LabLight==Light || LabWait<.12)) return;
@@ -426,11 +462,32 @@ void ASolarPawn::UpdateLab(double Dt)
         LabTrees->Additions(*Copy);
         LabSetup=false;
     }
-    const auto Sky=Clock.weatherTest()==solar::energy::Irradiance::Typical?
-        solar::energy::visualWeather(Base.city,Clock.month-1,Clock.day):Clock.weatherTest();
-    Yard->TimeOfDay(*Copy,&Clock,false,LabDevice,
-        Sky==solar::energy::Irradiance::Rain?1.f:0.f,Sky==solar::energy::Irradiance::Snow?1.f:0.f,
-        Sky==solar::energy::Irradiance::Cloudy?1.f:0.f);
+    // Installed panels follow the test clock. Isolated hardware uses the
+    // same static key, three boxes, strip and meter as the library viewer.
+    const auto Conditions=solar::render::conditions(Clock,Base.city,Clock.weatherTest());
+    const float MistInput=solar::render::morningMist(Clock,Clock.weatherTest());
+    Yard->TimeOfDay(*Copy,&Clock,false,LabDevice,Conditions.rain,Conditions.flakes,Conditions.cloud,MistInput);
+    const auto SunVector=Clock.sun();
+    const auto LightPhase=solarlook::FDayGrade::At(float(SunVector.up),float(SunVector.west));
+    const float Sunset=LightPhase.Gold*Conditions.dry();
+    if(!LabDevice) Yard->SurfaceWeather(Conditions.rain,Conditions.cover,Conditions.flakes,Conditions.cloud,Sunset);
+    if(!LabDevice)
+        for(auto* Part:{LabBuilding.Get(),LabTrees.Get()})
+            if(Part)
+            {
+                Part->SurfaceWeather(Conditions.rain,Conditions.cover,Conditions.flakes,Conditions.cloud,Sunset);
+                Part->Interior(Yard->DuskLevel(),LightPhase.Blue);
+            }
+    // Honour the explicit lab setting. Otherwise allow the dawn veil
+    // only while the shared sun model is actually rendering it.
+    static const bool ExplicitFog=[]()
+    {
+        int32 Value=0;
+        return GConfig->GetInt(TEXT("Solarwerk"),TEXT("LabFog"),Value,GGameIni) && Value>=0 && Value<=1;
+    }();
+    const float Moisture=ExplicitFog && !solarlook::Scene.LabFog?0.f:MistInput;
+    const bool ShowFog=!LabDevice && (LightPhase.Dawn>0.f && Moisture>0.f) &&
+        !(CaptureGroup==6 && (CaptureLabel==TEXT("06-no-fog") || CaptureLabel==TEXT("06-neither")));
     // Off-screen comparison cameras do not receive the main viewport's sky bounce.
     if(!LabFill)
     {
@@ -442,10 +499,14 @@ void ASolarPawn::UpdateLab(double Dt)
         LabFill->SetLightColor(FLinearColor(.95f,.97f,1.f));
         LabFill->RegisterComponent();
     }
-    LabFill->SetWorldRotation(FRotator(-47.,24.+LabYaw,0.));
+    // Do not move an environmental light when the user orbits the roof.
+    LabFill->SetWorldRotation(FRotator(-47.,24.,0.));
     // The three isolated views have no sky bounce to balance a strong fill;
     // above 1.10 the tiles and modules wash out.
-    LabFill->SetIntensity((LabDevice?13000.f:17500.f-14500.f*Yard->DuskLevel())*FMath::Min(solarlook::Scene.SkyGain,1.10f)*solarlook::Scene.LabFill);
+    // Adapt to a dark sky without scaling the artificial roof fill with it.
+    const float NightStops=3.5f*LightPhase.Dark;
+    const float Fill=FMath::Lerp(7000.f,3400.f,Yard->DuskLevel())*std::exp2(-NightStops);
+    LabFill->SetIntensity((LabDevice?0.f:Fill)*FMath::Min(solarlook::Scene.SkyGain,1.10f)*solarlook::Scene.LabFill);
     // Diagnostic ablation on offscreen QA captures only.
     if(CaptureGroup==6 && (CaptureLabel==TEXT("06-no-fill") || CaptureLabel==TEXT("06-neither")))
         LabFill->SetIntensity(0.f);
@@ -487,11 +548,6 @@ void ASolarPawn::UpdateLab(double Dt)
             Camera->ShowFlags.SetMotionBlur(false);
             Camera->ShowFlags.SetTemporalAA(false);
             Camera->ShowFlags.SetDepthOfField(false);
-            if(!solarlook::Scene.LabFog || (CaptureGroup==6 && (CaptureLabel==TEXT("06-no-fog") || CaptureLabel==TEXT("06-neither"))))
-            {
-                Camera->ShowFlags.SetFog(false);
-                Camera->ShowFlags.SetVolumetricFog(false);
-            }
             Camera->PostProcessBlendWeight=1.f;
             Camera->RegisterComponent();
             LabModels[I]=GetWorld()->SpawnActor<ASolarSet>();
@@ -499,6 +555,8 @@ void ASolarPawn::UpdateLab(double Dt)
         }
         else if(Resize) LabImages[I]->ResizeTarget(Extent.width*Sharp/4,Extent.height*Sharp/4);
         auto* Camera=LabCameras[I].Get();
+        Camera->ShowFlags.SetFog(ShowFog);
+        Camera->ShowFlags.SetVolumetricFog(ShowFog);
         if(NewView || (LabDirty&(1<<I)))
         {
             Copy->cfg=B;
@@ -534,9 +592,12 @@ void ASolarPawn::UpdateLab(double Dt)
             Distance=FMath::Max(Height*2.35,(FMath::Abs(Bank)+112.)*1.25);
             if(B.hasACStore())
             {
-                const double Left=std::min({0.,Bank,double(B.acStoreOffset)});
-                const double Right=std::max({0.,Bank,double(B.acStoreOffset)});
-                double Span=70.;
+                const int Heads=solar::streamACHeads(B.acStore);
+                const double Spread=27.5*std::max(0,Heads-1);
+                const double Left=std::min({0.,Bank,double(B.acStoreOffset)-Spread});
+                const double Right=std::max({0.,Bank,double(B.acStoreOffset)+Spread});
+                const int Stack=Heads?solar::streamPacksAt(B.acStore,B.packs,0):B.packs;
+                double Span=70.+Stack*solar::packPitch(B.pack);
                 if(B.solarbankMaxACStore())
                 {
                     // The AC tower sits at grade even below a wall-mounted
@@ -558,22 +619,30 @@ void ASolarPawn::UpdateLab(double Dt)
                 {
                     // Keep the PV host and its separate AC cabinet in frame.
                     const double Cabinet=solar::trialac::offset(B);
-                    const double Left=std::min({0.,Bank,Cabinet}),Right=std::max({0.,Bank,Cabinet});
-                    Center=Point(B.unitAt(0.,(Left+Right)*.5,Height*.49));
-                    Distance=FMath::Max(Distance,(Right-Left+102.)*1.19);
+                    const std::string_view Key=Model->key;
+                    const int Heads=Key=="streamac5000x2"?2:Key=="streamac5000x3"?3:1;
+                    const double Spread=27.5*(Heads-1);
+                    const int Stack=(B.packs+Heads-1)/Heads;
+                    const double Span=FMath::Max(78.,Tray+Model->height+Stack*solar::packPitch(B.pack)+8.);
+                    const double Left=std::min({0.,Bank,Cabinet-Spread}),Right=std::max({0.,Bank,Cabinet+Spread});
+                    Center=Point(B.unitAt(0.,(Left+Right)*.5,Span*.49));
+                    Distance=std::max({Distance,(Right-Left+102.)*1.19,Span*2.35});
                 }
             }
         }
         else
         {
-            FBox Bounds(ForceInit);
-            for(int N=0;N<B.count;++N)
-                for(double U:{-.5,.5}) for(double V:{-.5,.5})
-                    Bounds+=Point(B.local(N,U*B.panelHeight(N),V*B.panelWidth(N),0.));
-            Center=Bounds.GetCenter();
-            const auto Size=Bounds.GetSize();
-            Distance=FMath::Max(465.,FMath::Max(1.37*Size.Y,2.1*FMath::Sqrt(Size.X*Size.X+Size.Z*Size.Z))+.27*Size.X);
-            if(!B.vertical()) { Distance*=1.43; Center.Z+=.064*Distance; }
+            SolarArrayFrame(B,Center,Distance);
+        }
+        if(LabDevice)
+        {
+            // The camera show-list filters meshes, not all local lights.
+            // Physically separate the columns so changing B cannot re-light A.
+            const FVector Pivot(0.,(I-1)*30000.,6000.);
+            LabModels[I]->SetActorLocation(Pivot-Center);
+            Center=Pivot;
+            if(NewView || (LabDirty&(1<<I)))
+                SolarPreviewRig(*LabModels[I],Frame.Rotator(),Center,Distance/2.5,-35.);
         }
         // A straight-on elevation keeps wall and balcony panels visible in the plan.
         Camera->ProjectionType=LabPlan?ECameraProjectionMode::Orthographic:ECameraProjectionMode::Perspective;
@@ -582,26 +651,52 @@ void ASolarPawn::UpdateLab(double Dt)
             Camera->OrthoWidth=float(Distance*LabZoom);
             if(!B.vertical()) Center.Z-=.064*Distance;
         }
-        const double Elev=LabPlan?(B.vertical()?0.:89.99):FMath::Clamp((LabDevice?17.:B.vertical()?14.:30.)+LabPitch,4.,86.);
-        const auto Angle=FRotator(Elev,180.+(LabPlan?0.:LabDevice?20.:11.)+LabYaw,0.);
+        const double Requested=(LabDevice?21.:B.vertical()?14.:30.)+LabPitch;
+        const double Elev=LabPlan?(B.vertical()?0.:89.99):FMath::Clamp(Requested,4.,86.);
+        const auto Angle=FRotator(Elev,180.+(LabPlan?0.:LabDevice?-22.:11.)+LabYaw,0.);
         const auto From=Center+Frame.RotateVector(Angle.Vector())*(Distance*LabZoom);
-        Camera->SetWorldLocationAndRotation(From,(Center-From).Rotation());
+        auto Gaze=(Center-From).Rotation();
+        if(!LabDevice && !LabPlan)
+        {
+            if(Requested<4.) Gaze.Pitch=FMath::Min(88.,Gaze.Pitch+4.-Requested);
+            // The moon can rise after the installation has been cached.
+            // Include the live sky without duplicating any of the yard geometry.
+            for(const FName Tag:{FName(TEXT("SolarSkyDome")),FName(TEXT("SolarLunarDisc"))})
+                if(auto* Part=Yard->FindComponentByTag<UStaticMeshComponent>(Tag))
+                    Camera->ShowOnlyComponents.AddUnique(TWeakObjectPtr<UPrimitiveComponent>(Part));
+        }
+        Camera->SetWorldLocationAndRotation(From,Gaze);
         // Same grade as the player camera at this hour, rebuilt for every
         // capture because the look profile multiplies into it. No vignette
         // on a tile this small, a little more contrast for the flat
         // off-screen light, and a sharpened, larger target.
         Camera->PostProcessSettings=FPostProcessSettings();
         auto& Post=Camera->PostProcessSettings;
-        // The linear installation target uses the original time-of-day
-        // meter below. The extra compensation for the sRGB target would
-        // wash out its shadows. Both paths use the same profile grade.
-        const bool Metered=!LinearInstallation && solarlook::Scene.LabAuto!=0 && !LabDevice;
+        if(LabDevice)
+        {
+            SolarPreviewMeter(Post);
+            Camera->ShowFlags.SetDepthOfField(false);
+            Camera->CaptureScene();
+            ++Captures;
+            continue;
+        }
+        // Identical day meter in A/B/C, independent of how much roof,
+        // bright plaster or glass occupies each camera's histogram.
+        // Miniatur paints the roof with a different albedo. Keep its original
+        // adaptive meter, including when switching styles during a test.
+        const bool Painted=solarlook::Picture==1;
+        const bool Metered=(Painted || CustomMeter) && solarlook::Scene.LabAuto!=0;
         Post.bOverride_AutoExposureMinBrightness=!Metered;
         Post.bOverride_AutoExposureMaxBrightness=!Metered;
         Post.bOverride_AutoExposureBias=true;
         const float Shaded=Yard->DuskLevel();
-        Post.AutoExposureBias=solarlook::Scene.LabExposure;
-        if(!LinearInstallation) Post.AutoExposureBias+=Metered?.44f-2.35f*Shaded*Shaded:1.6f;
+        // SceneCapture uses a fixed meter. Account for the main camera's
+        // adaptation to a low sun and to the cool, shadowed side at sunrise.
+        const float Low=1.f-FMath::SmoothStep(.04f,.48f,float(SunVector.up));
+        const float East=1.f-FMath::SmoothStep(-.2f,.2f,float(SunVector.west));
+        const float SkyLight=Conditions.dry();
+        const float Match=FMath::Lerp(-.30f,.52f+.53f*East,Low)*SkyLight+.10f*Conditions.cloud;
+        Post.AutoExposureBias=Encoding==0?0.f:FMath::Lerp(.84f+Match,2.02f,Shaded);
         if(Metered)
         {
             Post.bOverride_AutoExposureSpeedUp=true;
@@ -609,19 +704,25 @@ void ASolarPawn::UpdateLab(double Dt)
             Post.AutoExposureSpeedUp=100.f;
             Post.AutoExposureSpeedDown=70.f;
         }
-        WorldGrade(Post,!LabDevice);
+        solarlook::daylight::World(Post,true,Settings.quality,Shaded,Conditions.rain,Conditions.flakes,Conditions.cloud);
+        solarlook::daylight::Phase(Post,Metered,true,Shaded,Conditions.rain,Conditions.flakes,Conditions.cloud,
+                                   float(SunVector.up),float(SunVector.west));
+        Post.AutoExposureBias+=solarlook::Scene.LabExposure;
+        if(Painted && Metered) Post.AutoExposureBias+=.28f*Shaded+.30f*(1.f-SkyLight);
         float LabFov=53.f;
         solarlook::Scene.Grade(Post,LabFov,false);
         // Miniatur: the same tilt-shift focus as the player camera, set on
         // the subject of the view.
         Camera->ShowFlags.SetDepthOfField(solarlook::Picture==1);
-        solarlook::Miniature(Post,float((Center-From).Size()),LabFov,LabDevice?.0016f:.0030f);
+        solarlook::Miniature(Post,float((Center-From).Size()),LabFov,.0030f);
         Post.VignetteIntensity=0.f;
         Post.ColorContrast.W*=solarlook::Scene.LabContrast;
-        Post.ColorSaturation.W*=solarlook::Scene.LabSaturation;
+        const float Chroma=FMath::Lerp(.65f,FMath::Lerp(1.02f,.68f,Low),SkyLight);
+        Post.ColorSaturation.W*=solarlook::Scene.LabSaturation*
+            (Painted?FMath::Lerp(.89f,1.f,SkyLight):FMath::Lerp(Chroma,.31f,Shaded));
         Post.bOverride_Sharpen=true;
         Post.Sharpen=solarlook::Scene.LabSharpen;
-        const float Exposure=LabDevice?12.7f:12.45f-.8f*Yard->DuskLevel();
+        const float Exposure=12.45f-.8f*Shaded-NightStops;
         if(!Metered) Post.AutoExposureMinBrightness=Post.AutoExposureMaxBrightness=Exposure;
         Camera->CaptureScene();
         // A second pass lets the metering settle on the new picture.
@@ -706,15 +807,24 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
         }
         if(On(swapReset))
         {
-            Edit.list.reset(TestBench); Edit.page=Edit.slot=Edit.filter=0;
+            Edit.list.reset(TestBench); Edit.selectSlot(0); Edit.filter=0;
             return;
         }
-        for(int I=0;I<Edit.list.size;++I) if(On(chosenModel(I))) {Edit.slot=I;return;}
+        const bool Prior=Press(EKeys::MouseScrollUp) || Press(EKeys::PageUp);
+        const bool Following=Press(EKeys::MouseScrollDown) || Press(EKeys::PageDown);
+        const bool OverList=Edit.leftPages()>1 && Pointed && X<697.f;
+        if(Edit.leftPages()>1)
+        {
+            if(On(chosenBack) || Press(EKeys::Left) || (OverList && Prior)) { Edit.turnLeft(-1); return; }
+            if(On(chosenNext) || Press(EKeys::Right) || (OverList && Following)) { Edit.turnLeft(1); return; }
+        }
+        for(int I=Edit.firstRow();I<Edit.endRow();++I)
+            if(On(chosenModel(I-Edit.firstRow()))) { Edit.selectSlot(I); return; }
         for(int I=0;I<3;++I) if(On(swapGroup(I))) {Edit.filter=I;Edit.page=0;return;}
         const auto Other=Edit.available(TestBench);
         const int Pages=solar::ComparisonEditor::pages(int(Other.size()));
-        if(On(swapBack) || Press(EKeys::MouseScrollUp) || Press(EKeys::PageUp)) Edit.page=(Edit.page+Pages-1)%Pages;
-        if(On(swapNext) || Press(EKeys::MouseScrollDown) || Press(EKeys::PageDown)) Edit.page=(Edit.page+1)%Pages;
+        if(On(swapBack) || Prior) Edit.page=(Edit.page+Pages-1)%Pages;
+        if(On(swapNext) || Following) Edit.page=(Edit.page+1)%Pages;
         for(int I=0;I<solar::ComparisonEditor::pageSize;++I)
         {
             const int At=I+Edit.page*solar::ComparisonEditor::pageSize;
@@ -760,7 +870,7 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
         }
         return;
     }
-    if(TraceInput(PC)) return;
+    if(!TestBench.noMatch() && TraceInput(PC)) return;
     // The quoted comparison has no page behind it any more: Esc drops the
     // quote, every way back leads to the offer as the figures page did.
     if(TestBench.upgradeView() && UpgradeComparing)
@@ -772,14 +882,40 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
     }
     if(Press(EKeys::Escape) || Press(EKeys::BackSpace) || Press(EKeys::L) || On(leave))
     { CloseLab(); return; }
+    if(TestBench.demo)
+    {
+        const int Delta=(Pointed && more.hit(X,Y)?RepeatStep(PC,6500,4):int(Press(EKeys::Up)))-
+                        (Pointed && less.hit(X,Y)?RepeatStep(PC,-6500,4):int(Press(EKeys::Down)));
+        if(Delta)
+        {
+            const int Count=FMath::Clamp(TestBench.panels()+Delta,1,40);
+            const int Region=TestBench.city();
+            if(Count!=TestBench.panels())
+            {
+                const int Y0=TestBench.year(),M0=TestBench.month(),D0=TestBench.day();
+                const double H0=TestBench.hour();
+                TestBench.open(Session.cfg,Session.settledPolicy,Life,true,TestBench.previousView,Count,Region,
+                               TestBench.days,TestBench.practice(),true);
+                LoadLabList();
+                TestBench.restart(Y0,M0,D0,H0);
+                LabPrice=solar::economics::estimate(TestBench.originalSetup());
+                LabSetup=true;
+                for(int& Station:LabStation) Station=0;
+                LabView(LabDevice,LabPlan,LabBlueprint);
+            }
+            return;
+        }
+    }
+    if(TestBench.noMatch()) return;
     if(On(start) || Press(EKeys::D)) { OpenStartTime(); return; }
     const bool Pair=TestBench.upgradeView();
     if(!Pair)
     {
         if(!LabAdvanced && On(origin))
         { LabDrag=-1; LabMeter.Visible=true; return; }
-        for(int I=0;I<3;++I)
-            if(On(chooseModel(I)) || (I==0 && ((!LabAdvanced && On(models)) || Press(EKeys::M))))
+        const int First=TestBench.demo?0:1;
+        for(int I=First;I<3;++I)
+            if(On(chooseModel(I)) || (I==First && ((!LabAdvanced && On(models)) || Press(EKeys::M))))
             {
                 LabDrag=-1;
                 LabPicker.show(TestBench,LabList,I);
@@ -844,30 +980,6 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
         return;
     }
     if(On(home) || Press(EKeys::F)){LabView(LabDevice,LabPlan,LabBlueprint);return;}
-    if(TestBench.demo)
-    {
-        const int Delta=(Pointed && more.hit(X,Y)?RepeatStep(PC,6500,4):int(Press(EKeys::Up)))-
-                        (Pointed && less.hit(X,Y)?RepeatStep(PC,-6500,4):int(Press(EKeys::Down)));
-        if(Delta)
-        {
-            const int Count=FMath::Clamp(TestBench.panels()+Delta,1,40);
-            const int Region=TestBench.city();
-            if(Count!=TestBench.panels())
-            {
-                const int Y0=TestBench.year(),M0=TestBench.month(),D0=TestBench.day();
-                const double H0=TestBench.hour();
-                TestBench.open(Session.cfg,Session.settledPolicy,Life,true,TestBench.previousView,Count,Region,
-                               TestBench.days,TestBench.practice(),true);
-                LoadLabList();
-                TestBench.restart(Y0,M0,D0,H0);
-                LabPrice=solar::economics::estimate(TestBench.originalSetup());
-                LabSetup=true;
-                for(int& Station:LabStation) Station=0;
-                LabView(LabDevice,LabPlan,LabBlueprint);
-            }
-            return;
-        }
-    }
     const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
     const bool Shift=PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
     for(int I=0;I<6;++I)
@@ -999,7 +1111,7 @@ void ASolarPawn::TestBenchInput(APlayerController* PC,double Dt)
         if(!Delta.IsNearlyZero())
         {
             LabYaw=FMath::Fmod(LabYaw-Delta.X*.45,360.);
-            LabPitch=FMath::Clamp(LabPitch+Delta.Y*.32,-36.,72.);
+            LabPitch=FMath::Clamp(LabPitch+Delta.Y*.32,LabDevice?-36.:-118.,72.);
             LabLight=-999;
         }
     }
@@ -1072,6 +1184,19 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
     Hover(leave.x,leave.y,leave.w,leave.h,20);
     Line(47,20,41,26,2,Snow); Line(41,26,47,32,2,Snow);
     Typeface(78,10,Test.demo?TEXT("Freier Test"):Pair?TEXT("Optimierung vergleichen"):TEXT("Anlagentest"),30,Snow,Pair?310:173,false,1);
+    if(Test.noMatch())
+    {
+        if(Test.demo)
+        {
+            Button(less,TEXT("−"));
+            Label(803,15,FString::Printf(TEXT("%d %s"),Test.panels(),Test.panels()==1?TEXT("Modul"):TEXT("Module")),20,Snow,107,true);
+            Button(more,TEXT("+"));
+        }
+        Round(118,289,1204,191,21,Ink);
+        Label(150,332,TEXT("Keine Treffer für diese Filter."),26,Snow,1140);
+        Label(150,393,TEXT("Prüfe im Hauptmenü unter Geräteauswahl (K), welche Wechselrichter und Speicher aktiviert sind."),21,Soft,1140);
+        return;
+    }
     Button(traceOpen(Pair,Test.demo),Local(TEXT("Rechenweg")));
     if(Pair)
     {
@@ -1452,6 +1577,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
         for(int Dir:{-1,1})
         {
             const auto Hit=control(Col,Dir,0);
+            if(!Test.canChoose(Col)) continue;
             if(PlayerView.LabList.size>1) Hover(Hit.x,Hit.y,Hit.w,Hit.h);
             const auto Tint=PlayerView.LabList.size>1?Snow:Grid;
             Line(Hit.center()-Dir*3,Hit.mid()-5,Hit.center()+Dir*2,Hit.mid(),1.7f,Tint);
@@ -1464,7 +1590,7 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
                 *Num(solar::mapSeries::model[B.map0Index()].efficiency,1),*Euros(B.map0Price())):
             FString(Units[C.unit==21 && SelectPack?20:C.unit]);
         const auto Selector=chooseModel(Col);
-        Hover(Selector.x,Selector.y,Selector.w,Selector.h,7);
+        if(Test.canChoose(Col)) Hover(Selector.x,Selector.y,Selector.w,Selector.h,7);
         Typeface(PickerMid,474,ModelName,19,Mint,231,true,1);
         if(SelectPack)
         {
@@ -1476,9 +1602,11 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
             {
                 const TCHAR* Name=Pack==solar::bp7000Pack?TEXT("BP7000"):B.map0()?TEXT("LUNA2000-7-E1"):
                     B.stringInverter()?(B.huawei()?TEXT("LUNA2000-14-S1"):TEXT("HIT 10 kWh")):
-                    Pack==7?TEXT("AB3000L"):Pack==6?TEXT("B500"):Pack==5?TEXT("STREAM 5000"):Pack==4?TEXT("HB-4020-S"):Pack==3?TEXT("AB2000L"):
+                    Pack==solar::msa2Peer?TEXT("MS-A2"):Pack==solar::venusDPack?TEXT("MST-E2.5ST-D"):
+                    Pack==9?TEXT("AB3000X"):Pack==7?TEXT("AB3000L"):Pack==6?TEXT("B500"):Pack==5?TEXT("STREAM 5000"):Pack==4?TEXT("HB-4020-S"):Pack==3?TEXT("AB2000L"):
                     Pack==2?TEXT("BP5000"):TEXT("BP2700");
-                Typeface(PickerMid,518,FString::Printf(TEXT("%d × %s"),Count,Name),19,Snow,242,true,1);
+                Typeface(PickerMid,518,(Pack==solar::venusDPack || Pack==solar::msa2Peer)?
+                    FString::Printf(TEXT("+%d × %s"),Count,Name):FString::Printf(TEXT("%d × %s"),Count,Name),19,Snow,242,true,1);
             }
             for(int Dir:{-1,1})
             {
@@ -1519,8 +1647,11 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
                 Label(Mid,561,FString::Printf(TEXT("%d MPPT   ·   %d Wp   ·   max. %d W AC"),Model->inputs,Model->pv,Model->ac),18,Accent,424,true);
             if(C.wh)
             {
-                Button(mode(Col),C.policy==solar::Policy::Reserve?FString::Printf(TEXT("Reserve %d %%    >"),Live.reservePercent):
-                    C.policy==solar::Policy::Direct?TEXT("Direktbetrieb    >"):TEXT("Eigenverbrauch   ·   Reserve 10 %    >"),true);
+                const auto BatteryLimits=solar::reserveui::limits(B.spec(),Live.reservePercent);
+                const bool Manual=C.policy==solar::Policy::Reserve;
+                const FString ModeText=Manual?FString():Local(TEXT("Eigenverbrauch"))+TEXT("   ·   ");
+                Button(mode(Col),C.policy==solar::Policy::Direct?FString(TEXT("Direktbetrieb    >")):
+                    ModeText+Local(TEXT("Reserve"))+TEXT(" ")+Num(100.*BatteryLimits.effective(Manual),1)+TEXT(" %    >"),true);
                 Label(Mid,638,CycleText(C.cycle),18,C.cycle.source==solar::TestBench::StorageCycle::Standard?Soft:Accent,422,true);
             }
             else if(Model)
@@ -1530,9 +1661,11 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
                 if(Model->sunny>0.)
                 {
                     Label(Mid,613,TEXT("Testtage   ·   Spitze ")+Num(Model->sunny,2)+TEXT(" / wechselhaft ")+Kwh(Model->variable),18,Snow,422,true);
-                    constexpr double Yield=solar::energy::yieldFactor;
-                    Label(Mid,636,TEXT("Spielwert × ")+ThreePlaces(Yield)+TEXT("   ·   ")+ThreePlaces(Model->sunny*Yield)+
-                        TEXT(" / ")+ThreePlaces(Model->variable*Yield)+TEXT(" kWh"),17,Mint,422,true);
+                    // Published AC test-day readings above are already net measurements.
+                    Label(Mid,636,Local(TEXT("Umwandlungsfaktor"))+TEXT("   ")+
+                        ThreePlaces(solar::efficiency::otherFactor)+TEXT(" × ")+
+                        ThreePlaces(Model->euroEfficiency*.01)+TEXT(" = ")+
+                        ThreePlaces(solar::efficiency::systemFactor(B)),17,Mint,422,true);
                 }
             }
             else Label(Mid,605,TEXT("Direktverbrauch und Einspeisung"),19,Soft,409,true);
@@ -1567,7 +1700,17 @@ void ASolarHUD::TestBenchPanel(const ASolarPawn& PlayerView)
                 if(I) Box(X+15,At-3,426,1,Well);
                 Label(X+15,At,FString(UTF8_TO_TCHAR(Spec.label)),17,Soft,236);
                 const bool Lead=((solar::labspecs::best(Sheets,3,Entry)>>Col)&1)!=0;
-                Typeface(X+346,At-1,SheetText(Spec,Cell),18,!Cell.known?Border:Lead?Accent:Snow,188,true,Cell.known?1:0);
+                FString SpecReading=SheetText(Spec,Cell);
+                if(Entry==10 && Cell.known)
+                {
+                    const auto SpecOrigin=solar::efficiency::conversion(B);
+                    if(SpecOrigin.basis>1)
+                    {
+                        const FString SpecKind=SpecOrigin.basis==2?Local(TEXT("Mittel der Marke")):Local(TEXT("Klassenmittel"));
+                        SpecReading+=TEXT(" · ")+SpecKind;
+                    }
+                }
+                Typeface(X+346,At-1,SpecReading,18,!Cell.known?Border:Lead?Accent:Snow,188,true,Cell.known?1:0);
             }
             continue;
         }

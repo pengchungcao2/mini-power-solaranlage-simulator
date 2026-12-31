@@ -23,13 +23,62 @@ struct Draw
     double batteryW() const { return awakeW-gridW(); }
     Basis source() const { return Basis(basis); }
 };
+inline constexpr double msa2GridW=3.5, msa2PairGridW=6.5;
+inline constexpr double hoymilesBatteryW=(0.+.39)/2.;
+inline constexpr double hoymilesGridW=(7.5+4.+msa2GridW)/3.;
+inline constexpr Draw msa2Pair={"msa2",msa2PairGridW+2.*hoymilesBatteryW,
+    msa2PairGridW/(msa2PairGridW+2.*hoymilesBatteryW),msa2PairGridW+2.*hoymilesBatteryW,2};
 inline constexpr Draw draws[]={
 #include "SolarStandbyData.inl"
 };
-constexpr const Draw* find(std::string_view id)
+// The measured SF2400 AC already includes its first AB3000X. The other
+// presets add identical expansion modules to that single controller.
+constexpr int additionalAB3000X(std::string_view key)
+{
+    return key=="sf2400ac2"?1:key=="sf2400ac3"?2:key=="sf2400ac4"?3:0;
+}
+constexpr std::string_view acKey(int id)
+{
+    constexpr std::string_view ids[]={"streamac5000","sf2400ac","sf2400acplus","sbmaxac","sf3000mixacplus","sf4000mixacplus","streamac5000x2","streamac5000x3"};
+    return id>=0 && id<int(sizeof(ids)/sizeof(ids[0]))?ids[id]:std::string_view{};
+}
+constexpr int streamStore(std::string_view key)
+{
+    return key==acKey(0)?0:key==acKey(6)?6:key==acKey(7)?7:-1;
+}
+constexpr int streamHeads(std::string_view key)
+{
+    return key==acKey(6)?2:key==acKey(7)?3:1;
+}
+constexpr std::string_view trialBase(std::string_view key)
+{
+    if(streamHeads(key)>1) return acKey(0);
+    return additionalAB3000X(key)?"sf2400ac":key;
+}
+constexpr const Draw* recorded(std::string_view id)
 {
     for(const auto& d:draws) if(id==d.id) return &d;
     return nullptr;
+}
+constexpr Draw extendedAC(std::string_view key)
+{
+    const auto& base=*recorded(trialBase(key));
+    const int heads=streamHeads(key);
+    if(heads>1) return {key,heads*base.awakeW,base.gridShare,heads*base.restW,base.basis};
+    const auto& pack=*recorded("ab3000x");
+    const int n=additionalAB3000X(key);
+    const double awake=base.awakeW+n*pack.awakeW;
+    const double grid=base.awakeW*base.gridShare+n*pack.awakeW*pack.gridShare;
+    return {key,awake,grid/awake,base.restW+n*pack.restW,pack.basis};
+}
+inline constexpr Draw extendedDraws[]={
+    extendedAC("sf2400ac2"),extendedAC("sf2400ac3"),extendedAC("sf2400ac4"),
+    extendedAC("streamac5000x2"),extendedAC("streamac5000x3")
+};
+constexpr const Draw* find(std::string_view id)
+{
+    for(const auto& row:extendedDraws) if(row.id==id) return &row;
+    return recorded(id);
 }
 // Installed device number to the row of the table. Hybrid systems use the
 // row of their battery tower, which already holds the inverter's night draw.
@@ -64,17 +113,25 @@ constexpr std::string_view unitId(int unit)
         case 28: return "luna14s1";
         case 29: return "luna21s1";
         case 30: return "sbmax";
+        case 31: return "hms4001t";
         default: return {};
     }
 }
 // Order of storagePacks in SolarUpgrade.h.
 constexpr std::string_view packId(int pack)
 {
-    constexpr std::string_view ids[]={"bp1600","bp2700","bp5000","ab2000l","hb4020s","stream5000ext","sxtb500","ab3000l","bp7000"};
+    constexpr std::string_view ids[]={"bp1600","bp2700","bp5000","ab2000l","hb4020s","stream5000ext","sxtb500","ab3000l","bp7000","ab3000x","venusdext","msa2"};
     return pack>=0 && pack<int(sizeof(ids)/sizeof(ids[0]))?ids[pack]:std::string_view{};
 }
 constexpr const Draw* forUnit(int unit) { return find(unitId(unit)); }
 constexpr const Draw* forPack(int pack) { return find(packId(pack)); }
+// SMARTzone's dedicated dual test is a system reading, not 2 x single.
+// Standby on the battery side is still estimated for each unit separately.
+template<class B> inline bool pairedMSA2(const B& b)
+{
+    return b.packs==1 && packId(b.pack)=="msa2" && b.labModel() &&
+           std::string_view(b.labModel()->key)=="msa2";
+}
 // The AC+ laboratory preset is the bundle with one external battery.
 // The bare controller's measured standby excludes the extra BMS.
 constexpr const Draw* trialExpansion(std::string_view key)

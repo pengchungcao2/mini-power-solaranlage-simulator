@@ -37,7 +37,7 @@ constexpr std::string_view installed(int unit,int mapIndex)
         "hms8002wb","hms16004wb","sb3pro","sf800pro2","sb4pro","hb4020x","hms16004wb","streamultra",
         "hit10lg3s","hit12lg3s","hit15lg3s","hit20lg3s","hit10lg3s","hit12lg3s","hit15lg3s","hit20lg3s",
         "stream5000","hms20004wb","","","sun15mb0","sun15mb0","sxt500","sf2400pro","sxt500pro","bdm600x",
-        "","","","","sbmax"
+        "","","","","sbmax","hms4001t"
     };
     constexpr std::string_view map[]={"sun5map0","sun6map0","sun8map0","sun10map0","sun12map0"};
     if(unit>=26 && unit<=29) return mapIndex>=0 && mapIndex<5?map[mapIndex]:std::string_view{};
@@ -267,6 +267,48 @@ inline void mb0Routing(int n,const int* length,int* pin,bool* second,bool* unequ
     }
 }
 
+// Mix Pro has two independent high-voltage inputs, not two module sockets.
+// A Build uses one panel type. Group by plane even if the original inverter
+// interleaved its cable slots. Each used MPPT has exactly one series string.
+template<class B> Plan mixSeries(const B& b)
+{
+    constexpr auto row=device("sf4000mixpro");
+    static_assert(row<rowCount);
+    const auto& d=pvdata::devices[row];
+    const auto m=pvdata::module(b.panel);
+    if(b.count<1 || b.count>panelCapacity || m.pmax<=0.) return {};
+    Plan p;
+    p.count=b.count;
+    p.moduleIndex=b.panel;
+    int first[2]{};
+    for(int i=0;i<b.count;++i)
+    {
+        int g=0;
+        for(;g<p.groups;++g)
+            if(b.panelTilt(i)==b.panelTilt(first[g]) && (b.angle(i)-b.angle(first[g]))%360==0) break;
+        if(g==p.groups)
+        {
+            if(g==2) return {};
+            first[p.groups++]=i;
+        }
+        p.channel[i]=Index(g);
+    }
+    if(p.groups==1 && b.count>=4)
+    {
+        p.groups=2;
+        for(int i=(b.count+1)/2;i<b.count;++i) p.channel[i]=1;
+    }
+    for(int g=0;g<p.groups;++g)
+    {
+        auto& r=p.routes[g];
+        r.row=row; r.pin=Index(g); r.series=0;
+        for(int i=0;i<b.count;++i) if(p.channel[i]==g) ++r.series;
+        if(r.series*m.pmax>d.limits.pMax || r.series*m.vmp<d.limits.mpptMin ||
+           r.series*m.vmp>d.limits.mpptMax || m.imp>d.limits.iMax) return {};
+    }
+    return p.unsafe()?Plan{}:p; // includes cold Voc and hot Isc
+}
+
 template<class B> Plan plan(const B& b)
 {
     Plan p;
@@ -274,6 +316,7 @@ template<class B> Plan plan(const B& b)
     p.count=b.count;
     p.moduleIndex=b.panel;
     const auto* model=b.labModel();
+    if(model && std::string_view(model->key)=="sf4000mixpro") return mixSeries(b);
     const bool trial=model && model->coupling!=1;
     const bool series=!trial && b.stringInverter();
     const int strings=series?b.strings():0;

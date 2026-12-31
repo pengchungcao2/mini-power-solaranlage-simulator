@@ -815,6 +815,7 @@ void meterOptions()
     for(int unit=0;unit<deviceCount;++unit)
     {
         Build b; b.unit=unit;
+        if(unit==hms400) b=Build{Site::Fence,3,hms400,1};
         const auto first=meterchoice::next(unit,-1);
         assert((first!=Id::Legacy)==b.needsMeter());
         if(!b.needsMeter()) continue;

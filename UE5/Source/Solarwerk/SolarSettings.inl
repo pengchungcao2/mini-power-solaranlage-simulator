@@ -1,6 +1,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "GameFramework/GameUserSettings.h"
+#include "SolarSettingsScroll.inl"
 
 // Window size chosen in the settings. Replays, captures and an explicit
 // -SolarKeepWindow keep the size they were started with.
@@ -187,7 +188,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
     {
         const auto& G=Session;
         const bool Top=!StartTime.open && AppView!=8 && AppView!=9;
-        const bool Home=Top && G.step==solar::Step::Select && Front==Page::Home && !G.houseEdit.active;
+        const bool Home=Top && !LibraryOpen && G.step==solar::Step::Select && Front==Page::Home && !G.houseEdit.active;
         // Location and equipment menus also carry Stage::Work. Their own
         // back action (including the city picker) must receive Escape.
         const bool Bare=Top && G.step!=solar::Step::Select && !Paused && !RadioList && !G.editing && !G.phone && !G.houseEdit.active &&
@@ -221,6 +222,34 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         return true;
     }
     const bool Accept=Press(EKeys::Enter) || Press(EKeys::SpaceBar);
+    const bool Calculation=calculationPage(SettingsRow);
+    const int Vertical=int(Press(EKeys::Down))-int(Press(EKeys::Up))+(Press(EKeys::Tab)?(Shift?-1:1):0);
+    if(!LanguageOpen && !InfoOpen && !Key && !Press(EKeys::Escape) && SettingsDrag<0)
+    {
+        // The entire modal owns the wheel, including the margins. Never
+        // change a volume or the country while navigating between pages.
+        const bool Turn=Hit(scrollButton);
+        const bool Earlier=Press(EKeys::MouseScrollUp) || Press(EKeys::PageUp);
+        const bool Later=Press(EKeys::MouseScrollDown) || Press(EKeys::PageDown);
+        if(Calculation && (Turn || Earlier || Hit(reset) || Press(EKeys::BackSpace) ||
+                           (Vertical<0 && SettingsRow==firstCalculationRow)))
+        {
+            SettingsRow=destinationRow;
+            return true;
+        }
+        if(!Calculation && (Turn || Later || Hit(calculationCaption) ||
+                            (Vertical>0 && SettingsRow==destinationRow)))
+        {
+            SettingsRow=firstCalculationRow;
+            return true;
+        }
+        if(Earlier || Later) return true;
+        if(Calculation && Vertical)
+        {
+            SettingsRow=FMath::Clamp(int(SettingsRow)+Vertical,firstCalculationRow,firstCalculationRow+calculationCount-1);
+            return true;
+        }
+    }
     if(LanguageOpen)
     {
         const int Move=int(Press(EKeys::Right))-int(Press(EKeys::Left))+
@@ -237,13 +266,13 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         LanguageOpen=false;
         if(!LanguageDirect && !Key) return true;
     }
-    else if(!InfoOpen && (Hit(solarcontractui::button) || (Accept && SettingsRow==9)))
+    else if(!InfoOpen && !Calculation && (Hit(solarcontractui::button) || (Accept && SettingsRow==9)))
     {
         solar::contract::open();
         SettingsRow=9; SettingsDrag=-1;
         return true;
     }
-    else if(!InfoOpen && (Hit(solarcontractui::language) || (Accept && SettingsRow==8)))
+    else if(!InfoOpen && !Calculation && (Hit(solarcontractui::language) || (Accept && SettingsRow==8)))
     {
         LanguageOpen=true;
         LanguageFocus=Settings.language;
@@ -276,7 +305,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         InfoOpen=true; InfoDirect=false; SettingsDrag=-1;
         return true;
     }
-    const bool Reset=Hit(reset) || (Accept && SettingsRow==7);
+    const bool Reset=!Calculation && (Hit(reset) || (Accept && SettingsRow==7));
     if(LanguageDirect || InfoDirect || Key || Press(EKeys::Escape) || Hit(solarsettings::close) || Hit(done) || (Accept && SettingsRow==10))
     {
         const bool Stored=SavePreferences();
@@ -289,13 +318,26 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
         }
         return true;
     }
-    // Bind the existing 826 x 17 footer text and T only on the main settings
-    // sheet. A session switch never edits a save or the preferences schema.
+    // Both pages operate the same session switches, including the same
+    // report lock and the same forecast invalidation on a change.
+    auto SelectModel=[&](int Slot)
+    {
+        if(!Calculation) return Hit(calculationQuick(Slot));
+        const int Focus=firstCalculationRow+Slot;
+        if(Hit(calculationSwitch(Slot))) { SettingsRow=Focus; return true; }
+        return Accept && SettingsRow==Focus;
+    };
     if(SettingsDrag<0 && !ReportWrite)
     {
+        if(Press(EKeys::R) || SelectModel(4))
+        {
+            if(Calculation) SettingsRow=firstCalculationRow+4;
+            SetRearSetting(!RearSetting());
+            return true;
+        }
         bool* const ModelSwitch[3]={&solar::TestBench::smartTariffOn,&solar::TestBench::storageAgingOn,&solar::TestBench::moduleAgingOn};
         for(int ModelSlot=0;ModelSlot<3;++ModelSlot)
-            if(Hit(model(ModelSlot)))
+            if(SelectModel(ModelSlot))
             {
                 *ModelSwitch[ModelSlot]=!*ModelSwitch[ModelSlot];
                 // Results in hand were computed with the other setting.
@@ -305,7 +347,7 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
             }
     }
     const bool ToggleBattery=SettingsDrag<0 && (Press(EKeys::T) ||
-        Hit(model(3)));
+        SelectModel(3));
     if((ToggleBattery || Reset) && !ReportWrite)
     {
         const bool ThermalOn=solar::storagecycle::temperatureEnabled();
@@ -324,9 +366,8 @@ bool ASolarPawn::SettingsInput(APlayerController* PC)
             if(AppView==8) TestBench.refreshStorageTemperature();
         }
     }
-    if(ToggleBattery && !Reset) return true;
+    if(Calculation || (ToggleBattery && !Reset)) return true;
     const auto Before=Settings;
-    const int Vertical=int(Press(EKeys::Down))-int(Press(EKeys::Up))+(Press(EKeys::Tab)?(Shift?-1:1):0);
     constexpr int RowCount=destinationRow+1;
     if(Vertical) SettingsRow=(SettingsRow+Vertical+RowCount)%RowCount;
     const int Side=int(Press(EKeys::Right))-int(Press(EKeys::Left));

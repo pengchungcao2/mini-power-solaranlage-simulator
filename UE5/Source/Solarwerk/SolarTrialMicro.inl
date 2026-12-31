@@ -3,7 +3,7 @@
 {
     const double FrontX=15.-TD;
     const double CX=Deye?3.425:0.,CoverW=TW-2.*CX;
-    const double CoverH=Deye?TH:Neo?20.9:EZ?17.7:Stream800?TH-2.:16.3;
+    const double CoverH=Deye || Stream800?TH:Neo?20.9:EZ?17.7:16.3;
     const double Shoulder=44.+CoverH*.5;
     const double Relief=Deye?1.58:Neo?.84:.68;
     Cap(15.-(TD-Relief)*.5,CX,44.,TD-Relief,CoverW,CoverH,.87,Deye?0x919599:Stream800?Silver:Carbon);
@@ -11,28 +11,63 @@
         Disk(FrontX+.06,Y,Z,.12,Size,Seal);
         Disk(FrontX-.05,Y,Z,.053,Size*.49,Light);
     };
-    // Height includes the hanger on all but the Q0, for which Deye
-    // specifies the casing dimensions.
+    // The Q0 and STREAM dimensions exclude the folded top hanger.
     auto Ear=[&](double Y,double W,double H,int Tone){
         for(double K:{-1.,1.})Block(14.63,Y+K*W*.372,Shoulder+H*.5-.25,.71,W*.256,H+.5,Tone);
         Block(14.62,Y,Shoulder+H-.44,.72,W*.58,.88,Tone);
         Block(14.62,Y,Shoulder+.34,.72,W*.58,.68,Tone);
     };
     if(Stream800){
-        // EF-PS-800. Bare aluminium cooling fins surround the centre badge.
+        // EF-PS-800. Vertical fins, folded bridge, left AC lead and a
+        // short right antenna. The two DC pairs plug in from underneath.
+        // https://manuals.ecoflow.com/eu/product/stream-microinverter?lang=de_DE
+        const double BaseZ=44.-TH*.5;
         for(double K:{-1.,1.}){
-            Ear(K*7.4,4.2,TH-CoverH,Alloy);
-            for(double L:{-1.,1.}) Pin(FrontX+Relief,K*11.83,44.+L*7.14,.57);
+            Block(14.63,K*5.99,Shoulder+1.91,.72,1.97,4.59,Alloy);
+            Block(14.63,K*8.92,Shoulder+1.91,.72,2.16,4.59,Alloy);
+            Block(14.63,K*7.4,Shoulder+.34,.72,1.12,1.,Alloy);
+            for(double L:{-1.,1.})Pin(FrontX+Relief,K*11.83,44.+L*8.16,.54);
         }
-        for(int J=-13;J<=13;++J){
-            const double Z=44.+J*.54;
-            if(J>=-3 && J<=3){
-                for(double K:{-1.,1.}) Block(FrontX+.35,K*9.21,Z,.7,5.27,.18,Alloy);
-            }else Block(FrontX+.35,0.,Z,.7,22.64,.18,Alloy);
+        Block(14.63,0.,Shoulder+3.54,.72,10.22,1.32,Alloy);
+        for(int J=-12;J<=12;++J){
+            const double Y=.9*J;
+            if(std::abs(J)<=7){
+                Block(FrontX+.35,Y,BaseZ+13.04,.74,.3,9.33,Alloy);
+                Block(FrontX+.35,Y,BaseZ+2.42,.74,.3,4.23,Alloy);
+            }else Block(FrontX+.35,Y,44.,.74,.3,17.42,Alloy);
         }
-        Cap(FrontX+.49,0.,44.,.52,12.82,3.54,.45,Silver);
-        Mark("ECOFLOW",FrontX+.16,0.,44.,1.36,0.,Steel);
+        Cap(FrontX+.39,0.,BaseZ+6.5,.65,12.9,3.12,.33,Steel);
+        Mark("ECOFLOW",FrontX-.018,0.,BaseZ+6.5,1.06,0.,Pearl);
         Block(15.05,0.,44.,.12,12.8,7.6,Pearl);
+        Eye(-9.8,BaseZ+.56,.61);
+        Beam(At(13.,12.51,49.),At(13.,16.6,49.),1.13,Carbon,true);
+        Beam(At(13.,-12.47,49.),At(13.,-14.68,49.),2.2,Seal,true);
+        const auto Bend=At(10.,-21.42,39.);
+        Cord(At(13.,-14.6,49.),At(13.,-21.2,49.),At(11.,-21.42,46.),Bend,.89,12);
+        Beam(Bend,At(10.,-21.42,36.8),1.52,Graphite,true);
+        Beam(At(10.,-21.42,36.91),At(10.,-21.42,33.56),2.12,Seal,true);
+        if(B.count>0 && Ready){
+            const auto Lower=At(11.,-6.,19.5);
+            Cord(At(10.,-21.42,33.57),At(10.,-21.42,22.),At(11.,-14.,19.5),Lower,.97);
+            Cord(Lower,At(11.,8.,19.5),At(14.,16.,12.),At(14.,16.,4.18),.97);
+            Block(14.,16.,4.18,6.6,3.34,3.21,Carbon);
+        }
+        for(int J=0;J<2;++J){
+            const auto Jack=solar::routing::hmsTail(B,J);
+            const auto Out=Rot.RotateVector(FVector::RightVector)*Jack.sign();
+            for(int K:{-1,1}){
+                const double Y=(J?3.5:-3.5)+K*1.75;
+                Beam(At(13.,Y,BaseZ+.14),At(13.,Y,BaseZ-1.25),1.78,Seal,true);
+                Beam(At(13.,Y,BaseZ-1.23),At(13.,Y,BaseZ-3.45),1.42,Carbon,true);
+                Beam(At(13.,Y,BaseZ-3.42),At(13.,Y,BaseZ-3.54),.83,K>0?Steel:Iron,true);
+                if(!Ready || !UsedInput(J))continue;
+                const auto End=At(-3.,Jack.face(K),Jack.z(K));
+                const auto Tail=End-Out*HMSLength(K>0);
+                Cord(At(13.,Y,BaseZ-3.54),At(13.,Y,21.+K),Tail-Out*8.,Tail,.58,14);
+                HMSConnector(End,Out,Rot.RotateVector(FVector::UpVector),K>0,K>0);
+            }
+        }
+        return;
     }else if(Deye){
         // SUN-M60/80/100G4-EU-Q0. The relay is a separate black housing. The
         // main casting is aluminium throughout, with uninterrupted fins.

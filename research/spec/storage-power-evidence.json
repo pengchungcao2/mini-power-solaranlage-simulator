@@ -1,0 +1,1616 @@
+[
+  {
+    "id": "sb1",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 800,
+    "dcOut": 800,
+    "note": "纯 DC。旧版约 15% 截止，Smartzone 核实固件 1.3.4 将可用容量从 85% 提到 90%。不能将容量比例当作新版出厂保留设置。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Anker_Solarbank_E1600_Benutzerhandbuch_DE.pdf?v=16225267760371398727#page=35",
+      "https://www.smartzone.de/anker-solix-solarbank-test/"
+    ]
+  },
+  {
+    "id": "sb2pro",
+    "floor": null,
+    "acIn": null,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": 1000,
+    "note": "早期可选 5% 或 10%，10% 为建议值。说明书标注加包时充电 2000 W、放电 1000 W。2400 W 是光伏输入。配 Power Dock 可达 1000 W 并网。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/anker-solix-solarbank-2-e1600-pro-a17c1-bedienungsanleitung-de-v1-2024-05-17.pdf?v=2258559369097846659#page=20",
+      "https://www.energiemagazin.com/anker-solix-solarbank-2-pro-plus-balkonkraftwerk-speicher/",
+      "https://basic-tutorials.de/tests/technik-gadgets/anker-solix-solarbank-2-pro/",
+      "https://www.anker-blog.de/testberichte/anker-solix-solarbank-4-pro-langzeittest/",
+      "https://www.notebookcheck.com/Anker-Solix-Solarbanks-erhalten-spannende-neue-Features-via-Update.1279558.0.html"
+    ],
+    "lower": "5/10"
+  },
+  {
+    "id": "sb2plus",
+    "floor": null,
+    "acIn": null,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": 1000,
+    "note": "早期可选 5% 或 10%。说明书标注加包充电 1200 W、放电 1000 W，单机充电待核。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/anker-solix-solarbank-2-e1600-plus-a17c3-bedienungsanleitung-de-v1-2024-06-03.pdf?v=5694252473929080665#page=23",
+      "https://www.energiemagazin.com/anker-solix-solarbank-2-pro-plus-balkonkraftwerk-speicher/",
+      "https://www.notebookcheck.com/Anker-Solix-Solarbanks-erhalten-spannende-neue-Features-via-Update.1279558.0.html"
+    ],
+    "lower": "5/10"
+  },
+  {
+    "id": "sb2ac",
+    "floor": null,
+    "acIn": 1000,
+    "acOut": 800,
+    "dcIn": 1000,
+    "dcOut": null,
+    "note": "可选 5% 或 10%，测试选择 10%。并网充电单机 1000 W，加包可达 2000 W。电池充电加 1 包 2000 W，加 2 至 5 包 2400 W。独立 AC 输出 1200 W。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Anker_SOLIX_Solarbank_2_E1600_AC_Datenblatt.pdf?v=11000471926316847465#page=2",
+      "https://www.smartzone.de/anker-solarbank-2-ac-im-test-das-neue-speichersystem-mit-direkter-netzkoppelung/"
+    ],
+    "lower": "5/10"
+  },
+  {
+    "id": "sb3pro",
+    "floor": null,
+    "acIn": 1200,
+    "acOut": 800,
+    "dcIn": 1800,
+    "dcOut": 1200,
+    "note": "实测分别选择 5% 和 10%，前者交流输出 2.39 kWh。1800 W 为单机电池额定功率，DC 放电沿用目录，独立电池端待核。配 Power Dock 可达 1200 W 并网。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0611/3335/7108/files/Anker_SOLIX_Solarbank_3_Pro_E2700_-_Datenbaltt.pdf?v=1788067717#page=2",
+      "https://www.energiemagazin.com/anker-solix-solarbank-3-pro-e2700-balkonkraftwerk-speicher-test/",
+      "https://www.smartzone.de/anker-solarbank-3-pro-im-test/",
+      "https://www.anker-blog.de/testberichte/anker-solix-solarbank-4-pro-langzeittest/"
+    ],
+    "lower": "5/10"
+  },
+  {
+    "id": "sb4pro",
+    "floor": null,
+    "acIn": 2500,
+    "acOut": 2500,
+    "dcIn": 2500,
+    "dcOut": 2500,
+    "note": "下限可调 1–20%，上限 80–100%。两次评测分别选 5% 输出 4.62 kWh 和 1% 输出 4.74 kWh。出厂并网 800 W，适配专业接线可达 2500 W，端口输入 3600 W 非充电功率。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0611/3335/7108/files/anker-solix-solarbank-4-e5000-pro-ae103-datenblatt-de-2026-06-10.pdf?v=1788249507#page=2",
+      "https://www.smartzone.de/anker-solarbank-4-pro-test/",
+      "https://www.computerbild.de/artikel/Tests-Energie-Anker-Solarbank-4-Pro-Test-40996219.html"
+    ],
+    "lower": "1-20",
+    "upper": "80-100"
+  },
+  {
+    "id": "sbmax",
+    "floor": null,
+    "acIn": 3500,
+    "acOut": 4600,
+    "dcIn": 3500,
+    "dcOut": 3500,
+    "note": "AE111 单机 7 kWh。德国固定接线并网最高 4600 W，3500 W 为插接功率上限。14 kWh 时电池充放 7000/5000 W，21 kWh 起 10000/5000 W。100% DoD 不代表出厂保留。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0611/3335/7108/files/anker-solix-solarbank-max-ae111-datenblatt-de-20261019.pdf?v=1794832165#page=2",
+      "https://energienerds.de/anker-solix-max-test/"
+    ]
+  },
+  {
+    "id": "sbmaxac",
+    "floor": 5,
+    "acIn": 3500,
+    "acOut": 3500,
+    "dcIn": 3500,
+    "dcOut": 3500,
+    "note": "A17E2。Smartzone 明确出厂上下限 100% 和 5%。并网限值 800 W 或专业接线 3500 W。加包后电池充放可达 3680/5000 W。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0611/3335/7108/files/anker-solix-solarbank-max-ac-a17e2-datenblatt-de-2026-05-26.pdf?v=1788249503#page=2",
+      "https://www.smartzone.de/anker-solix-solarbank-max-ac-im-test/"
+    ]
+  },
+  {
+    "id": "stream5000",
+    "floor": null,
+    "acIn": 2500,
+    "acOut": 2500,
+    "dcIn": 2500,
+    "dcOut": 2500,
+    "note": "评测设 0–100%，570 W 放电实测至 3.1% 停止，输出 4357 Wh。并网常规 800 W，3000 W 需光伏或加包支持，交流充电 2500 W。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/ecoflow-stream-5000-produktinformation-de-2026-07-09.pdf?v=9309606830249573110#page=2",
+      "https://www.smartzone.de/ecoflow-stream-5000-test/"
+    ]
+  },
+  {
+    "id": "streamac5000",
+    "floor": null,
+    "acIn": 2500,
+    "acOut": 2500,
+    "dcIn": 2500,
+    "dcOut": 2500,
+    "note": "评测使用 100–0% 区间，充入 5.82 kWh、输出 4.65 kWh，未证实默认值。3000 W 输出需要加包。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0611/3335/7108/files/ecoflow-stream-ac-5000-datenblatt-de-2026.pdf?v=1788249500#page=2",
+      "https://www.computerbild.de/artikel/Tests-Energie-EcoFlow-STREAM-AC-5000-im-Test-Praezise-geregelt-stark-bei-Notstrom-9b4aafb-41185699.html",
+      "https://energienerds.nl/index.php/2026/07/27/ecoflow-stream-ac-5000-review"
+    ]
+  },
+  {
+    "id": "sf800plus",
+    "floor": null,
+    "acIn": 1000,
+    "acOut": 800,
+    "dcIn": 1200,
+    "dcOut": 800,
+    "note": "实测版本设置下限 5–50%，上限 70–100%。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/zendure-solarflow-800-plus-6-20251124-bedienungsanleitung-en.pdf?v=2588939334370873536#page=19",
+      "https://www.smartzone.de/zendure-solarflow-800-plus-test/"
+    ],
+    "lower": "5-50",
+    "upper": "70-100"
+  },
+  {
+    "id": "sf1600acplus",
+    "floor": null,
+    "acIn": 1400,
+    "acOut": 1400,
+    "dcIn": 1400,
+    "dcOut": 1400,
+    "note": "标准并网输出 800 W，专业安装解锁后单机 1400 W，外接电池后可达 1600 W。未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_1600_AC_Datenblatt_-_Englisch.pdf?v=12448464440942567819"
+    ]
+  },
+  {
+    "id": "sf2400ac",
+    "floor": null,
+    "acIn": 2400,
+    "acOut": 2400,
+    "dcIn": 2400,
+    "dcOut": 2400,
+    "note": "2400 AC 基于单块 AB3000X，独立于 AC+。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Zendure_Solarflow_2400_AC_Dattenblatt_-_Deutsch.pdf?v=9370935399501880799",
+      "https://cdn.shopify.com/s/files/1/0550/5312/3661/files/AB3000X_User_Manual_EN_DE_FR_NL_IT_ES_V1.0_20250328.pdf?v=1750062452#page=10"
+    ]
+  },
+  {
+    "id": "sf2400acplus",
+    "floor": null,
+    "acIn": 3200,
+    "acOut": 2400,
+    "dcIn": 2400,
+    "dcOut": 2400,
+    "note": "说明书第 3 页 3200 W 是交流接口总输入上限，电池充放仍限 2400 W。并网输出标准 800 W，专业安装最高 2400 W。第 34 页 5% 为保护值。 未核实出厂保留值。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0550/5312/3661/files/SolarFlow_2400_AC_EN_DE.pdf?v=1783933204#page=3"
+    ]
+  },
+  {
+    "id": "sf2400pro",
+    "floor": null,
+    "acIn": 3200,
+    "acOut": 2400,
+    "dcIn": 2400,
+    "dcOut": 2400,
+    "note": "说明书第 3 页 3200 W 是交流接口总输入上限，电池充放仍限 2400 W。并网输出标准 800 W，专业安装最高 2400 W。第 36 页 5% 为保护值。实测版本设置下限 5–50%，上限 70–100%。 未核实出厂保留值。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0550/5312/3661/files/SolarFlow_2400_Pro_User_Manual_EN_DE.pdf?v=1782121091#page=3",
+      "https://www.smartzone.de/zendure-solarflow-2400-pro-im-test-das-laeuft-und-laeuft-und-laeuft/"
+    ],
+    "lower": "5-50",
+    "upper": "70-100"
+  },
+  {
+    "id": "sf3000mixacplus",
+    "floor": null,
+    "acIn": 3000,
+    "acOut": 3000,
+    "dcIn": 4000,
+    "dcOut": 4000,
+    "note": "标准交流 800 W，专业版 3000 W，手册第 7 页 5% 为保护值。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_3000_Mix_AC_Benuterhandbuch_-_Deutsch.pdf?v=1518390306190848771#page=3"
+    ]
+  },
+  {
+    "id": "sf4000mixacplus",
+    "floor": null,
+    "acIn": 4000,
+    "acOut": 4000,
+    "dcIn": 4000,
+    "dcOut": 4000,
+    "note": "标准交流 800 W，专业版 4000 W。合并外部交流才达 5000 W。手册第 37 页 5% 为保护值。 未核实出厂保留值。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0550/5312/3661/files/SolarFlow_4000_Mix_Pro_SolarFlow_4000_Mix_AC_EN_DE_20260803.pdf?v=1786071649#page=32"
+    ]
+  },
+  {
+    "id": "sf4000mixpro",
+    "floor": null,
+    "acIn": 4000,
+    "acOut": 4000,
+    "dcIn": 4000,
+    "dcOut": 4000,
+    "note": "标准交流 800 W，专业版 4000 W。合并外部交流才达 5000 W。手册第 37 页 5% 为保护值。实测版本设置下限 5–50%，上限 70–100%。 未核实出厂保留值。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0550/5312/3661/files/SolarFlow_4000_Mix_Pro_SolarFlow_4000_Mix_AC_EN_DE_20260803.pdf?v=1786071649#page=32",
+      "https://www.smartzone.de/zendure-solarflow-4000-mix-pro-test/"
+    ],
+    "lower": "5-50",
+    "upper": "70-100"
+  },
+  {
+    "id": "hb4020x",
+    "floor": null,
+    "acIn": 2000,
+    "acOut": 800,
+    "dcIn": 2000,
+    "dcOut": 2000,
+    "note": "REV1.3 并网额定 800 W，配电箱专业接入授权后端口最大进出各 2500 W。单包额定与最大充放均 2000 W，故单机模拟网充 2000 W。SMARTzone 平均放出 3550 Wh 留 10%，COMPUTER BILD 备电 100→10% 放出约 3500 Wh，App 下限不可更低。未查到出厂预设与可调上端。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0798/3818/3654/files/Hoymiles_Datasheet_HB-4020-X_Global_DE_REV1.3.pdf?v=1792118873#page=2",
+      "https://cdn.shopify.com/s/files/1/0798/3818/3654/files/Release_Notes_MS-A2_HiBattery_1920_AC_HiBattery_4020_Series_Global_EN_REV1.1.pdf?v=1792466598#page=6",
+      "https://www.smartzone.de/hoymiles-hibattery-4020x-im-test/",
+      "https://www.computerbild.de/artikel/Tests-Energie-Hoymiles-HiBattery-4020-X-Dieser-Balkonkraftwerk-Speicher-ueberrascht-im-Test-f0d91a2-41140997.html"
+    ],
+    "observed": 10
+  },
+  {
+    "id": "hb4020ac",
+    "floor": null,
+    "acIn": 2000,
+    "acOut": 800,
+    "dcIn": 2000,
+    "dcOut": 2000,
+    "note": "REV1.3 并网额定 800 W，配电箱专业接入授权后端口最大进出各 2500 W。单包额定与最大充放均 2000 W，故单机模拟网充 2000 W。AC 版未独立查证 SOC 范围、出厂值或实测截止。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0798/3818/3654/files/Hoymiles_Datasheet_HB-4020-AC_Global_DE_REV1.3_e606447c-88e3-495e-ab37-0f808ced82be.pdf?v=1792129883#page=2",
+      "https://cdn.shopify.com/s/files/1/0798/3818/3654/files/Release_Notes_MS-A2_HiBattery_1920_AC_HiBattery_4020_Series_Global_EN_REV1.1.pdf?v=1792466598#page=6",
+      "https://miniminipower.com/cdn/shop/files/hoymiles-hb-4020-s-benutzerhandbuch-4020-ac-de.pdf?v=2691935258242963792"
+    ]
+  },
+  {
+    "id": "hb1920ac",
+    "floor": null,
+    "acIn": 1000,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "HB-1920-AC-SV 并网额定 800 VA，授权配置上限 2000 VA，单电池持续充放各 1000 VA，按功率因数 1 计。未独立给出电芯直流 W。SMARTzone 恒功率 200 W 与动态测试平均 1582 Wh，余 10%，未明确出厂值或可选范围。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0798/3818/3654/files/Datasheet_HB-1920-AC-SV_Global_DE_REV1_d1b27363-ecc6-4892-86de-6cff25042483.pdf?v=1792743684#page=2",
+      "https://cdn.shopify.com/s/files/1/0798/3818/3654/files/Release_Notes_MS-A2_HiBattery_1920_AC_HiBattery_4020_Series_Global_EN_REV1.1.pdf?v=1792466598#page=6",
+      "https://www.smartzone.de/hoymiles-hibattery-1920-ac-im-test-kleiner-speicher-ganz-gross/",
+      "https://www.hoymiles.com/uploadfile/1/202509/6d1bc9b95b.pdf"
+    ],
+    "observed": 10
+  },
+  {
+    "id": "streamacpro",
+    "floor": null,
+    "acIn": 1050,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "交流充电 1050 W，常规并网 800 W。电器口 1200 W 和旁路 2300 W 不能当作持续并网或电池放电。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/EcoFlow_STREAM_AC_Pro_Datenblatt_-_Deutsch.pdf?v=4849427636477440680",
+      "https://www.smartzone.de/ecoflow-stream-ultra-und-ecoflow-ac-pro-speichersystem-im-test/"
+    ]
+  },
+  {
+    "id": "streamultra",
+    "floor": null,
+    "acIn": 1050,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "交流充电 1050 W，常规并网 800 W，电器口 1200 W。2000 W 为光伏输入，电池单独充放功率待核。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/EcoFlow_STREAM_Ultra_Datenblatt_-_Deutsch.pdf?v=12713457284825649306",
+      "https://www.smartzone.de/ecoflow-stream-ultra-und-ecoflow-ac-pro-speichersystem-im-test/"
+    ]
+  },
+  {
+    "id": "streamultrax",
+    "floor": null,
+    "acIn": 1200,
+    "acOut": 800,
+    "dcIn": 1600,
+    "dcOut": null,
+    "note": "下限可调 0–30%，上限 50–100%，备电另设。评测设 0%，约 3% 时截止，输出 3620 Wh。Smartzone 作者复测更正，电池端光伏充电 1600 W 限流，达到 2000 W 总输入须同时至少 400 W 入户。1500 W 为文中当日峰值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/EcoFlow_STREAM_Ultra_X_Datenblatt_-_Deutsch.pdf?v=7247951081756989287",
+      "https://www.smartzone.de/ecoflow-stream-ultra-x-im-test-xxl-speicher-fuer-balkonkraftwerke/",
+      "https://energienerds.nl/index.php/2025/11/21/review-ecoflow-stream-ultra-x-hybride-stekkerbatterij-voor-slimme-zelfconsumptie"
+    ],
+    "lower": "0-30",
+    "upper": "50-100"
+  },
+  {
+    "id": "sf800",
+    "floor": null,
+    "acIn": 800,
+    "acOut": 800,
+    "dcIn": 1200,
+    "dcOut": 800,
+    "note": "实测搭配 AB2000S，设置下限 10–50%，上限 70–100%。实际版本和电池型号可能有差异。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_800_Bedienungsanleitung_mehrspraching.pdf?v=1082522333439771337#page=71",
+      "https://www.smartzone.de/zendure-solarflow-800-im-test-ein-hyper-light-ganz-gross/",
+      "https://miniminipower.com/cdn/shop/files/zendure-of-ab2000x-vmay19-bedienungsanleitung-en.pdf?v=6725855008549338090#page=12"
+    ],
+    "lower": "10-50",
+    "upper": "70-100"
+  },
+  {
+    "id": "sf800pro",
+    "floor": null,
+    "acIn": 1000,
+    "acOut": 800,
+    "dcIn": 1440,
+    "dcOut": 1440,
+    "note": "实测版本设置下限 10–50%，上限 70–100%。手册第 6 页 5% 保护涉及不同型号，不能用作默认。叠加电池直流最高 2000 W。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/zendure-solarflow-800-pro-bedienungsanleitung-de-2025-04-03.pdf?v=15875533886616700007#page=3",
+      "https://www.smartzone.de/zendure-solarflow-800-pro-im-test-das-zenki-speichersystem/"
+    ],
+    "lower": "10-50",
+    "upper": "70-100"
+  },
+  {
+    "id": "sf800pro2",
+    "floor": null,
+    "acIn": 1000,
+    "acOut": 800,
+    "dcIn": 1440,
+    "dcOut": 1440,
+    "note": "实测版本下限 5–50%，实测者自选 15%，手册第 6 页 5% 保护涉及不同型号。叠加电池直流最高 2000 W。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/zendure-solarflow-800-pro-2-20260317-bedienungsanleitung-de.pdf?v=2226749960408169964#page=3",
+      "https://kwhrechner.de/zendure-solarflow-800-pro/"
+    ],
+    "lower": "5-50",
+    "upper": "70-100"
+  },
+  {
+    "id": "hyper2000",
+    "floor": null,
+    "acIn": 1200,
+    "acOut": 1200,
+    "dcIn": 1200,
+    "dcOut": 1200,
+    "note": "单块电池。实测 AB2000 在 400 W 放电至 5%，未确认出厂下限。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Hyper_2000_Benutzerhandbuch_DE.pdf?v=5272121919949824428#page=35",
+      "https://www.smartzone.de/zendure-hyper-2000-speichersystem-im-test-der-name-ist-programm/",
+      "https://miniminipower.com/cdn/shop/files/zendure-of-ab2000x-vmay19-bedienungsanleitung-en.pdf?v=6725855008549338090#page=12"
+    ]
+  },
+  {
+    "id": "aio2400",
+    "floor": 10,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": 1200,
+    "note": "SMARTzone 明确出厂放电保留 10%，可调至 0%。1200 W 是外接微逆的直流输出上限。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/zendure-aio-2400-zd-aio-zy-v01-datenblatt-de.pdf?v=10989508759390309486#page=1",
+      "https://www.smartzone.de/zendure-aio-2400-im-test-die-schoenste-art-solarstrom-zu-speichern/"
+    ],
+    "lower": "0"
+  },
+  {
+    "id": "sxt500",
+    "floor": null,
+    "acIn": 2400,
+    "acOut": 800,
+    "dcIn": 2400,
+    "dcOut": 2600,
+    "note": "官方 API 第 3 页 SI/SO 并网及离网最低 SOC 推荐档 1/10/20%，SA 并网充电上限推荐档 70/80/90/100%，未注明并网出厂值。GS 网充 2400 W，PV 与网充共享，备电功率不叠加。COMPUTER BILD 备电口 95→10% 测得 4.1 kWh，10% 是测试终点。",
+    "urls": [
+      "https://d1skj1m2vbh93t.cloudfront.net/Balcony+energy+storage/Hybrid+energy+storage+system+500+series/SunEnergyXT-500-Series-Local-API-DE.pdf#page=3",
+      "https://d1skj1m2vbh93t.cloudfront.net/Balcony+energy+storage/Hybrid+energy+storage+system+500+series/SunEnergyXT+500+PRO%26AC+Core+%26+500+%26+B500_Technisches+Datenblatt-DE_260914.pdf#page=1",
+      "https://www.sunenergyxt.com/details-500-series",
+      "https://www.computerbild.de/artikel/Tests-Energie-SunEnergyXT-500-Test-40853375.html"
+    ],
+    "lower": "1/10/20",
+    "upper": "70/80/90/100"
+  },
+  {
+    "id": "sxt500pro",
+    "floor": null,
+    "acIn": 2400,
+    "acOut": 2400,
+    "dcIn": 2400,
+    "dcOut": 2600,
+    "note": "官方 API 第 3 页 SI/SO 并网及离网最低 SOC 推荐档 1/10/20%，SA 并网充电上限推荐档 70/80/90/100%，未注明并网出厂值。GS 网充 2400 W，PV 与网充共享，备电功率不叠加。此处 5% 仅为 Priwatt 报告的 UPS 模式预设，100→5% 放出 4.52 kWh，不能写为全模式最低值。",
+    "urls": [
+      "https://d1skj1m2vbh93t.cloudfront.net/Balcony+energy+storage/Hybrid+energy+storage+system+500+series/SunEnergyXT-500-Series-Local-API-DE.pdf#page=3",
+      "https://d1skj1m2vbh93t.cloudfront.net/Balcony+energy+storage/Hybrid+energy+storage+system+500+series/SunEnergyXT+500+PRO%26AC+Core+%26+500+%26+B500_Technisches+Datenblatt-DE_260914.pdf#page=1",
+      "https://www.sunenergyxt.com/details-500-series",
+      "https://priwatt.de/blog/sunenergyxt-500-pro-vs-anker-solarbank-4-pro/"
+    ],
+    "lower": "1/10/20",
+    "upper": "70/80/90/100"
+  },
+  {
+    "id": "aura5000",
+    "floor": null,
+    "acIn": 2300,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "仅 AURA 5000-800 版并网口 AC 最大输入/输出。专业安装 5000-2500 版为 2500/2500 W，务必按版本选择。备电端口与并网口分开，未核定出厂 SOC。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0687/8144/1332/files/AURA_5000_user_manual_20260123.pdf?v=1785916167#page=23",
+      "https://de.growattstore.com/products/growatt-aura-5000-5kwh-ac-gekoppeltes-energiespeichersystem"
+    ]
+  },
+  {
+    "id": "msa2",
+    "floor": null,
+    "acIn": 1000,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "单机并网额定 800 VA，获准可配 1000 VA，电池持续充放各 1000 VA，按功率因数 1 计，未独列直流功率。SMARTzone 实测下限可调 10–30%，实测余电 10%，未核出厂预设。",
+    "urls": [
+      "https://www.hoymiles.com/uploadfile/1/202505/99a899db51.pdf#page=3",
+      "https://www.hoymiles.com/uploadfile/1/202505/99a899db51.pdf#page=4",
+      "https://cdn.shopify.com/s/files/1/0798/3818/3654/files/Release_Notes_MS-A2_HiBattery_1920_AC_HiBattery_4020_Series_Global_EN_REV1.1.pdf?v=1792466598#page=6",
+      "https://www.smartzone.de/hoymiles-ms-a2-speicher-test/"
+    ],
+    "observed": 10,
+    "lower": "10-30"
+  },
+  {
+    "id": "b2500d",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": 800,
+    "note": "纯 DC。规格 2×400 W 输出，1600 W 是 PV 输入。手册示图 DoD 80、冬季建议 50 或 30 均不证明默认值。",
+    "urls": [
+      "https://de.marstekenergy.com/products/saturn-b2500-d",
+      "https://miniminipower.com/cdn/shop/files/marstek-saturn-b2500-d-datenblatt-de-2026-05-14.pdf?v=16876352736654370412"
+    ]
+  },
+  {
+    "id": "jupiterc",
+    "floor": null,
+    "acIn": null,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "规格给 90% DoD 和 800 W 并网输出，未给默认保留。2000 W 是 PV 输入。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Marstek-Jupiter-E-Datenblatt-Mini-Power.pdf?v=9502122715153307485"
+    ]
+  },
+  {
+    "id": "jupitere",
+    "floor": null,
+    "acIn": null,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "同系列 5120 Wh 版。90% DoD 未指明是否为默认设置。2000 W 是 PV 输入。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Marstek-Jupiter-E-Datenblatt-Mini-Power.pdf?v=9502122715153307485"
+    ]
+  },
+  {
+    "id": "jupitercplus",
+    "floor": 10,
+    "acIn": null,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "SMARTzone 常规放电实测锁定 10% 保留，400 W 与动态平均取出 2184 Wh。冬季模式另有较高下限。输出 800 VA。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Marstek_Jupiter_C_Plus_Bedienungsanleitung_-_Deutsch.pdf?v=8453860114991669546",
+      "https://www.smartzone.de/marstek-jupiter-c-plus-im-test-budget-speicher-ohne-kompromisse/",
+      "https://de.marstekenergy.com/products/jupiter-c-plus?variant=67904562921650"
+    ],
+    "locked": true
+  },
+  {
+    "id": "venusa",
+    "floor": null,
+    "acIn": 1200,
+    "acOut": 1200,
+    "dcIn": 1800,
+    "dcOut": null,
+    "note": "SMARTzone 测到 10–11% 截止、平均取出 1750 Wh，未列明出厂设置。2400 W PV 中最多 1800 W 充电，另 600 W 可外供，增加电池不提高该上限。",
+    "urls": [
+      "https://www.smartzone.de/marstek-venus-a-im-test-das-budget-modell-mit-grossartiger-leistung/",
+      "https://marstek.de/products/marstek-venus-a"
+    ],
+    "observed": 10
+  },
+  {
+    "id": "venusc",
+    "floor": null,
+    "acIn": 2500,
+    "acOut": 2500,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "手册第 23 页表格。并网输出默认 800 W，经允许的 Premium 配置可达 2500 W。90% DoD 不是出厂设置的证明。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Marstek_Venus_C_Venus_E_Bedienungsanleitung_User_Manual.pdf?v=5270466791006076152"
+    ]
+  },
+  {
+    "id": "venuse2",
+    "floor": null,
+    "acIn": 2500,
+    "acOut": 2500,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "C/E 手册的 VENUS E 5120 Wh 版本。并网默认 800 W、Premium 2500 W。未单列代际或 SOC 出厂值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Marstek_Venus_C_Venus_E_Bedienungsanleitung_User_Manual.pdf?v=5270466791006076152",
+      "https://miniminipower.com/cdn/shop/files/Marstek_Venus_E_5.12kWh_Datasheet.pdf?v=13274225725830642386"
+    ]
+  },
+  {
+    "id": "venuse3",
+    "floor": 10,
+    "acIn": 2500,
+    "acOut": 2500,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "SMARTzone 测试固件锁定 10% 保留，800 W 与动态平均取出 4483 Wh。厂家并网默认 800 W，Premium 2500 W。新固件可调范围未核实。",
+    "urls": [
+      "https://de.marstekenergy.com/products/venus-e-gen-3-0?variant=67653153128626",
+      "https://www.smartzone.de/marstek-venus-e-3-0-im-test-speicher-fuer-balkonkraftwerke-und-mehr/",
+      "https://energienerds.nl/index.php/2025/11/06/review-stekkerbatterij-marstek-venus-e-3-0-ac-thuisbatterij"
+    ],
+    "locked": true
+  },
+  {
+    "id": "bp1600",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1000,
+    "dcOut": null,
+    "note": "扩展包跟随主机，充电 1000 W 沿用目录，Solarbank 2 AC 加一包的系统增量支持该值，未独立测量。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/anker-solix-solarbank-2-e1600-pro-a17c1-bedienungsanleitung-de-v1-2024-05-17.pdf?v=2258559369097846659#page=6",
+      "https://www.smartzone.de/anker-solarbank-2-ac-im-test-das-neue-speichersystem-mit-direkter-netzkoppelung/"
+    ]
+  },
+  {
+    "id": "bp2700",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1800,
+    "dcOut": null,
+    "note": "扩展包跟随主机。充电沿用目录 1800 W，Solarbank 3 Pro 增包后 3600 W，未独立测量。",
+    "urls": [
+      "https://www.ankersolix.com/de/products/a17c53z1-85sr",
+      "https://www.smartzone.de/anker-solarbank-3-pro-im-test/",
+      "https://cdn.shopify.com/s/files/1/0611/3335/7108/files/Anker_SOLIX_Solarbank_3_Pro_E2700_-_Datenbaltt.pdf?v=1788067717#page=2"
+    ]
+  },
+  {
+    "id": "bp5000",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 2500,
+    "dcOut": 2500,
+    "note": "扩展包跟随主机。Smartzone 明确 BP5000 可分别 2500 W 充电及放电，系统功率还受主机限制。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0611/3335/7108/files/anker-solix-solarbank-4-e5000-pro-ae103-datenblatt-de-2026-06-10.pdf?v=1788249507#page=2",
+      "https://www.smartzone.de/anker-solarbank-4-pro-test/"
+    ]
+  },
+  {
+    "id": "bp7000",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 3500,
+    "dcOut": 3500,
+    "note": "扩展包跟随主机。依据 Max AC 数据表第 3 页，单包额定充放各 3500 W。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0611/3335/7108/files/anker-solix-solarbank-max-ac-a17e2-datenblatt-de-2026-05-26.pdf?v=1788249503#page=3",
+      "https://www.smartzone.de/anker-solix-solarbank-max-ac-im-test/"
+    ]
+  },
+  {
+    "id": "stream5000ext",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1800,
+    "dcOut": 1800,
+    "note": "扩展包跟随主机。依据 STREAM AC 5000 数据表，单包额定功率 1800 W，充放沿用目录，非实测。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0611/3335/7108/files/ecoflow-stream-ac-5000-datenblatt-de-2026.pdf?v=1788249500#page=2",
+      "https://www.computerbild.de/artikel/Tests-Energie-EcoFlow-STREAM-AC-5000-im-Test-Praezise-geregelt-stark-bei-Notstrom-9b4aafb-41185699.html"
+    ]
+  },
+  {
+    "id": "ab2000x",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1440,
+    "dcOut": 1440,
+    "note": "单块。两块以上直流总上限 1920 W。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/zendure-of-ab2000x-vmay19-bedienungsanleitung-en.pdf?v=6725855008549338090#page=12"
+    ]
+  },
+  {
+    "id": "ab2000l",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1440,
+    "dcOut": 1440,
+    "note": "单块。两块以上直流总上限 1920 W。 未核实出厂保留值。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0550/5312/3661/files/AB2000L_EN_DE.pdf?v=1783564584#page=12"
+    ]
+  },
+  {
+    "id": "ab3000x",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 2880,
+    "dcOut": 2880,
+    "note": "单块。两块以上直流总上限 3840 W。 未核实出厂保留值。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0550/5312/3661/files/AB3000X_User_Manual_EN_DE_FR_NL_IT_ES_V1.0_20250328.pdf?v=1750062452#page=10"
+    ]
+  },
+  {
+    "id": "ab3000l",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1680,
+    "dcOut": 1680,
+    "note": "单块。两块以上直流总上限 1920 W。 未核实出厂保留值。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0550/5312/3661/files/AB3000L_6_20260422_removed.pdf?v=1779939696#page=3"
+    ]
+  },
+  {
+    "id": "hb4020s",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 2000,
+    "dcOut": 2000,
+    "note": "HB-4020-S 扩展包额定与最大充放各 2000 W。共用主机并网口，未核独立出厂 SOC 或实测截止。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0798/3818/3654/files/Hoymiles_Datasheet_HB-4020-X_Global_DE_REV1.3.pdf?v=1792118873#page=3",
+      "https://cdn.shopify.com/s/files/1/0798/3818/3654/files/Hoymiles_Datasheet_HB-4020-AC_Global_DE_REV1.3_e606447c-88e3-495e-ab37-0f808ced82be.pdf?v=1792129883#page=3"
+    ]
+  },
+  {
+    "id": "sxtb500",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 2400,
+    "dcOut": 2600,
+    "note": "B500 扩展包额定充电 2400 W、放电 2600 W，共用主机交流端口。官方 API 第 8 页区分全机和各包读数，未列独立 SOC 设定。",
+    "urls": [
+      "https://d1skj1m2vbh93t.cloudfront.net/Balcony+energy+storage/Hybrid+energy+storage+system+500+series/SunEnergyXT+500+PRO%26AC+Core+%26+500+%26+B500_Technisches+Datenblatt-DE_260914.pdf#page=3",
+      "https://d1skj1m2vbh93t.cloudfront.net/Balcony+energy+storage/Hybrid+energy+storage+system+500+series/SunEnergyXT-500-Series-Local-API-DE.pdf#page=8"
+    ]
+  },
+  {
+    "id": "jupitercplusext",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "受主机调度，规格为 51.2 V、50 Ah、90% DoD，无独立并网功率。主机加一包实测共取出 4290 Wh。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Marstek_Jupiter_C_Plus_Bedienungsanleitung_-_Deutsch.pdf?v=8453860114991669546",
+      "https://www.smartzone.de/marstek-jupiter-c-plus-im-test-budget-speicher-ohne-kompromisse/"
+    ]
+  },
+  {
+    "id": "lb16dg3",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 8038.4,
+    "dcOut": 8038.4,
+    "note": "推荐 DoD 90%，未核实出厂保留或最低可调值。按额定电压 51.2 V × 持续 157 A 估算，功率随电压而变。235 A 仅 10 秒峰值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/hoymiles-lb16-sheet-20260929.pdf?v=18328475040442326970#page=2",
+      "https://miniminipower.com/cdn/shop/files/hoymiles-lb16-manual-20260929.pdf?v=6519130189567950212#page=32"
+    ]
+  },
+  {
+    "id": "lb15dg3",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 3200,
+    "dcOut": 3200,
+    "note": "推荐 DoD 90%，未核实出厂保留或最低可调值。数据表推荐充放 3.2 kW，按推荐值模拟。用户手册列最大 157 A，未明确可持续，不能代替推荐功率。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/hoymiles-lb15-sheet-20260929.pdf?v=7510897050980030851#page=2",
+      "https://miniminipower.com/cdn/shop/files/hoymiles-lb15-manual-20260929.pdf?v=17337413191522573924#page=11",
+      "https://miniminipower.com/cdn/shop/files/hoymiles-lb15-manual-20260929.pdf?v=17337413191522573924#page=31"
+    ]
+  },
+  {
+    "id": "lb6dg3",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 3072,
+    "dcOut": 3072,
+    "note": "推荐 DoD 90%，未核实出厂保留或最低可调值。按额定电压 51.2 V × 持续 60 A 估算。90 A 仅 10 秒峰值。数据表 314 Ah 与 6 kWh 不匹配，未依此重算能量。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/hoymiles-lb6-sheet-20260929.pdf?v=4556170775932899606#page=2",
+      "https://miniminipower.com/cdn/shop/files/Hoymiles_LB-6D-G3_User_manual_EN.pdf?v=13659691489863458516#page=27"
+    ]
+  },
+  {
+    "id": "hione8bg3",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 4000,
+    "dcOut": 4000,
+    "note": "HiOne-8B-G3 每包最大充放各 4 kW，放电 6 kW 仅 10 秒。DoD 100% 属可用能量测试口径，未核出厂保留。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/hoymiles-hione-sheet-20260929.pdf?v=15240963712432661069#page=4"
+    ]
+  },
+  {
+    "id": "luna1071s11",
+    "floor": null,
+    "acIn": 108000,
+    "acOut": 108000,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "配 PCS2000-108K-MB1，400 V 三相额定充放电流 155.9 A，额定 AC 108 kW。DC 电池架额定 1C。DOD 0–100% 不代表默认截止。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-107-161-215-series-smart-string-ess-bedienungsanleitung-en-issue-08-2025-05-13.pdf?v=10368768228450073172#page=136",
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-107-161-215-series-smart-string-ess-bedienungsanleitung-en-issue-08-2025-05-13.pdf?v=10368768228450073172#page=43",
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-107-161-215-241-series-datenblatt-fr.pdf?v=6027085026953465544"
+    ]
+  },
+  {
+    "id": "luna1612s11",
+    "floor": null,
+    "acIn": 108000,
+    "acOut": 108000,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "配 PCS2000-108K-MB1，400 V 三相额定充放电流 155.9 A，额定 AC 108 kW。DC 电池架额定 0.67CP。DOD 0–100% 不代表默认截止。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-107-161-215-series-smart-string-ess-bedienungsanleitung-en-issue-08-2025-05-13.pdf?v=10368768228450073172#page=136",
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-107-161-215-series-smart-string-ess-bedienungsanleitung-en-issue-08-2025-05-13.pdf?v=10368768228450073172#page=43",
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-107-161-215-241-series-datenblatt-fr.pdf?v=6027085026953465544"
+    ]
+  },
+  {
+    "id": "luna2152s10",
+    "floor": null,
+    "acIn": 108000,
+    "acOut": 108000,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "配 PCS2000-108K-MB1，400 V 三相额定充放电流 155.9 A，额定 AC 108 kW。DC 电池架额定 0.5CP。DOD 0–100% 不代表默认截止。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-107-161-215-series-smart-string-ess-bedienungsanleitung-en-issue-08-2025-05-13.pdf?v=10368768228450073172#page=136",
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-107-161-215-series-smart-string-ess-bedienungsanleitung-en-issue-08-2025-05-13.pdf?v=10368768228450073172#page=43",
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-107-161-215-241-series-datenblatt-fr.pdf?v=6027085026953465544"
+    ]
+  },
+  {
+    "id": "luna5s0",
+    "floor": 15,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": 2500,
+    "note": "并网自用出厂 15%，放电截止可调 0–20%，充电截止默认 100% 可调 90–100%，Huawei 德文手册 Issue 01 (2020-11-20) 第 24–25 页。限该版本，不外推至新固件及备电模式。DC 额定放电，排除 10 秒峰值。C0 控制器额定双向 5000 W。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Handbuch_for_Huawei-LUNA2000-Batterie-de.pdf?v=18015474892236481038#page=30",
+      "https://miniminipower.com/cdn/shop/files/Handbuch_for_Huawei-LUNA2000-Batterie-de.pdf?v=18015474892236481038#page=100",
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-5-10-15-s0-batteriespeicher-datenblatt-de.pdf?v=3130944266825218336#page=2"
+    ],
+    "lower": "0-20",
+    "upper": "90-100"
+  },
+  {
+    "id": "luna7s1",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 3500,
+    "dcOut": 3500,
+    "note": "单塔 C1 配 7-E1，铭牌最大充放功率，AC 受所接逆变器限制。100% DOD 为标称可用容量工况，未核定默认截止 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/HUAWEI-LUNA2000-7-14-21-S1-Datasheet.pdf?v=16547898037902417127#page=2",
+      "https://solar.huawei.com/de/products/luna2000-7-14-21-s1/specs/"
+    ]
+  },
+  {
+    "id": "luna10s0",
+    "floor": 15,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 5000,
+    "dcOut": 5000,
+    "note": "并网自用出厂 15%，放电截止可调 0–20%，充电截止默认 100% 可调 90–100%，Huawei 德文手册 Issue 01 (2020-11-20) 第 24–25 页。限该版本，不外推至新固件及备电模式。DC 额定放电，排除 10 秒峰值。C0 控制器额定双向 5000 W。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Handbuch_for_Huawei-LUNA2000-Batterie-de.pdf?v=18015474892236481038#page=30",
+      "https://miniminipower.com/cdn/shop/files/Handbuch_for_Huawei-LUNA2000-Batterie-de.pdf?v=18015474892236481038#page=100",
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-5-10-15-s0-batteriespeicher-datenblatt-de.pdf?v=3130944266825218336#page=2"
+    ],
+    "lower": "0-20",
+    "upper": "90-100"
+  },
+  {
+    "id": "luna14s1",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 7000,
+    "dcOut": 7000,
+    "note": "单塔 C1 配 7-E1，铭牌最大充放功率，AC 受所接逆变器限制。100% DOD 为标称可用容量工况，未核定默认截止 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/HUAWEI-LUNA2000-7-14-21-S1-Datasheet.pdf?v=16547898037902417127#page=2",
+      "https://solar.huawei.com/de/products/luna2000-7-14-21-s1/specs/"
+    ]
+  },
+  {
+    "id": "luna15s0",
+    "floor": 15,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 5000,
+    "dcOut": 5000,
+    "note": "并网自用出厂 15%，放电截止可调 0–20%，充电截止默认 100% 可调 90–100%，Huawei 德文手册 Issue 01 (2020-11-20) 第 24–25 页。限该版本，不外推至新固件及备电模式。DC 额定放电，排除 10 秒峰值。C0 控制器额定双向 5000 W。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Handbuch_for_Huawei-LUNA2000-Batterie-de.pdf?v=18015474892236481038#page=30",
+      "https://miniminipower.com/cdn/shop/files/Handbuch_for_Huawei-LUNA2000-Batterie-de.pdf?v=18015474892236481038#page=100",
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-5-10-15-s0-batteriespeicher-datenblatt-de.pdf?v=3130944266825218336#page=2"
+    ],
+    "lower": "0-20",
+    "upper": "90-100"
+  },
+  {
+    "id": "luna21s1",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 10500,
+    "dcOut": 10500,
+    "note": "单塔 C1 配 7-E1，铭牌最大充放功率，AC 受所接逆变器限制。100% DOD 为标称可用容量工况，未核定默认截止 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/HUAWEI-LUNA2000-7-14-21-S1-Datasheet.pdf?v=16547898037902417127#page=2",
+      "https://solar.huawei.com/de/products/luna2000-7-14-21-s1/specs/"
+    ]
+  },
+  {
+    "id": "luna5e0",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "单个扩展模块，需 5KW-C0 控制器。未把整机 SOC、功率直接套给扩展包。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/huawei-luna2000-5-10-15-s0-batteriespeicher-datenblatt-de.pdf?v=3130944266825218336#page=2",
+      "https://miniminipower.com/cdn/shop/files/Handbuch_for_Huawei-LUNA2000-Batterie-de.pdf?v=18015474892236481038#page=101"
+    ]
+  },
+  {
+    "id": "luna7e1",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "C1 系统扩展包，按整塔模块组合核定可用功率，未查到独立包的默认截止 SOC 或独立功率。",
+    "urls": [
+      "https://solar.huawei.com/de/products/luna2000-7-14-21-s1/specs/"
+    ]
+  },
+  {
+    "id": "luna5e1",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "C1 系统扩展包，按整塔模块组合核定可用功率，未查到独立包的默认截止 SOC 或独立功率。",
+    "urls": [
+      "https://solar.huawei.com/de/products/luna2000-7-14-21-s1/specs/"
+    ]
+  },
+  {
+    "id": "fla48206wg1eu",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 8192,
+    "dcOut": 8192,
+    "note": "DC 双向按标称 51.2 V × 持续 160 A 折算，受温度及 SOC 限制。8200 W 为 15 s 标注，未当作持续额定。DoD ≥95% 为规格。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/fla206-fla206-doc-1.pdf?v=9825120724782107077#page=2",
+      "https://miniminipower.com/products/felicity-fla48206wg1-eu-10-5-kwh-batteriespeicher"
+    ]
+  },
+  {
+    "id": "flb48230wg1h",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 7680,
+    "dcOut": 7680,
+    "note": "DC 双向按标称 51.2 V × 持续 150 A 折算，受温度及 SOC 限制。DoD ≥95% 为规格。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/flb230-flb230-doc-1.pdf?v=5972395240320084728#page=2",
+      "https://miniminipower.com/products/felicity-flb48230wg1-h-11-7-kwh-batteriespeicher"
+    ]
+  },
+  {
+    "id": "flb48100wg1h",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 5120,
+    "dcOut": 5120,
+    "note": "DC 双向按标称 51.2 V × 持续 100 A 折算，受温度及 SOC 限制。DoD ≥95% 为规格。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/flb230-flb230-doc-1.pdf?v=5972395240320084728#page=2",
+      "https://miniminipower.com/products/felicityess-flb48100wg1-h-5-12-kwh-batteriespeicher"
+    ]
+  },
+  {
+    "id": "fla48230eu",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "原表持续 150 A，51.2 V 名义折算 7680 W，超过同表 15 s 最大 7500 W，口径冲突，保留电流并待厂家澄清功率。DoD ≥95% 为规格。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/mp-d55-felicityess-fla48230-eu-1-f7fdb204.pdf?v=8537408505668770258#page=2",
+      "https://miniminipower.com/products/felicityess-fla48230-eu-11-8-kwh-batteriespeicher"
+    ]
+  },
+  {
+    "id": "fla48280tg2eu",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 7700,
+    "dcOut": 7700,
+    "note": "保留数据表双向最大 7700 W，区别于 15 s 峰值电流。电流受温度及 SOC 限制。DoD ≥95% 为规格。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/mp-d55-felicityess-fla48280tg2-eu-1-712bcf60.pdf?v=13778691716669680845#page=2",
+      "https://miniminipower.com/products/felicityess-fla48280tg2-eu-14-3-kwh-batteriespeicher"
+    ]
+  },
+  {
+    "id": "fla48460tg2eu",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 12500,
+    "dcOut": 12500,
+    "note": "保留数据表双向最大 12500 W，区别于 15 s 峰值电流。电流受温度及 SOC 限制。DoD ≥95% 为规格。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/mp-d55-felicityess-fla48460tg2-eu-1-75f6856b.pdf?v=8492495658540889616#page=2",
+      "https://miniminipower.com/products/felicityess-fla48460tg2-eu-23-5-kwh-batteriespeicher"
+    ]
+  },
+  {
+    "id": "flb48314tg1h",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 8192,
+    "dcOut": 8192,
+    "note": "DC 双向按标称 51.2 V × 持续 160 A 折算，受温度及 SOC 限制。无通信时厂家建议截止 44.8 V，非实测 SOC。DoD ≥95% 为规格。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Felicity_FLB48314TG1-H_User_Guide_-_Englisch.pdf?v=17485774618573998210#page=28",
+      "https://miniminipower.com/products/felicity-flb48314tg1-h-16-kwh-lifepo-niedervolt-batteriespeicher"
+    ]
+  },
+  {
+    "id": "fla48280eu",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "原表持续 150 A，51.2 V 名义折算 7680 W，超过同表 15 s 最大 7500 W，口径冲突，保留电流并待厂家澄清功率。DoD ≥95% 为规格。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/felicity-fla48280-eu-fla48300-eu-datenblatt-en.pdf?v=9170581041757371544#page=2",
+      "https://miniminipower.com/products/felicity-fla48280-eu-14-3-kwh-lifepo-niedervolt-batteriespeicher"
+    ]
+  },
+  {
+    "id": "flb48314tg1",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 8192,
+    "dcOut": 8192,
+    "note": "DC 双向按标称 51.2 V × 持续 160 A 折算，受温度及 SOC 限制。推荐 80 A，峰值 200 A 仅 15 s。DoD ≥95% 为规格。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/felicity-flb48314tg1-datenblatt-en.pdf?v=11517008361807643154#page=2",
+      "https://miniminipower.com/products/felicity-flb48314tg1-16-kwh-lifepo-niedervolt-batteriespeicher"
+    ]
+  },
+  {
+    "id": "luxe48100lg04",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 3072,
+    "dcOut": 3072,
+    "note": "DC 双向按标称 51.2 V × 持续 60 A 折算，受温度及 SOC 限制。DoD ≥95% 为规格。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Felicity_LUX-E-48100LG04_Datenblatt_-_Englisch_3796803d-cbc1-45dc-bab5-e38f487991a5.pdf?v=11377313605103179596#page=2",
+      "https://miniminipower.com/products/felicity-lux-e-48100lg04-5-12-kwh-batteriespeicher"
+    ]
+  },
+  {
+    "id": "us3000c",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1776,
+    "dcOut": 1776,
+    "note": "DC 按 48 V × 正常充放电流 37 A，非 60 s 最大或 15 s 峰值。DoD 95%。Victron ESS 的并网保留在 GX 设置，断网另按截止电压。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/mp-us3000c-10739856179547-datasheet-20260920.pdf?v=236891423494558303#page=1",
+      "https://miniminipower.com/products/pylontech-us3000c-3-55kwh-lifepo4-batterie",
+      "https://www.victronenergy.com/live/battery_compatibility:pylontech_phantom"
+    ]
+  },
+  {
+    "id": "us2000c",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1200,
+    "dcOut": 1200,
+    "note": "DC 按 48 V × 正常充放电流 25 A，非 60 s 最大或 15 s 峰值。DoD 95%。Victron ESS 的并网保留在 GX 设置，断网另按截止电压。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/mp-us3000c-10739856179547-datasheet-20260920.pdf?v=236891423494558303#page=1",
+      "https://miniminipower.com/products/pylontech-us2000c-2-4kwh-lifepo4-speicher-inkl-bms",
+      "https://www.victronenergy.com/live/battery_compatibility:pylontech_phantom"
+    ]
+  },
+  {
+    "id": "us5000c",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "官网附件是 US5000/B。Eguana Enduro 集成版 US5000C 的 48 V × 63 A 上限对应 3024 W，仅该组合，不能据此定裸机持续值。DoD 95%。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/products/pylontech-us5000-lifepo4-batterie-4-8kwh",
+      "https://eguanatech.com/_resources/pdf/enduro-data-sheet-en.pdf?v=011712#page=1"
+    ]
+  },
+  {
+    "id": "sef5proc",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 5120,
+    "dcOut": 5120,
+    "note": "锂电模式 51.2 V × 持续 100 A，峰值 150 A 仅 120 s。推荐 DoD 90%，100% DoD 为容量测试条件。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/mp-d55-19008-manual-6377349d74.pdf?v=1034142033219758807#page=45",
+      "https://miniminipower.com/products/deye-se-f5-pro-c-5-12-kwh-batteriespeicher"
+    ]
+  },
+  {
+    "id": "seg51prob",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 5120,
+    "dcOut": 5120,
+    "note": "51.2 V × 100 A（Max.）为标称电压下双向非峰值上限估算。建议 50 A，150 A 仅 2 min。推荐 DoD 90%。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Deye_SE-G5.1_Pro-B_5_1_kWh_Batteriespeicher_LiFePO4_Datenblatt_-_Deutsch.pdf?v=10904743537577985774#page=2",
+      "https://miniminipower.com/products/deye-se-g5-1-pro-b-batteriespeicher-lifepo4-5-1-kwh",
+      "https://deye.com/product/se-g5-1-pro-b/",
+      "https://deye.com/wp-content/uploads/2026/01/deye-se-g5.1-pro-b-series_brochure-20260115v1.0-%E5%BE%B7%E8%AF%AD.pdf#page=2"
+    ]
+  },
+  {
+    "id": "bosg51pro",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 5120,
+    "dcOut": 5120,
+    "note": "BOS-G-Pro 技术页中单个 BOS-G-Pack5.1 模块 51.2 V × 额定 100 A，仅作串内功率。至少五个串联，不能独立输出或在整套额定外叠加。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://deye.com/wp-content/uploads/2026/04/deye-bos-g-pro-series_brochure-20260414v1.0.pdf#page=3",
+      "https://deye.com/product/bos-g-pro/"
+    ]
+  },
+  {
+    "id": "sbr096",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 5760,
+    "dcOut": 5760,
+    "note": "按额定 192 V × 持续最大 30 A 折算 DC 5760 W，随端电压变化，不能当作固定功率上限。可设 DOD 最大 100%，默认 SOC 未核定。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/mp-d55-60002-datasheet-ed9f18fe.pdf?v=14182406071173493297#page=2",
+      "https://miniminipower.com/cdn/shop/files/mp-d55-60002-manual-a55d3c5e.pdf?v=6986936194844733918"
+    ]
+  },
+  {
+    "id": "tbat58v2",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 2800,
+    "dcOut": 2800,
+    "note": "单主机标准功率 2.8 kW，最大 4.0 kW。推荐 25 A，最大 35 A。未核定默认 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/mp-d55-solax-t-bat-sys-hv-5-8-v2-5-datasheet-en-534120a0.pdf?v=10808947288643771437#page=2",
+      "https://miniminipower.com/cdn/shop/files/mp-d55-solax-t-bat-sys-hv-5-8-user-manual-en-23675c87.pdf?v=11236689048711271466"
+    ]
+  },
+  {
+    "id": "hv11550v2",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "从电池需配 T-BAT 主机。不能直接把整栈的标准功率、截止 SOC 标作单包固有值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/mp-d55-solax-t-bat-sys-hv-5-8-v2-5-datasheet-en-534120a0.pdf?v=10808947288643771437#page=2",
+      "https://miniminipower.com/cdn/shop/files/mp-d55-solax-t-bat-sys-hv-5-8-user-manual-en-23675c87.pdf?v=11236689048711271466"
+    ]
+  },
+  {
+    "id": "tbhs51",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "单个模块需组成至少两个模块的 T-HS10.2，未查到独立单包额定功率或默认截止 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/mp-d55-solax-solax-hs51-datasheet-en-3594d6fa.pdf?v=8698779874034196124#page=2"
+    ]
+  },
+  {
+    "id": "axe50l",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 3072,
+    "dcOut": 3072,
+    "note": "按 51.2 V × 60 A 折算最大电流下标称功率，随电压变化。DOD 92% 不代表出厂保留 SOC 8%。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/growatt-axe-5-0l-50-0l-series-datenblatt-de.pdf?v=2806849006062700917#page=2",
+      "https://miniminipower.com/cdn/shop/files/growatt-axe-lv-batteriesystem-202211-bedienungsanleitung-en.pdf?v=11968461660085049633"
+    ]
+  },
+  {
+    "id": "apx5p",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 2500,
+    "dcOut": 2500,
+    "note": "APX P-S2 配 98034-P2，按铭牌额定功率，不含短时峰值。未核定默认 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/growatt-apx-p-5-10-15-20-25-30-bedienungsanleitung-de.pdf?v=17149691108343493598#page=11"
+    ]
+  },
+  {
+    "id": "apx10p",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 5000,
+    "dcOut": 5000,
+    "note": "APX P-S2 配 98034-P2，按铭牌额定功率，不含短时峰值。未核定默认 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/growatt-apx-p-5-10-15-20-25-30-bedienungsanleitung-de.pdf?v=17149691108343493598#page=11"
+    ]
+  },
+  {
+    "id": "apx15p",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 7500,
+    "dcOut": 7500,
+    "note": "APX P-S2 配 98034-P2，按铭牌额定功率，不含短时峰值。未核定默认 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/growatt-apx-p-5-10-15-20-25-30-bedienungsanleitung-de.pdf?v=17149691108343493598#page=11"
+    ]
+  },
+  {
+    "id": "apx50pb1",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 2500,
+    "dcOut": 2500,
+    "note": "单模块 B1 输入输出额定 2.5 kW，12.5 A 仅维持 60 秒，需控制器。未核定默认 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/growatt-apx-p-5-10-15-20-25-30-bedienungsanleitung-de.pdf?v=17149691108343493598#page=11"
+    ]
+  },
+  {
+    "id": "hbp80",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 4000,
+    "dcOut": 4000,
+    "note": "电池包最大充放功率 4000 W。6000 W 为 10 秒峰值。未核定默认 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/haier-batterie-hbp-5-0-hbp-8-0-datenblatt-en.pdf?v=11183797580411592989#page=4"
+    ]
+  },
+  {
+    "id": "hbp50",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 2500,
+    "dcOut": 2500,
+    "note": "电池包最大充放功率 2500 W。3750 W 为 10 秒峰值。未核定默认 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/haier-batterie-hbp-5-0-hbp-8-0-datenblatt-en.pdf?v=11183797580411592989#page=4"
+    ]
+  },
+  {
+    "id": "venusd",
+    "floor": null,
+    "acIn": 2200,
+    "acOut": 2200,
+    "dcIn": 2500,
+    "dcOut": null,
+    "note": "MST-HI-2200 并网输出 800/2200 VA。实测取出 2280 Wh，截止 10–11%，固件更新后可调。PV 4000 W 中最多 2500 W 充电，增加电池不提高该上限。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Marstek_Venus_D_All-in-One_Balkonkraftwerk_mit_Speicher_Installationsanleitung_-_Englisch.pdf?v=13815923788456962331",
+      "https://www.smartzone.de/marstek-venus-d-im-test/",
+      "https://energienerds.nl/index.php/2025/09/24/marstek-venus-d-hybride-stekkerbatterij-review"
+    ],
+    "observed": 10
+  },
+  {
+    "id": "venusdext",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "受主机调度，51.2 V、50 A、90% DoD 不直接折算双向持续功率。主机 2500 W 充电上限不按包数叠加。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Marstek_Venus_D_All-in-One_Balkonkraftwerk_mit_Speicher_Installationsanleitung_-_Englisch.pdf?v=13815923788456962331",
+      "https://www.smartzone.de/marstek-venus-d-im-test/"
+    ]
+  },
+  {
+    "id": "ab1000",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 800,
+    "dcOut": 1200,
+    "note": "单块，按 PVHub 组合资料。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_Datenblatt_-_Mini_Power.pdf?v=13928338303342127742#page=1"
+    ]
+  },
+  {
+    "id": "ab2000",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1200,
+    "dcOut": 1200,
+    "note": "单块，配 Hyper 2000 的 400 W 试验曾放至 5%，取决于主机设置。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/zendure-ab2000-ab2000s-bedienungsanleitung-de-2024-09-13.pdf?v=18437178296977532064#page=4",
+      "https://www.smartzone.de/zendure-hyper-2000-speichersystem-im-test-der-name-ist-programm/"
+    ]
+  },
+  {
+    "id": "ab2000s",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1200,
+    "dcOut": 1200,
+    "note": "单块，配 SF800 时实测设置下限 10–50%，上限 70–100%。 未核实出厂保留值。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0722/0956/3903/files/AB2000S_User_Manual_V2.0_2040903.pdf?v=1732607989#page=5",
+      "https://www.smartzone.de/zendure-solarflow-800-im-test-ein-hyper-light-ganz-gross/"
+    ]
+  },
+  {
+    "id": "pvhub1200",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 800,
+    "dcOut": 1200,
+    "note": "配 AB1000。直流输出为微逆端上限。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_Datenblatt_-_Mini_Power.pdf?v=13928338303342127742#page=1"
+    ]
+  },
+  {
+    "id": "pvhub1200ab2000",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 800,
+    "dcOut": 1200,
+    "note": "配 AB2000，按主机端口上限。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_Datenblatt_-_Mini_Power.pdf?v=13928338303342127742#page=1",
+      "https://miniminipower.com/cdn/shop/files/zendure-ab2000-ab2000s-bedienungsanleitung-de-2024-09-13.pdf?v=18437178296977532064#page=4"
+    ]
+  },
+  {
+    "id": "pvhub2000ab1000",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 800,
+    "dcOut": 1200,
+    "note": "配 AB1000，受电池和主机共同限制。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/zendure-hub-2000-v1-0-bedienungsanleitung-en.pdf?v=6493651573863151126#page=3",
+      "https://miniminipower.com/cdn/shop/files/Zendure_SolarFlow_Datenblatt_-_Mini_Power.pdf?v=13928338303342127742#page=1"
+    ]
+  },
+  {
+    "id": "pvhub2000",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1200,
+    "dcOut": 1200,
+    "note": "配 AB2000，按主机端口与电池上限。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/zendure-hub-2000-v1-0-bedienungsanleitung-en.pdf?v=6493651573863151126#page=3",
+      "https://www.smartzone.de/zendure-pvhub-2000-im-test-mehr-leistung-fuer-die-energiewende/",
+      "https://miniminipower.com/cdn/shop/files/zendure-ab2000-ab2000s-bedienungsanleitung-de-2024-09-13.pdf?v=18437178296977532064#page=4"
+    ]
+  },
+  {
+    "id": "pvhub2000s",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1800,
+    "dcOut": 1200,
+    "note": "两块 AB2000S，按主机端口上限，1200 W 为微逆端输出。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/zendure-hub-2000-v1-0-bedienungsanleitung-en.pdf?v=6493651573863151126#page=3",
+      "https://cdn.shopify.com/s/files/1/0722/0956/3903/files/AB2000S_User_Manual_V2.0_2040903.pdf?v=1732607989#page=5"
+    ]
+  },
+  {
+    "id": "venusaext",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "受主机调度，主机最多 1800 W 电池充电，不能按包数叠加。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Marstek_Venus_A_Datenblatt_-_Englisch.pdf?v=10056556746329215492",
+      "https://www.smartzone.de/marstek-venus-a-im-test-das-budget-modell-mit-grossartiger-leistung/"
+    ]
+  },
+  {
+    "id": "hp2000ultra",
+    "floor": null,
+    "acIn": 2300,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "手册表列 Grid 口最大输入 2300 W，非电芯净充电值。并网时 AC Load 口的 1500 W 中超过 800 W 部分来自电网。SOC 高于下限 5 个百分点后唤醒，不代表下限 5%。",
+    "urls": [
+      "https://cdn.shopify.com/s/files/1/0572/7217/2741/files/HomePower_2000_Ultra_Balkonkraftwerk_Benutzhandbuch.pdf?v=1747712308",
+      "https://de.jackery.com/products/jackery-homepower-2000-ultra"
+    ]
+  },
+  {
+    "id": "avocadoorbitm",
+    "floor": null,
+    "acIn": 1200,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "Orbit-M 手册 §4.1 网侧输入为 1200 VA，功率因数 1 时对应 1200 W 上限。可设上下限，默认值未列明。60 A 充放电电流未换算持续功率。",
+    "urls": [
+      "https://api.priwatt.de/media/b4/ab/2c/1756284970/AvocadoOrbit_Bedienungsanleitung_DE_V1.0.0_20250819%20de.pdf"
+    ]
+  },
+  {
+    "id": "conowcbe2000pro",
+    "floor": null,
+    "acIn": 2500,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "手册表 2-2 的 CME03-2BS204-08。电网输入最大 2500 W，网侧输出 800 W。单电池额定功率仅 1800 W，未标明双向各自持续功率。电压截止 43.2 V 不能直接转成 SOC。",
+    "urls": [
+      "https://doc.entratek.de/Conow_CBE2000Pro_Benutzerhandbuch.pdf",
+      "https://www.conow.com/de/products/cbe-2000-pro-solar-storage"
+    ]
+  },
+  {
+    "id": "conowlyra2500pro",
+    "floor": null,
+    "acIn": 800,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "按德国 800 W 型 CME06-2BM254-08。规格表第 2 页右栏输入 800 W，左栏普通版输入 1500 W。并网额定 800 W，备电单机 1500 W。若实际订货为普通版需更换输入上限。",
+    "urls": [
+      "https://images.tuyaeu.com/conow/conow_lyra_2500_pro_datasheet_de.pdf",
+      "https://www.conow.com/de/pages/balcony-solar-plants"
+    ]
+  },
+  {
+    "id": "indevolt3000pro",
+    "floor": null,
+    "acIn": 1000,
+    "acOut": 1000,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "厂商明确 AC 双向按容量 0.5C，单机 1000 W，总容量 ≥6 kWh 时 3000 W。COMPUTER BILD 选取 80%→10% 测试，不确定默认值。",
+    "urls": [
+      "https://www.indevolt.com/products/indevolt-solidflex-3000-hybrid-pro-solar-power-system-with-semi-solid-lifepo-batteries",
+      "https://www.computerbild.de/artikel/Tests-Energie-Balkonkraftwerk-Speicher-Indevolt-Solidflex-3000-Hybrid-Pro-Test-e8c8898-42353279.html"
+    ]
+  },
+  {
+    "id": "solakonone",
+    "floor": 10,
+    "acIn": 1200,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "PC-WELT 引述出厂保留 10%，下限可调 10–40%。EnergieMagazin 实测 100%→10% 时 800 W 并网取出 1760 Wh。",
+    "urls": [
+      "https://www.pcwelt.de/article/3292711/mit-diesen-tipps-uberlebt-der-solar-akku-vom-balkonkraftwerk-den-kalten-winter.html",
+      "https://www.energiemagazin.com/solakon-one-balkonkraftwerk-speicher-test/",
+      "https://www.solakon.de/cdn/shop/files/Solakon_ONE_Datenblatt.pdf?v=3375072460110966365"
+    ],
+    "lower": "10-40"
+  },
+  {
+    "id": "maxxicharge5v2",
+    "floor": null,
+    "acIn": 2300,
+    "acOut": 2300,
+    "dcIn": 3000,
+    "dcOut": 2000,
+    "note": "厂家新手册链接。M-5.0 第 38 页输入 3000 W、输出 2000 W。CCU V2 2300 W 版第 41 页双向最大 2300 W，3600 W 是短时峰值。90% DoD 是寿命条件。",
+    "urls": [
+      "https://maxxisun.de/app/uploads/2026/02/BA_MaxxiCharge_V2.0_DE-1.pdf",
+      "https://www.computerbild.de/artikel/Tests-Energie-Maxxisun-Maxxicharge-V2-im-Praxis-Test-Ein-Strauss-voller-Moeglichkeiten-40270657.html",
+      "https://www.energiemagazin.com/maxxisun-maxxicharge-balkonkraftwerk-speicher-test/"
+    ]
+  },
+  {
+    "id": "solmate3",
+    "floor": null,
+    "acIn": 2500,
+    "acOut": 800,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "BeyondPixels 实测设置界面下限可调 12–30%，默认值未列明。10% 低于可选范围。网充可设 500–2500 W，馈电可设 0–800 W。原厂手册现已失效。",
+    "urls": [
+      "https://www.beyondpixels.at/eet-solmate-3-im-test-groesserer-speicher-mit-smarten-ideen/"
+    ],
+    "lower": "12-30"
+  },
+  {
+    "id": "hallhyper2000",
+    "floor": null,
+    "acIn": 1200,
+    "acOut": 1200,
+    "dcIn": 1200,
+    "dcOut": 1200,
+    "note": "单块电池。实测 AB2000 在 400 W 放电至 5%，未确认出厂下限。 未核实出厂保留值。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/Hyper_2000_Benutzerhandbuch_DE.pdf?v=5272121919949824428#page=35",
+      "https://www.smartzone.de/zendure-hyper-2000-speichersystem-im-test-der-name-ist-programm/",
+      "https://miniminipower.com/cdn/shop/files/zendure-ab2000-ab2000s-bedienungsanleitung-de-2024-09-13.pdf?v=18437178296977532064#page=4"
+    ]
+  },
+  {
+    "id": "bosg25pro",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 25600,
+    "dcOut": 25600,
+    "note": "BOS-G25-Pro 5 串额定 DC 25.6 kW，256 V × 标称 100 A，推荐 50 A，峰值放电 125 A 限 2 min。推荐 DoD 90%。未证实默认保留、可调范围或实测截止 SOC。AC 取决于外接逆变器。",
+    "urls": [
+      "https://deye.com/wp-content/uploads/2026/04/deye-bos-g-pro-series_brochure-20260414v1.0.pdf#page=2",
+      "https://deye.com/product/bos-g-pro/"
+    ]
+  },
+  {
+    "id": "ths102",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 6100,
+    "dcOut": 6100,
+    "note": "两模块整机 102.4 V，额定双向 6.1 kW，最大 7.2 kW，未核定默认 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/mp-d55-solax-solax-hs51-datasheet-en-3594d6fa.pdf?v=8698779874034196124#page=2"
+    ]
+  },
+  {
+    "id": "luna2000-2mwh-2h1",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": 1016100,
+    "dcOut": 1016100,
+    "note": "标称 DC 338.7 kW × 3，充放倍率 ≤0.5C，外置 PCS 另计。未核定默认 SOC。",
+    "urls": [
+      "https://solar.huawei.com/admin/asset/v1/pro/view/609cbe93e3e24c1a9c9fe02f812129fc.pdf"
+    ]
+  },
+  {
+    "id": "hit-unassigned",
+    "floor": null,
+    "acIn": null,
+    "acOut": null,
+    "dcIn": null,
+    "dcOut": null,
+    "note": "HIT-10/12/15/20L-G3 系列为混合逆变器，额定输出及电池侧最大电流依型号而变。10 kWh 电池未定型号，无法核对包级功率和 SOC。",
+    "urls": [
+      "https://miniminipower.com/cdn/shop/files/hoymiles-hit-sheet-20260929.pdf?v=11376261221646151982#page=2"
+    ]
+  }
+]

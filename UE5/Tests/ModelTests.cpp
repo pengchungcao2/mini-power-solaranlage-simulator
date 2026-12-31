@@ -501,6 +501,8 @@ void mixedTiltChecks()
            live.total.module[1]==prior.module[1] && live.total.module[2]==0.);
     layout.panelTilt[1]=30;
     layout.inputs=b.spec().inputs;
+    // Same physical converter as the commissioned system, not the generic atlas.
+    layout.conversion=b.spec().conversion;
     // This pack has room to recover the clipped DC. Compare each module
     // at 13:00, then integrate the changing output to 13:30. The former
     // hourly average is no longer the instantaneous noon reading.
@@ -563,6 +565,9 @@ static PVReference solarbankReference(const energy::ArraySpec& spec)
 {
     assert(spec.acLimitW==800. && spec.dcChargeW==1800. && spec.storageWh==2688.);
     const double leg=std::sqrt(.835), usable=2688.*.9;
+    // This SB3 fixture has 93.6% PV inversion already included in the
+    // AC-equivalent surplus. The measured 83.5% cycle starts at DC.
+    const double inlet=leg/.936;
     PVReference result;
     for(int m=0;m<12;++m)
     {
@@ -575,14 +580,14 @@ static PVReference solarbankReference(const energy::ArraySpec& spec)
                 const auto& row=minutes[t];
                 const double load=energy::homeW(t/60);
                 const double surplus=std::max(0.,row.pv-load)+row.captureW;
-                const double charge=std::min({surplus,1800.,(usable-soc)*60./leg});
+                const double charge=std::min({surplus,1800.,(usable-soc)*60./inlet});
                 const double need=std::max(0.,std::min(load,800.)-row.pv);
                 const double testW=std::clamp(need,150.,800.);
                 const double input=150./.716+(testW-150.)*(800./.835-150./.716)/650.;
                 const double outLeg=testW/input/leg;
                 const double output=surplus>0.?0.:std::min(need,soc*outLeg*60.);
                 const double extra=surplus>0.?charge*std::min(1.,row.captureW/std::min(surplus,1800.)):0.;
-                soc=std::clamp(soc+(charge*leg-output/outLeg)/60.,0.,usable);
+                soc=std::clamp(soc+(charge*inlet-output/outLeg)/60.,0.,usable);
                 if(reading)
                 {
                     reading->generated+=(row.pv+extra)/60000.*weather::days[m];
@@ -664,6 +669,7 @@ void energyChecks()
     {
         auto oldSpec=r.estimate[j].spec;
         assert(oldSpec.inputs.moduleIndex==j);
+        oldSpec.conversion=.86; // Archived reference before model-specific inverter losses.
         oldSpec.storage={};
         oldSpec.inputs={};
         const auto before=hourlyReference(oldSpec);
@@ -858,6 +864,7 @@ int main()
         ref.cfg.site=Site::Tile;
         ref.cfg.city=i;
         auto legacy=ref.cfg.spec();
+        legacy.conversion=.86; // Published atlas predates brand-specific losses.
         legacy.inputs={};
         const auto prior=hourlyReference(legacy,true);
         assert(std::abs(prior.total-referencePV[i])<.1);

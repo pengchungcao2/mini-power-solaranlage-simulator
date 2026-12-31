@@ -17,6 +17,10 @@ function Get-RoomSource([string]$Dir,[string]$Filename,[string]$First,[string]$L
 $pieces=@(
 '#include "SolarLayout.h"
 #include <cstdio>
+#include "SolarInteriorFinish.h"
+static_assert(solar::interior::furnitureRoughness(0xf9f6ec)>0.f);
+static_assert(solar::interior::furnitureRoughness(0xf8f6ec)>solar::interior::furnitureRoughness(0xf9f6ec));
+static_assert(solar::interior::furnitureRoughness(0x101a22)==0.f);
 #define UE_ARRAY_COUNT(x) (sizeof(x)/sizeof(*x))',
 (Get-RoomSource $Tests 'ProductOverlaps.cxx' 'constexpr double UE_PI=' 'using FRotationMatrix'),
 (Get-RoomSource $Source 'SolarArt.cpp' 'constexpr int OutlineObject' 'FVector P('),
@@ -92,8 +96,28 @@ struct Capture {
 @'
     }
 };
+// Check the actual stair nose against its tread on each storey. Cutting
+// into the tread with a full-width trim leaves competing faces at both ends.
+int stairContacts(bool Upper){
+    const auto Bay=solar::apartment::stair;
+    const double Run=(Bay.right-Bay.left)/11.,Y=(Bay.lo+Bay.hi)*.5;
+    const bool Stairwell=Upper;
+    constexpr int Oak=1,Linen=3;
+    int bad=0,steps=0,noses=0;
+    double contact=0.;
+    auto Block=[&](double,double,double z,double d,double,double h,int) {
+        if(d>2.) { contact=z+h*.5; ++steps; }
+        else { if(std::abs(z-h*.5-contact)>.0001) ++bad; ++noses; }
+    };
+'@,
+(Get-RoomSource $Source 'SolarApartment.inl' 'for(int I=0;I<11;++I)' 'for(double S:{-1.,1.})'),
+@'
+    if(steps!=11 || noses!=steps) ++bad;
+    if(bad) std::printf("Stair contacts, upper %d: %d violations\n",int(Upper),bad);
+    return bad;
+}
 int main(){
-    int bad=0,samples=0,pieces=0;
+    int bad=stairContacts(false)+stairContacts(true),samples=0,pieces=0;
     for(int k=0;k<solar::roomKinds;++k)
     for(int turn=0;turn<4;++turn)
     for(bool on:{false,true}) for(bool upper:{false,true}) {

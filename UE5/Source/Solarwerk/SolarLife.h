@@ -144,7 +144,7 @@ struct Life
     ElectricVehicle ev{};
     bool isolated=false; // open PV and storage circuits during an upgrade
     // The live household's reserve target. An outage still uses the separate
-    // backup circuit down to the physical 10% floor, regardless of this target.
+    // backup circuit down to its own reserve or technical floor.
     int reservePercent=80;
     bool faulted=false, called=false, backup=false, snow=false, hail=false;
     enum class Connection { Wifi, App, Api };
@@ -463,6 +463,14 @@ struct Life
     // whole under overload, and can restart once demand is reduced.
     double gridBatteryW() const { return isolated?0.:std::min(spec.busLimitW(),spec.batteryLimitW>0.?spec.batteryLimitW:spec.storageWh*.5); }
     bool dedicatedBackup() const { return spec.storageWh>0. && spec.backupLimitW>0.; }
+    // Mid-hour samples of outdoor air, interpolated for visual transitions.
+    int climateCity() const { return spec.city; }
+    double airTemperature() const
+    {
+        const double t=std::clamp(hour-.5,0.,23.);
+        const int i=int(t);
+        return std::lerp(profile.celsius[i],profile.celsius[std::min(i+1,23)],t-i);
+    }
     double batteryCelsius() const { return profile.celsius[std::clamp(int(hour),0,23)]; }
     double ratedBackupW() const { return !isolated && dedicatedBackup()?spec.backupLimitW:gridBatteryW(); }
     double backupW() const
@@ -486,7 +494,7 @@ struct Life
         const double demand=backupLoad();
         if(demand<=0. || overloaded() || backupW()<=0.) return 0.;
         const auto backupCycle=storagecycle::dispatch(spec.storage,batteryCelsius(),batteryLeg,0.,ratedBackupW(),0.,demand);
-        return std::max(0.,backupStored()-std::max(.1,backupCycle.floor)*spec.storageWh)*backupCycle.outLeg*60./demand;
+        return std::max(0.,backupStored()-std::max(spec.storage.reserveShare,backupCycle.floor)*spec.storageWh)*backupCycle.outLeg*60./demand;
     }
     bool trigger(Fault issue, Connection link=Connection::Wifi)
     {
@@ -889,7 +897,7 @@ private:
                 const auto point=dock?
                     storagecycle::dispatch(spec.storage,celsius,batteryLeg,inLimit,outLimit,surplus,need,dockState(extra)):
                     storagecycle::singlePrepared(spec.storage,setup,batteryLeg,outLimit,
-                        std::min(surplus,spec.storage.chargeCeiling),need);
+                        std::min(surplus,spec.storage.chargeCeiling),std::min(need,spec.storage.dischargeCeiling));
                 if(mayCharge)
                 {
                     c=point.chargeW;
@@ -1488,12 +1496,12 @@ private:
     storagecycle::DockRequest dockState(double extra) const
     {
         storagecycle::DockRequest state{stored,extra};
-        if(!outage() && policy==Policy::Reserve) state.reserve=reservePercent*.01;
+        state.reserve=!outage() && policy==Policy::Reserve?reservePercent*.01:spec.storage.reserveShare;
         return state;
     }
     double reserveWh() const
     {
-        return spec.storageWh*std::max(batteryPoint.floor,!outage() && policy==Policy::Reserve?reservePercent*.01:.1);
+        return spec.storageWh*std::max(batteryPoint.floor,!outage() && policy==Policy::Reserve?reservePercent*.01:spec.storage.reserveShare);
     }
     void sample()
     {
@@ -1551,6 +1559,12 @@ private:
         // more load in the home.
         if(!spec.auxiliary() && spec.storageWh>0. && charge<=0. && discharge<=0.)
             ownDrawW=storagecycle::idleW(spec.storage,stored<=reserveWh()+epsilon);
+        if(spec.auxiliary())
+        {
+            ownDrawW+=spec.storage.inverterIdleW(joint.sun[0]+joint.clip[0]);
+            if(spec.balcony) ownDrawW+=spec.balcony->storage.inverterIdleW(joint.sun[1]+joint.clip[1]);
+        }
+        else ownDrawW+=spec.storage.inverterIdleW(pv+extra);
         load+=ownDrawW;
         const double ac=pv-charge+discharge;
         gridIn=std::max(0.,load-ac);

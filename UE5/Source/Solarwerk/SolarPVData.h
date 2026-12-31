@@ -28,6 +28,7 @@ inline constexpr Row devices[]{
     {"sb4pro", 0, 4, 1, {60, 0, 16, 50, 36, 45, 1250}, 0, false, false, false, false},
     {"sbmax", 0, 3, 1, {600, 0, 30, 550, 18, 25, 0}, 0, false, false, false, true},
     {"stream5000", 0, 4, 1, {60, 20, 0, 0, 32, 40, 1250}, 0, false, false, true, false},
+    {"sf4000mixpro", 0, 2, 1, {400, 30, 30, 400, 17.2, 18, 4000}, 0, false, false, false, true},
     {"sf2400pro", 0, 4, 1, {55, 0, 0, 0, 18, 22.5, 750}, 0, true, true, false, false},
     {"hb4020x", 0, 4, 1, {60, 18, 16, 60, 32, 40, 1000}, 0, false, false, false, false},
     {"streamultra", 0, 4, 1, {60, 0, 15, 60, 14, 20, 500}, 0, false, false, true, false},
@@ -76,6 +77,7 @@ inline constexpr Row devices[]{
     {"sf800pro", 0, 4, 1, {55, 0, 0, 0, 18, 22.5, 660}, 0, true, true, false, false},
     {"venusa", 0, 4, 1, {0, 0, 16, 60, 20, 0, 0}, 0, false, false, false, false},
     {"venusd", 0, 4, 1, {60, 22, 16, 55, 32, 40, 0}, 0, false, false, true, false},
+    {"hms4001t", 0, 1, 1, {65, 22, 16, 60, 14, 25, 0}, 0, false, false, false, false},
 };
 
 constexpr stringcheck::Module module(int panel)

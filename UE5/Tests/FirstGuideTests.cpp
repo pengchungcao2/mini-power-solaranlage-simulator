@@ -30,7 +30,25 @@ static void checkProgress()
     guide.next();
     guide.next();
     assert(guide.page==Page::Choice && !guide.show(Page::Live));
+    assert(Guide::bit(Page::LibraryTip)==0 && Guide::bit(Page::Location)==1);
+    assert(Guide::bit(Page::StartLive)==(1<<18));
+    Guide guided=guide;
+    guided.choose(false);
+    assert(guided.page==Page::LibraryTip && guided.tour() && guided.saved.mode==Mode::Guided);
+    assert(!guided.show(Page::Location) && guided.saved.seen==0);
+    Guide back=guided;
+    back.back();
+    assert(!back.open());
+    guided.next();
+    assert(!guided.open() && guided.saved.seen==0);
+    guided.start();
+    assert(!guided.open());
+    guided.start(true);
+    guided.next(); guided.next(); guided.next();
+    guided.choose(false);
+    assert(!guided.open());
     guide.choose(true);
+    assert(!guide.open());
     guide.start();
     assert(!guide.open() && !guide.show(Page::Live));
     guide.start(true);
@@ -96,9 +114,57 @@ static void checkTarget(Area target,float extraX=0,float extraY=0)
     }
 }
 
+static void checkTrialInput()
+{
+    Guide guide;
+    guide.choose(false);
+    assert(guide.show(Page::Compare));
+    assert(!guide.trialInput(true,true,true,true)); // Read-only upgrade pair.
+    assert(!guide.trialInput(false,false,true,false)); // No second eligible model.
+    assert(!guide.trialInput(false,true,false,false));
+    assert(guide.point==0 && guide.open());
+    assert(guide.trialInput(false,true,true,false)); // E, or B/C device arrows.
+    assert(guide.open() && guide.point==1 && !guide.saved.seen);
+    assert(guide.trialInput(false,true,true,false) && guide.point==1);
+    for(int days:{1,7,30}) assert(!Guide::oneYear(days,1));
+    assert(!Guide::oneYear(365,2) && Guide::oneYear(365,1));
+    assert(!guide.yearStep(true,false,Guide::oneYear(30,1)) && guide.point==1);
+    assert(guide.yearStep(true,true,false) && guide.point==2);
+    assert(guide.yearStep(true,false,Guide::oneYear(365,1)) && guide.point==3);
+    assert(!guide.yearStep(false,false,false) && guide.point==0);
+    assert(guide.yearStep(false,true,false) && guide.point==1);
+    assert(guide.yearStep(false,false,true) && guide.point==2);
+    assert(guide.trialInput(false,true,false,true)); // J opens the annual balance.
+    assert(!guide.open() && !guide.show(Page::Compare));
+    assert(guide.show(Page::Upgrade));
+    assert(!guide.trialInput(false,true,true,true));
+    assert(guide.page==Page::Upgrade);
+}
+
+static void checkStartLive()
+{
+    assert(Guide::scoreTopic(true,false,false,true)==Page::StartLive);
+    assert(Guide::scoreTopic(false,false,false,true)==Page::None);
+    assert(Guide::scoreTopic(true,true,false,true)==Page::None);
+    assert(Guide::scoreTopic(true,false,true,true)==Page::None);
+    assert(Guide::scoreTopic(true,false,false,false)==Page::None);
+    Guide guide;
+    guide.choose(true);
+    assert(!guide.show(Page::StartLive));
+    guide.choose(false);
+    assert(guide.show(Page::StartLive));
+    guide.dismiss();
+    assert(!guide.show(Page::StartLive) && guide.show(Page::Live));
+    guide.saved=Progress::restore(int(Mode::Guided),(1<<18)-1);
+    assert(!(guide.saved.seen & Guide::bit(Page::StartLive)));
+    assert(guide.saved.seen & Guide::bit(Page::Tariff));
+}
+
 int main()
 {
     checkProgress();
+    checkTrialInput();
+    checkStartLive();
     // GuideTargets fixtures in HUD units. Engine-only controls cannot be
     // included in this standalone test. Include both branches of wide rows.
     const Area targets[]={
@@ -107,6 +173,8 @@ int main()
         {946,145,400,65},{94,145,400,65},{520,145,400,65},{94,264,1252,68},
         {44,678,668,52},{500,216,440,216},{30,129,339,39},{377,129,339,39},
         {286,66,82,39},{1215,6,188,40},{509,6,188,40},{704,6,188,40},{416,63,121,45},
+        {897,465,38,37},{855,158,67,34},{24,6,40,40},{44,112,1352,88},
+        {78,485,398,53},{712,63,135,45},
         {1039,122,113,47},{1277,122,113,47},{42,56,945,30},
         {49,264,877,37},{49,264,433,37},{985,204,396,158},
         {30,563,275,45},{109,231,294,48},{691,231,42,46},
@@ -120,6 +188,14 @@ int main()
     int checked=0;
     for(const auto target:targets) {checkTarget(target);++checked;}
     namespace H=solar::houseui;
+    for(bool furniture:{true,false})
+    {
+        const auto row=H::object(0,furniture);
+        const auto item=Path::furnitureItem(row);
+        assert(item.actionable && item.target.hit(row.x+12,item.target.mid()));
+        assert(item.target.hit(row.x+368,item.target.mid()));
+        assert(!item.target.hit(row.x+row.w,item.target.mid()));
+    }
     for(auto button:{H::catalogue,H::object(0,true),H::object(0,false),H::electric})
     {
         checkTarget({button.x,button.y,button.w,button.h});

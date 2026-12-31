@@ -29,6 +29,9 @@ constexpr solarfront::Rect alignPanels{1040,490,352,42};
 constexpr solarfront::Rect installedStep(int Field,int Direction)
 {return {Direction<0?46.f:294.f,394.f+51.f*Field,44,43};}
 constexpr solarfront::Rect installedRear{46,603,292,43};
+constexpr solarfront::Rect installedLocation{96,installedStep(2,-1).y,192,43};
+static_assert(installedStep(2,-1).x+installedStep(2,-1).w<installedLocation.x &&
+              installedLocation.x+installedLocation.w<installedStep(2,1).x);
 inline bool installedField(const solar::Build& Layout,int Slot,int Field)
 {
     const auto Surface=Layout.panelSite(Slot);

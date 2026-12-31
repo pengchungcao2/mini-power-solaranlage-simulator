@@ -8,7 +8,9 @@ bool acPlugChecks(){
         Recorder body;
         body.ACStoreUnit(id,FVector::UpVector*acrack::top,{},false);
         const auto port=body.ACStorePort(id);
-        const auto axis=id==0?FVector::ForwardVector:id==solarbankMaxAC?FVector::RightVector:-FVector::RightVector;
+        const bool gateway=streamACHeads(id)>1;
+        const auto axis=id==0?FVector::ForwardVector:gateway?-FVector::ForwardVector:
+            id==1 || id==2?-FVector::RightVector:FVector::RightVector;
         for(int t=0;t<=100;++t){
             Recorder lead;
             lead.ACStoreStand(id,{},FQuat::Identity,false,1.,Recorder::UpgradeEase(t*.01,.06,.88),false,0,0.);
@@ -18,7 +20,7 @@ bool acPlugChecks(){
                    std::abs(part.h.X-1.19)>1.e-6 || std::abs(part.h.Z-.7)>1.e-6)continue;
                 ++pins;
                 const auto offset=part.c-(port+FVector::UpVector*acrack::top);
-                const double collar=id==solarbankMaxAC?0.:1.46;
+                const double collar=id==solarbankMaxAC || gateway?0.:1.46;
                 if(t==100 && (offset+axis*(part.h.Z-collar)).Size()>1.e-5)
                     throw std::runtime_error("AC plug did not reach its inlet");
                 const auto radius=part.extents();
@@ -27,7 +29,11 @@ bool acPlugChecks(){
                     if(std::abs(delta.X)>=h.X-.5 || std::abs(delta.Y)>=h.Y-.5 || std::abs(delta.Z)>=h.Z-.5)continue;
                     if(penetration(socket,part).depth<=.5)continue;
                     ++contacts;
-                    if((offset-axis*dot(offset,axis)).Size()>1.e-5 || !seated(socket,part))++misaligned;
+                    if((offset-axis*dot(offset,axis)).Size()>1.e-5 || !seated(socket,part)){
+                        if(!misaligned)std::cerr<<"AC inlet overlap id "<<id<<" at "<<t<<"% with part "
+                                                <<socket.number<<" depth mm "<<10.*penetration(socket,part).depth<<std::endl;
+                        ++misaligned;
+                    }
                 }
             }
             if(pins!=1)throw std::runtime_error("AC plug geometry changed");

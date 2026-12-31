@@ -9,7 +9,7 @@ inline V Build::acOrigin() const
     const double lift=hasACStore()?0.:packPitch(pack)*packs;
     switch(unit)
     {
-        case 0: case 1: case 17: case 18: case 19: case bdm600x: return unitAt(14.,16.,4.18);
+        case 0: case 1: case 17: case 18: case 19: case bdm600x: case hms400: return unitAt(14.,16.,4.18);
         case 2: return unitAt(6.75,23.9,19.65+26.25*.692+lift);
         case 4: return unitAt(9.55,23.9,15.65+33.85*.847+lift);
         case 3: return unitAt(3.9,-19.55,19.65+17.31+4.25+lift);
@@ -25,9 +25,17 @@ inline V Build::acStoreOrigin() const
 {
     switch(acStore)
     {
-        case 0: return acAt(14.35+acrack::streamShift,10.1,acrack::top+45.1);
-        case 1: return acAt(-4.9,-20.5,acrack::top+23.62);
-        case 2: return acAt(7.18,-16.3,acrack::top+19.17);
+        case 0: return acAt(14.35+acrack::streamShift,10.1,acrack::top+45.1+packs*packPitch(5));
+        case 1: return acAt(-4.9,-20.5,acrack::top+23.62+packs*packPitch(9));
+        case 2: return acAt(7.18,-16.3,acrack::top+19.17+packs*packPitch(7));
+        case 4: case 5:
+        {
+            const auto& model=labModels[labIndex(acStore==4?"sf3000mixacplus":"sf4000mixacplus")];
+            const auto port=labGridPort(model);
+            return acAt(port.x,.5*model.width,acrack::top+port.height);
+        }
+        case 6: case 7:
+            return acAt(4.3,16.4,acrack::top+68.+streamPacksAt(acStore,packs,0)*packPitch(5));
         case solarbankMaxAC:
         {
             const auto socket=maxbank::ac(true,packs);
@@ -79,7 +87,6 @@ inline bool Build::seedACLead()
     auto fits=[&](Face face,double u,double v,bool wallOutlet)
     {
         candidate.mount={face,u,v};
-        if(seekSupplied && candidate.acLead(point).state!=aclead::State::Supplied) return false;
         Anchor socket=point;
         if(wallOutlet)
         {
@@ -89,6 +96,7 @@ inline bool Build::seedACLead()
             if(!design.wallOutlet(socket.u,socket.v) ||
                !design.outletOK(*this,socket.face,socket.u,socket.v)) return false;
         }
+        if(seekSupplied && candidate.acLead(socket).state!=aclead::State::Supplied) return false;
         if(!candidate.acLeadsFit(socket) || !candidate.setOutlet(socket) ||
            !candidate.layoutOK()) return false;
         const double dc=candidate.wireLength();
@@ -109,7 +117,22 @@ inline bool Build::seedACLead()
     // Search them again with a real, legal front-wall socket as a last resort.
     for(bool wallOutlet:{false,true})
     {
-    if(wallOutlet && seekSupplied) break;
+    // A three-metre fence kit can miss the corner outlet even though
+    // another legal wall position exists. Never move a chosen socket.
+    if(wallOutlet && seekSupplied && (!fence() || !nep() || point.face!=Face::Auto)) break;
+    if(fence() && nep() && seekSupplied)
+    {
+        // Try the closest clear wall strip first. Repeating plan() with
+        // an already selected interior outlet must yield the same cost.
+        for(int i=0;i<=120;++i)
+        for(double sign:{1.,-1.})
+        {
+            const double v=wallPoint.y+sign*(5.*i);
+            if(std::abs(v)>house().halfWidth-59.) continue;
+            for(double z:{80.,50.,43.,120.,160.,190.})
+                if(fits(Face::Facade,z,v,wallOutlet)) return true;
+        }
+    }
     for(double dv:{60.,70.,90.,120.,150.,200.,250.,287.,300.,360.})
     for(double sign:{1.,-1.})
     {

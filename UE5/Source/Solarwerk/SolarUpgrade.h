@@ -26,8 +26,14 @@ inline constexpr StoragePack storagePacks[]={
     {"EcoFlow STREAM Erweiterungsbatterie 5000",5024,119900,44000},
     {"SunEnergyXT B500",5024,99900,43500},
     {"Zendure AB3000L",2880,46900,26300},
-    {"Anker SOLIX BP7000",7000,126634,63000} // lab-catalog.json, SKU 10014
+    {"Anker SOLIX BP7000",7000,126634,63000}, // lab-catalog.json, SKU 10014
+    {"Zendure AB3000X",2880,39900,28800}, // 12003, standalone parcel
+    {"MARSTEK MST-E2.5ST-D",2560,59900,24600}, // 14006, only the *additional* modules
+    {"Hoymiles MS-A2",2240,64900,33600}
 };
+inline constexpr int venusDPack=10;
+// This virtual expansion row is the second complete MS-A2, not a loose cell pack.
+inline constexpr int msa2Peer=11;
 inline constexpr int storagePackCount=int(sizeof(storagePacks)/sizeof(storagePacks[0]));
 // Only stacks of a single documented pack family. STREAM Ultra is a full
 // parallel device, so the STREAM 5000 accessory is never offered for it.
@@ -106,7 +112,7 @@ constexpr bool storageHead(int id)
     return false;
 }
 }
-inline constexpr int bdm600x=25,solarbankMaxAC=3;
+inline constexpr int bdm600x=25,hms400=31,solarbankMaxAC=3;
 constexpr bool acceptsACStore(int unit,int model=solarbankMaxAC)
 {
     return replaceableHMS(unit) || unit==18 || unit==19 || (unit==bdm600x && model==solarbankMaxAC);
@@ -127,11 +133,31 @@ inline constexpr ACStore acStores[]={
     // SKU 10005. Factory settings, not the dedicated-circuit rating.
     // https://www.ankersolix.com/de/balkonkraftwerk-mit-speicher/solarbank-max-a17e2
     // 800 W AC test: https://energienerds.nl/index.php/2026/05/16/anker-solix-solarbank-max-ac-review
-    {"Anker SOLIX Solarbank Max AC",7000,3000,800,148900,77000,.835}
+    {"Anker SOLIX Solarbank Max AC",7000,3000,800,148900,77000,.835},
+    {"Zendure SolarFlow 3000 Mix AC+",8038,3000,3000,139900,81000,.854},
+    {"Zendure SolarFlow 4000 Mix AC+",8038,4000,4000,160900,82000,.868},
+    {"2 × EcoFlow STREAM AC 5000 + Gateway",10048,5000,5000,299700,109000,.80},
+    {"3 × EcoFlow STREAM AC 5000 + Gateway",15072,7400,7400,429600,159000,.80}
 };
 inline constexpr int acStoreCount=int(sizeof(acStores)/sizeof(acStores[0]));
+constexpr int streamACHeads(int model) { return model==0?1:model==6?2:model==7?3:0; }
+// Include the 55 cm centre spacing of the separate AC towers when
+// checking the room, wall edges and the neighbouring inverter.
+constexpr double streamACClearance(int model)
+{
+    const int heads=streamACHeads(model);
+    return 49.+(heads>1?27.5*(heads-1):0.);
+}
+constexpr int streamPacksAt(int model,int packs,int i)
+{
+    const int n=streamACHeads(model);
+    return i>=0 && i<n?packs/n+int(i<packs%n):0;
+}
 constexpr int acStackLimit(int model,int pack)
 {
+    if(pack==5) return 2*streamACHeads(model);
+    if(model==1 && pack==9) return 3; // First AB3000X included in the base SKU.
+    if(model==2 && pack==7) return 5;
     return model==solarbankMaxAC && pack==bp7000Pack?maxbank::floorPacks:0;
 }
 inline constexpr int maxACDedicatedW=3500;
@@ -160,6 +186,7 @@ constexpr int deviceGrams(int unit)
     case 20: return 21000;
     case 21: return 169000;
     case bdm600x: return 2900;
+    case hms400: return 1750;
     case 26: return 21000;
     case 27: case 28: case 29: return 21000+12000+68000*(unit-26);
     case solarbankMaxUnit: return 76500;
@@ -215,7 +242,10 @@ struct UpgradeOffer
     // same physical line identifies it even when a string has been split.
     bool movesPanel() const { return addPanel() && quantity==0; }
     bool addAC() const { return acStore>=0 && acStore<acStoreCount && !expansion() && !auxiliary(); }
-    bool extendAC() const { return acStore==solarbankMaxAC && expansion(); }
+    // SKU 12208 includes one battery. 12209–12211 are each a single set
+    // line, including for tax rounding. Later AB3000X purchases use 12003.
+    bool legacyACSet() const { return addAC() && acStore==1 && extraPack==9 && extraPacks>=1 && extraPacks<=3; }
+    bool extendAC() const { return expansion() && acStackLimit(acStore,pack)>0; }
     bool expansion() const { return pack>=0; }
     bool pair() const { return dock>=0; }
     // Both kinds of head exchange include a compatible meter. Only a bare
@@ -225,8 +255,17 @@ struct UpgradeOffer
         return !auxiliary() && (replaceableHMS(from) || retrofit::storageHead(from)) && from!=unit &&
                !addAC() && !addPanel() && !pair() && !expansion() && afterWh>0;
     }
-    bool replacesStorage() const { return beforeWh>0 && (includesMeter() || addAC()); }
-    bool commissionsMeter() const { return includesMeter() || addAC(); }
+    // On a Gateway order quantity counts only the newly supplied AC heads.
+    // These are new AC model IDs. The original single-unit records stay intact.
+    int streamACPrevious() const
+    {
+        const int n=streamACHeads(acStore);
+        return addAC() && n>1 && quantity>0 && quantity<n?n-quantity:0;
+    }
+    bool streamACUpgrade() const { return streamACPrevious()>0; }
+    bool streamACGateway() const { return addAC() && streamACHeads(acStore)>1 && streamACPrevious()<2; }
+    bool replacesStorage() const { return beforeWh>0 && (includesMeter() || (addAC() && !streamACUpgrade())); }
+    bool commissionsMeter() const { return includesMeter() || (addAC() && !streamACUpgrade()); }
     int meterProfile() const { return meterchoice::profile(unit,acStore); }
     meterchoice::Id proposedMeter() const
     {
@@ -271,10 +310,12 @@ struct UpgradeOffer
         {
             const int head=quantity?delivery::deviceGrams(unit):0;
             const int rack=acStore>=0 && acStore<acStoreCount?acStores[acStore].grams:0;
-            if(grams==rack) largest=rack;
+            if(streamACHeads(acStore)>1 && grams>=acStores[0].grams)
+                largest=std::max(head,acStores[0].grams);
+            else if(grams==rack) largest=rack;
             else largest=grams>=head+rack?std::max(head,rack):head;
         }
-        else if(addAC()) largest=std::max(largest,acStores[acStore].grams);
+        else if(addAC()) largest=std::max(largest,acStores[streamACHeads(acStore)>1?0:acStore].grams);
         else if(!expansion())
         {
             const int head=delivery::deviceGrams(unit);
@@ -296,7 +337,8 @@ struct UpgradeOffer
         line(mountingCents);
         line(cableCents);
         line(dockCents);
-        if(!zendureKit()) line(extraCents);
+        if(streamACGateway()) line(interconnects[1].cents);
+        if(!zendureKit() && !legacyACSet()) line(extraCents);
         line(meterCents());
         c.vat+=delivery::tax(net,country);
         return c;
@@ -363,6 +405,16 @@ struct UpgradeOffer
                        !extraPacks && !extraCents && beforeWh>=acStores[acStore].wh &&
                        afterWh>beforeWh && afterWh<=acStores[acStore].wh+limit*storagePacks[pack].wh &&
                        afterWh-quantity*storagePacks[pack].wh==beforeWh;
+            if(const int heads=streamACHeads(acStore);heads>1)
+            {
+                if(quantity<1 || quantity>heads || pack!=-1 || maxPacks || beforeWh<0 ||
+                   extraPacks<0 || extraPacks>heads*2 || extraPack!=(extraPacks?5:-1) ||
+                   extraCents<0 || extraCents>=priceCents || bool(extraPacks)!=bool(extraCents)) return false;
+                const int kept=streamACPrevious(),unitWh=acStores[0].wh;
+                if(kept && (beforeWh<kept*unitWh || beforeWh>kept*3*unitWh || beforeWh%unitWh)) return false;
+                const int carried=kept?beforeWh/unitWh-kept:0;
+                return carried+extraPacks<=heads*2 && afterWh==(heads+carried+extraPacks)*unitWh;
+            }
             return beforeWh>=0 && quantity==1 && pack==-1 && !maxPacks &&
                    (extraPacks?limit>0:extraPack==-1) && extraPacks>=0 && extraPacks<=limit &&
                    extraCents>=0 && extraCents<priceCents && bool(extraPacks)==bool(extraCents) &&
@@ -407,8 +459,9 @@ struct Upgrade
     int selectedQuantity=1;
     unsigned int panelSites=0;
     int acStoreOffset=0; // recommended position, recomputed when the layout changes
+    int gatewayOffset[2]{}; // different widths for two and three AC heads
     int maxACOffset=0; // the wider Max AC has a separate meter post
-    int zendureOffset[2]{}; // different AC sockets, cache slots outside the archive
+    int zendureOffset[2]{},mixOffset[2]{}; // different AC sockets, cache slots outside the archive
     UpgradeOffer confirmedPanel{};
     int meterProfile=-1;
     meterchoice::Id selectedMeter=meterchoice::Id::Legacy;

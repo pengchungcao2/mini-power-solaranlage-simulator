@@ -31,7 +31,7 @@ aio2400,Zendure,Zendure AIO 2400,dc,,"DC-Pfad, offen",,,,2026-12-29,直流缓冲
 sxt500,SunEnergyXT,SunEnergyXT 500,integrated,82,Klassenmittel,,,23 gemessene Steckerspeicher,2026-12-29,
 sxt500pro,SunEnergyXT,SunEnergyXT 500 PRO,integrated,82,Klassenmittel,,,23 gemessene Steckerspeicher,2026-12-29,
 aura5000,Growatt,Growatt AURA 5000 AC,ac,82,Klassenmittel,,,23 gemessene Steckerspeicher,2026-12-29,
-msa2,Hoymiles,Hoymiles MicroStorage MS-A2,ac,83.8,Markenmittel,,,2 gemessene Hoymiles-Geräte,2026-12-29,
+msa2,Hoymiles,Hoymiles MicroStorage MS-A2,ac,88.91,gemessen,,,SMARTzone,2026-12-31,2044 Wh / 2299 Wh bei 250 W (einziger Messpunkt)
 b2500d,Marstek,Marstek SATURN B2500-D,dc,,"DC-Pfad, offen",,,,2026-12-29,直流缓冲式设备，交流端效率取决于后接的微型逆变器；查到的测评都没有给出充放电实测。
 jupiterc,Marstek,Marstek JUPITER C,integrated,83.7,Markenmittel,,,3 gemessene Marstek-Geräte,2026-12-29,
 jupitere,Marstek,Marstek JUPITER E,integrated,83.7,Markenmittel,,,3 gemessene Marstek-Geräte,2026-12-29,

@@ -8,6 +8,16 @@ if(On(solarfront::auxiliaryUI::back) || Press(EKeys::Escape) || Press(EKeys::Bac
     UpgradeGuide=true;
     return;
 }
+if(On(solarupgrade::catalog::kitLink) && solar::addon::kitShortcut(G,Library)>0 &&
+   solarupgrade::ways::choose(*this,solarupgrade::ways::Storage))
+{
+    AuxiliaryOpen=false;
+    UpgradeSpot=-1;
+    UpgradeDragging=false;
+    ResetShopView();
+    ++UpgradeRevision;
+    return;
+}
 for(int By:{-1,1})
 {
     const auto Change=[&](int Field)

@@ -15,21 +15,31 @@ void ASolarHUD::FloorView(const solar::Build& B,const solar::Life* Occupant,sola
     const int UnderMouse=-1;
     const auto Mark=Placing && !Occupant->fits(B)?Warn:Mint;
 #include "SolarFloorObjects.inl"
+#include "SolarFloorCad.inl"
     if(Technical)
     {
         const float Metre=float(100.*PlanMap.scale);
         for(int I=1;100*I<Plan.roomWidth;++I)
-            PlanBox(L+I*Metre-.5f,T,I%5?1.f:1.6f,D-T,I%5?Soft:Snow);
+            PlanBox(L+I*Metre-.5f,T,I%5?1.f:1.6f,D-T,I%5?CadGrid:CadMajor);
         for(int I=1;100*I<Plan.roomDepth;++I)
-            PlanBox(L,D-I*Metre-.5f,R-L,I%5?1.f:1.6f,I%5?Soft:Snow);
-        const float Offset=std::min(13.f,(T-OriginY)*.5f);
-        Line(L,D+Offset,R,D+Offset,1.3f,Snow);
-        Line(L-Offset,T,L-Offset,D,1.3f,Snow);
-        for(float A:{L,R}) Line(A,D+Offset-3,A,D+Offset+3,1.3f,Snow);
-        for(float A:{T,D}) Line(L-Offset-3,A,L-Offset+3,A,1.3f,Snow);
-        if(T-OriginY>=22.f)
-            Label((L+R)*.5f,T-std::min(27.f,T-OriginY),Num(Plan.roomWidth*.01,2)+TEXT(" × ")+
-                Num(Plan.roomDepth*.01,2)+TEXT(" m"),Large?16.f:13.f,Soft,std::min(AreaWidth-4.f,200.f),true);
+            PlanBox(L,D-I*Metre-.5f,R-L,I%5?1.f:1.6f,I%5?CadGrid:CadMajor);
+        const float Mid=(L+R)*.5f;
+        const bool Compact=L-OriginX<53.f || R-L<80.f || D-T<40.f;
+        // Very wide or narrow rooms cannot fit an inline dimension. Keep
+        // both full values in the top margin without covering a device.
+        if(Compact)
+        {
+            Round(Mid-86,T-26,172,19,3,Panel);
+            Label(Mid,T-24,Num(Plan.roomWidth*.01,2)+TEXT(" × ")+Num(Plan.roomDepth*.01,2)+
+                  TEXT(" m"),15,Snow,166,true);
+        }
+        else CadExtents(true,true,L-OriginX,Large?16.f:14.f);
+        const float Base=D+17.f;
+        const TCHAR* CadSurfaces[]={TEXT("Eiche"),TEXT("Esche"),TEXT("Nussbaum"),
+                                 TEXT("Kalkstein"),TEXT("Schiefer"),TEXT("Terrakotta")};
+        Round(Mid-132,Base-10,264,20,3,Panel);
+        CadScale(Mid-124,Base,130.f);
+        Label(Mid+67,Base-7,CadClassic?TEXT("Bestand"):CadSurfaces[CadFinish],14,Soft,118,true);
     }
     DrawStructure();
     if(Plan.custom)

@@ -184,7 +184,7 @@ inline double CrossingHeight(const solar::Build& B,double X)
 }
 inline double DeviceDepth(int Unit)
 {
-    if(Unit<2 || (Unit>=17 && Unit<=19) || Unit==solar::bdm600x) return 6.;
+    if(Unit<2 || (Unit>=17 && Unit<=19) || Unit==solar::bdm600x || Unit==solar::hms400) return 6.;
     if(Unit==solar::solarbankMaxUnit) return solar::maxbank::depth(false)+.3;
     if(solar::Sun500::supports(Unit)) return solar::Sun500::depth;
     if(Unit==solar::Flow2400::id) return solar::Flow2400::depth;

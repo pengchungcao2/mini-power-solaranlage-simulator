@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -87,6 +88,22 @@ inline bool knownLimits(const pvplan::Plan& plan)
         if(!plan.hasTracker(g) || plan.finding(g).voltage!=stringcheck::Level::Ok) return false;
         const auto& limits=pvdata::devices[plan.routes[g].row].limits;
         if(limits.iscMax<=0.) return false;
+    }
+    return true;
+}
+
+// Only the documented 82450 pair, never a custom split or series
+// connection. Its EU data sheet lists operating current but no Isc limit.
+// Allow cost/yield comparison with an explicit notice. Never infer Isc.
+inline bool matchedNEP(const Build& b,const pvplan::Plan& plan)
+{
+    if(!flexkit::nep(b) || plan.moduleIndex!=3 || plan.groups!=2 || plan.count!=2 ||
+       plan.unsafe() || plan.tracker(0)==plan.tracker(1)) return false;
+    for(int g=0;g<2;++g)
+    {
+        const auto& r=plan.routes[g];
+        if(!plan.hasTracker(g) || plan.id(g)!="bdm600x" || r.series!=1 || r.parallel!=1 ||
+           plan.finding(g).voltage!=stringcheck::Level::Ok) return false;
     }
     return true;
 }
@@ -298,15 +315,19 @@ inline void shortlist(Result& result,Accept accept)
 
     // Keep the quickest plain inverter per panel model *after* filtering,
     // even if a different count would have won without the panel filter.
-    std::array<bool,panelCount> seen{};
+    // A one-input fence with a boxed spare is a different purchase
+    // from the two-input kit, even though they use the same module.
+    std::array<bool,panelCount+1> seen{};
     int kept=0;
     for(int i:ranked)
     {
         const auto& b=rows[i].build;
         if(b.storage()<=0.)
         {
-            if(b.panel<0 || b.panel>=panelCount || seen[b.panel]) continue;
-            seen[b.panel]=true;
+            if(b.panel<0 || b.panel>=panelCount) continue;
+            const int key=flexkit::spare(b)?panelCount:b.panel;
+            if(seen[key]) continue;
+            seen[key]=true;
         }
         ranked[kept++]=i;
     }
@@ -327,7 +348,8 @@ using Batch=void (*)(int,const std::function<void(int)>&);
 // discounting or degradation. Feed-in credit is applied once at the meter.
 inline Result run(const Build& house,const usage::Timeline& loads,double price,double fixedAnnual,
                   int budgetCents,int horizon=10,double feed=0.,std::atomic<int>* progress=nullptr,
-                  const std::atomic<bool>* cancelled=nullptr,Batch batch=nullptr)
+                  const std::atomic<bool>* cancelled=nullptr,Batch batch=nullptr,
+                  std::uint64_t enabledUnits=~std::uint64_t{0})
 {
     if(progress) progress->store(0,std::memory_order_relaxed);
     if(budgetCents<0 || horizon<=0 ||
@@ -348,7 +370,8 @@ inline Result run(const Build& house,const usage::Timeline& loads,double price,d
     // silently reduces the requested count or substitutes another system.
     auto game=std::make_unique<Game>();
     game->budgetCents=budgetCents;
-    constexpr int units[]={0,1,17,bdm600x,2,3,4,5,6,7,16,22,23,24};
+    static_assert(deviceCount<=64);
+    constexpr int units[]={0,1,17,bdm600x,hms400,2,3,4,5,6,7,16,22,23,24};
     constexpr int perPanel=4*int(std::size(units)),total=panelCount*perPanel;
     int checked=0;
     const auto report=[&]{
@@ -364,6 +387,7 @@ inline Result run(const Build& house,const usage::Timeline& loads,double price,d
                 if(cancelled && cancelled->load(std::memory_order_relaxed)) return {};
                 report();
                 ++checked;
+                if(!(enabledUnits & (std::uint64_t{1}<<unit))) continue;
                 auto& b=game->cfg;
                 b=house;
                 b.panel=panel;
@@ -382,7 +406,7 @@ inline Result run(const Build& house,const usage::Timeline& loads,double price,d
                 }
                 if(!game->siteAvailable() || b.acLimitW()>800.) continue;
                 game->plan(true);
-                if(!game->reviewOrder()) continue;
+                if(b.unit!=unit || !game->reviewOrder()) continue;
                 auto& p=result.options.emplace_back();
                 p.build=b;
                 p.costCents=game->receipt.total;
@@ -392,8 +416,10 @@ inline Result run(const Build& house,const usage::Timeline& loads,double price,d
                 p.stock=shopstatus::order(b);
                 p.missingCost=detail::missingPrice(b,p.stock);
                 const auto plan=pvplan::plan(b);
-                p.partialInput=plan.unknown();
-                p.uncertain=p.stock!=shopstatus::Status::Listed || p.missingCost || !detail::knownLimits(plan);
+                const bool limits=detail::knownLimits(plan);
+                p.partialInput=plan.unknown() || !limits;
+                p.uncertain=p.stock!=shopstatus::Status::Listed || p.missingCost ||
+                    (!limits && !detail::matchedNEP(b,plan));
             }
         }
     }

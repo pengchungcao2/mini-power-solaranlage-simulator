@@ -1,5 +1,7 @@
 #include "SolarRoomUI.h"
 #include "SolarLabControls.h"
+#include "SolarOfferControls.inl"
+#include "SolarUpgradeWays.inl"
 
 namespace solarreturns { bool HouseholdForecastReady(const ASolarPawn& Pawn); }
 
@@ -34,8 +36,11 @@ solarintro::Path ASolarPawn::GuideTargets(const solarfront::DockPlan& Dock) cons
             }
             break;
         case Topic::Furniture:
-            add(solar::houseui::catalogue,1); add(solar::houseui::object(0,Session.houseEdit.tools.furniture),2,false);
+        {
+            const auto FirstRow=solarintro::Path::furnitureItem(solar::houseui::object(0,Session.houseEdit.tools.furniture));
+            add(solar::houseui::catalogue,1); add(FirstRow.target,FirstRow.text,FirstRow.actionable);
             add(solar::houseui::electric,3); break;
+        }
         case Topic::Search: add(A::guided,117); add(A::manual,118); break;
         case Topic::Usage:
             if(!A::ui.useCsv) { add(A::known,1); add(A::estimate,2); }
@@ -52,15 +57,20 @@ solarintro::Path ASolarPawn::GuideTargets(const solarfront::DockPlan& Dock) cons
         case Topic::Upgrade:
             if(UpgradeGuide)
             {
-                add(R::optimizeAction(0),1);
-                add(R::Rect{500,216,440,216},2);
+                namespace W=solarupgrade::ways;
+                if(W::state(Session,W::MovePanel).open) add(W::card(W::MovePanel),1);
+                if(W::state(Session,W::Storage).open) add(W::card(W::Storage),4);
+                add(W::summary,2,false);
             }
-            else {add(R::Rect{30,129,339,39},1);add(R::Rect{377,129,339,39},2);}
+            else {add(solarupgrade::catalog::tab(0),1);add(solarupgrade::catalog::tab(1),4);}
             break;
         case Topic::Compare:
-            add(solartestui::period(3),120);
+            if(!TestBench.upgradeView() && LabList.size>1) add(solartestui::control(1,+1,0),1);
+            add(solartestui::period(3),5);
+            if(solarintro::Guide::oneYear(TestBench.days,TestBench.intervals())) add(solartestui::finish,6);
+            add(solartestui::stats,2);
             add(solartestui::traceOpen(TestBench.upgradeView(),TestBench.demo),121);
-            add(solartestui::play,1); break;
+            add(solartestui::leave,4); break;
         case Topic::Shade:
             add(R::envAdd(0),1); add(R::envAdd(2),2);
             add(R::Rect{42,56,945,30},119,false); break;
@@ -101,6 +111,7 @@ solarintro::Path ASolarPawn::GuideTargets(const solarfront::DockPlan& Dock) cons
             break;
         case Topic::Tariff: add(solarcontractui::field(0),1); add(solarcontractui::field(1),2);
             add(solarcontractui::field(2),3); break;
+        case Topic::StartLive: add(R::simulate,1); break;
         default: break;
     }
     return Route;
@@ -119,7 +130,7 @@ solarintro::Page ASolarPawn::FirstTopic() const
        G.meterPending() || G.cablePending() || G.delivering() || UpgradeComparing || ReportWrite)
         return Topic::None;
     if(AppView==8)
-        return ACLane<0 && LabTrace<0 && !LabLoads.open() && !LabPicker.open() && !LabMeter.Visible?
+        return !TestBench.noMatch() && ACLane<0 && LabTrace<0 && !LabLoads.open() && !LabPicker.open() && !LabMeter.Visible?
             Topic::Compare:Topic::None;
     if(AppView==9) return Topic::None;
     if(G.editing) return !G.houseEdit.tools.outlet.active && !PlanHelp && !G.cfg.park()?Topic::Layout:Topic::None;
@@ -137,7 +148,11 @@ solarintro::Page ASolarPawn::FirstTopic() const
         }
         return Topic::None;
     }
-    if(!Life.active || Life.faulted || G.upgrade.phase!=solar::UpgradePhase::Idle ||
+    if(!Life.active)
+        return solarintro::Guide::scoreTopic(G.freePlay,CareerMode,G.cfg.park(),
+            AppView==0 && G.finished() && G.phone && ReviewPage==Report::Score &&
+            !G.review.compare && !ShadeResult.visible);
+    if(Life.faulted || G.upgrade.phase!=solar::UpgradePhase::Idle ||
        AuxiliaryOpen || UpgradeConfirm || TigoConfirm || LabTrace>=0) return Topic::None;
     switch(AppView)
     {
@@ -226,11 +241,39 @@ bool ASolarPawn::FirstInput(APlayerController* PC)
         const auto Card=Route.sheet(Intro.point);
         const auto clicked=[&](solarintro::Area Area){ return Click && Area.hit(X,Y); };
         const bool Mute=clicked(Path::mute(Card));
-        // Preserve the shortcuts printed on the active page. Only dispatch
-        // navigation and pause here, never a purchase or file export.
-        if(Intro.page==Topic::Live && (press(EKeys::B) || press(EKeys::T) || press(EKeys::H) ||
+        // Let the player try a comparison without losing the next tip.
+        // The comparison keys only change a trial, never the running home.
+        if(Intro.page==Topic::Compare)
+        {
+            const bool ChooseYear=(Click && !Card.hit(X,Y) && solartestui::period(3).hit(X,Y)) ||
+                (press(EKeys::Four) && !PC->IsInputKeyDown(EKeys::LeftShift) && !PC->IsInputKeyDown(EKeys::RightShift));
+            const bool FinishYear=press(EKeys::End) || (Click && !Card.hit(X,Y) && solartestui::finish.hit(X,Y));
+            if(!TestBench.upgradeView() && (ChooseYear || FinishYear))
+            {
+                PreviousX=X; PreviousY=Y;
+                return !Intro.yearStep(LabList.size>1,ChooseYear,
+                    solarintro::Guide::oneYear(TestBench.days,TestBench.intervals()));
+            }
+            const bool Change=press(EKeys::Q) || press(EKeys::E) ||
+                (Click && !Card.hit(X,Y) && (solartestui::control(1,-1,0).hit(X,Y) ||
+                 solartestui::control(1,1,0).hit(X,Y) || solartestui::control(2,-1,0).hit(X,Y) ||
+                 solartestui::control(2,1,0).hit(X,Y)));
+            const bool Navigate=press(EKeys::J) || press(EKeys::B) || press(EKeys::L) || press(EKeys::M);
+            if(Intro.trialInput(TestBench.upgradeView(),LabList.size>1,Change,Navigate))
+            {
+                PreviousX=X; PreviousY=Y;
+                if(!Intro.open()) { persist(); SettingsGuard=false; }
+                return false;
+            }
+        }
+        // Preserve navigation and preview shortcuts, never purchase or export.
+        if((Intro.page==Topic::StartLive && (press(EKeys::Enter) || press(EKeys::S))) ||
+           (Intro.page==Topic::Upgrade && UpgradeGuide &&
+           (press(EKeys::One) || press(EKeys::Two) || press(EKeys::Three) || press(EKeys::Four) ||
+            press(EKeys::Five) || press(EKeys::Six) || press(EKeys::Seven) || press(EKeys::Eight))) ||
+           (Intro.page==Topic::Live && (press(EKeys::B) || press(EKeys::T) || press(EKeys::H) ||
            press(EKeys::A) || press(EKeys::K) || press(EKeys::M) || press(EKeys::U) ||
-           press(EKeys::L) || press(EKeys::G) || press(EKeys::I) || press(EKeys::Tab) || press(EKeys::C)))
+           press(EKeys::L) || press(EKeys::G) || press(EKeys::I) || press(EKeys::Tab) || press(EKeys::C))))
         {
             Intro.dismiss();
             persist();
@@ -265,6 +308,15 @@ bool ASolarPawn::FirstInput(APlayerController* PC)
                 if(Moved || Click) Intro.point=I;
                 break;
             }
+        }
+        return true;
+    }
+    if(Intro.page==Topic::LibraryTip)
+    {
+        if(Accept || Escape || press(EKeys::Right) || press(EKeys::BackSpace) || hit(solarintro::forward))
+        {
+            Intro.next();
+            SettingsGuard=true;
         }
         return true;
     }

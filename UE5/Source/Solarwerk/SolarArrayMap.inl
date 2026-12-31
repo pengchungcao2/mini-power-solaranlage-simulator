@@ -116,6 +116,18 @@ void ASolarHUD::ArrayMap(const solar::Build& B,bool Technical,float X,float Y,fl
                 const auto Rows=Blend(Surface,Outline,.16f);
                 for(float V=Far+46*Scale;V<Near;V+=46*Scale) Fill(A,V,C-A,.75f,Rows);
             }
+            else
+            {
+                const float Pitch=std::max(9.f,Scale*37.f);
+                auto Joint=Wood; Joint.A=.29f;
+                int Band=0;
+                for(float V=Far;V<Near;V+=Pitch,++Band)
+                {
+                    Fill(A,V,C-A,.85f,Joint);
+                    for(float U=A+Pitch*(1+(Band%2));U<C;U+=Pitch*2)
+                        Fill(U,V,.85f,std::min(Pitch,Near-V),Joint);
+                }
+            }
             Stroke(A,Ridge,C,Ridge,Pen,Technical?Outline:Wood);
         }
         else
@@ -134,7 +146,7 @@ void ASolarHUD::ArrayMap(const solar::Build& B,bool Technical,float X,float Y,fl
         const float Porch=Py(Shell.front);
         const float Path=std::min(Start,Porch+Scale*390.f);
         Fill(Eave,Porch,EndEave-Eave,Path-Porch,Paving);
-        if(!Technical && Scale>.12f)
+        if(Technical || Scale>.12f)
         {
             const auto Seam=Blend(Paving,Soft,.2f);
             for(float V=Porch+74*Scale;V<Path;V+=74*Scale) Fill(Eave,V,EndEave-Eave,.7f,Seam);
@@ -155,7 +167,7 @@ void ASolarHUD::ArrayMap(const solar::Build& B,bool Technical,float X,float Y,fl
     if(Technical)
     {
         const float M=Scale*100.f;
-        auto Grid=[&](int I){ auto Colour=Outline; Colour.A=I%5?.21f:.42f; return Colour; };
+        auto Grid=[&](int I){ auto Colour=Outline; Colour.A=I%5?.105f:.28f; return Colour; };
         for(int I=int(std::floor((L-U0)/M));U0+I*M<R;++I) Fill(U0+I*M,T,I%5?.78f:1.2f,H,Grid(I));
         const float Zero=Py(Shell.left);
         for(int I=int(std::floor((T-Zero)/M));Zero+I*M<D;++I) Fill(L,Zero+I*M,W,I%5?.78f:1.2f,Grid(I));
@@ -203,6 +215,7 @@ void ASolarHUD::ArrayMap(const solar::Build& B,bool Technical,float X,float Y,fl
     }
     struct NumberAt { float u,v,size; int n; };
     TArray<NumberAt> Numbers;
+    float PvLeft=0,PvRight=0,PvTop=0,PvBottom=0;
     auto ModulesAt=[&](const solar::Build& Data,int BaseIndex)
     {
         for(int I=0;I<Data.count;++I)
@@ -211,6 +224,13 @@ void ASolarHUD::ArrayMap(const solar::Build& B,bool Technical,float X,float Y,fl
             const FVector2D Mid(Px(At.y),Py(At.x));
             auto Up=FVector2D(Axis.y,-Axis.x)*(.5*Scale*Data.panelHeight(I));
             const auto Across=FVector2D(Side.y,-Side.x)*(.5*Scale*Data.panelWidth(I));
+            if(Technical && BaseIndex==0)
+            {
+                const float HW=float(std::abs(Up.X)+std::abs(Across.X)),HH=float(std::abs(Up.Y)+std::abs(Across.Y));
+                const float U=float(Mid.X),V=float(Mid.Y);
+                PvLeft=I?std::min(PvLeft,U-HW):U-HW; PvRight=I?std::max(PvRight,U+HW):U+HW;
+                PvTop=I?std::min(PvTop,V-HH):V-HH; PvBottom=I?std::max(PvBottom,V+HH):V+HH;
+            }
             if(Up.Size()<3.) Up=FVector2D(-Across.Y,Across.X).GetSafeNormal()*3.;
             const double Half=std::min(Up.Size(),Across.Size());
             auto Pane=[&](double Factor,FLinearColor Tone)
@@ -236,23 +256,5 @@ void ASolarHUD::ArrayMap(const solar::Build& B,bool Technical,float X,float Y,fl
         Fill(U-Case+1,V-Case*.65f+1,Case*2-2,Case*1.3f-2,Chalk);
         Disc(Px(Socket.y),Py(Socket.x),Small?3.f:5.f,Mint);
     }
-    const bool Measure=Technical && !B.park() && Eave>L+10 && EndEave<R-14 && Far>T+20 && Near<D-5;
-    if(Measure)
-    {
-        Stroke(Eave,Far-8,EndEave,Far-8,1,Outline);
-        for(float A:{Eave,EndEave}) Stroke(A,Far-12,A,Far-4,1,Outline);
-        Stroke(EndEave+8,Far,EndEave+8,Near,1,Outline);
-        for(float A:{Near,Far}) Stroke(EndEave+4,A,EndEave+12,A,1,Outline);
-    }
-    Translucent(Canvas,MoveTemp(List));
-    for(const auto& N:Numbers) DrawFace(N.u,N.v-.5f*N.size,FString::FromInt(N.n),N.size,Chalk,N.size*2.f,true,1);
-    if(Measure)
-    {
-        const float Font=Small?12.f:16.f;
-        const auto Size=Num(Shell.halfWidth*.02,2)+TEXT(" × ")+Num((Shell.right-Shell.left)*.01,2)+TEXT(" m");
-        const float Width=std::min(W-4.f,Font*10.f);
-        const float Middle=std::clamp(U0,L+.5f*Width+2,R-.5f*Width-2);
-        Round(Middle-Width*.5f,Far-10-Font,Width,Font+4,3,Paper);
-        Label(Middle,Far-9-Font,Size,Font,Snow,Width,true);
-    }
+#include "SolarSiteDimensions.inl"
 }

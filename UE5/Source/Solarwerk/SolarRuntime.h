@@ -16,6 +16,7 @@
 #include "SolarTestBench.h"
 #include "SolarLabSchedule.h"
 #include "SolarComparisonList.h"
+#include "SolarSelection.h"
 #include "SolarDTU.h"
 #include "SolarArchive.h"
 #include "SolarPhoneControls.h"
@@ -132,7 +133,7 @@ public:
     void LabProduct(const solar::Game& G);
     static FString MissingSurfaces();
     void TimeOfDay(const solar::Game& G,const solar::Life* Life=nullptr,bool InteriorShot=false,bool ServiceScene=false,
-                   float Rain=0.f,float Flakes=0.f,float Overcast=0.f);
+                   float Rain=0.f,float Flakes=0.f,float Overcast=0.f,float MorningMoisture=0.f);
     void SeeThrough(bool Open);
     // Miniatur shows a painted model: swaps the photographed finishes of this
     // set for flat paint, and back for Wohnlicht.
@@ -287,7 +288,7 @@ public:
     void ExportMaterials(int Offer=-1,int Optimizer=-1);
     void MaterialsInput(APlayerController* PC);
 #if PLATFORM_WINDOWS && UE_BUILD_DEVELOPMENT && !UE_BUILD_SHIPPING
-    bool SiteEnabled() const { return !Tour.IsValid() && CaptureIndex<0; }
+    bool SiteEnabled() const { return !LibraryOpen && !Tour.IsValid() && CaptureIndex<0; }
     const solarfront::SiteLinks* VisibleSiteLinks() const;
     bool SiteInput(APlayerController* PC);
 #endif
@@ -322,6 +323,13 @@ public:
     FString ArchivePath(int I) const;
     solar::TestBench TestBench;
     solartestui::Schedule LabLoads;
+    solar::Selection Library,LibraryDraft;
+    bool LibraryOpen=false, LibraryWriteFailed=false;
+    int32 LibraryCursor=0;
+    bool SaveLibrary();
+    void LoadLibrary();
+    bool RearSetting() const { return Session.cfg.rearEnabled; }
+    void SetRearSetting(bool Enabled);
     solar::ComparisonList LabList;
     solar::ComparisonEditor LabPicker;
     FSolarDTU LabMeter;
@@ -609,8 +617,8 @@ private:
     void ArrayMap(const solar::Build& B,bool Technical,float X,float Y,float W,float H,float Zoom=1.f,
                   float PanX=0.f,float PanY=0.f,float Interior=0.f,float FocusX=0.f,float FocusY=0.f);
     void FloorView(const solar::Build& B,const solar::Life* L,solar::Face Floor,bool Technical,float X,float Y,float W,float H);
-    UPROPERTY(Transient) TObjectPtr<class UTexture2D> ShopMark;
     UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> GuidePhotos;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> LibraryPhotos;
     void FirstPanel(const ASolarPawn& Pawn);
     void BrandMark(float X,float Y,float Scale);
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> FlowDay;

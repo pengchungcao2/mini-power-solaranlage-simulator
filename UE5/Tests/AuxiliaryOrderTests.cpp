@@ -147,6 +147,26 @@ int main()
     assert(archive::load(path.c_str(),*other,*live,award));
     assert(other->balanceCents==g.balanceCents && other->upgrade.spentCents==g.upgrade.spentCents);
     assert(!other->upgrade.history[0].freightCents && !other->upgrade.history[1].freightCents);
+    // Keep the existing balcony inverter and main PV array. The first
+    // extra AC head needs a Gateway, the third reuses the same one.
+    for(const int id:{0,6,7})
+    {
+        c.store=id;
+        const auto gateway=auxiliary::plan(*other,c,live.get());
+        assert(gateway.ready());
+        const auto& order=gateway.order;
+        assert(order.auxiliary() && order.pallet() && order.quantity==2);
+        assert(order.dockCents==(id==6?39900:0));
+        assert(order.grams==50000+(id==6?9000:0));
+        assert(order.priceCents==129900+order.dockCents+order.freightCents);
+        assert(auxiliary::install(*other,*live,order));
+        assert(!auxiliary::install(*other,*live,order));
+        assert(other->cfg.sharedStore==id && other->cfg.balconyPanels==2 && other->cfg.count==4);
+        assert(other->cfg.totalStorage()==other->cfg.storage()+other->cfg.balconySystem().storage()+5024*streamACHeads(id));
+        assert(archive::save(path.c_str(),*other,*live,0));
+        assert(archive::load(path.c_str(),g,*home,award));
+        assert(g.balanceCents==other->balanceCents && g.cfg.totalStorage()==other->cfg.totalStorage());
+    }
     std::filesystem::remove_all(dir);
     std::printf("10 balcony heads, AC-only, split and combined freight, payback, swap, save and resume OK.\n");
 }

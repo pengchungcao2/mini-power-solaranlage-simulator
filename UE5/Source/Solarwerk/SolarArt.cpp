@@ -1,6 +1,9 @@
 #include "SolarRuntime.h"
 #include "SolarLook.h"
 #include "SolarDayGrade.h"
+#include "SolarLunar.h"
+#include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
 #include "SolarFreightView.h"
@@ -12,6 +15,7 @@
 #include "SolarConnector.h"
 #include "SolarJackets.h"
 #include "SolarExterior.h"
+#include "SolarCladdingFinish.h"
 #include "SolarParkGeometry.h"
 #include "SolarRenderWork.h"
 #include "SolarHardwareFinish.h"
@@ -285,6 +289,7 @@ void ASolarSet::Lighting()
         float Cover=0.f;
         if(Horizon->GetScalarParameterValue(FMaterialParameterInfo(TEXT("WeatherCover")),Cover))
             Dome->CreateDynamicMaterialInstance(0);
+        Dome->ComponentTags.Add(TEXT("SolarSkyDome"));
         Dome->SetRelativeScale3D(FVector(4400.));
         Dome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Dome->SetCastShadow(false);
@@ -306,7 +311,7 @@ void ASolarSet::Lighting()
     Moon->SetMobility(EComponentMobility::Movable);
     Moon->SetRelativeRotation(FRotator(-46.,-103.,0.));
     Moon->SetAtmosphereSunLightIndex(1);
-    Moon->SetAtmosphereSunLight(true);
+    Moon->SetAtmosphereSunLight(false);
     Moon->SetDynamicShadowDistanceMovableLight(9500.f);
     Moon->SetUseRayTracedDistanceFieldShadows(false);
     Moon->SetLightColor(FLinearColor(.51f,.69f,1.f));
@@ -416,13 +421,20 @@ solar::YardLight ASolarSet::LightLevel() const
     // Do not let the exposure meter cancel the selected artistic light gains.
     return {(solarlook::Scene.SunGain>0.f?Sun->Intensity/solarlook::Scene.SunGain:0.f)+Moon->Intensity,(solarlook::Scene.SkyGain>0.f?Ambient->Intensity/solarlook::Scene.SkyGain:0.f)};
 }
+#include "SolarMoon.inl"
+
 void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool InteriorShot,bool ServiceScene,
-                          float Rain,float Flakes,float Overcast)
+                          float Rain,float Flakes,float Overcast,float MorningMoisture)
 {
     const bool Reviewing=G.finished() && !G.editing && !ServiceScene;
     if(!Sun || (!WasReview && !Reviewing)) return;
-    if(Reviewing!=WasReview && Dome)
-        Dome->SetVisibility(!Reviewing || Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0)));
+    // Entering comparison directly from the cutaway keeps Reviewing true.
+    // Restore the sky for exterior captures even on this transition.
+    if(Dome)
+    {
+        const bool Show=!InteriorShot && (!Reviewing || Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0)));
+        if(Dome->IsVisible()!=Show) Dome->SetVisibility(Show);
+    }
     // No long moving shadows from kilometer-scale scenic batches in time lapse.
     // The village and the distant woods keep theirs while the clock is paused
     // or runs at 1x and 60x, so the valley looks as it does in the build view.
@@ -442,13 +454,34 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     };
     // The engine can drop a zero-intensity sun below the horizon. Keep
     // the sky pointed at the simulated sun even when the moon is brighter.
+    // The automatic day class also governs the following night. A forced
+    // weather preset is the user's replacement for this day's sky.
+    const auto* Controller=GetWorld()->GetFirstPlayerController();
+    const auto* Observer=Controller?Cast<ASolarPawn>(Controller->GetPawn()):nullptr;
+    using Irr=solar::energy::Irradiance;
+    const bool Live=Life && Life->active;
+    const int Month=Live?Life->month:G.review.month+1;
+    const int DayOfMonth=Live?Life->day:15;
+    auto SkyMode=Live?Life->weatherTest():Irr::Typical;
+    if(Observer && Life==&Observer->Life) SkyMode=Irr(Observer->ActiveWeather());
+    if(SkyMode==Irr::Typical) SkyMode=solar::energy::visualWeather(G.cfg.city,Month-1,DayOfMonth);
+    const bool ClearNight=Reviewing && !InteriorShot && SkyMode==Irr::Sunny &&
+        FMath::Max(Overcast,FMath::Max(Rain,Flakes))<.01f && MorningMoisture<.05f;
+    if(!ClearNight) solarmoon::Place(*this,FVector::ZeroVector,FVector::UpVector,{},0.f);
     auto SkyDirection=[&](const FVector& Ray,float West,float Season)
     {
         if(Dome)
             if(auto* Sky=Cast<UMaterialInstanceDynamic>(Dome->GetMaterial(0)))
             {
                 Sky->SetVectorParameterValue(TEXT("ToSun"),FLinearColor(Ray.X,Ray.Y,Ray.Z));
-                Sky->SetScalarParameterValue(TEXT("LowSunStyle"),solarlook::FDayGrade::Active()?1.f:0.f);
+                // WeatherSky.ush multiplies both the optional blue tint and
+                // stars by LowSunStyle. Scale the stars only after its dusk
+                // blend has reached zero. Leave solar altitude and PV intact.
+                const float Height=float(Ray.Z);
+                const float Deep=1.f-FMath::SmoothStep(-.245f,-.175f,Height);
+                const float HorizonStyle=.18f+.82f*FMath::SmoothStep(-.06f,.025f,Height);
+                Sky->SetScalarParameterValue(TEXT("LowSunStyle"),solarlook::FDayGrade::Active()?
+                    FMath::Lerp(HorizonStyle,6.f,Deep)*(ClearNight?1.f:FMath::SmoothStep(-.095f,-.044f,Height)):0.f);
                 Sky->SetScalarParameterValue(TEXT("SolarWest"),West);
                 // Roll off the bright horizon before the camera meters the shaded street.
                 // A winter noon is not a low sun. Without the season the sky stayed at half its level all day.
@@ -563,15 +596,16 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     const float Fill=.00061f+.0035f*BlueHour+Day*Day*(1.04f+.21f*Weather.cloud+.15f*Golden);
     const float Direct=(46700.f*Beam+720.f*Day*FMath::SmoothStep(0.f,.06f,Up))*(1.f-.68f*Weather.cloud);
     const auto Phase=solarlook::FDayGrade::At(Up,float(Solar.west));
-    const float MistWeight=Phase.Dawn*(1.f-Weather.cloud);
+    const float DawnLight=Phase.Dawn*(1.f-Weather.cloud);
+    const float MistWeight=DawnLight*MorningMoisture;
     const float Sunset=Phase.Gold*(1.f-Weather.cloud);
     MorningMist(MistWeight);
     const FLinearColor Key(1.f,.93f-.31f*Golden,.85f-.52f*Golden);
-    auto DayColor=FMath::Lerp(Key,FLinearColor(1.f,.78f,.60f),MistWeight);
+    auto DayColor=FMath::Lerp(Key,FLinearColor(1.f,.78f,.60f),DawnLight);
     DayColor=FMath::Lerp(DayColor,FLinearColor(1.f,.48f,.145f),Sunset);
     DayColor=FMath::Lerp(DayColor,FLinearColor(1.f,.68f,.52f),Ember);
-    const float FillLight=Fill*(1.f+.58f*MistWeight+1.78f*Sunset);
-    Daylight(DayColor,Direct*(1.f-.34f*MistWeight-.12f*Sunset)+Glow,
+    const float FillLight=Fill*(1.f+.58f*DawnLight+1.78f*Sunset);
+    Daylight(DayColor,Direct*(1.f-.34f*DawnLight-.12f*Sunset)+Glow,
              G.environment.active?FMath::Max(.64f,FillLight):FillLight);
     // The captured sky is already blue. A strong blue tint on top turned
     // every shaded wall, pavement and product saturated blue under trees
@@ -583,14 +617,28 @@ void ASolarSet::TimeOfDay(const solar::Game& G,const solar::Life* Life,bool Inte
     // plaster and the lawn all came out as one blue, so roofs and walls ran
     // together. A pale blue keeps their own colours apart.
     auto SkyTint=FMath::Lerp(Diffuse,FLinearColor(.60f,.72f,1.f),Twilight);
-    SkyTint=FMath::Lerp(SkyTint,FLinearColor(.86f,.91f,1.f),MistWeight);
+    SkyTint=FMath::Lerp(SkyTint,FLinearColor(.86f,.91f,1.f),DawnLight);
     SkyTint=FMath::Lerp(SkyTint,FLinearColor(1.f,.94f,.80f),Sunset);
-    SkyTint=FMath::Lerp(SkyTint,FLinearColor(.52f,.68f,1.f),Phase.Blue);
+    SkyTint=FMath::Lerp(SkyTint,FLinearColor(.79f,.84f,1.f),Phase.Blue);
     Ambient->SetLightColor(SkyTint);
     Moon->SetLightColor(FMath::Lerp(FLinearColor(.64f,.76f,1.f),FLinearColor(.56f,.70f,1.f),Phase.Blue));
-    Moon->SetRelativeRotation(FRotator(-46.f+24.f*Phase.Dark,-103.f-32.f*Phase.Dark,0.f));
-    // A little more moon at night, so the lit slope of a roof stands off its ridge.
-    Moon->SetIntensity((3.45f+1.55f*BlueHour+4.2f*Phase.Dark)*Twilight*(1.f-.6f*Weather.cloud));
+    const auto Body=solar::lunar::position(Live?Life->year:2027,Month,DayOfMonth,
+        Live?Life->hour:G.review.hour,G.cfg.city,G.cfg.localWeather);
+    const auto LunarRay=FVector(-Body.south,-Body.west,Body.up).RotateAngleAxis(-G.cfg.headingDeg,FVector::UpVector);
+    const float Visibility=ClearNight?(1.f-FMath::SmoothStep(-.16f,-.045f,Up))*
+        FMath::SmoothStep(0.f,.04f,float(Body.up)):0.f;
+    if(ClearNight)
+    {
+        const FVector Origin=Controller && Controller->PlayerCameraManager?
+            Controller->PlayerCameraManager->GetCameraLocation():FVector::ZeroVector;
+        solarmoon::Place(*this,Origin,LunarRay,Body,Visibility);
+    }
+    // Preserve diffuse visibility in unlit streets without projecting a
+    // second sun or a fictitious moon disk through clouds.
+    const float BeamWeight=Visibility*float(Body.lit);
+    Moon->SetRelativeRotation(BeamWeight>.001f?(-LunarRay).Rotation():FRotator(-65.,0.,0.));
+    Moon->SetIntensity((3.45f+1.55f*BlueHour+4.2f*Phase.Dark)*Twilight*
+        (.39f+.61f*BeamWeight)*(1.f-.6f*Weather.cloud));
     Dusk=Twilight;
     Interior(Dusk,Phase.Blue);
     const auto& B=G.cfg;
@@ -845,13 +893,16 @@ public:
                         Mat->SetScalarParameterValue(TEXT("Density"),Tint==FirA || Tint==FirB?3.7f:Tint==LeafA?.89f:.83f);
                         SurfaceColor=Tint==LeafB || Tint==FirB?FLinearColor(.82f,.91f,.78f):FLinearColor(1.02f,1.04f,.93f);
                     }
-                    if(ReceivesWeather && (Shape==3 || FCString::Strcmp(ParentName,TEXT("M_Clay"))==0 ||
+                    const auto CladdingFinish=Textured?solar::cladding::surface(Tint):solar::cladding::Response{};
+                    const float Furnishing=solar::interior::furnitureRoughness(Tint);
+                    if(ReceivesWeather && (CladdingFinish.wall || Shape==3 || FCString::Strcmp(ParentName,TEXT("M_Clay"))==0 ||
                        FCString::Strcmp(ParentName,TEXT("M_Meadow"))==0 ||
                        FCString::Strcmp(ParentName,TEXT("M_Mineral"))==0 ||
                        FCString::Strcmp(ParentName,TEXT("M_Timber"))==0))
                     {
                         FLinearColor Dry=SurfaceColor;
-                        Dry.A=Textured?.88f:.73f;
+                        // Restore the exact dry lobe after rain or a style change.
+                        Dry.A=CladdingFinish.dry>0.f?CladdingFinish.dry:(Textured?.88f:.73f);
                         Set.DrySurface.Add(Pair.Key,Dry);
                         Set.SurfaceKey=-1;
                     }
@@ -864,7 +915,8 @@ public:
                     const bool ModuleFace=Tint==0x101a22 || Tint==0x121c25 || Tint==Encapsulant || Tint==FineGrid ||
                         Tint==Cell || Tint==CellDeep || Tint==CellSoft;
                     const bool ModuleFrame=Tint==PanelLip || Tint==Rim;
-                    const float RawRoughness=Coating.roughness>0.f?Coating.roughness:
+                    const float RawRoughness=Coating.roughness>0.f?Coating.microRoughness(Shape==1 || Shape==2):
+                        Furnishing>0.f?Furnishing:CladdingFinish.dry>0.f?CladdingFinish.dry:
                         Pane?.105f:(Tint==Cell || Tint==CellDeep || Tint==CellSoft)?.36f:
                         ModuleFace?.62f:Polished?.175f:ModuleFrame?.52f:Metal?.32f:Textured?.88f:.73f;
                     Mat->SetScalarParameterValue(TEXT("Roughness"),
@@ -874,7 +926,7 @@ public:
                         SurfaceColor.R=Coating.channel(Ink.R);
                         SurfaceColor.G=Coating.channel(Ink.G);
                         SurfaceColor.B=Coating.channel(Ink.B);
-                        Mat->SetScalarParameterValue(TEXT("Metallic"),Coating.conductor?1.f:0.f);
+                        Mat->SetScalarParameterValue(TEXT("Metallic"),Coating.metallic());
                     }
                     else
                     {
@@ -1979,6 +2031,13 @@ public:
     {
         Panel(B,solarpaint::P(B.center(I)),PoseOf(B,I),I,true);
     }
+    static int PVJacket(int Pole) { return Pole>0?0xa03223:solarpaint::Rubber; }
+    static FVector PVSpread(const solar::Build& B,int I)
+    {
+        const int Channel=solar::routing::channel(B,B.lines[I].port);
+        return solar::routing::solix(B) || B.branchCount(Channel)>1?YOffset(1):HMSPair(1);
+    }
+
     void Panel(const solar::Build& B,FVector Center,FQuat Rot,int I=0,bool Routed=false)
     {
         using namespace solarpaint;
@@ -2077,7 +2136,7 @@ public:
                 auto Feed=[&](double X,double Y,double Z,double D,int32 Tone)
                 {
                     const auto End=Tail(X,Y,Z);
-                    Beam(Last,End,D,Tone,true);
+                    Beam(Last,End,D,D<1.?PVJacket(S>0.?1:-1):Tone,true);
                     Last=End;
                 };
                 Feed(Pitch+5.4,0.,-.16,1.26,Rubber);
@@ -2100,7 +2159,7 @@ public:
                     Feed(18.,5.,-1.85,.64,Rubber);
                     Feed(9.,2.,-2.1,.64,Rubber);
                     Feed(4.,1.,-3.1,.64,Rubber);
-                    Feed(.5,0.,-5.,.64,Rubber);
+                    Beam(Last,P(B.wireStart(I))+PVSpread(B,I)*S,.64,PVJacket(S>0.?1:-1),true);
                 }
             }
             if(Optimizer)
@@ -2127,7 +2186,7 @@ public:
                                   FVector2D(51.2,5.3),FVector2D(47.,5.7),FVector2D(solar::connector::flexStart,5.7)})
                 {
                     const FVector Next=Point(P.X,P.Y);
-                    Beam(Prev,Next,.6,Rubber,true);
+                    Beam(Prev,Next,.6,PVJacket(S>0.?1:-1),true);
                     Prev=Next;
                 }
                 Prev=PanelMC4(Prev,Point(0.,0.)-Point(1.,0.),Point(0.,1.)-Point(0.,0.),S>0.,Routed);
@@ -2138,7 +2197,7 @@ public:
                     auto Guide=[&](double X,double D,double N)
                     {
                         const auto Next=Portrait?At(S*X,D-Band,N):At(Band-D,S*X,N);
-                        Beam(Prev,Next,.64,Rubber,true);
+                        Beam(Prev,Next,.64,PVJacket(S>0.?1:-1),true);
                         Prev=Next;
                     };
                     Guide(12.8,5.7,solar::connector::flexAxis); Guide(10.9,4.1,1.08);
@@ -2147,9 +2206,7 @@ public:
                     Guide(10.5,-5.8,-.6); Guide(10.5,-3.7,-.9);
                     Guide(10.5,2.3,-.9); Guide(9.,Band-24.,-.9);
                     Guide(1.7,Band-4.,-.9);
-                    const int Channel=solar::routing::channel(B,B.lines[I].port);
-                    const FVector Spread=B.branchCount(Channel)>1?YOffset(1):HMSPair(1);
-                    Beam(Prev,P(B.wireStart(I))+Spread*S,.64,Rubber,true);
+                    Beam(Prev,P(B.wireStart(I))+PVSpread(B,I)*S,.64,PVJacket(S>0.?1:-1),true);
                 }
             }
             const int32 Ties=B.panelSite(I)==solar::Site::Fence ? 12 : 0;
@@ -2349,17 +2406,20 @@ public:
         {
             const auto A=P(B.cableSeat(I,-1))+Shift,Z=P(B.cableSeat(I,1))+Shift;
             const auto Normal=(B.panelSite(I)==solar::Site::Tile)?P(B.normal(I)):FVector::UpVector;
+            const bool Twin=B.microPV() || solar::routing::solix(B) ||
+                B.branchCount(solar::routing::channel(B,B.lines[I].port))>1;
             if(ShowCable)
             {
-                if(B.microPV()){
+                if(Twin){
+                    const auto Spread=PVSpread(B,I);
                     for(int Pole:{-1,1})
-                        Beam(A+HMSPair(Pole),Z+HMSPair(Pole),.62,Pole>0?0x982e23:Rubber,true);
+                        Beam(A+Spread*Pole,Z+Spread*Pole,.64,PVJacket(Pole),true);
                 }else Beam(A-Lateral*2.,Z+Lateral*2.,1.02,Rubber,true);
             }
             for(int Slot=0;Slot<2;++Slot)
             {
                 const auto Seat=Slot==0?A:Z;
-                if(ShowCable && !B.microPV())Beam(Seat-Lateral*1.76,Seat+Lateral*1.76,1.12,Shadow,true);
+                if(ShowCable && !Twin)Beam(Seat-Lateral*1.76,Seat+Lateral*1.76,1.12,Shadow,true);
                 if(!Has(PieceType::Clip,Slot)) continue;
                 Beam(Seat-Lateral*.65,Seat+Lateral*.65,1.65,Iron,true);
                 Beam(Seat-Normal*.54,Seat-Normal*1.36,1.16,Iron);
@@ -2762,7 +2822,7 @@ public:
         const double Diameter=Plan && Active?(Draft?3.7:1.72):1.26;
         auto CableSegment=[&](FVector Start,FVector End){
             const solar::V A{Start.X,Start.Y,Start.Z},Z{End.X,End.Y,End.Z};
-            if(!Split && !Micro){
+            if(!Split && !Micro && !Solix){
                 if(Active){JacketBeam(Clearance,A,Z,Diameter,Color);return;}
                 FreshLeadRun(Start,End,[&](FVector PieceA,FVector PieceZ){
                     // Give a finished single run the same continuous
@@ -2776,26 +2836,19 @@ public:
                 });
                 return;
             }
-            // A finished pair is one dark run of 14 mm. Seen in the engine:
-            // the two 6 mm leads, one of them red, broke up into flickering
-            // dashes on the tiles and the wall from the operation camera.
-            // The lead in hand and the planning view keep both poles.
-            // The planning view from above draws it a little heavier still.
-            if(!Active){
-                FreshLeadRun(Start,End,[&](FVector PieceA,FVector PieceZ){
-                    JacketBeam(Clearance,solar::V{PieceA.X,PieceA.Y,PieceA.Z},solar::V{PieceZ.X,PieceZ.Y,PieceZ.Z},2.,Line.valid?Rubber:Color);
-                });
-                return;
-            }
-            const auto Offset=Split?YOffset(1):HMSPair(1);
-            const double Width=Plan && Active?Diameter*.67:Split?.78:.62;
-            for(int Pole:{-1,1}){
-                const int Ink=Split?(!Line.valid || (Active && Plan)?Color:Pole>0?0xa03223:Rubber)
-                                   :(Active?Color:Pole>0?0x982e23:Rubber);
-                Clearance.pair(A,Z,{Offset.X,Offset.Y,Offset.Z},Pole,[&](solar::V From,solar::V To){
-                    Beam(P(From),P(To),Width,Ink,true);
-                });
-            }
+            // Deduplicate only coincident route centrelines. The two
+            // physical conductors stay separate, including after seating.
+            const auto Offset=PVSpread(B,I);
+            const double Width=Plan && Active?.78:.64;
+            auto DrawPair=[&](FVector From,FVector To){
+                for(int Pole:{-1,1})
+                    Clearance.pair({From.X,From.Y,From.Z},{To.X,To.Y,To.Z},
+                                   {Offset.X,Offset.Y,Offset.Z},Pole,[&](solar::V First,solar::V Last){
+                        Beam(P(First),P(Last),Width,PVJacket(Pole),true);
+                    });
+            };
+            if(Active)DrawPair(Start,End);
+            else FreshLeadRun(Start,End,DrawPair);
         };
         // Rise over a crossed lead in a short arch. The planning view keeps
         // the plain route under its handles.
@@ -3280,7 +3333,7 @@ void ASolarSet::Environment(const solar::Build& B)
     Next.Scenery=solarlook::Scene.Surroundings;
     if(OpenPans.IsEmpty() && LastExterior.IsSet() && LastExterior.GetValue()==Next) return;
     LastExterior=Next;
-    FSolarPainter Painter(*this);
+    FSolarPainter Painter(*this,true);
     PanCells.Reset();
     OpenPans.Reset();
     Painter.Setting(B);
@@ -3365,7 +3418,7 @@ void ASolarSet::LabProduct(const solar::Game& G)
     // under MAX's level tray. Otherwise the slope would cut through it.
     const auto Ground=B.solarbankMax() && !B.maxWallMount()?
         solarpaint::P(B.surface(B.unitAnchor()))-Basis.GetAxisZ()*4.:solarpaint::P(B.unitAt(0.,0.,-4.));
-    Painter.Part(Ground,FVector(6500.,6500.,8.),0x8597a8,Basis);
+    Painter.Part(Ground,FVector(10000.,10000.,8.),0xf2f7fc,Basis);
     if(B.maxWallMount())
         Painter.Part(solarpaint::P(B.unitAt(26.5,0.,74.)),FVector(4.,134.,148.),0x9ca6af,Basis);
     Painter.Flush();

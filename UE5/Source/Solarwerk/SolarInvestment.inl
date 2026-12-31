@@ -1,4 +1,5 @@
 #include "SolarEconomics.h"
+#include "SolarReserveDisplay.h"
 #include "SolarAdvisor.h"
 #include "SolarGridCharging.h"
 #include "SolarTariffPlan.h"
@@ -34,6 +35,7 @@ struct Estimate
     Report Totals{};
     solar::recommend::PanelYears Panels{};
     Delta Change{};
+    double ReserveBefore=0.,ReserveAfter=0.;
     solar::pvplan::Plan Inputs{};
     solar::energy::InputYear Loss{};
     bool CheckInputs=false;
@@ -175,8 +177,16 @@ struct Snapshot
             case Kind::Retrofit:
             {
                 solar::Build Next;
-                if(G.previewUpgrade(Q.Offer,Next) && solar::pvplan::plan(Next)!=solar::pvplan::plan(G.cfg))
-                    E.Check(Next,G.settledPolicy);
+                if(G.previewUpgrade(Q.Offer,Next))
+                {
+                    if(solar::pvplan::plan(Next)!=solar::pvplan::plan(G.cfg)) E.Check(Next,G.settledPolicy);
+                    if(Q.Offer.afterWh>Q.Offer.beforeWh)
+                    {
+                        const bool Manual=G.settledPolicy==solar::Policy::Reserve;
+                        E.ReserveBefore=solar::reserveui::limits(G.cfg.spec(),L.reservePercent).effective(Manual);
+                        E.ReserveAfter=solar::reserveui::limits(Next.spec(),L.reservePercent).effective(Manual);
+                    }
+                }
                 E.Change=Model.upgrade(G,G.settledPolicy,L,Q.Offer);
                 break;
             }

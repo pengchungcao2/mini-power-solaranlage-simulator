@@ -61,7 +61,7 @@ void plans(const recommend::Result& result,int budget)
         assert(result.best>=0 && result.options[result.best].years<=p.years);
     }
     assert((result.pickCount>0)==(eligible>0));
-    std::array<bool,panelCount> plain{};
+    std::array<bool,panelCount+1> plain{};
     int stored=0;
     double previous=0.;
     for(int index:result.ranked)
@@ -72,15 +72,16 @@ void plans(const recommend::Result& result,int budget)
         if(row.build.storage()>0.) ++stored;
         else
         {
-            assert(!plain[row.build.panel]);
-            plain[row.build.panel]=true;
+            const int key=row.build.unit==hms400?panelCount:row.build.panel;
+            assert(!plain[key]);
+            plain[key]=true;
         }
     }
     for(const auto& row:result.options)
         if(recommend::detail::eligible(row))
         {
             if(row.build.storage()>0.) --stored;
-            else assert(plain[row.build.panel]);
+            else assert(plain[row.build.unit==hms400?panelCount:row.build.panel]);
         }
     assert(!stored);
     std::printf("load=%.3f kWh, bill=%.2f, %d/%d eligible rows have partial inputs, %d picks\n",
@@ -507,7 +508,7 @@ void noSurplus()
 {
     const auto b=home(Site::Fence);
     const auto result=recommend::run(b,std::vector<double>(8760,1500.),.35,120.,0);
-    assert(result.valid && result.best==-1 && !result.options.empty());
+    assert(result.valid && result.best>=0 && result.pickCount==2);
     plans(result,0);
     const auto& large=find(result,3,1,4);
     assert(large.build.storage()==5024.);

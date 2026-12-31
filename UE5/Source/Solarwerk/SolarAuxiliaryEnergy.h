@@ -83,7 +83,7 @@ struct SharedMeter
         for(auto& b:bank) if(b.wh>0.)
         {
             const auto point=storagecycle::dispatch(b.profile,temperature,b.leg,b.inLimit,b.outLimit,0.,0.);
-            b.reserve=b.wh*std::max(minimum,point.floor);
+            b.reserve=b.wh*std::max(minimum<0.?b.profile.reserveShare:minimum,point.floor);
             b.chargeShare=levels || b.stored<b.wh-tolerance?1.:0.;
             b.dischargeShare=b.stored>b.reserve+tolerance || (levels && b.stored>=b.reserve-tolerance)?1.:0.;
         }

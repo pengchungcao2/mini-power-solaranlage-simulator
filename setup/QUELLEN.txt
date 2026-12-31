@@ -1,4 +1,4 @@
-Mini Power · Solaranlage Simulator 2027 · Windows 1.013
+Mini Power · Solaranlage Simulator 2027 · Windows 1.014
 
 Daten und Annahmen
 
@@ -10,6 +10,44 @@ die Umrechnung auf das jeweilige Modul werden simuliert.
 Quellen, Nutzungsbedingungen und Lizenztexte zu Wetterdaten, Bildern
 und Schriften stehen in den Dateien THIRD-PARTY.txt und NOTICES.txt.
 Die Bilder der Einführung stammen aus dem Spiel.
+
+Geräte und Preise für den Gartenzaun
+Einzelanlage mit Reservemodul (Zweierpack), eigenem Wechselrichter
+und 5-m-Kabel
+https://miniminipower.com/products/flexible-solarmodule-renepv-450w-2x225w-n-topcon-fuer-balkonkraftwerk
+https://miniminipower.com/products/hoymiles-hms-400-1t-mikrowechselrichter-ohne-wifi
+https://miniminipower.com/products/5m-anschlusskabel-balkonkraftwerk-mit-hms-feldstecker-plug-play
+https://www.hoymiles.com/uploadfile/1/202506/58fe515e9a.pdf
+Zweier-Set mit NEP BDM-600X und 3-m-Kabel
+https://miniminipower.com/products/nep-bdm-600x-flexibles-balkonkraftwerk
+Die NEP-Empfehlung gilt nur für die im Set enthaltenen Module.
+Der Grenzwert für den Kurzschlussstrom ist im Modell nicht bestätigt.
+
+AC-Speicher und Erweiterungen
+https://manuals.ecoflow.com/eu/product/stream-3000-5000-ac-5000?lang=en_US
+https://manuals.ecoflow.com/eu/product/stream-gateway?lang=en_US
+https://www.zendure.de/products/zendure-solarflow-2400-ac-plus
+https://www.zendure.de/products/solarflow-3000-mix-ac
+https://www.zendure.de/products/solarflow-4000-mix-ac
+https://www.zendure.de/products/solarflow-4000-mix-pro
+https://miniminipower.com/products/zendure-solarflow-2400-ac-batteriespeicher
+https://miniminipower.com/products/anker-solix-solarbank-max-ac-solo-ohne-smart-meter
+https://miniminipower.com/products/ecoflow-stream-gateway
+Die Kombination im Spiel verwendet einzelne STREAM AC 5000 und ein Gateway.
+Das Paket mit zwei Geräten ohne Zähler hat einen anderen Lieferumfang.
+Leistungen oberhalb der Werkseinstellung sind Rechenszenarien.
+Die Freigabe und den Anschluss muss eine Elektrofachkraft prüfen.
+
+Geräteauswahl und Speichererweiterungen
+VENUS D mit einer bis sechs MST-E2.5ST-D, je 2,56 kWh
+https://de.marstekenergy.com/products/venus-d-erweiterungsakku
+https://miniminipower.com/products/marstek-venus-d-all-in-one-balkonkraftwerk-speicher
+MS-A2 mit höchstens einer weiteren MS-A2. Keine Verdopplung am Netzanschluss.
+https://www.hoymiles.com/statics/5/hoymiles/picture/User-Manual_MS_A2_Global_EN_REV1.4.pdf
+https://miniminipower.com/products/hoymiles-microstorage-ms-a2-2-24-kwh-mit-ac-bidirektionale-ladung-fur-balkonkraftwerke-mit-halterung
+Freigabebedingungen und Leistungsgrenzen
+https://cdn.shopify.com/s/files/1/0798/3818/3654/files/Release_Notes_MS-A2_HiBattery_1920_AC_HiBattery_4020_Series_Global_EN_REV1.1.pdf?v=1792466598#page=6
+https://cdn.shopify.com/s/files/1/0901/2612/3357/files/Solarbank_3_E2700_Pro_DE_UG_V4_20260821.pdf?v=1788142130#page=42
 
 Rechenmodell und Vergleich mit Messwerten
 https://github.com/pengchungcao2/mini-power-solaranlage-simulator/tree/1.013/research/spec

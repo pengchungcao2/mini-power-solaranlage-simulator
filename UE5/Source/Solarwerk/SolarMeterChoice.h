@@ -13,6 +13,9 @@ enum class Id
     Shelly50=20, TrackerP1=21, Yds=22, Dtsu71=23, Dhsu=24, Shelly400=25, Shelly63=26
 };
 enum class Match { Compatible, Conditional, Incompatible, Unverified };
+// A comparison-only sensor profile, never an equipment or archive ID.
+inline constexpr int venusD=-14005;
+inline constexpr int microStorage=-11041;
 struct Entry { Id id; const char* name; unsigned systems; };
 // German models only. A shared manufacturer or connector does not imply
 // support. The LUNA kit has a fixed item on its delivery note.
@@ -56,9 +59,9 @@ constexpr int profile(int unit,int acStore)
 {
     switch(acStore)
     {
-        case 0:return 16; // STREAM AC 5000
+        case 0:case 6:case 7:return 16; // STREAM AC 5000, standalone or via STREAM Gateway
         case 1:return 3;  // SolarFlow 2400 AC with AB3000X
-        case 2:return 23; // SolarFlow 2400 AC+
+        case 2:case 4:case 5:return 23; // SolarFlow 2400 AC+ / Mix AC+
         case 3:return solarbankMaxUnit; // Solarbank Max AC
         default:return unit;
     }
@@ -92,6 +95,10 @@ constexpr bool standardShelly(Id id) { return id==Id::Shelly || id==Id::ShellyPr
 // https://uk.ecoflow.com/products/stream-series-solar-battery-storage?view=bkw-stream-5000
 constexpr Match compatibility(int unit,int dock,Id id)
 {
+    // Mini Power lists Shelly integration for VENUS D. Meter and firmware
+    // must be checked separately. Do not treat it as a bundled sensor.
+    if(unit==venusD) return id==Id::ShellyPro?Match::Conditional:Match::Unverified;
+    if(unit==microStorage) return id==Id::ShellyPro || id==Id::TrackerIR?Match::Conditional:Match::Unverified;
     const unsigned system=family(unit);
     if((system&anker) && (id==Id::Shelly400 || id==Id::Shelly63)) return Match::Incompatible;
     if((system&anker) && dock==0 && id==Id::TrackerIR)

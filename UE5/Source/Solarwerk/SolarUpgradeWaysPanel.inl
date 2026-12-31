@@ -61,13 +61,13 @@
     }
     const TCHAR* const Groups[]={TEXT("Erzeugung"),TEXT("Speicher"),TEXT("Geräte")};
     const TCHAR* const Titles[]={TEXT("Solarmodule ergänzen"),TEXT("AC-Speicher ergänzen"),
-        solar::replaceableHMS(B.unit)?TEXT("Wechselrichter tauschen"):
+        solar::streamACHeads(B.acStore)?TEXT("Hauptgerät und Gateway"):solar::replaceableHMS(B.unit)?TEXT("Wechselrichter tauschen"):
         B.unit==16?TEXT("Hauptgerät und Gateway"):B.unit==2 || B.unit==4?TEXT("Hauptgerät und Dock"):TEXT("Hauptgerät und Verbund"),
         TEXT("Weitere Fläche belegen"),TEXT("Zusatzakkus"),TEXT("Tigo-Optimierer")};
     const TCHAR* const Purposes[]={
         TEXT("Mehr Module am vorhandenen Gerät, solange Eingänge und Fläche frei sind."),
         TEXT("Lädt Überschuss über die Steckdose und gibt ihn abends ab. Der Wechselrichter bleibt."),
-        TEXT("Neues Hauptgerät, wenn Speicher, Leistung oder Eingänge fehlen."),
+        solar::streamACHeads(B.acStore)?TEXT("Die PV-Kabel bleiben angeschlossen."):TEXT("Neues Hauptgerät, wenn Speicher, Leistung oder Eingänge fehlen."),
         TEXT("Garten, Fassade oder Dach dazunehmen, mit eigener Ausrichtung und eigenem Montageset."),
         TEXT("Mehr Kapazität am vorhandenen Speicher für Abend und Nacht."),
         TEXT("Holt mehr aus Modulen, die zeitweise im Schatten liegen.")};
@@ -87,6 +87,7 @@
         Wrap(R.x+24,R.y+84,W.exchange?TEXT("Andere Marke oder Kapazität wählen. Alte Zusatzakkus werden mit dem Speicher entfernt."):Purposes[K],17,Soft,R.w-48,3);
         Box(R.x+24,R.y+154,R.w-48,1,Edge);
         FString Status;
+        int QuoteCents=0;
         if(!W.open)
             Status=K==ways::Modules || K==ways::Surface?
                 FString(B.park()?TEXT("Kein Zubau im Solarpark"):TEXT("Kein passender PV-Platz")):
@@ -110,13 +111,14 @@
         else if(W.exchange) Status=TEXT("Ohne Anrechnung des Altgeräts");
         else
         {
-            const auto Q=G.upgradeOffer(W.offer);
-            Status=Q.addAC()?FString(UTF8_TO_TCHAR(solar::acStores[Q.acStore].name)):
+            const auto Q=solar::addon::preview(G,Pawn.Library,W.offer);
+            QuoteCents=Q.dueCents;
+            Status=Q.addAC()?catalog::acTitle(Q):
                 Q.expansion()?FString(catalog::packTitle(Q.newPack())):FString(Units[Q.unit]);
             if(W.choices>1) Status+=FString::Printf(TEXT("  ·  +%d"),W.choices-1);
         }
         Label(R.x+24,R.y+164,Status,18,W.open?Snow:Soft,R.w-48);
-        if(W.open && W.fromCents>0) Label(R.x+24,R.y+189,Euros(W.fromCents),18,Mint,170);
+        if(QuoteCents>0) Label(R.x+24,R.y+189,Euros(QuoteCents),18,Mint,170);
         // The whole card is the button. The arrow marks the ones that lead on.
         if(W.open) Arrow(R.x+R.w-38,R.y+R.h-28,8,Mint);
     }
@@ -129,7 +131,7 @@
         Round(R.x+20,R.mid()-13,28,26,6,Panel);
         DrawFace(R.x+34,R.mid()-8,FString::FromInt(K+1),16,Open?Mint:Soft,22,true,1);
         const FString Caption=K==ways::MovePanel?
-            Local(TEXT("Modul versetzen"))+TEXT("  ·  ")+Local(TEXT("Einstellungen")):
+            Local(TEXT("Standort"))+TEXT("  ·  ")+Local(TEXT("Hausausrichtung"))+TEXT("  ·  ")+Local(TEXT("Modul versetzen")):
             Local(TEXT("Balkonkraftwerk und AC-Speicher"));
         DrawFace(R.x+62,R.mid()-11,Caption,22,Open?Snow:Soft,R.w-120,false,3);
         if(Open) Arrow(R.x+R.w-32,R.mid(),8,Mint);

@@ -124,21 +124,7 @@ struct Canvas
     void brand(const CardStyle& c)
     {
         const float miniWidth=label(64,68,155,"MINI",47,c.BrandInk,true);
-        const float powerWidth=label(64+miniWidth,68,200,"POWER",47,c.BrandPower,true);
-        if(c.logo.empty()) return;
-        ComPtr<IWICBitmapDecoder> file;
-        ComPtr<IWICBitmapFrameDecode> frame;
-        ComPtr<IWICBitmapScaler> scaled;
-        ComPtr<IWICBitmapSource> source;
-        ComPtr<ID2D1Bitmap> mark;
-        if(FAILED(images->CreateDecoderFromFilename(c.logo.c_str(),nullptr,GENERIC_READ,WICDecodeMetadataCacheOnLoad,file.GetAddressOf())) ||
-           FAILED(file->GetFrame(0,frame.GetAddressOf())) ||
-           FAILED(images->CreateBitmapScaler(scaled.GetAddressOf())) ||
-           FAILED(scaled->Initialize(frame.Get(),137,62,WICBitmapInterpolationModeFant)) ||
-           FAILED(WICConvertBitmapSource(GUID_WICPixelFormat32bppPBGRA,scaled.Get(),source.GetAddressOf())) ||
-           FAILED(surface->CreateBitmapFromWicBitmap(source.Get(),nullptr,mark.GetAddressOf()))) return;
-        const float x=106.f+miniWidth+powerWidth;
-        surface->DrawBitmap(mark.Get(),D2D1::RectF(x,37,x+137,99));
+        label(64+miniWidth,68,200,"POWER",47,c.BrandPower,true);
     }
 
     // Encode into memory. The caller keeps exclusive creation and checks
